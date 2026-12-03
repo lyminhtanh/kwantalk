@@ -1,0 +1,125 @@
+export type SentencePair = {
+  id: string;
+  english: string;
+  vietnamese: string;
+  difficult: boolean;
+};
+
+export type Lesson = {
+  id: string;
+  title: string;
+  createdAt: string;
+  pairs: SentencePair[];
+  currentIndex: number;
+  completed: boolean;
+};
+
+export type LessonStore = { version: 1; lessons: Lesson[] };
+
+export const STORAGE_KEY = "pimsleur.custom-lessons.v1";
+export const emptyStore: LessonStore = { version: 1, lessons: [] };
+
+export type ParseResult = { pairs: SentencePair[]; errors: string[] };
+
+export function parseLines(input: string, makeId: () => string = () => crypto.randomUUID()): ParseResult {
+  const pairs: SentencePair[] = [];
+  const errors: string[] = [];
+  input.split(/\r?\n/).forEach((line, index) => {
+    const value = line.trim();
+    if (!value) return;
+    const separators = value.split("|").length - 1;
+    if (separators > 1) {
+      errors.push(`Dòng ${index + 1}: chỉ dùng một dấu |.`);
+      return;
+    }
+    const [english, vietnamese] = separators === 1 ? value.split("|").map((part) => part.trim()) : [value, ""];
+    if (!english || (separators === 1 && !vietnamese)) {
+      errors.push(`Dòng ${index + 1}: cần có câu tiếng Anh và phần dịch.`);
+      return;
+    }
+    pairs.push({ id: makeId(), english, vietnamese, difficult: false });
+  });
+  return { pairs, errors };
+}
+
+/** Returns the title unchanged, or with " (n)" appended so it is unique. */
+export function uniqueTitle(title: string, existing: string[]): string {
+  const taken = new Set(existing.map((item) => item.trim().toLocaleLowerCase()));
+  const base = title.trim();
+  if (!taken.has(base.toLocaleLowerCase())) return base;
+  let suffix = 2;
+  while (taken.has(`${base} (${suffix})`.toLocaleLowerCase())) suffix += 1;
+  return `${base} (${suffix})`;
+}
+
+function isPair(value: unknown): value is SentencePair {
+  if (!value || typeof value !== "object") return false;
+  const pair = value as Partial<SentencePair>;
+  return (
+    typeof pair.id === "string" && pair.id !== "" &&
+    typeof pair.english === "string" && pair.english.trim() !== "" &&
+    typeof pair.vietnamese === "string" && pair.vietnamese.trim() !== "" &&
+    typeof pair.difficult === "boolean"
+  );
+}
+
+function isLesson(value: unknown): value is Lesson {
+  if (!value || typeof value !== "object") return false;
+  const lesson = value as Partial<Lesson>;
+  return (
+    typeof lesson.id === "string" && lesson.id !== "" &&
+    typeof lesson.title === "string" && lesson.title.trim() !== "" &&
+    typeof lesson.createdAt === "string" &&
+    typeof lesson.completed === "boolean" &&
+    Array.isArray(lesson.pairs) && lesson.pairs.every(isPair) &&
+    Number.isInteger(lesson.currentIndex) &&
+    (lesson.currentIndex as number) >= 0 &&
+    (lesson.currentIndex as number) <= Math.max(0, lesson.pairs.length - 1)
+  );
+}
+
+export function isLessonStore(value: unknown): value is LessonStore {
+  if (!value || typeof value !== "object") return false;
+  const data = value as Partial<LessonStore>;
+  if (data.version !== 1 || !Array.isArray(data.lessons) || !data.lessons.every(isLesson)) return false;
+  const ids = new Set<string>();
+  for (const lesson of data.lessons) {
+    if (ids.has(lesson.id)) return false;
+    ids.add(lesson.id);
+  }
+  return true;
+}
+
+/** Adds imported lessons; any ID or title collision keeps both with a new ID and title. */
+export function mergeImport(current: LessonStore, imported: LessonStore, makeId: () => string = () => crypto.randomUUID()): LessonStore {
+  const ids = new Set(current.lessons.map((lesson) => lesson.id));
+  const titles = current.lessons.map((lesson) => lesson.title);
+  const added: Lesson[] = [];
+  for (const lesson of imported.lessons) {
+    const titleTaken = titles.some((title) => title.trim().toLocaleLowerCase() === lesson.title.trim().toLocaleLowerCase());
+    const next = { ...lesson };
+    if (ids.has(lesson.id)) next.id = makeId();
+    if (titleTaken) next.title = uniqueTitle(lesson.title, titles);
+    ids.add(next.id);
+    titles.push(next.title);
+    added.push(next);
+  }
+  return { version: 1, lessons: [...current.lessons, ...added] };
+}
+
+/** Pause after the Vietnamese prompt: grows with English length; scale is the learner's setting. */
+export function pauseMs(english: string, scale: number): number {
+  const words = english.trim().split(/\s+/).filter(Boolean).length;
+  return Math.round((1500 + words * 500) * scale);
+}
+
+export type PlayStep = { text: string; lang: "vi-VN" | "en-US"; pairIndex: number; pauseAfterMs: number };
+
+/** Steps for one pair: Vietnamese, adaptive pause, English twice (review mode: once). */
+export function stepsForPair(pair: SentencePair, pairIndex: number, scale: number, englishRepeats = 2): PlayStep[] {
+  const steps: PlayStep[] = [{ text: pair.vietnamese, lang: "vi-VN", pairIndex, pauseAfterMs: pauseMs(pair.english, scale) }];
+  for (let i = 0; i < englishRepeats; i += 1) {
+    steps.push({ text: pair.english, lang: "en-US", pairIndex, pauseAfterMs: Math.round(600 * scale) });
+  }
+  return steps;
+}
