@@ -24,3 +24,17 @@ The learner's current place and completion state in a lesson.
 
 **Completed lesson**:
 A lesson whose full ordered practice has played to its end.
+
+## Voice
+
+**Speech engine**:
+A source of spoken audio for a sentence, such as the browser's built-in voices or a cloud voice.
+
+**Voice fallback**:
+The ordered list of speech engines tried for a language, ending with the browser's built-in voices.
+
+**Cloud voice**:
+An optional English voice produced in the learner's own Cloudflare account, off until the learner turns it on.
+
+**Advanced feature guide**:
+A chat helper inside the app that answers the learner's questions and walks them through optional features.
