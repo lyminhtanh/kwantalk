@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CloudConfig, ENGINES, readCloudConfig, testCloudConnection, VoiceInfo, writeCloudConfig } from "@/lib/speech";
+import { clearVoice, voiceStats } from "@/lib/voice-cache";
 import { GUIDE_EVENT } from "../guide-chat";
 import { applyTheme, readThemePref, ThemePref } from "@/lib/theme";
 import { RATES, useLessons } from "./../providers";
@@ -49,8 +50,47 @@ function VoicePicker({ lang, label, sample, cloudOn }: { lang: string; label: st
   );
 }
 
+const megabytes = (bytes: number) => (bytes / (1024 * 1024)).toFixed(1);
+
+function VoiceStoreStatus() {
+  const [stats, setStats] = useState<{ count: number; bytes: number } | null>(null);
+  const { setNotice } = useLessons();
+
+  useEffect(() => {
+    let alive = true;
+    const refresh = () => voiceStats().then((value) => {
+      if (alive) setStats(value);
+    }).catch((error: unknown) => console.error("Could not read the voice store", error));
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 4000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  async function clear() {
+    if (!window.confirm("Xóa mọi câu đã lưu? Lần phát sau sẽ tốn hạn mức để tạo lại.")) return;
+    try {
+      await clearVoice();
+      setStats({ count: 0, bytes: 0 });
+      setNotice("Đã xóa bộ nhớ giọng.");
+    } catch (error) {
+      console.error("Could not clear the voice store", error);
+      setNotice("Không xóa được bộ nhớ giọng.");
+    }
+  }
+
+  return (
+    <div className="setting-row">
+      <span data-testid="voice-store">{stats ? `Đã lưu ${stats.count} câu · ${megabytes(stats.bytes)} MB` : "Đang đọc bộ nhớ…"}</span>
+      <button className="btn danger" disabled={!stats?.count} onClick={() => void clear()}>Xóa bộ nhớ giọng</button>
+    </div>
+  );
+}
+
 function CloudVoiceSettings({ onChange }: { onChange: (config: CloudConfig) => void }) {
-  const [config, setConfig] = useState<CloudConfig>({ enabled: false, url: "", key: "" });
+  const [config, setConfig] = useState<CloudConfig>({ enabled: false, url: "", key: "", storeClips: true });
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -100,6 +140,12 @@ function CloudVoiceSettings({ onChange }: { onChange: (config: CloudConfig) => v
         <button className="btn" disabled={busy} onClick={() => void test()}>Thử kết nối</button>
         {status && <span role="status">{status}</span>}
       </div>
+      <div className="setting-row">
+        <label htmlFor="cloud-store">Lưu câu đã đọc trên máy</label>
+        <input id="cloud-store" type="checkbox" checked={config.storeClips} onChange={(event) => update({ ...config, storeClips: event.target.checked })} />
+      </div>
+      <p className="section-sub">Câu đã đọc được lưu để lần sau phát lại không tốn hạn mức miễn phí. Tối đa 100 MB, câu lâu chưa nghe nhất bị xóa trước.</p>
+      <VoiceStoreStatus />
     </>
   );
 }

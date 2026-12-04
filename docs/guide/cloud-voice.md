@@ -7,4 +7,4 @@ Giọng đám mây là giọng tiếng Anh tự nhiên hơn giọng trình duy�
 1. Mở trang hướng dẫn, tải script cho macOS và kiểm tra mã SHA-256.
 2. Chạy script bằng Terminal. Nó dẫn bạn đăng nhập Cloudflare và tự tạo Worker. Bạn không cần API token.
 3. Dán địa chỉ Worker và app key vào Cài đặt, bật giọng đám mây, rồi bấm Thử kết nối.
-Chỉ tiếng Anh dùng giọng này. Tiếng Việt vẫn dùng giọng trình duyệt. Hết hạn mức miễn phí trong ngày thì app tự quay về giọng trình duyệt. Hiện chỉ có script cho macOS.
+Câu đã đọc được lưu trên máy (công tắc Lưu câu đã đọc trên máy, tối đa 100 MB), nên nghe lại không tốn hạn mức. Ở Thư viện, nút Tải giọng cho cả bài tạo sẵn mọi câu của bài. Chỉ tiếng Anh dùng giọng này. Tiếng Việt vẫn dùng giọng trình duyệt. Hết hạn mức miễn phí trong ngày thì app tự quay về giọng trình duyệt. Hiện chỉ có script cho macOS.

@@ -24,7 +24,7 @@
         "href": "/my-lessons"
       }
     ],
-    "body": "Bài và tiến độ chỉ lưu trong trình duyệt của thiết bị này. App chưa có đồng bộ tự động giữa các thiết bị.\n1. Trên máy cũ, vào Thư viện và bấm Xuất bài và tiến độ. Bạn nhận một file JSON.\n2. Gửi file đó sang máy mới.\n3. Trên máy mới, vào Thư viện, bấm Nhập bản sao lưu và chọn file.\nFile sai dạng sẽ bị từ chối cả file. Bài trùng tên hoặc trùng ID được giữ riêng, không ghi đè. Nên xuất file sao lưu trước khi xóa dữ liệu trình duyệt."
+    "body": "Bài và tiến độ chỉ lưu trong trình duyệt của thiết bị này. App chưa có đồng bộ tự động giữa các thiết bị.\n1. Trên máy cũ, vào Thư viện và bấm Xuất bài và tiến độ. Bạn nhận một file JSON.\n2. Gửi file đó sang máy mới.\n3. Trên máy mới, vào Thư viện, bấm Nhập bản sao lưu và chọn file.\nMuốn mang cả âm thanh đi, tick Kèm bản ghi âm của các bài và/hoặc Kèm giọng đám mây đã lưu trước khi xuất. File lúc đó là .zip và có thể rất nặng. Nút Nhập bản sao lưu nhận cả .json lẫn .zip. Bản ghi có thể có bản quyền, nên chỉ dùng để sao lưu cho chính bạn.\nFile sai dạng hoặc zip bị hỏng sẽ bị từ chối cả file. Bài trùng tên hoặc trùng ID được giữ riêng, không ghi đè. Nên xuất file sao lưu trước khi xóa dữ liệu trình duyệt."
   },
   {
     "id": "choose-voice",
@@ -76,7 +76,7 @@
         "href": "/settings"
       }
     ],
-    "body": "Giọng đám mây là giọng tiếng Anh tự nhiên hơn giọng trình duyệt. Nó chạy trong tài khoản Cloudflare miễn phí của chính bạn, nên không tốn tiền và không ai khác giữ khóa của bạn.\n1. Mở trang hướng dẫn, tải script cho macOS và kiểm tra mã SHA-256.\n2. Chạy script bằng Terminal. Nó dẫn bạn đăng nhập Cloudflare và tự tạo Worker. Bạn không cần API token.\n3. Dán địa chỉ Worker và app key vào Cài đặt, bật giọng đám mây, rồi bấm Thử kết nối.\nChỉ tiếng Anh dùng giọng này. Tiếng Việt vẫn dùng giọng trình duyệt. Hết hạn mức miễn phí trong ngày thì app tự quay về giọng trình duyệt. Hiện chỉ có script cho macOS."
+    "body": "Giọng đám mây là giọng tiếng Anh tự nhiên hơn giọng trình duyệt. Nó chạy trong tài khoản Cloudflare miễn phí của chính bạn, nên không tốn tiền và không ai khác giữ khóa của bạn.\n1. Mở trang hướng dẫn, tải script cho macOS và kiểm tra mã SHA-256.\n2. Chạy script bằng Terminal. Nó dẫn bạn đăng nhập Cloudflare và tự tạo Worker. Bạn không cần API token.\n3. Dán địa chỉ Worker và app key vào Cài đặt, bật giọng đám mây, rồi bấm Thử kết nối.\nCâu đã đọc được lưu trên máy (công tắc Lưu câu đã đọc trên máy, tối đa 100 MB), nên nghe lại không tốn hạn mức. Ở Thư viện, nút Tải giọng cho cả bài tạo sẵn mọi câu của bài. Chỉ tiếng Anh dùng giọng này. Tiếng Việt vẫn dùng giọng trình duyệt. Hết hạn mức miễn phí trong ngày thì app tự quay về giọng trình duyệt. Hiện chỉ có script cho macOS."
   },
   {
     "id": "create-lesson",

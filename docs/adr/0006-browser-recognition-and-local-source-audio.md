@@ -5,5 +5,5 @@ A learner can record a browser tab or upload an audio file, and Kwankii turns it
 ## Consequences
 
 - Chrome may send audio to its recognition service. The app prefers on-device recognition and asks for consent before using the network mode.
-- Backup files do not contain audio. Audio does not move to another device.
-- The stored audio is a copy of whatever the learner recorded, which may be copyrighted. The app offers no export or sharing of it and says so before recording.
+- Backup files do not contain audio by default. ADR 0008 adds an optional zip that includes recordings.
+- The stored audio is a copy of whatever the learner recorded, which may be copyrighted. The app has no upload or sharing feature and says so before recording. The optional zip backup (ADR 0008) is for the learner's own disk.

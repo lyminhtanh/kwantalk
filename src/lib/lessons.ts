@@ -94,7 +94,8 @@ export function isLessonStore(value: unknown): value is LessonStore {
 }
 
 /** Adds imported lessons; any ID or title collision keeps both with a new ID and title. */
-export function mergeImport(current: LessonStore, imported: LessonStore, makeId: () => string = () => crypto.randomUUID()): LessonStore {
+/** Like mergeImport, but also says which id each imported lesson ended up with (by position in `imported.lessons`). */
+export function mergeImportWithIds(current: LessonStore, imported: LessonStore, makeId: () => string = () => crypto.randomUUID()): { store: LessonStore; newIds: string[] } {
   const ids = new Set(current.lessons.map((lesson) => lesson.id));
   const titles = current.lessons.map((lesson) => lesson.title);
   const added: Lesson[] = [];
@@ -107,7 +108,11 @@ export function mergeImport(current: LessonStore, imported: LessonStore, makeId:
     titles.push(next.title);
     added.push(next);
   }
-  return { version: 1, lessons: [...current.lessons, ...added] };
+  return { store: { version: 1, lessons: [...current.lessons, ...added] }, newIds: added.map((lesson) => lesson.id) };
+}
+
+export function mergeImport(current: LessonStore, imported: LessonStore, makeId: () => string = () => crypto.randomUUID()): LessonStore {
+  return mergeImportWithIds(current, imported, makeId).store;
 }
 
 /** Pause after the Vietnamese prompt: grows with English length; scale is the learner's setting. */

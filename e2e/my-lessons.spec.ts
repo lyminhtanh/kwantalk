@@ -525,3 +525,144 @@ test("translation waits for a click when the language pack must be downloaded, a
   await expect(page.getByLabel("Nghĩa tiếng Việt 1")).toHaveValue("VI(Good morning everyone.)");
   await expect(save(page)).toBeEnabled();
 });
+
+async function recordLesson(page: Page) {
+  await page.goto("/import");
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: "Ghi âm từ tab" }).click();
+  await expect(page.getByTestId("live-text")).toContainText("Hello there.");
+  await page.waitForTimeout(700);
+  await page.getByRole("button", { name: /^Dừng/ }).click();
+  await page.getByRole("button", { name: /Xem và kiểm tra câu/ }).click();
+  for (const index of [1, 2, 3]) await page.getByLabel(`Nghĩa tiếng Việt ${index}`).fill(`Câu ${index}`);
+  await save(page).click();
+  await expect.poll(() => audioRows(page)).toBe(1);
+}
+
+test("zip backup with recordings restores audio on new lesson ids, and a damaged zip changes nothing", async ({ page }, testInfo) => {
+  await stubBrowser(page);
+  await stubRecording(page);
+  await recordLesson(page);
+  await gotoTab(page, "Thư viện");
+  await expect(page).toHaveURL(/\/my-lessons$/);
+
+  // without the options the backup is plain JSON
+  const [plain] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Xuất bài và tiến độ" }).click()]);
+  expect(plain.suggestedFilename()).toMatch(/\.json$/);
+
+  await page.getByLabel("Kèm bản ghi âm của các bài").check();
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Xuất bài và tiến độ" }).click()]);
+  expect(download.suggestedFilename()).toMatch(/\.zip$/);
+  const zipPath = testInfo.outputPath("backup.zip");
+  await download.saveAs(zipPath);
+  const bytes = readFileSync(zipPath);
+  expect(bytes.subarray(0, 2).toString()).toBe("PK");
+  expect(bytes.includes(Buffer.from("manifest.json"))).toBe(true);
+  expect(bytes.includes(Buffer.from("audio/recordings/"))).toBe(true);
+
+  // importing next to the original keeps both, with their own audio
+  await page.getByTestId("import-file").setInputFiles(zipPath);
+  await expect(page.getByText("Bài đã lưu 2")).toBeVisible();
+  await expect(page.getByText(/Kèm 1 bản ghi/)).toBeVisible();
+  await expect.poll(() => audioRows(page)).toBe(2);
+  await expect(page.getByRole("button", { name: "Nghe bản gốc" })).toHaveCount(2);
+
+  // deleting the original leaves the imported copy playable
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Xóa bài" }).first().click();
+  await expect.poll(() => audioRows(page)).toBe(1);
+  await expect(page.getByRole("button", { name: "Nghe bản gốc" })).toHaveCount(1);
+
+  // a damaged zip is rejected as a whole
+  const damaged = Buffer.from(bytes);
+  damaged[Math.floor(damaged.length / 2)] ^= 0xff;
+  const badPath = testInfo.outputPath("damaged.zip");
+  writeFileSync(badPath, damaged);
+  await page.getByTestId("import-file").setInputFiles(badPath);
+  await expect(page.getByText(/File sao lưu không hợp lệ/)).toBeVisible();
+  await expect(page.getByText("Bài đã lưu 1")).toBeVisible();
+  expect(await audioRows(page)).toBe(1);
+});
+
+test("voice store: saves spoken sentences, prefetches a lesson, stops at the quota, and travels in a zip", async ({ page }, testInfo) => {
+  await stubBrowser(page);
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>;
+    class FakeAudio {
+      onended: (() => void) | null = null; onerror: (() => void) | null = null; playbackRate = 1;
+      constructor(public src: string) {}
+      play() { setTimeout(() => this.onended?.(), 10); return Promise.resolve(); }
+      pause() {}
+    }
+    w.Audio = FakeAudio;
+  });
+  const requested: string[] = [];
+  let quota = false;
+  await page.route("https://voice.test/**", async (route) => {
+    const request = route.request();
+    const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
+    if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    if (request.url().endsWith("/health")) return route.fulfill({ status: 200, headers: cors, body: "{}" });
+    requested.push((request.postDataJSON() as { text: string }).text);
+    if (quota) return route.fulfill({ status: 429, headers: cors, body: "{}" });
+    return route.fulfill({ status: 200, headers: { ...cors, "content-type": "audio/mpeg" }, body: "MP3-BYTES" });
+  });
+
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  await page.getByLabel("Địa chỉ Worker").fill("https://voice.test");
+  await page.getByLabel("App key").fill("secret-key");
+  await page.getByLabel("Bật giọng đám mây").check();
+  await expect(page.getByTestId("voice-store")).toContainText("Đã lưu 0 câu");
+
+  // switching the store off means every play asks the worker
+  await page.getByLabel("Lưu câu đã đọc trên máy").uncheck();
+  await page.getByRole("button", { name: "Nghe thử" }).first().click();
+  await expect.poll(() => requested.length).toBe(1);
+  await page.getByRole("button", { name: "Nghe thử" }).first().click();
+  await expect.poll(() => requested.length).toBe(2);
+  await expect(page.getByTestId("voice-store")).toContainText("Đã lưu 0 câu");
+
+  // switching it on stores the sentence, and a replay is free
+  await page.getByLabel("Lưu câu đã đọc trên máy").check();
+  await page.getByRole("button", { name: "Nghe thử" }).first().click();
+  await expect(page.getByTestId("voice-store")).toContainText("Đã lưu 1 câu", { timeout: 10_000 });
+  await page.getByRole("button", { name: "Nghe thử" }).first().click();
+  await page.waitForTimeout(300);
+  expect(requested.length).toBe(3);
+
+  // prefetch: duplicates and stored sentences cost nothing
+  await createLesson(page, "Fetch", "Good morning.\nGood morning.\nSee you soon.\nHave a nice day.\nThank you.");
+  await page.getByLabel("Nghĩa tiếng Việt 1").fill("a");
+  await save(page).click();
+  await gotoTab(page, "Thư viện");
+  const card = page.getByTestId("lesson-Fetch");
+  quota = true;
+  await card.getByRole("button", { name: "Tải giọng cho cả bài" }).click();
+  await expect(page.getByText(/Hết hạn mức miễn phí hôm nay/)).toBeVisible();
+  const afterQuota = requested.length;
+  expect(afterQuota).toBe(4); // stopped at the first 429
+  quota = false;
+  await card.getByRole("button", { name: "Tải giọng cho cả bài" }).click();
+  await expect(page.getByText(/Đã tải 4 câu/)).toBeVisible();
+  expect(requested.length - afterQuota).toBe(4); // four distinct sentences, the duplicate is not fetched twice
+  await card.getByRole("button", { name: "Tải giọng cho cả bài" }).click();
+  await expect(page.getByText(/đã được lưu sẵn/)).toBeVisible();
+
+  // the voice store goes into a zip and back
+  await page.getByLabel("Kèm giọng đám mây đã lưu").check();
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Xuất bài và tiến độ" }).click()]);
+  const zipPath = testInfo.outputPath("voice.zip");
+  await download.saveAs(zipPath);
+  expect(readFileSync(zipPath).includes(Buffer.from("audio/voice/00001.mp3"))).toBe(true);
+
+  await gotoTab(page, "Cài đặt");
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Xóa bộ nhớ giọng" }).click();
+  await expect(page.getByTestId("voice-store")).toContainText("Đã lưu 0 câu", { timeout: 10_000 });
+  await gotoTab(page, "Thư viện");
+  await page.getByTestId("import-file").setInputFiles(zipPath);
+  await expect(page.getByText(/câu giọng đám mây/)).toBeVisible();
+  await gotoTab(page, "Cài đặt");
+  await expect(page.getByTestId("voice-store")).toContainText(/Đã lưu [1-9]\d* câu/, { timeout: 10_000 });
+});

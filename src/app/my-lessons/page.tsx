@@ -2,18 +2,19 @@
 
 import { ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 import { deleteAudio, getAudio } from "@/lib/audio-store";
+import { prefetchSentences, readCloudConfig } from "@/lib/speech";
 import { playSourceAudio, stopSourceAudio } from "@/lib/source-audio";
-import { isLessonStore, Lesson, LessonStore, mergeImport } from "@/lib/lessons";
+import { buildBackup, importBackup as readBackup } from "@/lib/backup";
+import { Lesson } from "@/lib/lessons";
 import { useLessons } from "../providers";
 
-function downloadJson(data: LessonStore, filename: string) {
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
   link.download = filename;
   link.click();
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
 function LessonCard({ lesson }: { lesson: Lesson }) {
@@ -21,7 +22,30 @@ function LessonCard({ lesson }: { lesson: Lesson }) {
   const [editing, setEditing] = useState(false);
   const [hasAudio, setHasAudio] = useState(false);
   const [sourcePlaying, setSourcePlaying] = useState(false);
-  const { setNotice } = useLessons();
+  const { setNotice, voices } = useLessons();
+  const [canPrefetch, setCanPrefetch] = useState(false);
+  const [prefetchProgress, setPrefetchProgress] = useState("");
+
+  useEffect(() => {
+    const config = readCloudConfig();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the setting is only known on the client
+    setCanPrefetch(config.enabled && config.storeClips && Boolean(config.url) && Boolean(config.key));
+  }, []);
+
+  async function prefetchVoice() {
+    setPrefetchProgress("0/…");
+    try {
+      const result = await prefetchSentences(lesson.pairs.map((pair) => pair.english), voices.en, (done, total) => setPrefetchProgress(`${done}/${total}`));
+      if (result.stoppedBy === "quota") setNotice(`Hết hạn mức miễn phí hôm nay. Đã tải ${result.fetched} câu, tiếp tục sau 00:00 UTC.`);
+      else if (result.stoppedBy === "error") setNotice(`Không tải hết được. Đã tải ${result.fetched} câu, thử lại sau.`);
+      else setNotice(result.fetched ? `Đã tải ${result.fetched} câu. Lần phát sau không tốn hạn mức.` : "Mọi câu của bài này đã được lưu sẵn.");
+    } catch (error) {
+      console.error("Could not prefetch the voice", error);
+      setNotice("Không tải được giọng. Kiểm tra cài đặt giọng đám mây.");
+    } finally {
+      setPrefetchProgress("");
+    }
+  }
 
   useEffect(() => {
     let alive = true;
@@ -113,6 +137,7 @@ function LessonCard({ lesson }: { lesson: Lesson }) {
           ? <button className="btn" onClick={stopSource}>Dừng bản gốc</button>
           : <button className="btn" onClick={() => void playSource()}>Nghe bản gốc</button>)}
         {hasAudio && <button className="btn" onClick={() => void removeAudio()}>Xóa âm thanh</button>}
+        {canPrefetch && <button className="btn" disabled={Boolean(prefetchProgress)} onClick={() => void prefetchVoice()}>{prefetchProgress ? `Đang tải giọng ${prefetchProgress}` : "Tải giọng cho cả bài"}</button>}
         <button className="btn" aria-expanded={editing} onClick={() => setEditing((value) => !value)}>{editing ? "Xong" : "Sửa"}</button>
         <button className="btn danger" onClick={() => deleteLesson(lesson)}>Xóa bài</button>
       </div>
@@ -146,22 +171,36 @@ function LessonCard({ lesson }: { lesson: Lesson }) {
 export default function LibraryPage() {
   const { store, setStore, setNotice, playing, playDifficult, stopPlayback, patchLesson } = useLessons();
   const importRef = useRef<HTMLInputElement>(null);
+  const [withRecordings, setWithRecordings] = useState(false);
+  const [withVoice, setWithVoice] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const difficult = useMemo(
     () => store.lessons.flatMap((lesson) => lesson.pairs.filter((pair) => pair.difficult).map((pair) => ({ lesson, pair }))),
     [store.lessons],
   );
 
+  async function exportBackup() {
+    setExporting(true);
+    try {
+      const { blob, filename } = await buildBackup(store, { recordings: withRecordings, voice: withVoice });
+      downloadBlob(blob, filename);
+    } catch (error) {
+      console.error("Could not build the backup", error);
+      setNotice("Không tạo được file sao lưu.");
+    } finally {
+      setExporting(false);
+    }
+  }
+
   async function importBackup(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (!file) return;
     try {
-      const parsed: unknown = JSON.parse(await file.text());
-      if (!isLessonStore(parsed)) {
-        setNotice("File sao lưu không hợp lệ. Không có bài nào được nhập.");
-        return;
-      }
-      setStore((current) => mergeImport(current, parsed));
-      setNotice(`Đã nhập ${parsed.lessons.length} bài. Bài trùng tên hoặc ID được giữ riêng.`);
+      const { store: merged, summary } = await readBackup(file, store);
+      setStore(() => merged);
+      const audio = summary.recordings || summary.voice ? ` Kèm ${summary.recordings} bản ghi và ${summary.voice} câu giọng đám mây.` : "";
+      const skipped = summary.skippedRecordings ? ` Bỏ ${summary.skippedRecordings} bản ghi vì bộ nhớ âm thanh đã đầy.` : "";
+      setNotice(`Đã nhập ${summary.lessons} bài. Bài trùng tên hoặc ID được giữ riêng.${audio}${skipped}`);
     } catch (error) {
       console.error("Could not import lesson backup", error);
       setNotice("File sao lưu không hợp lệ. Không có bài nào được nhập.");
@@ -176,8 +215,14 @@ export default function LibraryPage() {
       <div className="section-head"><h2>Bài đã lưu <span className="muted">{store.lessons.length}</span></h2></div>
       <div className="card-actions" style={{ marginTop: 0, marginBottom: 14 }}>
         <button className="btn" onClick={() => importRef.current?.click()}>Nhập bản sao lưu</button>
-        <button className="btn" disabled={!store.lessons.length} onClick={() => downloadJson(store, `kwankii-backup-${new Date().toISOString().slice(0, 10)}.json`)}>Xuất bài và tiến độ</button>
-        <input ref={importRef} data-testid="import-file" className="visually-hidden" type="file" accept="application/json,.json" onChange={importBackup} />
+        <button className="btn" disabled={!store.lessons.length || exporting} onClick={() => void exportBackup()}>Xuất bài và tiến độ</button>
+        <input ref={importRef} data-testid="import-file" className="visually-hidden" type="file" accept="application/json,.json,application/zip,.zip" onChange={importBackup} />
+      </div>
+
+      <div className="backup-options">
+        <label><input type="checkbox" checked={withRecordings} onChange={(event) => setWithRecordings(event.target.checked)} /> Kèm bản ghi âm của các bài</label>
+        <label><input type="checkbox" checked={withVoice} onChange={(event) => setWithVoice(event.target.checked)} /> Kèm giọng đám mây đã lưu</label>
+        <p className="hint">{withRecordings || withVoice ? "File sẽ là .zip và có thể rất nặng. Bản ghi có thể có bản quyền, chỉ dùng để sao lưu cho chính bạn." : "Chỉ xuất chữ và tiến độ (.json). Chọn ô trên để kèm âm thanh (.zip)."} Nhập được cả .json lẫn .zip.</p>
       </div>
 
       {store.lessons.length === 0

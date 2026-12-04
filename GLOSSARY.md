@@ -38,3 +38,21 @@ An optional English voice produced in the learner's own Cloudflare account, off 
 
 **Advanced feature guide**:
 A chat helper inside the app that answers the learner's questions and walks them through optional features.
+
+## Recordings
+
+**Recording**:
+Audio the learner captured from a browser tab or uploaded, kept on their device and linked to the lesson made from it.
+
+**Transcriber**:
+A source of text from speech audio, such as the browser's built-in speech recognition.
+
+**Source clip**:
+The approximate part of a recording that matches one sentence of the lesson.
+
+
+**Voice cache**:
+Cloud voice audio for sentences already spoken, kept on the device so that replaying them costs no quota.
+
+**Backup archive**:
+A zip file holding a lesson backup and, if the learner chose, their recordings and voice cache.

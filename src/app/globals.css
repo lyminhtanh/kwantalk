@@ -170,3 +170,5 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .live p { margin: 0 0 4px; }
 .btn.disabled { opacity: 0.45; cursor: not-allowed; pointer-events: none; }
 label.btn { display: inline-grid; align-items: center; cursor: pointer; }
+.backup-options { display: grid; gap: 6px; margin-bottom: 14px; font-size: 14px; }
+.backup-options label { display: flex; gap: 8px; align-items: center; }
