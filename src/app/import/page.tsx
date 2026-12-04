@@ -1,11 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { hasAudioStorage, MAX_TOTAL_BYTES, requestPersistence, saveAudio, totalAudioBytes } from "@/lib/audio-store";
+import { aiAvailable, REVIEW_MESSAGES, reviewLines, Suggestion } from "@/lib/ai-review";
+import { cleanPaste } from "@/lib/clean";
 import { findNonEnglish } from "@/lib/language";
 import { parseLines, SentencePair, uniqueTitle } from "@/lib/lessons";
 import { TimedSentence } from "@/lib/sentences";
+import { readCloudConfig } from "@/lib/speech";
 import { RecordingPanel, RecordingResult } from "./recording-panel";
 import { useLessons } from "../providers";
 
@@ -29,6 +32,16 @@ export default function ImportPage() {
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState("");
   const [nonEnglish, setNonEnglish] = useState<number[]>([]);
+  const [cleanNote, setCleanNote] = useState("");
+  const [aiOn, setAiOn] = useState(false);
+  const [suggestions, setSuggestions] = useState<Record<string, Suggestion>>({});
+  const [reviewing, setReviewing] = useState(false);
+  const [reviewNote, setReviewNote] = useState("");
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the cloud voice setting is only known on the client
+    setAiOn(aiAvailable(readCloudConfig()));
+  }, []);
   const [recording, setRecording] = useState<{ blob: Blob; durationMs: number; sentences: TimedSentence[] } | null>(null);
 
   function acceptRecording(result: RecordingResult) {
@@ -43,7 +56,18 @@ export default function ImportPage() {
   function preparePreview(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setNotice("");
-    const result = parseLines(input);
+    // Rule-based cleanup first: it drops headings and splits "English. Vietnamese." lines, with no model involved.
+    const cleaned = cleanPaste(input);
+    if (cleaned.text !== input) setInput(cleaned.text);
+    const parts = [
+      cleaned.summary.split ? `tách ${cleaned.summary.split} dòng thành câu Anh và nghĩa Việt` : "",
+      cleaned.summary.dropped.length ? `bỏ ${cleaned.summary.dropped.length} dòng tiêu đề (${cleaned.summary.dropped.map((line) => `“${line}”`).join(", ")})` : "",
+      cleaned.summary.vietnameseOnly ? `${cleaned.summary.vietnameseOnly} dòng chỉ có tiếng Việt, hãy kiểm tra` : "",
+    ].filter(Boolean);
+    setCleanNote(parts.length ? `Đã tự ${parts.join("; ")}.` : "");
+    setSuggestions({});
+    setReviewNote("");
+    const result = parseLines(cleaned.text);
     let pairs = result.pairs;
     if (recording && !result.errors.length) {
       if (pairs.length === recording.sentences.length) {
@@ -59,6 +83,36 @@ export default function ImportPage() {
     if (!pairs.length) return;
     void findNonEnglish(pairs.map((pair) => pair.english)).then(setNonEnglish);
     if (!result.errors.length && pairs.some((pair) => !pair.vietnamese.trim())) void translateMissing(pairs, true);
+  }
+
+  async function askAi() {
+    const config = readCloudConfig();
+    if (!aiAvailable(config)) return setAiOn(false);
+    setReviewing(true);
+    setReviewNote("");
+    const sent = previewPairs;
+    const outcome = await reviewLines(config, sent.map((pair, index) => ({ id: index, en: pair.english, vi: pair.vietnamese })));
+    const found: Record<string, Suggestion> = {};
+    for (const suggestion of outcome.suggestions) found[sent[suggestion.id].id] = suggestion;
+    setSuggestions(found);
+    if (outcome.status !== "ok") setReviewNote(REVIEW_MESSAGES[outcome.status]);
+    else if (!outcome.suggestions.length) setReviewNote(`AI đã kiểm tra ${outcome.checked} câu và không thấy gì cần sửa.`);
+    else setReviewNote(`AI gợi ý sửa ${outcome.suggestions.length}/${outcome.checked} câu. Bạn quyết định từng câu.`);
+    setReviewing(false);
+  }
+
+  function applySuggestions(ids: string[]) {
+    setPreviewPairs((pairs) => pairs.flatMap((pair) => {
+      const suggestion = suggestions[pair.id];
+      if (!suggestion || !ids.includes(pair.id)) return [pair];
+      if (!suggestion.en && !suggestion.vi) return []; // not a sentence: the suggestion is to drop it
+      return [{ ...pair, english: suggestion.en || pair.english, vietnamese: suggestion.vi || pair.vietnamese }];
+    }));
+    setSuggestions((current) => Object.fromEntries(Object.entries(current).filter(([id]) => !ids.includes(id))));
+  }
+
+  function keepAsIs(id: string) {
+    setSuggestions((current) => Object.fromEntries(Object.entries(current).filter(([key]) => key !== id)));
   }
 
   function updatePair(index: number, patch: Partial<SentencePair>) {
@@ -184,7 +238,13 @@ export default function ImportPage() {
           <div className="section-head">
             <h2>Kiểm tra bản dịch</h2>
             {previewPairs.some((pair) => !pair.vietnamese.trim()) && <button className="btn" disabled={busy} onClick={() => void translateMissing()}>{busy ? "Đang dịch…" : "Dịch câu còn thiếu"}</button>}
+            {aiOn && previewPairs.length > 0 && <button className="btn" disabled={reviewing || busy} onClick={() => void askAi()}>{reviewing ? "AI đang kiểm tra…" : "Nhờ AI kiểm tra"}</button>}
           </div>
+          {cleanNote && <p className="progress-note" role="status" data-testid="clean-note">{cleanNote}</p>}
+          {reviewNote && <p className="progress-note" role="status" data-testid="review-note">{reviewNote}</p>}
+          {Object.keys(suggestions).length > 1 && (
+            <button className="btn primary" onClick={() => applySuggestions(Object.keys(suggestions))}>Dùng tất cả gợi ý ({Object.keys(suggestions).length})</button>
+          )}
           <p className="section-sub">{previewPairs.length} câu hợp lệ · sửa bản dịch trước khi lưu</p>
           {progress && <p className="progress-note" role="status">{progress}</p>}
           {nonEnglish.length > 0 && (
@@ -201,6 +261,23 @@ export default function ImportPage() {
                 <input aria-label={`Nghĩa tiếng Việt ${index + 1}`} value={pair.vietnamese} onChange={(event) => updatePair(index, { vietnamese: event.target.value })} placeholder="Bản dịch tiếng Việt" />
               </div>
               <span />
+              {suggestions[pair.id] && (
+                <div className="suggestion" data-testid={`suggestion-${index + 1}`}>
+                  <p><strong>AI gợi ý:</strong> {suggestions[pair.id].reason || "Nên sửa câu này."}</p>
+                  {suggestions[pair.id].en || suggestions[pair.id].vi
+                    ? (
+                      <>
+                        {suggestions[pair.id].en && suggestions[pair.id].en !== pair.english && <p>EN: {suggestions[pair.id].en}</p>}
+                        {suggestions[pair.id].vi && suggestions[pair.id].vi !== pair.vietnamese && <p>VI: {suggestions[pair.id].vi}</p>}
+                      </>
+                    )
+                    : <p>Dòng này không phải một câu học.</p>}
+                  <div className="card-actions">
+                    <button className="btn primary" onClick={() => applySuggestions([pair.id])}>{suggestions[pair.id].en || suggestions[pair.id].vi ? "Dùng gợi ý" : "Bỏ dòng này"}</button>
+                    <button className="btn" onClick={() => keepAsIs(pair.id)}>Giữ nguyên</button>
+                  </div>
+                </div>
+              )}
             </div>
           ))}
           {blocker && <p className="progress-note">{blocker}</p>}

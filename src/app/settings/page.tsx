@@ -273,7 +273,7 @@ function CloudVoiceSettings({ onChange }: { onChange: (config: CloudConfig) => v
   return (
     <>
       <div className="section-head"><h2>Giọng đám mây (tùy chọn)</h2></div>
-      <p className="section-sub">Giọng tiếng Anh tự nhiên hơn, chạy trong tài khoản Cloudflare miễn phí của chính bạn. Khi bật, các câu tiếng Anh được gửi tới Worker của bạn. Tiếng Việt vẫn dùng giọng trình duyệt.</p>
+      <p className="section-sub">Giọng tiếng Anh tự nhiên hơn, chạy trong tài khoản Cloudflare miễn phí của chính bạn. Khi bật, các câu tiếng Anh được gửi tới Worker của bạn để đọc. Tiếng Việt vẫn dùng giọng trình duyệt. Bật giọng đám mây cũng mở nút “Nhờ AI kiểm tra” ở tab Nhập, và khi bạn dùng nút đó, cả phần bạn dán (kể cả tiếng Việt) được gửi tới Worker của bạn.</p>
       <p className="section-sub">
         <Link href="/cloud-voice">Xem hướng dẫn cài (macOS)</Link>{" · "}
         <button className="link-btn" onClick={() => window.dispatchEvent(new CustomEvent(GUIDE_EVENT, { detail: { query: "cài giọng đám mây" } }))}>Hỏi trợ lý cách cài</button>

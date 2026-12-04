@@ -1,5 +1,6 @@
 import { expect, Page, test } from "@playwright/test";
 import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 /** Stub speech and Translator at the browser boundary. Speech completes instantly; log is on window.__spoken. */
 async function stubBrowser(page: Page, opts: { translator?: boolean; translatorAvailability?: string } = { translator: true }) {
@@ -1246,4 +1247,153 @@ test("the screen stays on during practice and recording, sharing one lock", asyn
   await expect.poll(() => lockState(page)).toEqual(["released", "held"]);
   await page.getByRole("button", { name: /^Dừng/ }).click();
   await expect.poll(() => lockState(page)).toEqual(["released", "released"]);
+});
+
+// Pasted from a real JP Tutor Discord message: a heading, then English and Vietnamese run together.
+const DISCORD_PASTE = readFileSync(join(__dirname, "fixtures", "discord-paste.txt"), "utf8").trim();
+
+type ReviewState = { calls: { lines: { id: number; en: string; vi: string }[] }[]; status: number; results: unknown[] };
+
+/** A fake Worker that answers the AI review route from `state`. */
+async function fakeReviewWorker(page: Page, state: ReviewState) {
+  await page.route("https://voice.test/**", async (route) => {
+    const request = route.request();
+    const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
+    if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    if (request.url().endsWith("/health")) return route.fulfill({ status: 200, headers: cors, body: JSON.stringify({ ok: true, features: ["tts", "ai-review"] }) });
+    if (request.url().endsWith("/ai/review")) {
+      state.calls.push(request.postDataJSON() as ReviewState["calls"][number]);
+      if (state.status !== 200) return route.fulfill({ status: state.status, headers: cors, body: "{}" });
+      return route.fulfill({ status: 200, headers: { ...cors, "content-type": "application/json" }, body: JSON.stringify({ results: state.results }) });
+    }
+    return route.fulfill({ status: 200, headers: { ...cors, "content-type": "audio/mpeg" }, body: "MP3" });
+  });
+}
+
+async function turnOnCloud(page: Page) {
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  await page.getByLabel("Địa chỉ Worker").fill("https://voice.test");
+  await page.getByLabel("App key").fill("secret-key");
+  await page.getByLabel("Bật giọng đám mây").check();
+}
+
+test("pasting the Discord lesson is split and cleaned by rules alone, with no AI button when the cloud voice is off", async ({ page }) => {
+  await stubBrowser(page, { translator: false });
+  await page.goto("/import");
+  await page.waitForLoadState("networkidle");
+  await page.locator("#lesson-title").fill("Breakfast");
+  await page.getByLabel("Câu cần học").fill(DISCORD_PASTE);
+  await page.getByRole("button", { name: /Xem và kiểm tra câu/ }).click();
+
+  await expect(page.getByTestId("clean-note")).toContainText("tách 10 dòng");
+  await expect(page.getByTestId("clean-note")).toContainText("bỏ 1 dòng tiêu đề");
+  await expect(page.getByTestId("clean-note")).toContainText("Các câu nổi bật");
+  await expect(page.getByLabel("Câu tiếng Anh 1", { exact: true })).toHaveValue("And you might soon be hungry as well because we're going to talk about breakfast.");
+  await expect(page.getByLabel("Nghĩa tiếng Việt 1", { exact: true })).toHaveValue("Và bạn có thể sẽ sớm thấy đói vì chúng ta chuẩn bị nói về bữa sáng.");
+  await expect(page.getByLabel("Nghĩa tiếng Việt 6", { exact: true })).toHaveValue("Trao đổi chất là từ chỉ các quá trình hóa học trong cơ thể bạn.");
+  await expect(page.getByLabel(/^Câu tiếng Anh \d+$/)).toHaveCount(10);
+  await expect(save(page)).toBeEnabled();
+  // the pasted text now shows what was read, so line numbers in messages match what the learner sees
+  expect((await page.getByLabel("Câu cần học").inputValue()).split("\n")).toHaveLength(10);
+  await expect(page.getByRole("button", { name: "Nhờ AI kiểm tra" })).toHaveCount(0);
+});
+
+test("AI review shows suggestions only for lines that need a fix, applied or kept one by one, and never changes anything by itself", async ({ page }) => {
+  await stubBrowser(page, { translator: false });
+  const state: ReviewState = {
+    calls: [], status: 200,
+    results: [
+      { id: 0, ok: true },
+      { id: 1, ok: false, en: "I am very hungry.", vi: "Tôi rất đói.", reason: "Sai ngữ pháp tiếng Anh." },
+      { id: 2, ok: false, en: "", vi: "", reason: "Đây là tiêu đề, không phải câu." },
+      { id: 3, ok: false, en: "", vi: "Chúc ngủ ngon.", reason: "Thiếu bản dịch." },
+      { id: 4, ok: false, en: "Welcome.", vi: "Chào mừng.", reason: "Bản dịch sai nghĩa." },
+    ],
+  };
+  await fakeReviewWorker(page, state);
+  await turnOnCloud(page);
+  await createLesson(page, "Review", "Good morning. | Chào buổi sáng.\nI very hungry. | Tôi rất đói.\nKey sentences | Câu chính\nGood night.\nWelcome. | Tạm biệt.");
+  await expect(page.getByRole("button", { name: "Nhờ AI kiểm tra" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Nhờ AI kiểm tra" }).click();
+  await expect(page.getByTestId("review-note")).toContainText("gợi ý sửa 4/5 câu");
+  expect(state.calls).toHaveLength(1);
+  expect(state.calls[0].lines.map((line) => line.id)).toEqual([0, 1, 2, 3, 4]);
+  await expect(page.getByTestId("suggestion-1")).toHaveCount(0);
+  await expect(page.getByLabel("Câu tiếng Anh 2")).toHaveValue("I very hungry."); // nothing changed yet
+
+  // apply one
+  await expect(page.getByTestId("suggestion-2")).toContainText("Sai ngữ pháp");
+  await expect(page.getByTestId("suggestion-2")).toContainText("EN: I am very hungry.");
+  await page.getByTestId("suggestion-2").getByRole("button", { name: "Dùng gợi ý" }).click();
+  await expect(page.getByLabel("Câu tiếng Anh 2")).toHaveValue("I am very hungry.");
+  await expect(page.getByTestId("suggestion-2")).toHaveCount(0);
+
+  // keep one as it is
+  await page.getByTestId("suggestion-5").getByRole("button", { name: "Giữ nguyên" }).click();
+  await expect(page.getByLabel("Nghĩa tiếng Việt 5")).toHaveValue("Tạm biệt.");
+  await expect(page.getByTestId("suggestion-5")).toHaveCount(0);
+
+  // a line that is not a sentence is dropped only when the learner says so; the missing translation is filled in
+  await expect(page.getByTestId("suggestion-3")).toContainText("không phải một câu học");
+  await expect(page.getByTestId("suggestion-4")).toContainText("VI: Chúc ngủ ngon.");
+  await page.getByRole("button", { name: /Dùng tất cả gợi ý \(2\)/ }).click();
+  await expect(page.getByLabel(/^Câu tiếng Anh \d+$/)).toHaveCount(4);
+  await expect(page.getByLabel("Câu tiếng Anh 3")).toHaveValue("Good night.");
+  await expect(page.getByLabel("Nghĩa tiếng Việt 3")).toHaveValue("Chúc ngủ ngon.");
+  await expect(save(page)).toBeEnabled();
+});
+
+test("AI review explains each way it can fail, and turns the button off when the cloud voice is off", async ({ page }) => {
+  await stubBrowser(page);
+  const state: ReviewState = { calls: [], status: 404, results: [] };
+  await fakeReviewWorker(page, state);
+  await turnOnCloud(page);
+  await createLesson(page, "Fail", "Good morning. | Chào buổi sáng.");
+  const ask = () => page.getByRole("button", { name: "Nhờ AI kiểm tra" }).click();
+
+  await ask();
+  await expect(page.getByTestId("review-note")).toContainText("cần cập nhật");
+  state.status = 429;
+  await ask();
+  await expect(page.getByTestId("review-note")).toContainText("Hết hạn mức AI");
+  state.status = 401;
+  await ask();
+  await expect(page.getByTestId("review-note")).toContainText("App key không đúng");
+  state.status = 502;
+  await ask();
+  await expect(page.getByTestId("review-note")).toContainText("chưa kiểm tra được");
+  state.status = 200;
+  state.results = [{ id: 0, ok: true }];
+  await ask();
+  await expect(page.getByTestId("review-note")).toContainText("không thấy gì cần sửa");
+
+  // a bad answer is ignored: ids that were not sent, and fields of the wrong kind
+  state.results = [{ id: 9, ok: false, en: "x" }, { id: 0, ok: "no" }, "junk"];
+  await ask();
+  await expect(page.getByTestId("review-note")).toContainText("không thấy gì cần sửa");
+  await expect(page.getByTestId(/^suggestion-/)).toHaveCount(0);
+
+  // turn the cloud voice off: the button is gone
+  await gotoTab(page, "Cài đặt");
+  await page.getByLabel("Bật giọng đám mây").uncheck();
+  await gotoTab(page, "Nhập");
+  await page.locator("#lesson-title").fill("Again");
+  await page.getByLabel("Câu cần học").fill("Good morning. | Chào buổi sáng.");
+  await page.getByRole("button", { name: /Xem và kiểm tra câu/ }).click();
+  await expect(page.getByRole("button", { name: "Nhờ AI kiểm tra" })).toHaveCount(0);
+});
+
+test("AI review sends long pastes in several calls of at most 30 lines", async ({ page }) => {
+  await stubBrowser(page);
+  const state: ReviewState = { calls: [], status: 200, results: [] };
+  await fakeReviewWorker(page, state);
+  await turnOnCloud(page);
+  const lines = Array.from({ length: 65 }, (_, index) => `Sentence number ${index + 1}. | Câu số ${index + 1}.`).join("\n");
+  await createLesson(page, "Long", lines);
+  await page.getByRole("button", { name: "Nhờ AI kiểm tra" }).click();
+  await expect(page.getByTestId("review-note")).toContainText("kiểm tra 65 câu");
+  expect(state.calls.map((call) => call.lines.length)).toEqual([30, 30, 5]);
+  expect(state.calls.flatMap((call) => call.lines.map((line) => line.id))).toEqual(Array.from({ length: 65 }, (_, index) => index));
 });

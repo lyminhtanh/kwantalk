@@ -189,3 +189,5 @@ label.btn { display: inline-grid; align-items: center; cursor: pointer; }
 .practice-body, .practice-done { display: grid; gap: 12px; padding: 12px 4px; }
 .practice-prompt { font-size: 24px; line-height: 1.3; }
 .practice-answer { font-size: 20px; font-weight: 700; color: var(--green); }
+.suggestion { grid-column: 1 / -1; margin-top: 6px; padding: 10px 12px; border-radius: 12px; background: var(--hl-bg); color: var(--hl-ink); font-size: 14px; }
+.suggestion p { margin: 2px 0; }

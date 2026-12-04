@@ -1,5 +1,34 @@
 [
   {
+    "id": "ai-review",
+    "title": "Nhờ AI kiểm tra và sửa câu đã dán",
+    "keywords": [
+      "ai",
+      "trí tuệ nhân tạo",
+      "kiểm tra",
+      "sửa câu",
+      "câu sai",
+      "câu lạ",
+      "dịch sai",
+      "gợi ý",
+      "dán",
+      "tách câu",
+      "tiêu đề",
+      "discord"
+    ],
+    "actions": [
+      {
+        "label": "Mở tab Nhập",
+        "href": "/import"
+      },
+      {
+        "label": "Mở Cài đặt giọng đám mây",
+        "href": "/settings"
+      }
+    ],
+    "body": "Khi bạn dán nội dung có câu sai hoặc lạ, AI có thể xem lại và gợi ý sửa. Nút này chỉ hiện khi bạn đã bật giọng đám mây và cài Worker.\n1. Ở tab Nhập, dán nội dung và bấm Xem và kiểm tra câu. App tự tách câu Anh và câu Việt nằm chung một dòng, và bỏ dòng tiêu đề, không cần AI.\n2. Bấm Nhờ AI kiểm tra. AI xem từng câu: tiếng Anh có tự nhiên không, bản dịch có đúng nghĩa không, dòng nào không phải câu học.\n3. Với mỗi gợi ý, bấm Dùng gợi ý hoặc Giữ nguyên. Có nút Dùng tất cả gợi ý. AI không tự đổi gì.\nCâu bạn dán, kể cả tiếng Việt, được gửi tới Worker của chính bạn khi dùng AI. Mỗi lần kiểm tra khoảng 10 câu tốn dưới 1% hạn mức miễn phí mỗi ngày. Nếu app báo Worker cần cập nhật, hãy chạy lại script cài giọng đám mây một lần. Địa chỉ và app key giữ nguyên."
+  },
+  {
     "id": "backup",
     "title": "Sao lưu và chuyển bài sang máy khác",
     "keywords": [
@@ -108,7 +137,7 @@
         "href": "/my-lessons"
       }
     ],
-    "body": "1. Vào tab Nhập, đặt tên bài và dán mỗi câu tiếng Anh một dòng.\n2. Muốn tự nhập nghĩa, viết dạng English | Tiếng Việt trên cùng dòng.\n3. Bấm Xem và kiểm tra câu. Dòng sai được báo theo số dòng.\n4. Nếu Chrome đã có sẵn gói dịch, nghĩa tiếng Việt tự điền vào. Chưa có gói thì bấm Dịch câu còn thiếu để tải và dịch. Sửa nghĩa nếu cần, rồi bấm Lưu bài học. App cũng nhắc khi một câu có vẻ không phải tiếng Anh.\nDịch tự động cần Chrome có Translator API và địa chỉ HTTPS. Nếu không có, hãy gõ nghĩa tiếng Việt bằng tay. Bài đã lưu nằm ở tab Thư viện, nơi bạn phát cả bài, sửa câu, đánh dấu câu khó hoặc xóa bài."
+    "body": "1. Vào tab Nhập, đặt tên bài và dán mỗi câu tiếng Anh một dòng.\n2. Muốn tự nhập nghĩa, viết dạng English | Tiếng Việt trên cùng dòng.\n3. Bấm Xem và kiểm tra câu. Dòng sai được báo theo số dòng.\n4. Nếu Chrome đã có sẵn gói dịch, nghĩa tiếng Việt tự điền vào. Chưa có gói thì bấm Dịch câu còn thiếu để tải và dịch. Sửa nghĩa nếu cần, rồi bấm Lưu bài học. App cũng nhắc khi một câu có vẻ không phải tiếng Anh.\nDán cả đoạn lấy từ Discord (câu Anh và câu Việt nằm chung một dòng, có dòng tiêu đề) cũng được: app tự tách và bỏ dòng tiêu đề. Dịch tự động cần Chrome có Translator API và địa chỉ HTTPS. Nếu không có, hãy gõ nghĩa tiếng Việt bằng tay. Bài đã lưu nằm ở tab Thư viện, nơi bạn phát cả bài, sửa câu, đánh dấu câu khó hoặc xóa bài."
   },
   {
     "id": "install-pwa",
