@@ -1,0 +1,16 @@
+name = "kwankii-directory"
+main = "index.js"
+compatibility_date = "2026-01-01"
+
+# Public contact address shown at /about so a rights holder knows where to write. Empty until you set it.
+[vars]
+CONTACT = ""
+
+[[d1_databases]]
+binding = "DB"
+database_name = "kwankii-directory"
+database_id = "REPLACE_WITH_ID_FROM_wrangler_d1_create"
+
+# Daily resync of every registered feed.
+[triggers]
+crons = ["17 3 * * *"]
