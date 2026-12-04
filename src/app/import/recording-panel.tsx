@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { captureTabAudio, FileSource, MAX_RECORDING_MS, recordTrack, trackFromFile } from "@/lib/capture";
 import { toTimedSentences, TimedSentence } from "@/lib/sentences";
+import { useKeepAwake } from "../use-keep-awake";
 import { Availability, Segment, TRANSCRIBERS, TranscribeSession } from "@/lib/transcribe";
 
 export type RecordingResult = { sentences: TimedSentence[]; blob: Blob; durationMs: number; title: string };
@@ -25,6 +26,7 @@ export function RecordingPanel({ onResult }: { onResult: (result: RecordingResul
   const [availability, setAvailability] = useState<Availability | "checking">("checking");
   const [networkOk, setNetworkOk] = useState(false);
   const [running, setRunning] = useState(false);
+  useKeepAwake(running);
   const [elapsed, setElapsed] = useState(0);
   const [live, setLive] = useState<string[]>([]);
   const [interim, setInterim] = useState("");

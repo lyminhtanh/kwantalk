@@ -220,6 +220,28 @@
     "body": "Ở đầu tab Học có thẻ Hôm nay ôn N câu. Hàng ôn gồm câu khó, câu nói chưa đúng và câu đến hạn theo lịch.\n1. Bấm Bắt đầu ôn. Mỗi lượt tối đa 10 câu.\n2. App đọc câu tiếng Việt. Nếu đã bật Chế độ nói, bạn nói câu tiếng Anh, sai thì được thử lại tối đa 3 lần, rồi app đọc câu mẫu.\n3. Nếu chưa bật Chế độ nói, bạn nói thầm rồi bấm Xem đáp án, nghe câu mẫu và tự chấm bằng Nhớ hoặc Chưa nhớ.\nCâu đúng quay lại sau 1 ngày, rồi 3, 7 và 14 ngày. Câu sai quay lại sau 1 ngày. Đánh dấu một câu là khó thì nó vào hàng ôn ngay. Nói câu trong lúc phát bài bằng Chế độ nói cũng được tính là một lần ôn."
   },
   {
+    "id": "screen-on",
+    "title": "Giữ màn hình sáng khi học",
+    "keywords": [
+      "màn hình",
+      "màn hình sáng",
+      "tắt màn hình",
+      "khóa màn hình",
+      "pin",
+      "wake lock",
+      "tự tắt",
+      "ngủ",
+      "sáng"
+    ],
+    "actions": [
+      {
+        "label": "Mở Cài đặt màn hình",
+        "href": "/settings"
+      }
+    ],
+    "body": "Khi phát bài, ôn tập hoặc ghi âm, app giữ màn hình sáng để giọng đọc và mic không bị ngắt khi màn hình tự tắt. Việc này tốn thêm pin.\n1. Vào Cài đặt, mục Màn hình.\n2. Tắt Giữ màn hình sáng khi đang học nếu bạn muốn màn hình tự tắt như bình thường.\nKhi bạn chuyển sang tab hoặc app khác rồi quay lại, app tự giữ lại màn hình sáng. Trình duyệt không hỗ trợ thì mục này bị khóa."
+  },
+  {
     "id": "speaking-mode",
     "title": "Chế độ nói, kiểm tra bạn nói lại",
     "keywords": [

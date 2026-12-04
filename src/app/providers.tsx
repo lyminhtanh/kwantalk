@@ -3,6 +3,7 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { listen, Listening } from "@/lib/listen";
 import { Attempt, scoreAttempt } from "@/lib/score";
+import { useHoldAwake } from "@/lib/use-hold-awake";
 import { syncMediaSession } from "@/lib/media-session";
 import { deleteAudio } from "@/lib/audio-store";
 import { stopSourceAudio } from "@/lib/source-audio";
@@ -40,6 +41,8 @@ type Api = {
   rate: number;
   setRate: (value: number) => void;
   speechSupported: boolean;
+  keepAwake: boolean;
+  setKeepAwake: (value: boolean) => void;
   speaking: SpeakingMode;
   setSpeaking: (mode: SpeakingMode) => void;
   attempt: AttemptView | null;
@@ -83,6 +86,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const [speechSupported, setSpeechSupported] = useState(true);
   const [voices, setVoices] = useState<VoicePrefs>({});
   const [speaking, setSpeaking] = useState<SpeakingMode>("off");
+  const [keepAwake, setKeepAwake] = useState(true);
   const [attempt, setAttempt] = useState<AttemptView | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null);
   const speakingRef = useRef<SpeakingMode>("off");
@@ -124,9 +128,10 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         if (isLessonStore(parsed)) setStoreState(parsed);
         else setNotice("Dữ liệu đã lưu không đúng dạng. Hãy nhập file sao lưu.");
       }
-      const settings = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null") as { pauseScale?: number; rate?: number; speaking?: SpeakingMode } | null;
+      const settings = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null") as { pauseScale?: number; rate?: number; speaking?: SpeakingMode; keepAwake?: boolean } | null;
       if (settings?.pauseScale && settings.pauseScale >= 0.1 && settings.pauseScale <= 3) setPauseScale(settings.pauseScale);
       if (settings?.rate && (RATES as readonly number[]).includes(settings.rate)) setRate(settings.rate);
+      if (settings?.keepAwake === false) setKeepAwake(false);
       if (settings?.speaking === "local" || settings?.speaking === "network") setSpeaking(settings.speaking);
     } catch (error) {
       console.error("Could not read saved data", error);
@@ -153,11 +158,11 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!hydrated) return;
     try {
-      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ pauseScale, rate, speaking }));
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ pauseScale, rate, speaking, keepAwake }));
     } catch (error) {
       console.error("Could not save settings", error);
     }
-  }, [pauseScale, rate, speaking, hydrated]);
+  }, [pauseScale, rate, speaking, keepAwake, hydrated]);
 
   useEffect(() => {
     if (!notice) return;
@@ -356,6 +361,8 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     setRemoved((value) => (value?.lessonId === lesson.id ? null : value));
   }, [stopPlayback]);
 
+  useHoldAwake(playing !== null && keepAwake);
+
   useEffect(() => {
     const lesson = store.lessons.find((item) => item.id === activeId);
     const isPlaying = playing?.kind === "lesson" && playing.lessonId === activeId;
@@ -378,7 +385,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
 
   const value: Api = {
     store, hydrated, setStore, patchLesson, notice, setNotice, removed, removePair, undoRemove, deleteLesson,
-    playing, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, rate, setRate, speechSupported, speaking, setSpeaking, attempt, summary, voices, setVoice, speakText,
+    playing, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, rate, setRate, speechSupported, keepAwake, setKeepAwake, speaking, setSpeaking, attempt, summary, voices, setVoice, speakText,
     playLesson, openLesson, stopPlayback, goTo, skip, playOne, playDifficult,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

@@ -7,6 +7,7 @@ import { reviewQueue, SESSION_SIZE } from "@/lib/review";
 import { Attempt, scoreAttempt } from "@/lib/score";
 import { ENGINES } from "@/lib/speech";
 import { useLessons } from "./providers";
+import { useKeepAwake } from "./use-keep-awake";
 
 const MAX_TRIES = 3;
 const LISTEN_MS = 6000;
@@ -66,6 +67,7 @@ function PracticeSession({ onClose }: { onClose: () => void }) {
   const [last, setLast] = useState<Attempt | null>(null);
   const [tally, setTally] = useState({ correct: 0, total: 0 });
   const [selfGrade, setSelfGrade] = useState(speaking === "off");
+  useKeepAwake(true);
   const run = useRef(0);
   const ear = useRef<Listening | null>(null);
   const storeRef = useRef(store);

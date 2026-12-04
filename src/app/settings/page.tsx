@@ -123,6 +123,24 @@ function SpeakingSettings() {
   );
 }
 
+function KeepAwakeSetting() {
+  const { keepAwake, setKeepAwake } = useLessons();
+  const [supported, setSupported] = useState(true);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- browser capability is only known on the client
+    setSupported("wakeLock" in navigator);
+  }, []);
+  return (
+    <>
+      <div className="setting-row">
+        <label htmlFor="keep-awake">Giữ màn hình sáng khi đang học</label>
+        <input id="keep-awake" type="checkbox" checked={keepAwake} disabled={!supported} onChange={(event) => setKeepAwake(event.target.checked)} />
+      </div>
+      <p className="section-sub">{supported ? "Áp dụng khi phát bài, ôn tập hoặc ghi âm. Tốn thêm pin, tắt đi nếu bạn thấy hao." : "Trình duyệt này không hỗ trợ giữ màn hình sáng."}</p>
+    </>
+  );
+}
+
 function FeedSettings() {
   const [sources, setSources] = useState<FeedSource[]>([]);
   const { setNotice } = useLessons();
@@ -351,6 +369,9 @@ export default function SettingsPage() {
       <SpeakingSettings />
 
       <CloudVoiceSettings onChange={(config) => setCloudOn(config.enabled)} />
+
+      <div className="section-head"><h2>Màn hình</h2></div>
+      <KeepAwakeSetting />
 
       <div className="section-head"><h2>Cài như ứng dụng</h2></div>
       <p className="section-sub">Trên Chrome Android: menu ⋮ → “Cài đặt ứng dụng”. Trên iPhone: Chia sẻ → “Thêm vào Màn hình chính”.</p>

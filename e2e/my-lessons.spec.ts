@@ -1161,3 +1161,89 @@ test("feed: imported lessons keep their source in a backup, so a restore does no
   await expect(page.getByText("Bài đã lưu 1")).toBeVisible();
   await expect(page.getByTestId("feed-item-job-9")).toHaveCount(0);
 });
+
+/** A fake Screen Wake Lock that counts requests and lets the test drop the lock like a hidden tab would. */
+async function stubWakeLock(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>;
+    const locks: { released: boolean; listeners: (() => void)[] }[] = [];
+    w.__locks = locks;
+    Object.defineProperty(navigator, "wakeLock", {
+      configurable: true,
+      value: {
+        request: async () => {
+          const lock = { released: false, listeners: [] as (() => void)[] };
+          locks.push(lock);
+          return {
+            addEventListener: (_: string, listener: () => void) => lock.listeners.push(listener),
+            release: async () => {
+              lock.released = true;
+              lock.listeners.forEach((listener) => listener());
+            },
+          };
+        },
+      },
+    });
+  });
+}
+
+const lockState = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __locks: { released: boolean }[] }).__locks.map((lock) => (lock.released ? "released" : "held")));
+
+test("the screen stays on while a lesson plays, is let go afterwards, comes back with the tab, and can be turned off", async ({ page }) => {
+  await stubBrowser(page);
+  await stubWakeLock(page);
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  await page.getByLabel("Hệ số nghỉ").fill("1");
+  await createLesson(page, "Awake", "One. | Một.\nTwo. | Hai.\nThree. | Ba.");
+  await save(page).click();
+  expect(await lockState(page)).toEqual([]);
+
+  await gotoTab(page, "Thư viện");
+  await page.getByTestId("lesson-Awake").getByRole("button", { name: /Phát cả bài/ }).click();
+  await expect.poll(() => lockState(page)).toEqual(["held"]);
+
+  // the browser drops the lock when the tab is hidden; coming back takes it again
+  await page.evaluate(async () => {
+    const w = window as unknown as { __locks: { released: boolean; listeners: (() => void)[] }[] };
+    w.__locks[0].released = true;
+    w.__locks[0].listeners.forEach((listener) => listener());
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect.poll(() => lockState(page)).toEqual(["released", "held"]);
+
+  await page.getByRole("dialog").getByRole("button", { name: "Tạm dừng" }).click();
+  await expect.poll(() => lockState(page)).toEqual(["released", "released"]);
+
+  // turned off in Settings: no new lock
+  await page.getByRole("dialog").getByRole("button", { name: "Đóng" }).click();
+  await gotoTab(page, "Cài đặt");
+  await page.getByLabel("Giữ màn hình sáng khi đang học").uncheck();
+  await gotoTab(page, "Thư viện");
+  await page.getByTestId("lesson-Awake").getByRole("button", { name: /Tiếp tục|Phát cả bài|Học lại/ }).click();
+  await page.waitForTimeout(500);
+  expect((await lockState(page)).length).toBe(2);
+});
+
+test("the screen stays on during practice and recording, sharing one lock", async ({ page }) => {
+  await speakingSetup(page, []);
+  await stubWakeLock(page);
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  await createLesson(page, "Hold", "Good night. | Chúc ngủ ngon.");
+  await save(page).click();
+  await gotoTab(page, "Thư viện");
+  await markDifficult(page, "Hold", 1);
+  await gotoTab(page, "Học");
+  await page.getByRole("button", { name: "Bắt đầu ôn" }).click();
+  await expect.poll(() => lockState(page)).toEqual(["held"]);
+  await page.getByRole("dialog", { name: "Ôn tập" }).getByRole("button", { name: "Đóng ôn tập" }).click();
+  await expect.poll(() => lockState(page)).toEqual(["released"]);
+
+  await gotoTab(page, "Nhập");
+  await page.getByRole("button", { name: "Ghi âm từ tab" }).click();
+  await expect.poll(() => lockState(page)).toEqual(["released", "held"]);
+  await page.getByRole("button", { name: /^Dừng/ }).click();
+  await expect.poll(() => lockState(page)).toEqual(["released", "released"]);
+});
