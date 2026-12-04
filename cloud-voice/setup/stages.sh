@@ -9,6 +9,17 @@ WORKER_SHA256="__WORKER_SHA256__"
 WORK_DIR="${KWANKII_DIR:-$HOME/.kwankii-cloud-voice}"
 WORKER_NAME="kwankii-cloud-voice"
 
+MIN_NODE="22.12.0"
+
+# node_ok succeeds when node and npx exist and node is at least MIN_NODE.
+node_ok() {
+  command -v node >/dev/null 2>&1 && command -v npx >/dev/null 2>&1 || return 1
+  local have first
+  have=$(node -p 'process.versions.node' 2>/dev/null) || return 1
+  first=$(printf '%s\n%s\n' "$MIN_NODE" "$have" | sort -t. -k1,1n -k2,2n -k3,3n | head -n1)
+  [[ "$first" == "$MIN_NODE" ]]
+}
+
 run_wizard() {
 
 TOTAL_STAGES=7
@@ -22,16 +33,25 @@ say "It reads English sentences and returns audio. Nothing is shared with us."
 command -v curl >/dev/null 2>&1 || { warn "curl is missing"; exit 1; }
 command -v shasum >/dev/null 2>&1 || { warn "shasum is missing"; exit 1; }
 command -v openssl >/dev/null 2>&1 || { warn "openssl is missing"; exit 1; }
-if ! command -v node >/dev/null 2>&1 || ! command -v npx >/dev/null 2>&1; then
-  warn "Node.js is not installed. Wrangler (Cloudflare's tool) needs it."
+if ! node_ok; then
+  if command -v node >/dev/null 2>&1; then
+    warn "Node.js $(node --version) is too old. Wrangler (Cloudflare's tool) needs $MIN_NODE or newer."
+  else
+    warn "Node.js is not installed. Wrangler (Cloudflare's tool) needs $MIN_NODE or newer."
+  fi
   if command -v brew >/dev/null 2>&1; then
-    confirm "Install Node.js with Homebrew now (brew install node)?" || { warn "stopped by you"; exit 1; }
-    brew install node
+    say "Homebrew installs Node 22 next to your current Node. Your other projects keep their version."
+    confirm "Install Node 22 with Homebrew now (brew install node@22)?" || { warn "stopped by you"; exit 1; }
+    brew install node@22
+    # node@22 is keg-only, so put it first on PATH for this script only.
+    export PATH="$(brew --prefix node@22)/bin:$PATH"
+    hash -r
   else
     open_url "https://nodejs.org/en/download"
-    warn "Install Node.js from that page, then run this script again."
+    warn "Install Node.js 22 or newer from that page, open a new Terminal, then run this script again."
     exit 1
   fi
+  node_ok || { warn "Still on Node $(node --version 2>/dev/null || echo none). Install Node 22 or newer and run this script again."; exit 1; }
 fi
 say "Node $(node --version) found."
 mkdir -p "$WORK_DIR"
