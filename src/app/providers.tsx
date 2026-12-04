@@ -1,6 +1,8 @@
 "use client";
 
 import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { deleteAudio } from "@/lib/audio-store";
+import { stopSourceAudio } from "@/lib/source-audio";
 import { ENGINES, readVoicePrefs, speakWithFallback, voiceKey, VoicePrefs, writeVoicePrefs } from "@/lib/speech";
 import { emptyStore, isLessonStore, Lesson, LessonStore, SentencePair, STORAGE_KEY, stepsForPair } from "@/lib/lessons";
 
@@ -287,6 +289,8 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
       setActiveId(null);
       setSheetOpen(false);
     }
+    stopSourceAudio();
+    deleteAudio(lesson.id).catch((error: unknown) => console.error("Could not delete the recording", error));
     setStoreState((current) => ({ ...current, lessons: current.lessons.filter((item) => item.id !== lesson.id) }));
     setRemoved((value) => (value?.lessonId === lesson.id ? null : value));
   }, [stopPlayback]);

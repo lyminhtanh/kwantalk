@@ -2,7 +2,10 @@
 
 import Link from "next/link";
 import { FormEvent, useState } from "react";
+import { hasAudioStorage, MAX_TOTAL_BYTES, requestPersistence, saveAudio, totalAudioBytes } from "@/lib/audio-store";
 import { parseLines, SentencePair, uniqueTitle } from "@/lib/lessons";
+import { TimedSentence } from "@/lib/sentences";
+import { RecordingPanel, RecordingResult } from "./recording-panel";
 import { useLessons } from "../providers";
 
 type TranslatorInstance = { translate(text: string): Promise<string>; destroy?: () => void };
@@ -24,12 +27,30 @@ export default function ImportPage() {
   const [errors, setErrors] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState("");
+  const [recording, setRecording] = useState<{ blob: Blob; durationMs: number; sentences: TimedSentence[] } | null>(null);
+
+  function acceptRecording(result: RecordingResult) {
+    setRecording({ blob: result.blob, durationMs: result.durationMs, sentences: result.sentences });
+    setTitle((current) => current || result.title);
+    setInput(result.sentences.map((sentence) => sentence.text).join("\n"));
+    setPreviewPairs([]);
+    setErrors([]);
+    setNotice("Đã nhận dạng xong. Bấm “Xem và kiểm tra câu” để sửa lại trước khi lưu.");
+  }
 
   function preparePreview(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setNotice("");
     const result = parseLines(input);
-    setPreviewPairs(result.pairs);
+    let pairs = result.pairs;
+    if (recording && !result.errors.length) {
+      if (pairs.length === recording.sentences.length) {
+        pairs = pairs.map((pair, index) => ({ ...pair, clip: { startMs: recording.sentences[index].startMs, endMs: recording.sentences[index].endMs } }));
+      } else {
+        setNotice("Số câu đã đổi, nên nút “Nghe câu gốc” bị bỏ. Bạn vẫn nghe được cả bản ghi.");
+      }
+    }
+    setPreviewPairs(pairs);
     setErrors(result.errors);
     if (!result.pairs.length && !result.errors.length) setErrors(["Dán ít nhất một câu tiếng Anh."]);
   }
@@ -90,16 +111,32 @@ export default function ImportPage() {
         ? "Mỗi câu cần đủ tiếng Anh và tiếng Việt."
         : "";
 
+  async function keepRecording(lessonId: string, audio: { blob: Blob; durationMs: number }) {
+    try {
+      if (!hasAudioStorage()) throw new Error("no storage");
+      if ((await totalAudioBytes()) + audio.blob.size > MAX_TOTAL_BYTES) {
+        setNotice("Bộ nhớ âm thanh đã đầy (200 MB). Bài đã lưu nhưng không kèm bản ghi. Hãy xóa âm thanh của bài cũ.");
+        return;
+      }
+      await saveAudio({ lessonId, blob: audio.blob, durationMs: audio.durationMs, createdAt: new Date().toISOString() });
+      void requestPersistence();
+    } catch (error) {
+      console.error("Could not store the recording", error);
+      setNotice("Bài đã lưu nhưng không lưu được bản ghi trên trình duyệt này.");
+    }
+  }
+
   function saveLesson() {
     if (blocker || !previewPairs.length) {
       setNotice(blocker || "Dán ít nhất một câu tiếng Anh.");
       return;
     }
     const lessonTitle = uniqueTitle(title, store.lessons.map((lesson) => lesson.title));
+    const lessonId = crypto.randomUUID();
     setStore((current) => ({
       ...current,
       lessons: [...current.lessons, {
-        id: crypto.randomUUID(),
+        id: lessonId,
         title: lessonTitle,
         createdAt: new Date().toISOString(),
         pairs: previewPairs.map((pair) => ({ ...pair, english: pair.english.trim(), vietnamese: pair.vietnamese.trim() })),
@@ -107,7 +144,9 @@ export default function ImportPage() {
         completed: false,
       }],
     }));
+    if (recording) void keepRecording(lessonId, recording);
     setTitle("");
+    setRecording(null);
     setInput("");
     setPreviewPairs([]);
     setErrors([]);
@@ -118,6 +157,8 @@ export default function ImportPage() {
     <>
       <h1 className="page-title">Nhập bài</h1>
       <p className="page-sub">Mỗi dòng là một câu tiếng Anh.</p>
+
+      <RecordingPanel onResult={acceptRecording} />
 
       <form onSubmit={preparePreview}>
         <label className="field-label" htmlFor="lesson-title">Tên bài</label>

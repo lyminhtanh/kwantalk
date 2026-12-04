@@ -1,6 +1,8 @@
 "use client";
 
-import { ChangeEvent, useMemo, useRef, useState } from "react";
+import { ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
+import { deleteAudio, getAudio } from "@/lib/audio-store";
+import { playSourceAudio, stopSourceAudio } from "@/lib/source-audio";
 import { isLessonStore, Lesson, LessonStore, mergeImport } from "@/lib/lessons";
 import { useLessons } from "../providers";
 
@@ -17,6 +19,54 @@ function downloadJson(data: LessonStore, filename: string) {
 function LessonCard({ lesson }: { lesson: Lesson }) {
   const { patchLesson, removePair, deleteLesson, playing, openLesson, playLesson, stopPlayback, playOne } = useLessons();
   const [editing, setEditing] = useState(false);
+  const [hasAudio, setHasAudio] = useState(false);
+  const [sourcePlaying, setSourcePlaying] = useState(false);
+  const { setNotice } = useLessons();
+
+  useEffect(() => {
+    let alive = true;
+    getAudio(lesson.id).then((stored) => {
+      if (alive) setHasAudio(Boolean(stored));
+    }).catch((error: unknown) => console.error("Could not read the recording", error));
+    return () => {
+      alive = false;
+      stopSourceAudio();
+    };
+  }, [lesson.id]);
+
+  async function playSource(clip?: { startMs: number; endMs: number }) {
+    try {
+      stopPlayback();
+      setSourcePlaying(true);
+      const ok = await playSourceAudio(lesson.id, clip, () => setSourcePlaying(false));
+      if (!ok) {
+        setHasAudio(false);
+        setSourcePlaying(false);
+      }
+    } catch (error) {
+      console.error("Could not play the recording", error);
+      setNotice("Không phát được bản ghi.");
+      setSourcePlaying(false);
+    }
+  }
+
+  function stopSource() {
+    stopSourceAudio();
+    setSourcePlaying(false);
+  }
+
+  async function removeAudio() {
+    if (!window.confirm("Xóa bản ghi âm của bài này? Chữ và bản dịch vẫn giữ.")) return;
+    stopSource();
+    try {
+      await deleteAudio(lesson.id);
+      setHasAudio(false);
+    } catch (error) {
+      console.error("Could not delete the recording", error);
+      setNotice("Không xóa được bản ghi.");
+    }
+  }
+
   const active = playing?.kind === "lesson" && playing.lessonId === lesson.id;
   const percent = lesson.pairs.length ? ((lesson.completed ? lesson.pairs.length : lesson.currentIndex) / lesson.pairs.length) * 100 : 0;
   const status = lesson.completed ? "đã hoàn thành" : `đang ở câu ${lesson.currentIndex + 1}`;
@@ -59,6 +109,10 @@ function LessonCard({ lesson }: { lesson: Lesson }) {
           ? <button className="btn primary" onClick={stopPlayback}>Tạm dừng</button>
           : <button className="btn primary" disabled={!lesson.pairs.length} onClick={play}>{lesson.completed ? "Học lại" : lesson.currentIndex > 0 ? "Tiếp tục" : "Phát cả bài"}</button>}
         <button className="btn" onClick={() => openLesson(lesson)}>Mở trình phát</button>
+        {hasAudio && (sourcePlaying
+          ? <button className="btn" onClick={stopSource}>Dừng bản gốc</button>
+          : <button className="btn" onClick={() => void playSource()}>Nghe bản gốc</button>)}
+        {hasAudio && <button className="btn" onClick={() => void removeAudio()}>Xóa âm thanh</button>}
         <button className="btn" aria-expanded={editing} onClick={() => setEditing((value) => !value)}>{editing ? "Xong" : "Sửa"}</button>
         <button className="btn danger" onClick={() => deleteLesson(lesson)}>Xóa bài</button>
       </div>
@@ -73,6 +127,7 @@ function LessonCard({ lesson }: { lesson: Lesson }) {
                 <input aria-label={`Sửa câu Việt ${index + 1}`} value={pair.vietnamese} onChange={(event) => editPair(pair.id, "vietnamese", event.target.value)} />
               </div>
               <div className="pair-tools">
+                {hasAudio && pair.clip && <button onClick={() => void playSource(pair.clip)} aria-label={`Nghe câu gốc ${index + 1} (xấp xỉ)`} title="Nghe câu gốc (xấp xỉ)">🎧</button>}
                 <button onClick={() => playOne(lesson, index)} disabled={!pair.english.trim() || !pair.vietnamese.trim()} aria-label={`Luyện câu ${index + 1}`}>▶</button>
                 <button onClick={() => movePair(index, -1)} disabled={index === 0} aria-label="Chuyển lên">↑</button>
                 <button onClick={() => movePair(index, 1)} disabled={index === lesson.pairs.length - 1} aria-label="Chuyển xuống">↓</button>

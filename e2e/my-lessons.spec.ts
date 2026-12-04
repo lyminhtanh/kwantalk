@@ -6,6 +6,9 @@ async function stubBrowser(page: Page, opts: { translator?: boolean } = { transl
   await page.addInitScript((withTranslator) => {
     const w = window as unknown as Record<string, unknown>;
     w.__spoken = [] as string[];
+    // Headless Chromium crashes when the real speech recognition is probed, so tests never reach it.
+    Object.defineProperty(window, "SpeechRecognition", { value: undefined, configurable: true, writable: true });
+    Object.defineProperty(window, "webkitSpeechRecognition", { value: undefined, configurable: true, writable: true });
     class Utter {
       text: string; lang = ""; voice: { voiceURI: string } | null = null; onend: (() => void) | null = null; onerror: (() => void) | null = null;
       constructor(text: string) { this.text = text; }
@@ -64,8 +67,8 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
 
   // malformed lines: reported by number, save blocked, draft kept
   await createLesson(page, "Cafe", "Hello there.\n\nA | B | C\nI am fine. |\nThanks. | Cảm ơn.");
-  await expect(page.locator(".error-box")).toContainText("Dòng 3");
-  await expect(page.locator(".error-box")).toContainText("Dòng 4");
+  await expect(page.getByRole("region", { name: "Kiểm tra bản dịch" }).locator(".error-box")).toContainText("Dòng 3");
+  await expect(page.getByRole("region", { name: "Kiểm tra bản dịch" }).locator(".error-box")).toContainText("Dòng 4");
   await expect(save(page)).toBeDisabled();
 
   // fix: mixed lines, blank ignored, duplicate kept
@@ -321,4 +324,130 @@ test("settings opens the guide with the cloud voice answer", async ({ page }) =>
   await page.waitForLoadState("networkidle");
   await page.getByRole("button", { name: "Hỏi trợ lý cách cài" }).click();
   await expect(page.getByTestId("guide-cloud-voice")).toBeVisible();
+});
+
+/** Fake tab capture and speech recognition. Recognition "hears" two phrases shortly after start(track). */
+async function stubRecording(page: Page, opts: { recognition?: "available" | "unavailable" | "none" } = {}) {
+  await page.addInitScript((mode) => {
+    const w = window as unknown as Record<string, unknown>;
+    navigator.mediaDevices.getDisplayMedia = async () => {
+      const context = new AudioContext();
+      const oscillator = context.createOscillator();
+      const destination = context.createMediaStreamDestination();
+      oscillator.connect(destination);
+      oscillator.start();
+      return destination.stream;
+    };
+    if (mode === "none") return;
+    w.__recNetwork = [] as boolean[];
+    class FakeRecognition {
+      lang = ""; continuous = false; interimResults = false; processLocally?: boolean;
+      onresult: ((event: unknown) => void) | null = null; onerror: unknown = null; onend: (() => void) | null = null;
+      static available = async () => mode;
+      static install = async () => true;
+      private timers: number[] = [];
+      private results: { isFinal: boolean; 0: { transcript: string } }[] = [];
+      private emit(text: string) {
+        this.results.push({ isFinal: true, 0: { transcript: text } });
+        this.onresult?.({ resultIndex: this.results.length - 1, results: this.results });
+      }
+      start(track?: MediaStreamTrack) {
+        if (!track) throw new Error("track required");
+        (w.__recNetwork as boolean[]).push(this.processLocally !== true);
+        this.timers.push(window.setTimeout(() => this.emit("Hello there. How are you today?"), 400));
+        this.timers.push(window.setTimeout(() => this.emit("I am fine."), 900));
+      }
+      stop() { this.timers.forEach(clearTimeout); window.setTimeout(() => this.onend?.(), 10); }
+      abort() { this.stop(); }
+    }
+    Object.defineProperty(window, "SpeechRecognition", { value: FakeRecognition, configurable: true, writable: true });
+  }, opts.recognition ?? "available");
+}
+
+const audioRows = (page: Page) =>
+  page.evaluate(() => new Promise<number>((resolve) => {
+    const open = indexedDB.open("kwankii-audio", 1);
+    open.onupgradeneeded = () => open.result.createObjectStore("recordings", { keyPath: "lessonId" });
+    open.onsuccess = () => {
+      const count = open.result.transaction("recordings").objectStore("recordings").count();
+      count.onsuccess = () => resolve(count.result);
+    };
+  }));
+
+test("record a tab, review sentences, keep the audio, play it back, and delete it with the lesson", async ({ page }) => {
+  await stubBrowser(page);
+  await stubRecording(page);
+  await page.goto("/import");
+  await page.waitForLoadState("networkidle");
+
+  await page.getByRole("button", { name: "Ghi âm từ tab" }).click();
+  await expect(page.getByTestId("live-text")).toContainText("Hello there. How are you today?");
+  await page.waitForTimeout(700);
+  await page.getByRole("button", { name: /^Dừng/ }).click();
+
+  await expect(page.getByLabel("Câu cần học")).toHaveValue("Hello there.\nHow are you today?\nI am fine.");
+  await expect(page.locator("#lesson-title")).toHaveValue(/^Ghi âm /);
+  expect((await page.evaluate(() => (window as unknown as { __recNetwork: boolean[] }).__recNetwork))[0]).toBe(false);
+
+  await page.getByRole("button", { name: /Xem và kiểm tra câu/ }).click();
+  for (const [index, text] of ["Xin chào.", "Bạn khỏe không?", "Tôi khỏe."].entries()) {
+    await page.getByLabel(`Nghĩa tiếng Việt ${index + 1}`).fill(text);
+  }
+  await save(page).click();
+  await expect.poll(() => audioRows(page)).toBe(1);
+
+  await gotoTab(page, "Thư viện");
+  await expect(page).toHaveURL(/\/my-lessons$/);
+  await page.reload();
+  const card = page.getByTestId(/^lesson-Ghi âm/);
+  await expect(card.getByRole("button", { name: "Nghe bản gốc" })).toBeVisible();
+  await card.getByRole("button", { name: "Sửa", exact: true }).click();
+  await expect(card.getByLabel("Nghe câu gốc 2 (xấp xỉ)")).toBeVisible();
+  await card.getByRole("button", { name: "Nghe bản gốc" }).click();
+  await expect(card.getByRole("button", { name: "Dừng bản gốc" })).toBeVisible();
+  await card.getByRole("button", { name: "Dừng bản gốc" }).click();
+
+  page.once("dialog", (dialog) => dialog.accept());
+  await card.getByRole("button", { name: "Xóa âm thanh" }).click();
+  await expect(card.getByRole("button", { name: "Nghe bản gốc" })).toHaveCount(0);
+  expect(await audioRows(page)).toBe(0);
+  await expect(card).toContainText("3 câu");
+});
+
+test("deleting a lesson also deletes its recording", async ({ page }) => {
+  await stubBrowser(page);
+  await stubRecording(page);
+  await page.goto("/import");
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: "Ghi âm từ tab" }).click();
+  await expect(page.getByTestId("live-text")).toContainText("Hello there.");
+  await page.waitForTimeout(700);
+  await page.getByRole("button", { name: /^Dừng/ }).click();
+  await page.getByRole("button", { name: /Xem và kiểm tra câu/ }).click();
+  for (const index of [1, 2, 3]) await page.getByLabel(`Nghĩa tiếng Việt ${index}`).fill(`Câu ${index}`);
+  await save(page).click();
+  await expect.poll(() => audioRows(page)).toBe(1);
+  await gotoTab(page, "Thư viện");
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByTestId(/^lesson-Ghi âm/).getByRole("button", { name: "Xóa bài" }).click();
+  await expect.poll(() => audioRows(page)).toBe(0);
+});
+
+test("recording needs consent when only network recognition exists,", async ({ page }) => {
+  await stubBrowser(page);
+  await stubRecording(page, { recognition: "unavailable" });
+  await page.goto("/import");
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByRole("button", { name: "Ghi âm từ tab" })).toBeDisabled();
+  await page.getByLabel(/Tôi đồng ý để trình duyệt gửi âm thanh/).check();
+  await expect(page.getByRole("button", { name: "Ghi âm từ tab" })).toBeEnabled();
+});
+
+test("recording explains when speech recognition is missing", async ({ page }) => {
+  await stubBrowser(page);
+  await stubRecording(page, { recognition: "none" });
+  await page.goto("/import");
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByText(/chưa có nhận dạng giọng nói/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Ghi âm từ tab" })).toBeDisabled();
 });

@@ -3,6 +3,8 @@ export type SentencePair = {
   english: string;
   vietnamese: string;
   difficult: boolean;
+  /** Approximate part of the lesson's recording that matches this sentence. */
+  clip?: { startMs: number; endMs: number };
 };
 
 export type Lesson = {
@@ -59,7 +61,8 @@ function isPair(value: unknown): value is SentencePair {
     typeof pair.id === "string" && pair.id !== "" &&
     typeof pair.english === "string" && pair.english.trim() !== "" &&
     typeof pair.vietnamese === "string" && pair.vietnamese.trim() !== "" &&
-    typeof pair.difficult === "boolean"
+    typeof pair.difficult === "boolean" &&
+    (pair.clip === undefined || (typeof pair.clip === "object" && pair.clip !== null && Number.isFinite(pair.clip.startMs) && Number.isFinite(pair.clip.endMs)))
   );
 }
 

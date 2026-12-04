@@ -1,0 +1,10 @@
+---
+title: Tạo bài từ video hoặc file âm thanh
+keywords: ghi âm, thu âm, youtube, video, tab, âm thanh, file âm thanh, mp3, nhận dạng giọng nói, speech recognition, tạo bài tự động, nghe bản gốc, nghe câu gốc
+actions: Mở tab Nhập|/import; Mở Thư viện|/my-lessons
+---
+Kwankii ghi âm một tab Chrome, ví dụ video YouTube, rồi biến lời nói thành các câu để làm bài học. Việc này cần Chrome trên máy tính. Điện thoại chưa ghi được âm thanh từ tab, nhưng bạn vẫn tải file âm thanh lên được.
+1. Mở video trong một tab khác. Vào tab Nhập và bấm Ghi âm từ tab.
+2. Chọn tab có video và bật Chia sẻ âm thanh tab. Chữ hiện dần khi video phát, tối đa 10 phút.
+3. Bấm Dừng. Các câu được điền vào ô nhập. Bấm Xem và kiểm tra câu để sửa, thêm nghĩa tiếng Việt và lưu.
+Nhận dạng chạy ngay trên máy nếu Chrome có gói tiếng Anh, và bạn bấm Cài gói nhận dạng nếu thiếu. Nếu không, Chrome có thể gửi âm thanh tới dịch vụ nhận dạng và app hỏi bạn đồng ý trước. Bản ghi được lưu trên máy này, gắn với bài. Ở Thư viện, bấm Nghe bản gốc hoặc nút tai nghe cạnh từng câu (xấp xỉ vài giây). Bản ghi không nằm trong file sao lưu. Chỉ dùng để học cá nhân và tôn trọng bản quyền video.
