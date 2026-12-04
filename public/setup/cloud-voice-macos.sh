@@ -300,11 +300,22 @@ stage "Deploy the Worker"
 say "This creates the Worker '$WORKER_NAME' in your Cloudflare account."
 note "If Wrangler asks you to pick a workers.dev subdomain, choose any name."
 confirm "Deploy now?" || { warn "stopped by you"; exit 1; }
-DEPLOY_LOG="$WORK_DIR/deploy.log"
-(cd "$WORK_DIR" && npx --yes wrangler@latest deploy) 2>&1 | tee "$DEPLOY_LOG"
-WORKER_URL=$(grep -Eo 'https://[A-Za-z0-9._-]+\.workers\.dev' "$DEPLOY_LOG" | head -n1 || true)
+DEPLOY_OUT="$WORK_DIR/deploy-output.ndjson"
+rm -f "$DEPLOY_OUT"
+# Run Wrangler straight on the terminal (no pipe), or it cannot ask you questions such as the workers.dev subdomain.
+deploy_worker() {
+  (cd "$WORK_DIR" && WRANGLER_OUTPUT_FILE_PATH="$DEPLOY_OUT" npx --yes wrangler@latest deploy)
+}
+if ! deploy_worker; then
+  warn "The deploy did not finish. The usual cause is that your account has no workers.dev subdomain yet."
+  open_url "https://dash.cloudflare.com/?to=/:account/workers/onboarding"
+  step "In the Cloudflare page, choose a subdomain name (any name) and confirm."
+  pause "Press Enter when the subdomain is registered, and the deploy will run again."
+  deploy_worker || { warn "The deploy failed again. Read the message above, fix it, and run this script again."; exit 1; }
+fi
+WORKER_URL=$(grep -Eo 'https://[A-Za-z0-9._-]+\.workers\.dev' "$DEPLOY_OUT" 2>/dev/null | head -n1 || true)
 if [[ -z "$WORKER_URL" ]]; then
-  warn "Could not read the Worker address from the deploy output."
+  warn "Could not read the Worker address automatically."
   ask WORKER_URL "Paste the https://...workers.dev address Wrangler printed:"
 fi
 write_env WORKER_URL "$WORKER_URL"
