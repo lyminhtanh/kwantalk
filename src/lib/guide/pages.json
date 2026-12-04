@@ -161,6 +161,31 @@
     "body": "Kwankii ghi âm một tab Chrome, ví dụ video YouTube, rồi biến lời nói thành các câu để làm bài học. Việc này cần Chrome trên máy tính. Điện thoại chưa ghi được âm thanh từ tab, nhưng bạn vẫn tải file âm thanh lên được.\n1. Mở video trong một tab khác. Vào tab Nhập và bấm Ghi âm từ tab.\n2. Chọn tab có video và bật Chia sẻ âm thanh tab. Chữ hiện dần khi video phát, tối đa 10 phút.\n3. Bấm Dừng. Các câu được điền vào ô nhập. Bấm Xem và kiểm tra câu để sửa, thêm nghĩa tiếng Việt và lưu.\nNhận dạng chạy ngay trên máy nếu Chrome có gói tiếng Anh, và bạn bấm Cài gói nhận dạng nếu thiếu. Nếu không, Chrome có thể gửi âm thanh tới dịch vụ nhận dạng và app hỏi bạn đồng ý trước. Bản ghi được lưu trên máy này, gắn với bài. Ở Thư viện, bấm Nghe bản gốc hoặc nút tai nghe cạnh từng câu (xấp xỉ vài giây). Bản ghi không nằm trong file sao lưu. Chỉ dùng để học cá nhân và tôn trọng bản quyền video."
   },
   {
+    "id": "speaking-mode",
+    "title": "Chế độ nói, kiểm tra bạn nói lại",
+    "keywords": [
+      "chế độ nói",
+      "nói lại",
+      "chấm",
+      "chấm điểm",
+      "phát âm",
+      "micro",
+      "mic",
+      "nhận dạng",
+      "speech recognition",
+      "tai nghe",
+      "đúng sai",
+      "điểm"
+    ],
+    "actions": [
+      {
+        "label": "Mở Cài đặt chế độ nói",
+        "href": "/settings"
+      }
+    ],
+    "body": "Chế độ nói cho mic nghe bạn trả lời trong lúc nghỉ, rồi so với câu tiếng Anh đúng. Kết quả chỉ cho biết máy có hiểu bạn không, không phải điểm phát âm.\n1. Vào Cài đặt, mục Chế độ nói, và bật Bật chế độ nói. Trình duyệt hỏi quyền micro lần đầu.\n2. Phát một bài. Sau câu tiếng Việt, hãy nói câu tiếng Anh. Giọng mẫu đọc ngay sau đó như bình thường.\n3. Màn phát hiện kết quả: Máy nghe đúng, Gần đúng, Chưa đúng hoặc Không nghe thấy gì, kèm các từ sai hoặc thiếu. Cuối bài có tổng kết số câu bạn nói đúng.\nChế độ này chỉ có trên Chrome. Nên dùng tai nghe để giọng đọc không lọt vào mic. Nếu chưa có gói nhận dạng trên máy, trình duyệt có thể gửi âm thanh tới dịch vụ nhận dạng và app hỏi bạn đồng ý trước. Giọng của bạn không được lưu, chỉ lưu điểm từng câu. Câu chưa đúng có nút Đánh dấu khó, app không tự đánh dấu."
+  },
+  {
     "id": "theme",
     "title": "Đổi giao diện sáng hoặc tối",
     "keywords": [

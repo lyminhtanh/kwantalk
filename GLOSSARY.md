@@ -56,3 +56,12 @@ Cloud voice audio for sentences already spoken, kept on the device so that repla
 
 **Backup archive**:
 A zip file holding a lesson backup and, if the learner chose, their recordings and voice cache.
+
+**Speaking check**:
+An optional mode where the learner says the English sentence during the pause and the app compares what the browser heard with the sentence.
+
+**Spoken attempt**:
+One try at saying a sentence during a speaking check, with the words the browser heard and a match score.
+
+**Match score**:
+The share of a sentence's words that the browser heard in order. It shows whether the learner was understood, not how good the pronunciation is.

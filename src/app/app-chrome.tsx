@@ -13,6 +13,35 @@ const TABS = [
   { href: "/settings", label: "Cài đặt", icon: "⚙" },
 ];
 
+const LEVEL_LABEL = { correct: "✓ Máy nghe đúng", close: "≈ Gần đúng", wrong: "✗ Chưa đúng", silent: "Không nghe thấy gì" } as const;
+
+function SpeakingFeedback({ lessonId, index }: { lessonId: string; index: number }) {
+  const { store, attempt, summary, speaking, patchLesson } = useLessons();
+  const lesson = store.lessons.find((item) => item.id === lessonId);
+  const pair = lesson?.pairs[index];
+  if (!lesson || !pair) return null;
+  const shown = attempt && attempt.lessonId === lessonId && attempt.pairIndex === index ? attempt.result : null;
+  if (speaking === "off" && !summary && !pair.stats && !shown) return null;
+  return (
+    <div className="speaking" data-testid="speaking-feedback">
+      {lesson.completed && summary && <p className="speaking-summary" data-testid="speaking-summary">Bạn nói đúng {summary.correct}/{summary.total} câu.</p>}
+      {shown && (
+        <>
+          <p className={`speaking-level ${shown.level}`}>{LEVEL_LABEL[shown.level]}</p>
+          {shown.level !== "silent" && <p>Máy nghe: “{shown.heard}”</p>}
+          <p className="speaking-words" aria-label="Các từ của câu đúng">
+            {shown.marks.map((mark, position) => <span key={position} className={mark.ok ? "ok" : "miss"}>{mark.word} </span>)}
+          </p>
+          {(shown.level === "wrong" || shown.level === "close") && !pair.difficult && (
+            <button className="btn" onClick={() => patchLesson(lessonId, (item) => ({ ...item, pairs: item.pairs.map((value, position) => (position === index ? { ...value, difficult: true } : value)) }))}>Đánh dấu khó</button>
+          )}
+        </>
+      )}
+      {pair.stats && <p className="hint">Tốt nhất {Math.round(pair.stats.best * 100)}% · {pair.stats.attempts} lần thử</p>}
+    </div>
+  );
+}
+
 function PlayerSheet() {
   const { store, activeId, playing, setSheetOpen, playLesson, stopPlayback, skip, goTo, rate, setRate, patchLesson } = useLessons();
   const lesson = store.lessons.find((item) => item.id === activeId);
@@ -46,6 +75,7 @@ function PlayerSheet() {
         </div>
         <h2>{lesson.title}</h2>
         <p className="sheet-meta">{lesson.pairs.length} câu · {lesson.completed ? "đã hoàn thành" : `đang ở câu ${index + 1}`}</p>
+        <SpeakingFeedback lessonId={lesson.id} index={index} />
 
         <div className="script" aria-label="Nội dung bài">
           {lesson.pairs.map((value, position) => (

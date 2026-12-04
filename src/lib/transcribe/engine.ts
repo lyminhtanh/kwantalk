@@ -24,5 +24,6 @@ export interface Transcriber {
   availability(lang: string): Promise<Availability>;
   supported(): boolean;
   install?(lang: string): Promise<boolean>;
-  start(track: MediaStreamTrack, options: TranscribeOptions): TranscribeSession;
+  /** `track` is the audio to listen to. `null` means the microphone. */
+  start(track: MediaStreamTrack | null, options: TranscribeOptions): TranscribeSession;
 }

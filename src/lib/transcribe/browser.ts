@@ -52,7 +52,7 @@ export const browserTranscriber: Transcriber = {
       return false;
     }
   },
-  start(track: MediaStreamTrack, options: TranscribeOptions): TranscribeSession {
+  start(track: MediaStreamTrack | null, options: TranscribeOptions): TranscribeSession {
     const Recognition = ctor();
     if (!Recognition) throw new Error("speech recognition is not supported");
     const startedAt = performance.now();
@@ -98,7 +98,8 @@ export const browserTranscriber: Transcriber = {
           finished();
         }
       };
-      recognition.start(track);
+      if (track) recognition.start(track);
+      else recognition.start();
     };
     begin();
 

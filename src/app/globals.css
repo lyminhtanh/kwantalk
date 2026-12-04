@@ -172,3 +172,12 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 label.btn { display: inline-grid; align-items: center; cursor: pointer; }
 .backup-options { display: grid; gap: 6px; margin-bottom: 14px; font-size: 14px; }
 .backup-options label { display: flex; gap: 8px; align-items: center; }
+.speaking { margin: 6px 0 10px; font-size: 14px; }
+.speaking p { margin: 2px 0; }
+.speaking-level { font-weight: 700; }
+.speaking-level.correct { color: var(--green); }
+.speaking-level.close { color: var(--ink); }
+.speaking-level.wrong { color: var(--danger); }
+.speaking-words .ok { color: var(--green); }
+.speaking-words .miss { color: var(--danger); text-decoration: underline; }
+.speaking-summary { font-weight: 700; }

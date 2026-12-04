@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CloudConfig, ENGINES, readCloudConfig, testCloudConnection, VoiceInfo, writeCloudConfig } from "@/lib/speech";
+import { Availability, TRANSCRIBERS } from "@/lib/transcribe";
 import { clearVoice, voiceStats } from "@/lib/voice-cache";
 import { GUIDE_EVENT } from "../guide-chat";
 import { applyTheme, readThemePref, ThemePref } from "@/lib/theme";
@@ -51,6 +52,73 @@ function VoicePicker({ lang, label, sample, cloudOn }: { lang: string; label: st
 }
 
 const megabytes = (bytes: number) => (bytes / (1024 * 1024)).toFixed(1);
+
+function SpeakingSettings() {
+  const { speaking, setSpeaking, setNotice } = useLessons();
+  const transcriber = TRANSCRIBERS[0];
+  const [supported, setSupported] = useState(false);
+  const [availability, setAvailability] = useState<Availability | "checking">("checking");
+  const [consent, setConsent] = useState(false);
+  const [installing, setInstalling] = useState(false);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- browser capability is only known on the client
+    setSupported(transcriber.supported());
+    let alive = true;
+    void transcriber.availability("en-US").then((value) => {
+      if (alive) setAvailability(value);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [transcriber]);
+
+  if (!supported) return null;
+  const onDevice = availability === "available";
+  const blocked = availability === "checking" || (!onDevice && !consent);
+
+  async function toggle(on: boolean) {
+    if (!on) return setSpeaking("off");
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream.getTracks().forEach((track) => track.stop());
+      setSpeaking(onDevice ? "local" : "network");
+    } catch (error) {
+      console.error("Microphone permission was not given", error);
+      setNotice("Chưa có quyền dùng micro. Hãy cho phép micro cho trang này rồi bật lại.");
+    }
+  }
+
+  async function install() {
+    setInstalling(true);
+    const ok = await transcriber.install?.("en-US");
+    setAvailability(ok ? await transcriber.availability("en-US") : "unavailable");
+    setInstalling(false);
+  }
+
+  return (
+    <>
+      <div className="section-head"><h2>Chế độ nói</h2></div>
+      <p className="section-sub">Trong lúc nghỉ, mic nghe bạn nói câu tiếng Anh và app so với câu đúng. Kết quả chỉ cho biết máy có hiểu bạn không, không phải điểm phát âm. Nên dùng tai nghe để giọng đọc không lọt vào mic. Giọng của bạn không được lưu.</p>
+      {availability === "downloadable" && (
+        <div className="setting-row">
+          <span>Cần gói nhận dạng tiếng Anh để chạy trên máy.</span>
+          <button className="btn" disabled={installing} onClick={() => void install()}>{installing ? "Đang cài…" : "Cài gói nhận dạng"}</button>
+        </div>
+      )}
+      {availability !== "checking" && !onDevice && (
+        <label className="consent">
+          <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
+          Tôi đồng ý để trình duyệt gửi âm thanh tới dịch vụ nhận dạng của nhà cung cấp trình duyệt (chưa có chế độ chạy trên máy).
+        </label>
+      )}
+      <div className="setting-row">
+        <label htmlFor="speaking-mode">Bật chế độ nói</label>
+        <input id="speaking-mode" type="checkbox" checked={speaking !== "off"} disabled={blocked && speaking === "off"} onChange={(event) => void toggle(event.target.checked)} />
+      </div>
+    </>
+  );
+}
 
 function VoiceStoreStatus() {
   const [stats, setStats] = useState<{ count: number; bytes: number } | null>(null);
@@ -198,6 +266,8 @@ export default function SettingsPage() {
           ))}
         </div>
       </div>
+
+      <SpeakingSettings />
 
       <CloudVoiceSettings onChange={(config) => setCloudOn(config.enabled)} />
 

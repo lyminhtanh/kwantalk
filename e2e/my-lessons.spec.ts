@@ -356,8 +356,13 @@ async function stubRecording(page: Page, opts: { recognition?: "available" | "un
         this.onresult?.({ resultIndex: this.results.length - 1, results: this.results });
       }
       start(track?: MediaStreamTrack) {
-        if (!track) throw new Error("track required");
         (w.__recNetwork as boolean[]).push(this.processLocally !== true);
+        if (!track) {
+          // microphone: answer with the next scripted phrase, or stay silent for ""
+          const phrase = ((w.__heard as string[] | undefined) ?? []).shift();
+          if (phrase) this.timers.push(window.setTimeout(() => this.emit(phrase), 200));
+          return;
+        }
         this.timers.push(window.setTimeout(() => this.emit("Hello there. How are you today?"), 400));
         this.timers.push(window.setTimeout(() => this.emit("I am fine."), 900));
       }
@@ -665,4 +670,80 @@ test("voice store: saves spoken sentences, prefetches a lesson, stops at the quo
   await expect(page.getByText(/câu giọng đám mây/)).toBeVisible();
   await gotoTab(page, "Cài đặt");
   await expect(page.getByTestId("voice-store")).toContainText(/Đã lưu [1-9]\d* câu/, { timeout: 10_000 });
+});
+
+async function speakingSetup(page: Page, heard: string[], recognition: "available" | "unavailable" = "available") {
+  await stubBrowser(page);
+  await stubRecording(page, { recognition });
+  await page.addInitScript((phrases) => {
+    const w = window as unknown as Record<string, unknown>;
+    w.__heard = phrases;
+    navigator.mediaDevices.getUserMedia = async () => new MediaStream();
+  }, heard);
+}
+
+test("speaking mode scores a wrong answer, shows what was heard, saves stats, and can mark the sentence difficult", async ({ page }) => {
+  await speakingSetup(page, ["see yo"]);
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  await page.getByLabel("Hệ số nghỉ").fill("0.5");
+  await page.getByLabel("Bật chế độ nói").check();
+  await expect(page.getByLabel("Bật chế độ nói")).toBeChecked();
+  await createLesson(page, "Say", "See you soon. | Hẹn gặp lại.");
+  await save(page).click();
+  await gotoTab(page, "Thư viện");
+  await page.getByTestId("lesson-Say").getByRole("button", { name: /Phát cả bài/ }).click();
+
+  const feedback = page.getByTestId("speaking-feedback");
+  await expect(feedback).toContainText("✗ Chưa đúng", { timeout: 15_000 });
+  await expect(feedback).toContainText("Máy nghe: “see yo”");
+  await expect(feedback.locator(".speaking-words .miss")).toHaveCount(2);
+  await expect(feedback.locator(".speaking-words .ok")).toHaveCount(1);
+  await expect(page.getByTestId("speaking-summary")).toContainText("0/1");
+  await expect(feedback).toContainText("Tốt nhất 33% · 1 lần thử");
+  await feedback.getByRole("button", { name: "Đánh dấu khó" }).click();
+  await expect(feedback.getByRole("button", { name: "Đánh dấu khó" })).toHaveCount(0);
+
+  await page.reload();
+  await gotoTab(page, "Thư viện");
+  await expect(page.getByText("Câu khó 1")).toBeVisible();
+});
+
+test("speaking mode counts only heard answers in the lesson summary", async ({ page }) => {
+  await speakingSetup(page, ["good morning", "see you soon", ""]);
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  await page.getByLabel("Hệ số nghỉ").fill("0.1");
+  await page.getByLabel("Bật chế độ nói").check();
+  await createLesson(page, "Trio", "Good morning. | Chào buổi sáng.\nSee you soon. | Hẹn gặp lại.\nHave a nice day. | Chúc ngày tốt lành.");
+  await save(page).click();
+  await gotoTab(page, "Thư viện");
+  await page.getByTestId("lesson-Trio").getByRole("button", { name: /Phát cả bài/ }).click();
+  await expect(page.getByTestId("speaking-summary")).toContainText("Bạn nói đúng 2/2 câu", { timeout: 30_000 });
+  await expect(page.getByTestId("speaking-feedback")).toContainText("Tốt nhất 100% · 1 lần thử");
+});
+
+test("speaking mode needs consent without on-device recognition, asks for the microphone, and stays off when it is refused", async ({ page }) => {
+  await speakingSetup(page, [], "unavailable");
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByLabel("Bật chế độ nói")).toBeDisabled();
+  await page.getByLabel(/Tôi đồng ý để trình duyệt gửi âm thanh/).check();
+  await expect(page.getByLabel("Bật chế độ nói")).toBeEnabled();
+
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => { throw new DOMException("denied", "NotAllowedError"); };
+  });
+  await page.getByLabel("Bật chế độ nói").click();
+  await expect(page.getByText(/Chưa có quyền dùng micro/)).toBeVisible();
+  await expect(page.getByLabel("Bật chế độ nói")).not.toBeChecked();
+});
+
+test("speaking mode is hidden when the browser has no speech recognition", async ({ page }) => {
+  await stubBrowser(page);
+  await stubRecording(page, { recognition: "none" });
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByLabel("Giọng tiếng Anh")).toBeVisible();
+  await expect(page.getByLabel("Bật chế độ nói")).toHaveCount(0);
 });

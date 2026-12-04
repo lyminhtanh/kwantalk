@@ -5,6 +5,8 @@ export type SentencePair = {
   difficult: boolean;
   /** Approximate part of the lesson's recording that matches this sentence. */
   clip?: { startMs: number; endMs: number };
+  /** Speaking check results: how many tries, the best and the latest match score (0 to 1). */
+  stats?: { attempts: number; best: number; last: number };
 };
 
 export type Lesson = {
@@ -62,7 +64,8 @@ function isPair(value: unknown): value is SentencePair {
     typeof pair.english === "string" && pair.english.trim() !== "" &&
     typeof pair.vietnamese === "string" && pair.vietnamese.trim() !== "" &&
     typeof pair.difficult === "boolean" &&
-    (pair.clip === undefined || (typeof pair.clip === "object" && pair.clip !== null && Number.isFinite(pair.clip.startMs) && Number.isFinite(pair.clip.endMs)))
+    (pair.clip === undefined || (typeof pair.clip === "object" && pair.clip !== null && Number.isFinite(pair.clip.startMs) && Number.isFinite(pair.clip.endMs))) &&
+    (pair.stats === undefined || (typeof pair.stats === "object" && pair.stats !== null && Number.isFinite(pair.stats.attempts) && Number.isFinite(pair.stats.best) && Number.isFinite(pair.stats.last)))
   );
 }
 

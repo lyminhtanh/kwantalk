@@ -1,6 +1,8 @@
 "use client";
 
 import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { listen, Listening } from "@/lib/listen";
+import { Attempt, scoreAttempt } from "@/lib/score";
 import { syncMediaSession } from "@/lib/media-session";
 import { deleteAudio } from "@/lib/audio-store";
 import { stopSourceAudio } from "@/lib/source-audio";
@@ -13,6 +15,9 @@ type PlayItem = { pair: SentencePair; index: number; lessonId: string };
 
 export const RATES = [0.75, 1, 1.25] as const;
 const SETTINGS_KEY = "kwankii.settings.v1";
+export type SpeakingMode = "off" | "local" | "network";
+export type AttemptView = { lessonId: string; pairIndex: number; result: Attempt };
+export type Summary = { correct: number; total: number };
 
 type Api = {
   store: LessonStore;
@@ -34,6 +39,10 @@ type Api = {
   rate: number;
   setRate: (value: number) => void;
   speechSupported: boolean;
+  speaking: SpeakingMode;
+  setSpeaking: (mode: SpeakingMode) => void;
+  attempt: AttemptView | null;
+  summary: Summary | null;
   voices: VoicePrefs;
   setVoice: (lang: string, voiceId: string | undefined) => void;
   speakText: (text: string, lang: string) => Promise<void>;
@@ -72,6 +81,12 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const [rate, setRate] = useState<number>(1);
   const [speechSupported, setSpeechSupported] = useState(true);
   const [voices, setVoices] = useState<VoicePrefs>({});
+  const [speaking, setSpeaking] = useState<SpeakingMode>("off");
+  const [attempt, setAttempt] = useState<AttemptView | null>(null);
+  const [summary, setSummary] = useState<Summary | null>(null);
+  const speakingRef = useRef<SpeakingMode>("off");
+  const listening = useRef<Listening | null>(null);
+  const tally = useRef<Summary>({ correct: 0, total: 0 });
 
   const runId = useRef(0);
   const storeRef = useRef(store);
@@ -87,6 +102,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     scaleRef.current = pauseScale;
     rateRef.current = rate;
     voicesRef.current = voices;
+    speakingRef.current = speaking;
   });
 
   useEffect(() => {
@@ -105,9 +121,10 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         if (isLessonStore(parsed)) setStoreState(parsed);
         else setNotice("Dữ liệu đã lưu không đúng dạng. Hãy nhập file sao lưu.");
       }
-      const settings = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null") as { pauseScale?: number; rate?: number } | null;
+      const settings = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null") as { pauseScale?: number; rate?: number; speaking?: SpeakingMode } | null;
       if (settings?.pauseScale && settings.pauseScale >= 0.1 && settings.pauseScale <= 3) setPauseScale(settings.pauseScale);
       if (settings?.rate && (RATES as readonly number[]).includes(settings.rate)) setRate(settings.rate);
+      if (settings?.speaking === "local" || settings?.speaking === "network") setSpeaking(settings.speaking);
     } catch (error) {
       console.error("Could not read saved data", error);
       setNotice("Không đọc được bài đã lưu trên thiết bị này.");
@@ -133,11 +150,11 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!hydrated) return;
     try {
-      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ pauseScale, rate }));
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ pauseScale, rate, speaking }));
     } catch (error) {
       console.error("Could not save settings", error);
     }
-  }, [pauseScale, rate, hydrated]);
+  }, [pauseScale, rate, speaking, hydrated]);
 
   useEffect(() => {
     if (!notice) return;
@@ -182,6 +199,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const stopPlayback = useCallback(() => {
     runId.current += 1;
     cancelSpeech();
+    listening.current?.cancel();
     setPlaying(null);
   }, []);
 
@@ -193,6 +211,10 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     runId.current += 1;
     const myRun = runId.current;
     cancelSpeech();
+    listening.current?.cancel();
+    if (kind === "lesson") tally.current = { correct: 0, total: 0 };
+    setSummary(null);
+    setAttempt(null);
     try {
       for (const item of items) {
         if (runId.current !== myRun) return;
@@ -201,13 +223,49 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         for (const step of stepsForPair(item.pair, item.index, scaleRef.current)) {
           await speakWithFallback(ENGINES, step.text, { lang: step.lang, rate: rateRef.current, voiceId: voicesRef.current[voiceKey(step.lang)] }, () => runId.current === myRun, notifyFallback);
           if (runId.current !== myRun) return;
-          await sleep(step.pauseAfterMs);
+          if (runId.current !== myRun) return;
+          if (step.lang === "vi-VN" && speakingRef.current !== "off") {
+            // The pause is when the learner answers, so listen through it instead of waiting.
+            const heard = listen({ lang: "en-US", allowNetwork: speakingRef.current === "network", windowMs: step.pauseAfterMs + 2000 });
+            listening.current = heard;
+            const outcome = await heard.done;
+            listening.current = null;
+            if (runId.current !== myRun || outcome.cancelled) return;
+            if (outcome.error) {
+              setSpeaking("off");
+              setNotice(outcome.error === "not-allowed" || outcome.error === "service-not-allowed"
+                ? "Chưa có quyền dùng micro, nên chế độ nói đã tắt."
+                : "Không nghe được qua micro, nên chế độ nói đã tắt.");
+            } else {
+              const result = scoreAttempt(item.pair.english, outcome.heard);
+              setAttempt({ lessonId: item.lessonId, pairIndex: item.index, result });
+              if (result.level !== "silent") {
+                tally.current.total += 1;
+                if (result.level === "correct") tally.current.correct += 1;
+                patchLesson(item.lessonId, (lesson) => ({
+                  ...lesson,
+                  pairs: lesson.pairs.map((pair) => {
+                    if (pair.id !== item.pair.id) return pair;
+                    const before = pair.stats ?? { attempts: 0, best: 0, last: 0 };
+                    return { ...pair, stats: { attempts: before.attempts + 1, best: Math.max(before.best, result.score), last: result.score } };
+                  }),
+                }));
+              }
+            }
+          } else {
+            await sleep(step.pauseAfterMs);
+          }
           if (runId.current !== myRun) return;
         }
       }
       if (kind === "lesson") {
         patchLesson(lessonId, (lesson) => ({ ...lesson, currentIndex: 0, completed: true }));
-        setNotice("Hoàn thành bài học.");
+        if (tally.current.total > 0) {
+          setSummary({ ...tally.current });
+          setNotice(`Hoàn thành bài học. Bạn nói đúng ${tally.current.correct}/${tally.current.total} câu.`);
+        } else {
+          setNotice("Hoàn thành bài học.");
+        }
       }
       setPlaying(null);
     } catch (error) {
@@ -318,7 +376,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
 
   const value: Api = {
     store, hydrated, setStore, patchLesson, notice, setNotice, removed, removePair, undoRemove, deleteLesson,
-    playing, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, rate, setRate, speechSupported, voices, setVoice, speakText,
+    playing, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, rate, setRate, speechSupported, speaking, setSpeaking, attempt, summary, voices, setVoice, speakText,
     playLesson, openLesson, stopPlayback, goTo, skip, playOne, playDifficult,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
