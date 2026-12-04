@@ -20,6 +20,8 @@ export type Lesson = {
   pairs: SentencePair[];
   currentIndex: number;
   completed: boolean;
+  /** Where an imported lesson came from, so it is not imported twice (ADR 0012). */
+  source?: { feed: string; item: string };
 };
 
 export type LessonStore = { version: 1; lessons: Lesson[] };
@@ -85,7 +87,8 @@ function isLesson(value: unknown): value is Lesson {
     Array.isArray(lesson.pairs) && lesson.pairs.every(isPair) &&
     Number.isInteger(lesson.currentIndex) &&
     (lesson.currentIndex as number) >= 0 &&
-    (lesson.currentIndex as number) <= Math.max(0, lesson.pairs.length - 1)
+    (lesson.currentIndex as number) <= Math.max(0, lesson.pairs.length - 1) &&
+    (lesson.source === undefined || (typeof lesson.source === "object" && lesson.source !== null && typeof lesson.source.feed === "string" && typeof lesson.source.item === "string"))
   );
 }
 

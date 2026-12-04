@@ -135,6 +135,35 @@
     "body": "Kwankii cài được như một ứng dụng, không cần cửa hàng ứng dụng.\n1. Android, Chrome: mở menu ba chấm và chọn Cài đặt ứng dụng.\n2. iPhone, Safari: bấm Chia sẻ và chọn Thêm vào Màn hình chính.\nSau khi cài, app mở toàn màn hình và có trang offline khi mất mạng. Địa chỉ phải là HTTPS thì mới cài được."
   },
   {
+    "id": "jp-tutor-feed",
+    "title": "Lấy bài học từ JP Tutor",
+    "keywords": [
+      "jp tutor",
+      "tamu",
+      "discord",
+      "nguồn bài học",
+      "feed",
+      "rss",
+      "bài từ video",
+      "youtube",
+      "thêm tất cả",
+      "link nguồn",
+      "mã truy cập",
+      "token"
+    ],
+    "actions": [
+      {
+        "label": "Mở Thư viện",
+        "href": "/my-lessons"
+      },
+      {
+        "label": "Mở Cài đặt",
+        "href": "/settings"
+      }
+    ],
+    "body": "Bài do JP Tutor tạo từ video (qua Tamu trên Discord) có thể đưa vào Kwankii. Bạn chọn bài nào được thêm, app không tự thêm.\n1. Xin link nguồn từ người quản lý JP Tutor. Mở link trên thiết bị của bạn và bấm đồng ý khi app hỏi. Link chứa mã truy cập riêng của bạn.\n2. Vào tab Thư viện, mục Từ JP Tutor. Bấm Làm mới để lấy bài mới.\n3. Bấm Thêm vào thư viện cho từng bài, hoặc Thêm tất cả. Bài thêm vào là bài bình thường: sửa, phát, ôn và sao lưu được.\nChỉ bài tiếng Anh đã xong mới có trong danh sách. Bài đã thêm không hiện lại, kể cả khi bạn xóa nó. Mất mạng thì app hiện danh sách tải lần trước. Nếu app báo mã không còn dùng được, hãy xin link mới. Xóa nguồn ở Cài đặt, mục Nguồn bài học, không xóa các bài đã thêm."
+  },
+  {
     "id": "record-audio",
     "title": "Tạo bài từ video hoặc file âm thanh",
     "keywords": [

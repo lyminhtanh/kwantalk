@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { renderSVG } from "uqr";
+import { FeedSource, readFeedLink, readSources, sourceIdFor, writeSources } from "@/lib/feeds";
 import { makeCloudLink, readCloudLink } from "@/lib/cloud-link";
 import { CloudConfig, ENGINES, normalizeWorkerUrl, readCloudConfig, testCloudConnection, VoiceInfo, writeCloudConfig } from "@/lib/speech";
 import { Availability, TRANSCRIBERS } from "@/lib/transcribe";
@@ -118,6 +119,48 @@ function SpeakingSettings() {
         <label htmlFor="speaking-mode">Bật chế độ nói</label>
         <input id="speaking-mode" type="checkbox" checked={speaking !== "off"} disabled={blocked && speaking === "off"} onChange={(event) => void toggle(event.target.checked)} />
       </div>
+    </>
+  );
+}
+
+function FeedSettings() {
+  const [sources, setSources] = useState<FeedSource[]>([]);
+  const { setNotice } = useLessons();
+
+  useEffect(() => {
+    let current = readSources();
+    // A link from the feed owner carries the address and token in the fragment. Ask, save, then erase it.
+    if (window.location.hash.startsWith("#feed=")) {
+      const link = readFeedLink(window.location.hash);
+      window.history.replaceState(null, "", window.location.pathname);
+      if (link && window.confirm(`Thêm nguồn bài học từ ${new URL(link.url).host}?`)) {
+        const id = sourceIdFor(link.url);
+        current = [...current.filter((source) => source.id !== id), { id, name: "JP Tutor", url: link.url, token: link.token, items: [] }];
+        writeSources(current);
+        setNotice("Đã thêm nguồn bài học. Mở tab Thư viện để chọn bài.");
+      } else if (!link) {
+        setNotice("Link nguồn bài học không hợp lệ.");
+      }
+    }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- feed sources live in the browser and are read once on the client
+    setSources(current);
+  }, [setNotice]);
+
+  if (!sources.length) return null;
+  return (
+    <>
+      <div className="section-head"><h2>Nguồn bài học</h2></div>
+      {sources.map((source) => (
+        <div className="setting-row" key={source.id} data-testid="feed-setting">
+          <span>{source.name} · {new URL(source.url).host}</span>
+          <button className="btn danger" onClick={() => {
+            if (!window.confirm("Xóa nguồn này? Các bài đã thêm vào thư viện vẫn giữ nguyên.")) return;
+            const next = sources.filter((value) => value.id !== source.id);
+            writeSources(next);
+            setSources(next);
+          }}>Xóa nguồn</button>
+        </div>
+      ))}
     </>
   );
 }
@@ -302,6 +345,8 @@ export default function SettingsPage() {
           ))}
         </div>
       </div>
+
+      <FeedSettings />
 
       <SpeakingSettings />
 

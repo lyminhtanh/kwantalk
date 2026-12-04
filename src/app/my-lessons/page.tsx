@@ -8,6 +8,7 @@ import { buildBackup, importBackup as readBackup } from "@/lib/backup";
 import { Lesson } from "@/lib/lessons";
 import { withDifficult } from "@/lib/review";
 import { useLessons } from "../providers";
+import { FeedSection } from "./feed-section";
 
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -216,6 +217,8 @@ export default function LibraryPage() {
   return (
     <>
       <h1 className="page-title">Thư viện</h1>
+      <FeedSection />
+
       <div className="section-head"><h2>Bài đã lưu <span className="muted">{store.lessons.length}</span></h2></div>
       <div className="card-actions" style={{ marginTop: 0, marginBottom: 14 }}>
         <button className="btn" onClick={() => importRef.current?.click()}>Nhập bản sao lưu</button>

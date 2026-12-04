@@ -1038,3 +1038,126 @@ test("practice without speaking mode: reveal, hear the model, and grade yourself
   await gotoTab(page, "Học");
   await expect(page.getByTestId("review-count")).toHaveText("Hôm nay ôn 1 câu");
 });
+
+type FeedState = { items: object[]; etag: string; status: number; requests: { auth: string; ifNoneMatch: string | null }[] };
+
+async function fakeFeed(page: Page, state: FeedState) {
+  await page.route("https://feed.test/**", async (route) => {
+    const request = route.request();
+    const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-expose-headers": "etag, last-modified" };
+    if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    const headers = request.headers();
+    state.requests.push({ auth: headers["authorization"] ?? "", ifNoneMatch: headers["if-none-match"] ?? null });
+    if (state.status !== 200) return route.fulfill({ status: state.status, headers: cors, body: "{}" });
+    if (headers["if-none-match"] === state.etag) return route.fulfill({ status: 304, headers: { ...cors, etag: state.etag } });
+    return route.fulfill({
+      status: 200,
+      headers: { ...cors, "content-type": "application/feed+json", etag: state.etag, "last-modified": "Fri, 04 Dec 2026 10:00:00 GMT" },
+      body: JSON.stringify({ version: "https://jsonfeed.org/version/1.1", title: "JP Tutor", items: state.items }),
+    });
+  });
+}
+
+const feedItem = (id: string, title: string, sentences: { en: string; vi: string }[]) => ({
+  id, title, url: `https://youtu.be/${id}`, date_published: "2026-12-03T10:00:00Z", _kwankii: { version: 1, lang: "en", sentences },
+});
+
+test("feed: add a source from a link, import lessons by choice, never twice, and survive 304, offline and a revoked token", async ({ page, context }) => {
+  await stubBrowser(page);
+  const state: FeedState = {
+    etag: '"v1"', status: 200, requests: [],
+    items: [
+      feedItem("job-1", "Meta launches an AI helper", [{ en: "Meta is launching an assistant.", vi: "Meta đang ra mắt một trợ lý." }, { en: "It can manage email.", vi: "Nó có thể quản lý email." }]),
+      feedItem("job-2", "A day in London", [{ en: "I live in London.", vi: "Tôi sống ở London." }]),
+      { id: "bad", title: "No sentences", _kwankii: { sentences: [] } },
+    ],
+  };
+  await fakeFeed(page, state);
+
+  // the link carries address and token in the fragment: refused first, nothing saved, fragment erased
+  const fragment = Buffer.from(JSON.stringify({ u: "https://feed.test", t: "feed-token" })).toString("base64url");
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await page.goto(`/settings#feed=${fragment}`);
+  await expect.poll(() => page.evaluate(() => window.location.hash)).toBe("");
+  await expect(page.getByTestId("feed-setting")).toHaveCount(0);
+
+  await page.goto("/");
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.goto(`/settings#feed=${fragment}`);
+  await expect(page.getByTestId("feed-setting")).toContainText("feed.test");
+  expect(await page.evaluate(() => window.location.href)).not.toContain("feed-token");
+
+  // the library lists the lessons that are valid, newest source data, and sends the token
+  await gotoTab(page, "Thư viện");
+  await expect(page.getByTestId("feed-item-job-1")).toBeVisible();
+  await expect(page.getByTestId("feed-item-job-2")).toBeVisible();
+  await expect(page.getByTestId("feed-item-bad")).toHaveCount(0);
+  expect(state.requests[0]).toEqual({ auth: "Bearer feed-token", ifNoneMatch: null });
+
+  // importing one makes an ordinary lesson with its sentence pairs
+  await page.getByTestId("feed-item-job-1").getByRole("button", { name: "Thêm vào thư viện" }).click();
+  await expect(page.getByText("Bài đã lưu 1")).toBeVisible();
+  const lesson = page.getByTestId("lesson-Meta launches an AI helper");
+  await lesson.getByRole("button", { name: "Sửa", exact: true }).click();
+  await expect(lesson.getByLabel("Sửa câu Việt 2")).toHaveValue("Nó có thể quản lý email.");
+  await expect(page.getByTestId("feed-item-job-1")).toHaveCount(0);
+
+  // deleting the lesson does not bring the feed item back, even after a refresh
+  page.once("dialog", (dialog) => dialog.accept());
+  await lesson.getByRole("button", { name: "Xóa bài" }).click();
+  await page.getByRole("button", { name: "Làm mới" }).click();
+  await expect.poll(() => state.requests.length).toBeGreaterThan(1);
+  await expect(page.getByTestId("feed-item-job-1")).toHaveCount(0);
+  // the second request was conditional and answered with 304
+  expect(state.requests[state.requests.length - 1].ifNoneMatch).toBe('"v1"');
+
+  // a new item appears after the feed changes
+  state.etag = '"v2"';
+  state.items.unshift(feedItem("job-3", "Cooking pasta", [{ en: "Boil the water.", vi: "Đun sôi nước." }]));
+  await page.getByRole("button", { name: "Làm mới" }).click();
+  await expect(page.getByTestId("feed-item-job-3")).toBeVisible();
+
+  // import all
+  await page.getByRole("button", { name: /Thêm tất cả \(2\)/ }).click();
+  await expect(page.getByText("Bài đã lưu 2")).toBeVisible();
+  await expect(page.getByText(/Bạn đã thêm hết/)).toBeVisible();
+
+  // offline: cached state stays, with a calm message and no error page
+  await context.setOffline(true);
+  await page.getByRole("button", { name: "Làm mới" }).click();
+  await expect(page.getByText(/hiện các bài đã tải lần trước/)).toBeVisible();
+  await expect(page.getByTestId("feed-item-job-3")).toHaveCount(0); // already imported, nothing new to show
+  await context.setOffline(false);
+
+  // server down, then a revoked token
+  state.status = 503;
+  await page.getByRole("button", { name: "Làm mới" }).click();
+  await expect(page.getByText(/Chưa kết nối được JP Tutor/)).toBeVisible();
+  state.status = 401;
+  await page.getByRole("button", { name: "Làm mới" }).click();
+  await expect(page.getByText(/Mã truy cập không còn dùng được/)).toBeVisible();
+});
+
+test("feed: imported lessons keep their source in a backup, so a restore does not offer them again", async ({ page }, testInfo) => {
+  await stubBrowser(page);
+  const state: FeedState = { etag: '"v1"', status: 200, requests: [], items: [feedItem("job-9", "Backup me", [{ en: "Hello again.", vi: "Chào lại." }])] };
+  await fakeFeed(page, state);
+  const fragment = Buffer.from(JSON.stringify({ u: "https://feed.test", t: "feed-token" })).toString("base64url");
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.goto(`/settings#feed=${fragment}`);
+  await gotoTab(page, "Thư viện");
+  await page.getByTestId("feed-item-job-9").getByRole("button", { name: "Thêm vào thư viện" }).click();
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Xuất bài và tiến độ" }).click()]);
+  const backup = testInfo.outputPath("feed-backup.json");
+  await download.saveAs(backup);
+  expect(JSON.parse(readFileSync(backup, "utf8")).lessons[0].source).toEqual({ feed: "feed:feed.test", item: "job-9" });
+
+  // a fresh browser that has the source but not the imported list: the restored lesson hides the item
+  await page.evaluate(() => localStorage.removeItem("kwankii.feeds.imported.v1"));
+  await page.evaluate(() => localStorage.removeItem("pimsleur.custom-lessons.v1"));
+  await page.reload();
+  await expect(page.getByTestId("feed-item-job-9")).toBeVisible();
+  await page.getByTestId("import-file").setInputFiles(backup);
+  await expect(page.getByText("Bài đã lưu 1")).toBeVisible();
+  await expect(page.getByTestId("feed-item-job-9")).toHaveCount(0);
+});

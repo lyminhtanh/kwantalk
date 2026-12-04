@@ -1,0 +1,13 @@
+name = "kwankii-feed"
+main = "index.js"
+compatibility_date = "2026-01-01"
+
+# Created by the setup script, which fills in the namespace id.
+[[kv_namespaces]]
+binding = "FEED"
+id = "REPLACE_WITH_NAMESPACE_ID"
+
+[vars]
+ALLOWED_ORIGINS = "https://pimsleur-webapp.vercel.app"
+
+# PUBLISH_KEY is a secret: `npx wrangler secret put PUBLISH_KEY`
