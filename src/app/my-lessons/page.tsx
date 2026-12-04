@@ -6,6 +6,7 @@ import { prefetchSentences, readCloudConfig } from "@/lib/speech";
 import { playSourceAudio, stopSourceAudio } from "@/lib/source-audio";
 import { buildBackup, importBackup as readBackup } from "@/lib/backup";
 import { Lesson } from "@/lib/lessons";
+import { withDifficult } from "@/lib/review";
 import { useLessons } from "../providers";
 
 function downloadBlob(blob: Blob, filename: string) {
@@ -116,7 +117,7 @@ function LessonCard({ lesson }: { lesson: Lesson }) {
   }
 
   function toggleDifficult(pairId: string) {
-    patchLesson(lesson.id, (item) => ({ ...item, pairs: item.pairs.map((pair) => (pair.id === pairId ? { ...pair, difficult: !pair.difficult } : pair)) }));
+    patchLesson(lesson.id, (item) => ({ ...item, pairs: item.pairs.map((pair) => (pair.id === pairId ? withDifficult(pair, !pair.difficult) : pair)) }));
   }
 
   return (
@@ -244,7 +245,7 @@ export default function LibraryPage() {
           <div className="hard-item" key={pair.id}>
             <span aria-hidden="true">★</span>
             <div style={{ flex: 1 }}><strong>{pair.english}</strong><p>{pair.vietnamese}</p><small>{lesson.title}</small></div>
-            <button className="btn" onClick={() => patchLesson(lesson.id, (item) => ({ ...item, pairs: item.pairs.map((value) => (value.id === pair.id ? { ...value, difficult: false } : value)) }))}>Bỏ dấu</button>
+            <button className="btn" onClick={() => patchLesson(lesson.id, (item) => ({ ...item, pairs: item.pairs.map((value) => (value.id === pair.id ? withDifficult(value, false) : value)) }))}>Bỏ dấu</button>
           </div>
         ))}
     </>

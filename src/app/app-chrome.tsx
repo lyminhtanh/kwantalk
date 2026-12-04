@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ReactNode, useEffect } from "react";
 import { useOnline } from "@/lib/online";
+import { withDifficult } from "@/lib/review";
 import { GuideChat } from "./guide-chat";
 import { RATES, useLessons } from "./providers";
 
@@ -34,7 +35,7 @@ function SpeakingFeedback({ lessonId, index }: { lessonId: string; index: number
             {shown.marks.map((mark, position) => <span key={position} className={mark.ok ? "ok" : "miss"}>{mark.word} </span>)}
           </p>
           {(shown.level === "wrong" || shown.level === "close") && !pair.difficult && (
-            <button className="btn" onClick={() => patchLesson(lessonId, (item) => ({ ...item, pairs: item.pairs.map((value, position) => (position === index ? { ...value, difficult: true } : value)) }))}>Đánh dấu khó</button>
+            <button className="btn" onClick={() => patchLesson(lessonId, (item) => ({ ...item, pairs: item.pairs.map((value, position) => (position === index ? withDifficult(value, true) : value)) }))}>Đánh dấu khó</button>
           )}
         </>
       )}
@@ -69,7 +70,7 @@ function PlayerSheet() {
               aria-label={pair.difficult ? "Bỏ đánh dấu câu hiện tại" : "Đánh dấu câu hiện tại là khó"}
               onClick={() => patchLesson(lesson.id, (item) => ({
                 ...item,
-                pairs: item.pairs.map((value, position) => (position === index ? { ...value, difficult: !value.difficult } : value)),
+                pairs: item.pairs.map((value, position) => (position === index ? withDifficult(value, !value.difficult) : value)),
               }))}
             >{pair.difficult ? "★" : "☆"}</button>
           )}

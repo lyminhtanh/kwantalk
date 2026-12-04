@@ -7,6 +7,7 @@ import { syncMediaSession } from "@/lib/media-session";
 import { deleteAudio } from "@/lib/audio-store";
 import { stopSourceAudio } from "@/lib/source-audio";
 import { ClipMissError, ENGINES, readVoicePrefs, speakWithFallback, voiceKey, VoicePrefs, writeVoicePrefs } from "@/lib/speech";
+import { withAttempt, withReviewResult } from "@/lib/lessons";
 import { emptyStore, isLessonStore, Lesson, LessonStore, SentencePair, STORAGE_KEY, stepsForPair } from "@/lib/lessons";
 
 export type Playing = { kind: "lesson" | "difficult" | "pair"; lessonId: string; pairIndex: number } | null;
@@ -245,13 +246,11 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
               if (result.level !== "silent") {
                 tally.current.total += 1;
                 if (result.level === "correct") tally.current.correct += 1;
+                // A spoken answer during playback also counts as a review (ADR 0011).
+                const now = Date.now();
                 patchLesson(item.lessonId, (lesson) => ({
                   ...lesson,
-                  pairs: lesson.pairs.map((pair) => {
-                    if (pair.id !== item.pair.id) return pair;
-                    const before = pair.stats ?? { attempts: 0, best: 0, last: 0 };
-                    return { ...pair, stats: { attempts: before.attempts + 1, best: Math.max(before.best, result.score), last: result.score } };
-                  }),
+                  pairs: lesson.pairs.map((pair) => (pair.id === item.pair.id ? withReviewResult(withAttempt(pair, result.score), result.level === "correct", now) : pair)),
                 }));
               }
             }

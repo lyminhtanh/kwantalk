@@ -165,6 +165,32 @@
     "body": "Kwankii ghi âm một tab Chrome, ví dụ video YouTube, rồi biến lời nói thành các câu để làm bài học. Việc này cần Chrome trên máy tính. Điện thoại chưa ghi được âm thanh từ tab, nhưng bạn vẫn tải file âm thanh lên được.\n1. Mở video trong một tab khác. Vào tab Nhập và bấm Ghi âm từ tab.\n2. Chọn tab có video và bật Chia sẻ âm thanh tab. Chữ hiện dần khi video phát, tối đa 10 phút.\n3. Bấm Dừng. Các câu được điền vào ô nhập. Bấm Xem và kiểm tra câu để sửa, thêm nghĩa tiếng Việt và lưu.\nNhận dạng chạy ngay trên máy nếu Chrome có gói tiếng Anh, và bạn bấm Cài gói nhận dạng nếu thiếu. Nếu không, Chrome có thể gửi âm thanh tới dịch vụ nhận dạng và app hỏi bạn đồng ý trước. Bản ghi được lưu trên máy này, gắn với bài. Ở Thư viện, bấm Nghe bản gốc hoặc nút tai nghe cạnh từng câu (xấp xỉ vài giây). Bản ghi không nằm trong file sao lưu. Chỉ dùng để học cá nhân và tôn trọng bản quyền video."
   },
   {
+    "id": "review",
+    "title": "Ôn tập và luyện lại câu",
+    "keywords": [
+      "ôn tập",
+      "ôn",
+      "luyện",
+      "luyện tập",
+      "ôn lại",
+      "review",
+      "practice",
+      "lịch ôn",
+      "câu khó",
+      "câu sai",
+      "nhớ",
+      "chưa nhớ",
+      "hôm nay"
+    ],
+    "actions": [
+      {
+        "label": "Mở tab Học để ôn",
+        "href": "/"
+      }
+    ],
+    "body": "Ở đầu tab Học có thẻ Hôm nay ôn N câu. Hàng ôn gồm câu khó, câu nói chưa đúng và câu đến hạn theo lịch.\n1. Bấm Bắt đầu ôn. Mỗi lượt tối đa 10 câu.\n2. App đọc câu tiếng Việt. Nếu đã bật Chế độ nói, bạn nói câu tiếng Anh, sai thì được thử lại tối đa 3 lần, rồi app đọc câu mẫu.\n3. Nếu chưa bật Chế độ nói, bạn nói thầm rồi bấm Xem đáp án, nghe câu mẫu và tự chấm bằng Nhớ hoặc Chưa nhớ.\nCâu đúng quay lại sau 1 ngày, rồi 3, 7 và 14 ngày. Câu sai quay lại sau 1 ngày. Đánh dấu một câu là khó thì nó vào hàng ôn ngay. Nói câu trong lúc phát bài bằng Chế độ nói cũng được tính là một lần ôn."
+  },
+  {
     "id": "speaking-mode",
     "title": "Chế độ nói, kiểm tra bạn nói lại",
     "keywords": [

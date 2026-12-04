@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ENGINES } from "@/lib/speech";
+import { PracticeCard } from "./practice";
 import { useLessons } from "./providers";
 
 function cancelSpeech() {
@@ -88,6 +89,8 @@ export default function Home() {
     <>
       <h1 className="page-title">Học</h1>
       <p className="page-sub">Nghe. Nghĩ. Nói thành lời.</p>
+
+      <PracticeCard />
 
       <div className="section-head"><h2>Gợi ý hôm nay</h2></div>
       <p className="section-sub">Một bài nghe thử để bắt đầu</p>

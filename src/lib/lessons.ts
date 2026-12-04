@@ -1,3 +1,5 @@
+import { nextReview, Review } from "./review";
+
 export type SentencePair = {
   id: string;
   english: string;
@@ -7,6 +9,8 @@ export type SentencePair = {
   clip?: { startMs: number; endMs: number };
   /** Speaking check results: how many tries, the best and the latest match score (0 to 1). */
   stats?: { attempts: number; best: number; last: number };
+  /** Review schedule (ADR 0011). */
+  review?: Review;
 };
 
 export type Lesson = {
@@ -65,7 +69,8 @@ function isPair(value: unknown): value is SentencePair {
     typeof pair.vietnamese === "string" && pair.vietnamese.trim() !== "" &&
     typeof pair.difficult === "boolean" &&
     (pair.clip === undefined || (typeof pair.clip === "object" && pair.clip !== null && Number.isFinite(pair.clip.startMs) && Number.isFinite(pair.clip.endMs))) &&
-    (pair.stats === undefined || (typeof pair.stats === "object" && pair.stats !== null && Number.isFinite(pair.stats.attempts) && Number.isFinite(pair.stats.best) && Number.isFinite(pair.stats.last)))
+    (pair.stats === undefined || (typeof pair.stats === "object" && pair.stats !== null && Number.isFinite(pair.stats.attempts) && Number.isFinite(pair.stats.best) && Number.isFinite(pair.stats.last))) &&
+    (pair.review === undefined || (typeof pair.review === "object" && pair.review !== null && Number.isInteger(pair.review.step) && Number.isFinite(pair.review.due)))
   );
 }
 
@@ -133,4 +138,14 @@ export function stepsForPair(pair: SentencePair, pairIndex: number, scale: numbe
     steps.push({ text: pair.english, lang: "en-US", pairIndex, pauseAfterMs: Math.round(600 * scale) });
   }
   return steps;
+}
+
+/** One heard answer: updates the speaking stats. */
+export function withAttempt(pair: SentencePair, score: number): SentencePair {
+  const before = pair.stats ?? { attempts: 0, best: 0, last: 0 };
+  return { ...pair, stats: { attempts: before.attempts + 1, best: Math.max(before.best, score), last: score } };
+}
+
+export function withReviewResult(pair: SentencePair, correct: boolean, now: number): SentencePair {
+  return { ...pair, review: nextReview(pair.review, correct, now) };
 }

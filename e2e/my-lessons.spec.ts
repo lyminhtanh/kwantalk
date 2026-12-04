@@ -945,3 +945,96 @@ test("the Worker moves to a phone through a QR link, after asking, and the secre
   await expect.poll(() => mobile.evaluate(() => window.location.hash)).toBe("");
   await phone.close();
 });
+
+async function markDifficult(page: Page, title: string, count: number) {
+  const card = page.getByTestId(`lesson-${title}`);
+  await card.getByRole("button", { name: "Sửa", exact: true }).click();
+  for (let index = 0; index < count; index += 1) await card.getByLabel("Đánh dấu câu khó", { exact: true }).first().click();
+  await card.getByRole("button", { name: "Xong" }).click();
+}
+
+const storedPairs = (page: Page) =>
+  page.evaluate(() => (JSON.parse(localStorage.getItem("pimsleur.custom-lessons.v1") ?? "{}") as { lessons: { pairs: { english: string; review?: { step: number; due: number }; stats?: { attempts: number } }[] }[] }).lessons.flatMap((lesson) => lesson.pairs));
+
+test("practice with speaking mode: retries, model answer, schedule, and the queue comes back when due", async ({ page }) => {
+  // first sentence: wrong, then right; second: wrong three times
+  await speakingSetup(page, ["good evening", "good morning", "see", "see me", "you soon see"]);
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  await page.getByLabel("Bật chế độ nói").check();
+  await createLesson(page, "Daily", "Good morning. | Chào buổi sáng.\nSee you soon. | Hẹn gặp lại.\nThank you. | Cảm ơn.");
+  await save(page).click();
+  await gotoTab(page, "Thư viện");
+  await markDifficult(page, "Daily", 2);
+  await expect(page.getByText("Câu khó 2")).toBeVisible();
+
+  await gotoTab(page, "Học");
+  await expect(page.getByTestId("review-count")).toHaveText("Hôm nay ôn 2 câu");
+  await page.getByRole("button", { name: "Bắt đầu ôn" }).click();
+  const session = page.getByRole("dialog", { name: "Ôn tập" });
+  await expect(session.getByText("Chào buổi sáng.")).toBeVisible();
+  await expect(session.getByTestId("practice-feedback")).toContainText("✓ Máy nghe đúng", { timeout: 15_000 });
+  await expect(session.getByText("Hẹn gặp lại.")).toBeVisible({ timeout: 10_000 });
+  await expect(session.getByTestId("practice-feedback")).toContainText("lần 3/3", { timeout: 15_000 });
+  await expect(session.getByTestId("practice-summary")).toHaveText("Đã ôn 2 câu · đúng 1", { timeout: 15_000 });
+
+  // the model answer was spoken after each sentence
+  const english = (await spoken(page)).filter((line) => line.startsWith("en-US"));
+  expect(english).toEqual(["en-US:Good morning.", "en-US:See you soon."]);
+  const pairs = await storedPairs(page);
+  const now = Date.now();
+  expect(pairs[0].review?.step).toBe(0);
+  expect(pairs[0].stats?.attempts).toBe(2);
+  expect(pairs[1].stats?.attempts).toBe(3);
+  for (const pair of pairs.slice(0, 2)) expect(pair.review!.due).toBeGreaterThan(now + 23 * 3600_000);
+  expect(pairs[2].review).toBeUndefined();
+
+  await session.getByRole("button", { name: "Xong" }).click();
+  await expect(page.getByTestId("review-count")).toHaveText("Không có câu nào cần ôn hôm nay");
+  await expect(page.getByRole("button", { name: "Bắt đầu ôn" })).toBeDisabled();
+
+  // two days later both are due again
+  await page.clock.setFixedTime(now + 2 * 24 * 3600_000);
+  await page.reload();
+  await expect(page.getByTestId("review-count")).toHaveText("Hôm nay ôn 2 câu");
+});
+
+test("practice without speaking mode: reveal, hear the model, and grade yourself", async ({ page }) => {
+  await stubBrowser(page);
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  await createLesson(page, "Self", "Good night. | Chúc ngủ ngon.\nWelcome. | Chào mừng.");
+  await save(page).click();
+  await gotoTab(page, "Thư viện");
+  await markDifficult(page, "Self", 2);
+  await gotoTab(page, "Học");
+  await expect(page.getByTestId("review-count")).toHaveText("Hôm nay ôn 2 câu");
+  await page.getByRole("button", { name: "Bắt đầu ôn" }).click();
+  const session = page.getByRole("dialog", { name: "Ôn tập" });
+
+  await expect(session.getByText("Chúc ngủ ngon.")).toBeVisible();
+  await expect(session.getByText("Good night.")).toHaveCount(0);
+  await session.getByRole("button", { name: "Xem đáp án" }).click();
+  await expect(session.getByText("Good night.")).toBeVisible();
+  await expect.poll(async () => (await spoken(page)).includes("en-US:Good night.")).toBe(true);
+  await session.getByRole("button", { name: "Nhớ", exact: true }).click();
+
+  await expect(session.getByText("Chào mừng.")).toBeVisible();
+  await session.getByRole("button", { name: "Xem đáp án" }).click();
+  await session.getByRole("button", { name: "Chưa nhớ" }).click();
+  await expect(session.getByTestId("practice-summary")).toHaveText("Đã ôn 2 câu · đúng 1");
+  const pairs = await storedPairs(page);
+  expect(pairs.map((pair) => pair.review?.step)).toEqual([0, 0]);
+  expect(pairs.every((pair) => pair.stats === undefined)).toBe(true);
+
+  // marking a scheduled sentence difficult again puts it straight back in the queue
+  await session.getByRole("button", { name: "Xong" }).click();
+  await expect(page.getByTestId("review-count")).toHaveText("Không có câu nào cần ôn hôm nay");
+  await gotoTab(page, "Thư viện");
+  const card = page.getByTestId("lesson-Self");
+  await card.getByRole("button", { name: "Sửa", exact: true }).click();
+  await card.getByLabel("Bỏ đánh dấu câu khó").first().click();
+  await card.getByLabel("Đánh dấu câu khó", { exact: true }).first().click();
+  await gotoTab(page, "Học");
+  await expect(page.getByTestId("review-count")).toHaveText("Hôm nay ôn 1 câu");
+});
