@@ -53,6 +53,10 @@ node directory/admin.mjs ban <name>.workers.dev
 node directory/admin.mjs unban <name>.workers.dev
 ```
 
+## Point the app at it
+
+The app learns the Directory address from the build setting `NEXT_PUBLIC_DIRECTORY_URL` (set it in the Vercel project and redeploy). Until it is set, "Tìm bài cộng đồng" tells the learner the Directory is not set up. For one device, setting `localStorage["kwankii.directory.url"]` to the address overrides the build setting.
+
 ## Tests
 
 `npm run test:worker` runs `worker/index.test.mjs`. It loads `schema.sql` into SQLite (`node:sqlite`) behind a small D1-shaped shim and stubs `fetch` for publisher feeds.

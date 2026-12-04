@@ -4,12 +4,18 @@ import Link from "next/link";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { GUIDE_PAGES, GuidePage, answerGuide } from "@/lib/guide/search";
 import { parseCommand } from "@/lib/guide/flow/commands";
-import { wantsStepByStepSetup } from "@/lib/guide/flow/intents";
-import { browserSetupServices, readAppKey } from "@/lib/guide/flow/services";
+import { COMMUNITY_STORAGE_KEY, loadCommunity, saveCommunity } from "@/lib/guide/flow/community-storage";
+import { type CommunityEvent, type CommunityState, INITIAL_COMMUNITY } from "@/lib/guide/flow/community-types";
+import { matchCommunityIntent, wantsStepByStepSetup } from "@/lib/guide/flow/intents";
+import { browserCommunityServices, browserSetupServices, readAppKey } from "@/lib/guide/flow/services";
 import { SETUP_STORAGE_KEY, loadSetup, saveSetup } from "@/lib/guide/flow/storage";
 import { INITIAL_SETUP, type SetupEvent, type SetupState, isWorkerAddress } from "@/lib/guide/flow/types";
+import { parseSearchQuery } from "@/lib/community";
+import { publishReadiness } from "@/lib/community-api";
 import { readCloudConfig } from "@/lib/speech/cloud";
+import { CommunityCard } from "./guide-community-card";
 import { SetupCard } from "./guide-setup-card";
+import { useLessons } from "./providers";
 
 type Message = { id: number; from: "user" | "guide"; text: string; pages?: GuidePage[]; offerSetup?: boolean };
 
@@ -39,11 +45,16 @@ export function GuideChat() {
   const [busy, setBusy] = useState(false);
   const [appKey, setAppKey] = useState("");
   const [needsSetup, setNeedsSetup] = useState(false);
+  const [community, setCommunity] = useState<CommunityState>(INITIAL_COMMUNITY);
+  const [canPublish, setCanPublish] = useState(false);
+  const { store, setStore, patchLesson } = useLessons();
   const nextId = useRef(1);
   const listRef = useRef<HTMLDivElement>(null);
   // The listener below is registered once, so it reads the live state through refs.
   const setupRef = useRef(setup);
+  const communityRef = useRef(community);
   const busyRef = useRef(false);
+  const storeRef = useRef(store);
 
   function say(...items: Omit<Message, "id">[]) {
     setMessages((current) => [...current, ...items.map((item) => ({ ...item, id: nextId.current++ }))]);
@@ -75,22 +86,54 @@ export function GuideChat() {
     }
   }
 
+  function updateCommunity(next: CommunityState) {
+    communityRef.current = next;
+    setCommunity(next);
+    window.localStorage.setItem(COMMUNITY_STORAGE_KEY, saveCommunity(next));
+  }
+
+  /** Sends one event to a public lessons flow. Like the setup flow, its code loads only now. */
+  async function sendCommunity(event: CommunityEvent) {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      const { runCommunity } = await import("@/lib/guide/flow/community-flow");
+      const services = browserCommunityServices({ getStore: () => storeRef.current, setStore, patchLesson });
+      updateCommunity(await runCommunity(communityRef.current, event, services));
+    } catch (error) {
+      console.error("Community flow failed", error);
+      say({ from: "guide", text: "Có lỗi khi chạy bước này. Bạn thử lại, hoặc gõ “hủy” để dừng." });
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }
+
+  /** Starts a public lessons flow, first putting away the setup card so only one card is open. */
+  function startCommunity(event: CommunityEvent) {
+    setOpen(true);
+    if (setupRef.current.step !== "idle") update(INITIAL_SETUP);
+    void sendCommunity(event);
+  }
+
   function ask(question: string) {
     const text = question.trim();
     if (!text) return;
     setInput("");
     const step = setupRef.current.step;
-    const inFlow = step !== "idle";
+    const inCommunity = communityRef.current.step !== "idle";
+    const inFlow = step !== "idle" || inCommunity;
 
     const command = inFlow ? parseCommand(text) : null;
     if (command === "help") return say({ from: "user", text }, { from: "guide", text: HELP });
     if (command === "cancel") {
-      say({ from: "user", text }, { from: "guide", text: "Đã dừng việc cài Cloudflare." });
-      return void sendSetup({ type: "CANCEL" });
+      say({ from: "user", text }, { from: "guide", text: inCommunity ? "Đã dừng." : "Đã dừng việc cài Cloudflare." });
+      return void (inCommunity ? sendCommunity({ type: "CANCEL" }) : sendSetup({ type: "CANCEL" }));
     }
     if (command === "back") {
       say({ from: "user", text });
-      return void sendSetup({ type: "BACK" });
+      return void (inCommunity ? sendCommunity({ type: "BACK" }) : sendSetup({ type: "BACK" }));
     }
     if ((step === "url" || step === "failed") && isWorkerAddress(text)) {
       say({ from: "user", text });
@@ -99,6 +142,14 @@ export function GuideChat() {
     if (wantsStepByStepSetup(text)) {
       say({ from: "user", text });
       return startSetup();
+    }
+    const intent = matchCommunityIntent(text);
+    if (intent) {
+      say({ from: "user", text });
+      if (intent === "publish") return startCommunity({ type: "START_PUBLISH" });
+      if (intent === "unpublish") return startCommunity({ type: "START_UNPUBLISH" });
+      const { q, level } = parseSearchQuery(text);
+      return startCommunity({ type: "START_SEARCH", query: q, level });
     }
 
     const found = answerGuide(text);
@@ -110,6 +161,7 @@ export function GuideChat() {
   /** Starts the Cloudflare flow, or shows the card again when the learner is already part-way through. */
   function startSetup() {
     setOpen(true);
+    if (communityRef.current.step !== "idle") updateCommunity(INITIAL_COMMUNITY);
     const step = setupRef.current.step;
     if (step === "idle" || step === "done" || step === "failed") void sendSetup({ type: "START" });
   }
@@ -120,6 +172,9 @@ export function GuideChat() {
       const loaded = loadSetup(window.localStorage.getItem(SETUP_STORAGE_KEY));
       update(loaded.state);
       if (loaded.reset) say({ from: "guide", text: "App vừa cập nhật, nên phần cài Cloudflare quay về đầu. Các cài đặt đã lưu vẫn còn nguyên." });
+      const saved = loadCommunity(window.localStorage.getItem(COMMUNITY_STORAGE_KEY));
+      communityRef.current = saved.state;
+      setCommunity(saved.state);
     });
     const onGuide = (event: Event) => {
       const query = (event as CustomEvent<{ query?: string }>).detail?.query;
@@ -132,8 +187,22 @@ export function GuideChat() {
   }, []);
 
   useEffect(() => {
+    storeRef.current = store;
+  }, [store]);
+
+  // The "Đăng bài" chip shows only when the saved Worker says it can publish.
+  useEffect(() => {
+    if (!open) return;
+    const config = readCloudConfig();
+    if (!config.url || !config.key) return;
+    let live = true;
+    publishReadiness().then((value) => { if (live) setCanPublish(value === "ok"); });
+    return () => { live = false; };
+  }, [open]);
+
+  useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
-  }, [messages, open, setup]);
+  }, [messages, open, setup, community]);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -153,6 +222,9 @@ export function GuideChat() {
             <p className="guide-bubble">{GREETING}</p>
             <div className="chips">
               {needsSetup && setup.step === "idle" && <button className="chip" onClick={startSetup}>Cài Cloudflare từng bước</button>}
+              <button className="chip" onClick={() => startCommunity({ type: "START_SEARCH", query: "", level: "" })}>Tìm bài cộng đồng</button>
+              {canPublish && <button className="chip" onClick={() => startCommunity({ type: "START_PUBLISH" })}>Đăng bài</button>}
+              {store.lessons.some((lesson) => lesson.published) && <button className="chip" onClick={() => startCommunity({ type: "START_UNPUBLISH" })}>Gỡ bài đã đăng</button>}
               {GUIDE_PAGES.map((page) => <button key={page.id} className="chip" onClick={() => ask(page.title)}>{page.title}</button>)}
             </div>
             {messages.map((message) => (
@@ -174,6 +246,11 @@ export function GuideChat() {
                 )}
               </div>
             ))}
+            {community.step !== "idle" && (
+              <div className="guide-bubble">
+                <CommunityCard state={community} busy={busy} lessons={store.lessons} onEvent={(event) => void sendCommunity(event)} onSetup={startSetup} />
+              </div>
+            )}
             {setup.step !== "idle" && (
               <div className="guide-bubble">
                 <SetupCard state={setup} busy={busy} appKey={appKey} onEvent={(event) => void sendSetup(event)} />

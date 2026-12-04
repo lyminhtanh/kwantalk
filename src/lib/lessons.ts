@@ -22,6 +22,8 @@ export type Lesson = {
   completed: boolean;
   /** Where an imported lesson came from, so it is not imported twice (ADR 0012). */
   source?: { feed: string; item: string };
+  /** Set while the lesson is published to the learner's own Worker (ADR 0014). It is kept in backups. */
+  published?: { at: string };
 };
 
 export type LessonStore = { version: 1; lessons: Lesson[] };
@@ -88,7 +90,8 @@ function isLesson(value: unknown): value is Lesson {
     Number.isInteger(lesson.currentIndex) &&
     (lesson.currentIndex as number) >= 0 &&
     (lesson.currentIndex as number) <= Math.max(0, lesson.pairs.length - 1) &&
-    (lesson.source === undefined || (typeof lesson.source === "object" && lesson.source !== null && typeof lesson.source.feed === "string" && typeof lesson.source.item === "string"))
+    (lesson.source === undefined || (typeof lesson.source === "object" && lesson.source !== null && typeof lesson.source.feed === "string" && typeof lesson.source.item === "string")) &&
+    (lesson.published === undefined || (typeof lesson.published === "object" && lesson.published !== null && typeof lesson.published.at === "string"))
   );
 }
 
@@ -113,7 +116,11 @@ export function mergeImportWithIds(current: LessonStore, imported: LessonStore, 
   for (const lesson of imported.lessons) {
     const titleTaken = titles.some((title) => title.trim().toLocaleLowerCase() === lesson.title.trim().toLocaleLowerCase());
     const next = { ...lesson };
-    if (ids.has(lesson.id)) next.id = makeId();
+    if (ids.has(lesson.id)) {
+      next.id = makeId();
+      // The public copy is under the old id, so the new lesson is not the published one.
+      delete next.published;
+    }
     if (titleTaken) next.title = uniqueTitle(lesson.title, titles);
     ids.add(next.id);
     titles.push(next.title);

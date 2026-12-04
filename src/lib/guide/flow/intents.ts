@@ -1,5 +1,17 @@
 import { tokenize } from "../tokenize.ts";
 
+export type CommunityIntent = "publish" | "unpublish" | "search";
+
+/** Reads "đăng bài", "gỡ bài" and "tìm bài ..." from a typed message. Anything else is a plain question. */
+export function matchCommunityIntent(text: string): CommunityIntent | null {
+  const words = new Set(tokenize(text));
+  const about = words.has("bai") || words.has("lesson") || words.has("lessons") || (words.has("cong") && words.has("dong")) || words.has("community");
+  if (words.has("unpublish") || (words.has("go") && words.has("bai")) || (words.has("ngung") && words.has("dang"))) return "unpublish";
+  if ((words.has("tim") || words.has("find") || words.has("search")) && about) return "search";
+  if (words.has("publish") || (words.has("dang") && words.has("bai")) || (words.has("chia") && words.has("se") && words.has("bai"))) return "publish";
+  return null;
+}
+
 /** True for a message that asks to be walked through the Cloudflare setup, such as "cài cloudflare từng bước". Plain questions go to the guide pages. */
 export function wantsStepByStepSetup(text: string): boolean {
   const words = new Set(tokenize(text));

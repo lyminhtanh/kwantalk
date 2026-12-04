@@ -1,61 +1,257 @@
 {
   "answerable": [
-    { "q": "làm sao nhờ AI sửa câu tôi dán vào", "page": "ai-review" },
-    { "q": "AI kiểm tra câu dịch sai", "page": "ai-review" },
-    { "q": "dán nội dung discord bị dính tiếng Việt với tiếng Anh", "page": "ai-review" },
-    { "q": "nut AI khong hien", "page": "ai-review" },
-    { "q": "how do I get AI suggestions for pasted sentences", "page": "ai-review" },
-    { "q": "xuất bài sang máy khác", "page": "backup" },
-    { "q": "chuyển dữ liệu sang điện thoại mới", "page": "backup" },
-    { "q": "sao luu bai hoc", "page": "backup" },
-    { "q": "export my lessons to a file", "page": "backup" },
-    { "q": "nhập bản sao lưu bị từ chối", "page": "backup" },
-    { "q": "file zip kèm âm thanh", "page": "backup" },
-    { "q": "đổi giọng đọc", "page": "choose-voice" },
-    { "q": "đọc chậm hơn một chút", "page": "choose-voice" },
-    { "q": "chỉnh khoảng nghỉ giữa các câu", "page": "choose-voice" },
-    { "q": "change the speed of the voice", "page": "choose-voice" },
-    { "q": "nghe thử giọng", "page": "choose-voice" },
-    { "q": "cài giọng cloudflare", "page": "cloud-voice" },
-    { "q": "giọng đám mây là gì", "page": "cloud-voice" },
-    { "q": "muon dung giong tu nhien mien phi", "page": "cloud-voice" },
-    { "q": "app key worker lấy ở đâu", "page": "cloud-voice" },
-    { "q": "set up cloud voice with a worker", "page": "cloud-voice" },
-    { "q": "quét mã QR để chuyển giọng sang điện thoại", "page": "cloud-voice" },
-    { "q": "script wrangler chạy lỗi", "page": "cloud-voice" },
-    { "q": "tạo bài học từ câu của mình", "page": "create-lesson" },
-    { "q": "dán câu tiếng Anh vào app", "page": "create-lesson" },
-    { "q": "dịch câu còn thiếu", "page": "create-lesson" },
-    { "q": "xóa một bài", "page": "create-lesson" },
-    { "q": "how to make my own lesson", "page": "create-lesson" },
-    { "q": "cài app lên màn hình chính", "page": "install-pwa" },
-    { "q": "dùng app khi không có mạng", "page": "install-pwa" },
-    { "q": "install on iphone", "page": "install-pwa" },
-    { "q": "cai app len android", "page": "install-pwa" },
-    { "q": "lấy bài từ JP Tutor", "page": "jp-tutor-feed" },
-    { "q": "bài từ video youtube của tamu", "page": "jp-tutor-feed" },
-    { "q": "link mã truy cập từ discord", "page": "jp-tutor-feed" },
-    { "q": "thêm tất cả bài từ nguồn", "page": "jp-tutor-feed" },
-    { "q": "ghi âm tab youtube", "page": "record-audio" },
-    { "q": "tạo bài từ file mp3", "page": "record-audio" },
-    { "q": "thu am tu video", "page": "record-audio" },
-    { "q": "nghe lại câu gốc", "page": "record-audio" },
-    { "q": "record audio from a video tab", "page": "record-audio" },
-    { "q": "ôn tập câu khó", "page": "review" },
-    { "q": "hôm nay ôn bao nhiêu câu", "page": "review" },
-    { "q": "lịch ôn là gì", "page": "review" },
-    { "q": "luyen tap lai cau sai", "page": "review" },
-    { "q": "how does review practice work", "page": "review" },
-    { "q": "giữ màn hình sáng khi học", "page": "screen-on" },
-    { "q": "màn hình tự tắt khi nghe", "page": "screen-on" },
-    { "q": "keep the screen on", "page": "screen-on" },
-    { "q": "chế độ nói là gì", "page": "speaking-mode" },
-    { "q": "chấm điểm khi tôi nói lại", "page": "speaking-mode" },
-    { "q": "bật micro để luyện nói", "page": "speaking-mode" },
-    { "q": "speaking mode does not hear me", "page": "speaking-mode" },
-    { "q": "đổi sang chế độ tối", "page": "theme" },
-    { "q": "dark mode", "page": "theme" },
-    { "q": "giao diện sáng tối", "page": "theme" }
+    {
+      "q": "làm sao nhờ AI sửa câu tôi dán vào",
+      "page": "ai-review"
+    },
+    {
+      "q": "AI kiểm tra câu dịch sai",
+      "page": "ai-review"
+    },
+    {
+      "q": "dán nội dung discord bị dính tiếng Việt với tiếng Anh",
+      "page": "ai-review"
+    },
+    {
+      "q": "nut AI khong hien",
+      "page": "ai-review"
+    },
+    {
+      "q": "how do I get AI suggestions for pasted sentences",
+      "page": "ai-review"
+    },
+    {
+      "q": "xuất bài sang máy khác",
+      "page": "backup"
+    },
+    {
+      "q": "chuyển dữ liệu sang điện thoại mới",
+      "page": "backup"
+    },
+    {
+      "q": "sao luu bai hoc",
+      "page": "backup"
+    },
+    {
+      "q": "export my lessons to a file",
+      "page": "backup"
+    },
+    {
+      "q": "nhập bản sao lưu bị từ chối",
+      "page": "backup"
+    },
+    {
+      "q": "file zip kèm âm thanh",
+      "page": "backup"
+    },
+    {
+      "q": "đổi giọng đọc",
+      "page": "choose-voice"
+    },
+    {
+      "q": "đọc chậm hơn một chút",
+      "page": "choose-voice"
+    },
+    {
+      "q": "chỉnh khoảng nghỉ giữa các câu",
+      "page": "choose-voice"
+    },
+    {
+      "q": "change the speed of the voice",
+      "page": "choose-voice"
+    },
+    {
+      "q": "nghe thử giọng",
+      "page": "choose-voice"
+    },
+    {
+      "q": "cài giọng cloudflare",
+      "page": "cloud-voice"
+    },
+    {
+      "q": "giọng đám mây là gì",
+      "page": "cloud-voice"
+    },
+    {
+      "q": "muon dung giong tu nhien mien phi",
+      "page": "cloud-voice"
+    },
+    {
+      "q": "app key worker lấy ở đâu",
+      "page": "cloud-voice"
+    },
+    {
+      "q": "set up cloud voice with a worker",
+      "page": "cloud-voice"
+    },
+    {
+      "q": "quét mã QR để chuyển giọng sang điện thoại",
+      "page": "cloud-voice"
+    },
+    {
+      "q": "script wrangler chạy lỗi",
+      "page": "cloud-voice"
+    },
+    {
+      "q": "tạo bài học từ câu của mình",
+      "page": "create-lesson"
+    },
+    {
+      "q": "dán câu tiếng Anh vào app",
+      "page": "create-lesson"
+    },
+    {
+      "q": "dịch câu còn thiếu",
+      "page": "create-lesson"
+    },
+    {
+      "q": "xóa một bài",
+      "page": "create-lesson"
+    },
+    {
+      "q": "how to make my own lesson",
+      "page": "create-lesson"
+    },
+    {
+      "q": "cài app lên màn hình chính",
+      "page": "install-pwa"
+    },
+    {
+      "q": "dùng app khi không có mạng",
+      "page": "install-pwa"
+    },
+    {
+      "q": "install on iphone",
+      "page": "install-pwa"
+    },
+    {
+      "q": "cai app len android",
+      "page": "install-pwa"
+    },
+    {
+      "q": "lấy bài từ JP Tutor",
+      "page": "jp-tutor-feed"
+    },
+    {
+      "q": "bài từ video youtube của tamu",
+      "page": "jp-tutor-feed"
+    },
+    {
+      "q": "link mã truy cập từ discord",
+      "page": "jp-tutor-feed"
+    },
+    {
+      "q": "thêm tất cả bài từ nguồn",
+      "page": "jp-tutor-feed"
+    },
+    {
+      "q": "ghi âm tab youtube",
+      "page": "record-audio"
+    },
+    {
+      "q": "tạo bài từ file mp3",
+      "page": "record-audio"
+    },
+    {
+      "q": "thu am tu video",
+      "page": "record-audio"
+    },
+    {
+      "q": "nghe lại câu gốc",
+      "page": "record-audio"
+    },
+    {
+      "q": "record audio from a video tab",
+      "page": "record-audio"
+    },
+    {
+      "q": "ôn tập câu khó",
+      "page": "review"
+    },
+    {
+      "q": "hôm nay ôn bao nhiêu câu",
+      "page": "review"
+    },
+    {
+      "q": "lịch ôn là gì",
+      "page": "review"
+    },
+    {
+      "q": "luyen tap lai cau sai",
+      "page": "review"
+    },
+    {
+      "q": "how does review practice work",
+      "page": "review"
+    },
+    {
+      "q": "giữ màn hình sáng khi học",
+      "page": "screen-on"
+    },
+    {
+      "q": "màn hình tự tắt khi nghe",
+      "page": "screen-on"
+    },
+    {
+      "q": "keep the screen on",
+      "page": "screen-on"
+    },
+    {
+      "q": "chế độ nói là gì",
+      "page": "speaking-mode"
+    },
+    {
+      "q": "chấm điểm khi tôi nói lại",
+      "page": "speaking-mode"
+    },
+    {
+      "q": "bật micro để luyện nói",
+      "page": "speaking-mode"
+    },
+    {
+      "q": "speaking mode does not hear me",
+      "page": "speaking-mode"
+    },
+    {
+      "q": "đổi sang chế độ tối",
+      "page": "theme"
+    },
+    {
+      "q": "dark mode",
+      "page": "theme"
+    },
+    {
+      "q": "giao diện sáng tối",
+      "page": "theme"
+    },
+    {
+      "q": "đăng bài cho người khác xem",
+      "page": "community"
+    },
+    {
+      "q": "tìm bài của người khác",
+      "page": "community"
+    },
+    {
+      "q": "gỡ bài đã đăng",
+      "page": "community"
+    },
+    {
+      "q": "báo cáo bài vi phạm bản quyền",
+      "page": "community"
+    },
+    {
+      "q": "chia sẻ bài học công khai",
+      "page": "community"
+    },
+    {
+      "q": "how to publish a lesson for others",
+      "page": "community"
+    },
+    {
+      "q": "thêm bài cộng đồng vào thư viện",
+      "page": "community"
+    }
   ],
   "unanswerable": [
     "thời tiết hôm nay thế nào",
@@ -67,6 +263,7 @@
     "viết giúp tôi một bài thơ",
     "mật khẩu wifi nhà hàng xóm",
     "dịch cả cuốn sách này sang tiếng Pháp",
-    "asdf qwer zxcv"
+    "asdf qwer zxcv",
+    "đặt vé xem phim cuối tuần"
   ]
 }

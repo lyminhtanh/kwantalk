@@ -146,6 +146,35 @@
     "body": "Giọng đám mây là giọng tiếng Anh tự nhiên hơn giọng trình duyệt. Nó chạy trong tài khoản Cloudflare miễn phí của chính bạn, nên không tốn tiền và không ai khác giữ khóa của bạn.\n1. Mở trang hướng dẫn, tải script cho macOS và kiểm tra mã SHA-256.\n2. Chạy script bằng Terminal. Nó dẫn bạn đăng nhập Cloudflare và tự tạo Worker. Bạn không cần API token.\n3. Dán địa chỉ Worker và app key vào Cài đặt, bật giọng đám mây, rồi bấm Thử kết nối.\nKhông dùng Terminal được? Gõ \"cài cloudflare từng bước\" hoặc bấm Cài Cloudflare từng bước ở đầu trợ lý. Trợ lý dẫn bạn làm ngay trên trang Cloudflare, tự tạo app key trên máy bạn và kiểm tra Worker ở cuối.\nCâu đã đọc được lưu trên máy (công tắc Lưu câu đã đọc trên máy, tối đa 100 MB), nên nghe lại không tốn hạn mức. Ở Thư viện, nút Tải giọng cho cả bài tạo sẵn mọi câu của bài. Câu đã lưu phát được cả khi mất mạng hoặc trên máy chưa cài Worker, ví dụ điện thoại vừa nhập file zip. Muốn điện thoại tạo được câu mới, trên máy tính bấm Chuyển sang điện thoại bằng mã QR rồi quét bằng camera điện thoại. Chỉ tiếng Anh dùng giọng này. Tiếng Việt vẫn dùng giọng trình duyệt. Hết hạn mức miễn phí trong ngày thì app tự quay về giọng trình duyệt. Hiện chỉ có script cho macOS."
   },
   {
+    "id": "community",
+    "title": "Bài cộng đồng: tìm, thêm, đăng và gỡ bài",
+    "keywords": [
+      "cộng đồng",
+      "bài công khai",
+      "public",
+      "chia sẻ bài",
+      "đăng bài",
+      "gỡ bài",
+      "tìm bài",
+      "báo cáo",
+      "bản quyền",
+      "directory",
+      "publish",
+      "share",
+      "community",
+      "lessons from others",
+      "import lesson",
+      "người khác"
+    ],
+    "actions": [
+      {
+        "label": "Mở Thư viện",
+        "href": "/my-lessons"
+      }
+    ],
+    "body": "Bài cộng đồng là bài do người học khác đăng. Bài nằm ở Cloudflare của người đăng, không nằm trên máy chủ của Kwankii. Bạn chọn bài nào để thêm, và bản thêm về là của riêng bạn.\n1. Tìm bài: mở trợ lý, bấm Tìm bài cộng đồng, hoặc gõ ví dụ \"tìm bài về nhà hàng, dễ\". Bấm Thêm vào thư viện cho bài bạn chọn.\n2. Đăng bài: cần Worker có KV. Gõ \"cài cloudflare từng bước\" và chọn Đăng bài cho người khác. Sau đó gõ \"đăng bài\", chọn bài, tick Tôi có quyền chia sẻ nội dung này và bấm Đăng.\n3. Gỡ bài: gõ \"gỡ bài\" và chọn bài. Người đã thêm bài trước đó vẫn giữ bản của họ.\n4. Bài sai hoặc vi phạm bản quyền: bấm Báo cáo trên bài đó và chọn lý do.\nChỉ đăng nội dung bạn có quyền chia sẻ. Câu lấy từ video có bản quyền vẫn có thể là nội dung có bản quyền, dù chỉ là chữ. Đăng bài làm địa chỉ Worker của bạn công khai. Khi bạn thêm bài, người đăng có thể thấy địa chỉ IP của bạn. Bản ghi âm, giọng đã lưu và tiến độ học không bao giờ được đăng."
+  },
+  {
     "id": "create-lesson",
     "title": "Tạo bài học riêng từ các câu của bạn",
     "keywords": [
