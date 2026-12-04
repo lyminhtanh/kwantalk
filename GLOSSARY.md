@@ -79,3 +79,17 @@ A short run through up to ten sentences from the review queue, answering each on
 
 **Self-grade**:
 The learner's own "remembered" or "not remembered" answer, used in a practice session when speaking mode is off.
+
+## Feeds
+
+**Lesson feed**:
+A list of finished lessons from an outside source, such as JP Tutor, that the learner can choose from and import.
+
+**Feed source**:
+One place the app reads a lesson feed from, with its address, its token and when it was last read.
+
+**Feed token**:
+A secret, made for one learner, that lets the app read that learner's lessons from a feed source.
+
+**Imported lesson**:
+A lesson copied from a lesson feed into the library. It is an ordinary lesson and remembers where it came from, so it is not imported twice.
