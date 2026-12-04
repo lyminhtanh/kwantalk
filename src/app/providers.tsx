@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { syncMediaSession } from "@/lib/media-session";
 import { deleteAudio } from "@/lib/audio-store";
 import { stopSourceAudio } from "@/lib/source-audio";
 import { ENGINES, readVoicePrefs, speakWithFallback, voiceKey, VoicePrefs, writeVoicePrefs } from "@/lib/speech";
@@ -294,6 +295,26 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     setStoreState((current) => ({ ...current, lessons: current.lessons.filter((item) => item.id !== lesson.id) }));
     setRemoved((value) => (value?.lessonId === lesson.id ? null : value));
   }, [stopPlayback]);
+
+  useEffect(() => {
+    const lesson = store.lessons.find((item) => item.id === activeId);
+    const isPlaying = playing?.kind === "lesson" && playing.lessonId === activeId;
+    const index = isPlaying ? playing.pairIndex : lesson?.currentIndex ?? 0;
+    syncMediaSession({
+      title: lesson?.title,
+      detail: lesson ? `Câu ${index + 1}/${lesson.pairs.length}` : undefined,
+      playing: isPlaying,
+      handlers: {
+        play: () => {
+          const target = storeRef.current.lessons.find((item) => item.id === activeRef.current);
+          if (target) playLesson(target);
+        },
+        pause: stopPlayback,
+        previous: () => skip(-1),
+        next: () => skip(1),
+      },
+    });
+  }, [store.lessons, activeId, playing, playLesson, stopPlayback, skip]);
 
   const value: Api = {
     store, hydrated, setStore, patchLesson, notice, setNotice, removed, removePair, undoRemove, deleteLesson,

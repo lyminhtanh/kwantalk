@@ -451,3 +451,57 @@ test("recording explains when speech recognition is missing", async ({ page }) =
   await expect(page.getByText(/chưa có nhận dạng giọng nói/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Ghi âm từ tab" })).toBeDisabled();
 });
+
+test("media session shows the lesson, follows playback, and handles lock-screen buttons", async ({ page }) => {
+  await stubBrowser(page);
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>;
+    const handlers: Record<string, () => void> = {};
+    w.__ms = handlers;
+    w.__silentPlays = 0;
+    const session = navigator.mediaSession;
+    const original = session.setActionHandler.bind(session);
+    session.setActionHandler = (action, handler) => {
+      if (handler) handlers[action] = handler as () => void;
+      else delete handlers[action];
+      original(action, handler);
+    };
+    class FakeAudio {
+      loop = false; constructor(public src: string) {}
+      play() { (w.__silentPlays as number) += 1; return Promise.resolve(); }
+      pause() {}
+    }
+    w.Audio = FakeAudio;
+  });
+  const media = () => page.evaluate(() => ({ title: navigator.mediaSession.metadata?.title ?? null, artist: navigator.mediaSession.metadata?.artist ?? null, state: navigator.mediaSession.playbackState }));
+  const press = (action: string) => page.evaluate((name) => (window as unknown as { __ms: Record<string, () => void> }).__ms[name](), action);
+
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  await page.getByLabel("Hệ số nghỉ").fill("3");
+  await createLesson(page, "Media", "One. | Một.\nTwo. | Hai.\nThree. | Ba.");
+  await save(page).click();
+  await gotoTab(page, "Thư viện");
+  expect((await media()).title).toBeNull();
+
+  await page.getByTestId("lesson-Media").getByRole("button", { name: /Phát cả bài/ }).click();
+  await expect.poll(media).toMatchObject({ title: "Media", artist: "Câu 1/3", state: "playing" });
+  expect(await page.evaluate(() => (window as unknown as { __silentPlays: number }).__silentPlays)).toBeGreaterThan(0);
+
+  await press("nexttrack");
+  await expect.poll(media).toMatchObject({ artist: "Câu 2/3", state: "playing" });
+  await press("previoustrack");
+  await expect.poll(media).toMatchObject({ artist: "Câu 1/3" });
+
+  await press("pause");
+  await expect.poll(media).toMatchObject({ title: "Media", state: "paused" });
+  await expect(page.getByRole("dialog").getByRole("button", { name: "Phát" })).toBeVisible();
+
+  await press("play");
+  await expect.poll(media).toMatchObject({ state: "playing" });
+
+  await page.getByRole("dialog").getByRole("button", { name: "Đóng" }).click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByTestId("lesson-Media").getByRole("button", { name: "Xóa bài" }).click();
+  await expect.poll(media).toMatchObject({ title: null, state: "none" });
+});
