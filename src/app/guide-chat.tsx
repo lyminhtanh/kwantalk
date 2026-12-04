@@ -215,7 +215,9 @@ export function GuideChat() {
   }, [open]);
 
   useEffect(() => {
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
+    // A fresh chat starts at the top so the greeting and the actions are seen; once something happens, follow the newest part.
+    const fresh = messages.length === 0 && setup.step === "idle" && community.step === "idle";
+    listRef.current?.scrollTo({ top: fresh ? 0 : listRef.current.scrollHeight });
   }, [messages, open, setup, community]);
 
   function submit(event: FormEvent) {
@@ -234,19 +236,24 @@ export function GuideChat() {
           </div>
           <div className="guide-list" ref={listRef}>
             <p className="guide-bubble">{GREETING}</p>
-            <div className="chips">
-              {needsSetup && setup.step === "idle" && <button className="chip" onClick={startSetup}>Cài Cloudflare từng bước</button>}
-              <button className="chip" onClick={() => startCommunity({ type: "START_SEARCH", query: "", level: "" })}>Tìm bài cộng đồng</button>
-              {canPublish && <button className="chip" onClick={() => startCommunity({ type: "START_PUBLISH" })}>Đăng bài</button>}
-              {store.lessons.some((lesson) => lesson.published) && <button className="chip" onClick={() => startCommunity({ type: "START_UNPUBLISH" })}>Gỡ bài đã đăng</button>}
-              {GUIDE_PAGES.map((page) => <button key={page.id} className="chip" onClick={() => ask(page.title)}>{page.title}</button>)}
+            <div className="guide-chips">
+              {needsSetup && setup.step === "idle" && <button className="chip action" onClick={startSetup}>Cài Cloudflare từng bước</button>}
+              <button className="chip action" onClick={() => startCommunity({ type: "START_SEARCH", query: "", level: "" })}>Tìm bài cộng đồng</button>
+              {canPublish && <button className="chip action" onClick={() => startCommunity({ type: "START_PUBLISH" })}>Đăng bài</button>}
+              {store.lessons.some((lesson) => lesson.published) && <button className="chip action" onClick={() => startCommunity({ type: "START_UNPUBLISH" })}>Gỡ bài đã đăng</button>}
             </div>
+            <details className="guide-topics">
+              <summary>Chủ đề hướng dẫn ({GUIDE_PAGES.length})</summary>
+              <div className="chips">
+                {GUIDE_PAGES.map((page) => <button key={page.id} className="chip" onClick={() => ask(page.title)}>{page.title}</button>)}
+              </div>
+            </details>
             {messages.map((message) => (
               <div key={message.id} className={message.from === "user" ? "guide-bubble me" : "guide-bubble"}>
                 <p>{message.text}</p>
                 {message.ai?.state === "pending" && <p className="guide-note" role="status">Đang nhờ AI viết gọn từ hướng dẫn…</p>}
                 {message.ai?.state === "done" && (
-                  <div data-testid="guide-ai-answer">
+                  <div className="guide-ai" data-testid="guide-ai-answer">
                     <p>{message.ai.text}</p>
                     <p className="guide-note">AI tóm tắt từ: {message.ai.sources.join(", ")}. AI có thể sai, hãy đối chiếu với hướng dẫn bên dưới.</p>
                   </div>
@@ -268,12 +275,12 @@ export function GuideChat() {
               </div>
             ))}
             {community.step !== "idle" && (
-              <div className="guide-bubble">
+              <div className="guide-bubble flow">
                 <CommunityCard state={community} busy={busy} lessons={store.lessons} onEvent={(event) => void sendCommunity(event)} onSetup={startSetup} />
               </div>
             )}
             {setup.step !== "idle" && (
-              <div className="guide-bubble">
+              <div className="guide-bubble flow">
                 <SetupCard state={setup} busy={busy} appKey={appKey} onEvent={(event) => void sendSetup(event)} />
               </div>
             )}

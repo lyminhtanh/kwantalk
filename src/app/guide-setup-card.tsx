@@ -4,7 +4,7 @@ import { useState } from "react";
 import checksums from "@/lib/cloud-voice-checksums.json";
 import { type Feature, type SetupEvent, type SetupState, neededBindings } from "@/lib/guide/flow/types";
 
-const NUMBER: Partial<Record<SetupState["step"], number>> = { features: 1, key: 2, cloudflare: 3, secret: 4, bindings: 5, url: 6 };
+const NUMBER: Partial<Record<SetupState["step"], number>> = { features: 1, key: 2, cloudflare: 3, secret: 4, bindings: 5, url: 6, failed: 6 };
 const TOTAL = 6;
 const FEATURE_LABEL: Record<Feature, string> = { voice: "Giọng đám mây", ai: "AI kiểm tra câu", publish: "Đăng bài cho người khác" };
 const BINDING_STEP = {
@@ -51,9 +51,9 @@ export function SetupCard({ state, busy, appKey, onEvent }: Props) {
   const number = NUMBER[state.step];
   const nav = (next?: { label: string; disabled?: boolean }) => (
     <div className="card-actions">
-      <button className="btn" disabled={busy} onClick={() => onEvent({ type: "BACK" })}>Quay lại</button>
       {next && <button className="btn primary" disabled={busy || next.disabled} onClick={() => onEvent({ type: "NEXT" })}>{next.label}</button>}
-      <button className="btn" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Hủy</button>
+      <button className="btn quiet" disabled={busy} onClick={() => onEvent({ type: "BACK" })}>Quay lại</button>
+      <button className="btn quiet" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Hủy</button>
     </div>
   );
   const run = async (task: () => Promise<string>) => setNote(await task());
@@ -61,6 +61,11 @@ export function SetupCard({ state, busy, appKey, onEvent }: Props) {
   return (
     <article className="guide-card" data-testid="setup-card" data-step={state.step}>
       <h4>Cài Cloudflare{number ? ` · Bước ${number}/${TOTAL}` : ""}</h4>
+      {number && (
+        <div className="guide-progress" role="progressbar" aria-label="Tiến độ cài Cloudflare" aria-valuemin={1} aria-valuemax={TOTAL} aria-valuenow={number}>
+          <span style={{ width: `${(number / TOTAL) * 100}%` }} />
+        </div>
+      )}
 
       {state.step === "features" && (
         <>
@@ -76,7 +81,7 @@ export function SetupCard({ state, busy, appKey, onEvent }: Props) {
           {state.error && <p role="alert" className="guide-error">{state.error}</p>}
           <div className="card-actions">
             <button className="btn primary" disabled={busy} onClick={() => onEvent({ type: "PICK", features: picked })}>Tiếp tục</button>
-            <button className="btn" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Hủy</button>
+            <button className="btn quiet" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Hủy</button>
           </div>
         </>
       )}
@@ -84,7 +89,7 @@ export function SetupCard({ state, busy, appKey, onEvent }: Props) {
       {state.step === "key" && (
         <>
           <p>Đây là app key của bạn, app vừa tạo ngay trên máy này. Sao chép nó, bạn sẽ dán vào Cloudflare ở bước 4. Key cũng được lưu trong Cài đặt, mục giọng đám mây.</p>
-          <p><code data-testid="setup-key">{appKey}</code></p>
+          <code className="guide-key" data-testid="setup-key">{appKey}</code>
           <div className="card-actions"><button className="btn" onClick={() => run(() => copyText(appKey))}>Sao chép key</button></div>
           {note && <p role="status">{note}</p>}
           {nav({ label: "Đã sao chép, tiếp tục" })}
@@ -137,8 +142,8 @@ export function SetupCard({ state, busy, appKey, onEvent }: Props) {
           <p className="guide-note">Worker mới có thể cần một hai phút mới trả lời. Nút Kiểm tra sẽ tự thử lại trong khoảng hai phút.</p>
           <div className="card-actions">
             <button className="btn primary" disabled={busy} onClick={() => onEvent({ type: "SET_URL", url })}>Kiểm tra</button>
-            <button className="btn" disabled={busy} onClick={() => onEvent({ type: "BACK" })}>Quay lại</button>
-            <button className="btn" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Hủy</button>
+            <button className="btn quiet" disabled={busy} onClick={() => onEvent({ type: "BACK" })}>Quay lại</button>
+            <button className="btn quiet" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Hủy</button>
           </div>
         </>
       )}

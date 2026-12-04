@@ -50,6 +50,7 @@ export function CommunityCard({ state, busy, lessons, onEvent, onSetup }: Props)
   if (!flow) return null;
   const chosen = lessons.find((lesson) => lesson.id === state.lessonId);
   const close = <button className="btn" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Đóng</button>;
+  const closeQuiet = <button className="btn quiet" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Đóng</button>;
 
   const importOne = (key: string) => {
     if (localStorage.getItem(IP_NOTE_KEY)) return onEvent({ type: "IMPORT", key });
@@ -90,7 +91,7 @@ export function CommunityCard({ state, busy, lessons, onEvent, onSetup }: Props)
               ))}
             </div>
             {skipped > 0 && <p className="guide-note">{skipped} bài chưa đủ điều kiện: thiếu bản dịch, quá dài hoặc mã cũ.</p>}
-            <div className="card-actions">{close}</div>
+            <div className="card-actions">{closeQuiet}</div>
           </>
         );
       })()}
@@ -121,7 +122,7 @@ export function CommunityCard({ state, busy, lessons, onEvent, onSetup }: Props)
               {LEVELS.map((item: Level) => <option key={item} value={item}>{LEVEL_LABEL[item]}</option>)}
             </select>
           </label>
-          <input aria-label="Chủ đề" className="input" value={topic} maxLength={60} placeholder="Chủ đề (không bắt buộc), ví dụ: nhà hàng" onChange={(event) => setTopic(event.target.value)} />
+          <input aria-label="Chủ đề" className="input" value={topic} maxLength={60} placeholder="Chủ đề (không bắt buộc)" onChange={(event) => setTopic(event.target.value)} />
           <input aria-label="Tên hiển thị" className="input" value={name} maxLength={40} placeholder="Tên hiển thị (không bắt buộc)" onChange={(event) => setName(event.target.value)} />
           <p className="guide-note">Đăng bài làm địa chỉ Worker của bạn (tên.workers.dev) thành công khai. Địa chỉ này thường gắn với tên tài khoản Cloudflare của bạn.</p>
           <label>
@@ -138,8 +139,8 @@ export function CommunityCard({ state, busy, lessons, onEvent, onSetup }: Props)
                 onEvent({ type: "CONFIRM", rights, meta: { level, topic, displayName: name } });
               }}
             >Đăng</button>
-            <button className="btn" disabled={busy} onClick={() => onEvent({ type: "BACK" })}>Quay lại</button>
-            <button className="btn" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Hủy</button>
+            <button className="btn quiet" disabled={busy} onClick={() => onEvent({ type: "BACK" })}>Quay lại</button>
+            <button className="btn quiet" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Hủy</button>
           </div>
         </>
       )}
@@ -150,7 +151,7 @@ export function CommunityCard({ state, busy, lessons, onEvent, onSetup }: Props)
           {state.error && <p role="alert" className="guide-error">{state.error}</p>}
           <div className="card-actions">
             <button className="btn primary" disabled={busy} onClick={() => onEvent({ type: "CONFIRM", rights: false, meta: { level: "", topic: "", displayName: "" } })}>Gỡ bài</button>
-            <button className="btn" disabled={busy} onClick={() => onEvent({ type: "BACK" })}>Quay lại</button>
+            <button className="btn quiet" disabled={busy} onClick={() => onEvent({ type: "BACK" })}>Quay lại</button>
           </div>
         </>
       )}
@@ -181,15 +182,16 @@ export function CommunityCard({ state, busy, lessons, onEvent, onSetup }: Props)
               return (
                 <div key={entry.key} className="guide-entry" data-testid="community-entry">
                   <strong>{entry.title}</strong>
-                  <div className="guide-note">
-                    {[LEVEL_LABEL[entry.level as Level], entry.topic, `${entry.sentence_count} câu`, entry.author ? `bởi ${entry.author}` : ""].filter(Boolean).join(" · ")}
+                  <div className="guide-meta">
+                    {LEVEL_LABEL[entry.level as Level] && <span className="guide-pill">{LEVEL_LABEL[entry.level as Level]}</span>}
+                    {[entry.topic, `${entry.sentence_count} câu`, entry.author ? `bởi ${entry.author}` : ""].filter(Boolean).join(" · ")}
                   </div>
                   {warn === entry.key ? (
                     <>
                       <p className="guide-note">Khi thêm bài, máy bạn tải bài từ Worker của người đăng. Người đó có thể thấy địa chỉ IP của bạn, như khi mở một đường link bất kỳ.</p>
                       <div className="card-actions">
                         <button className="btn primary" disabled={busy} onClick={confirmImport}>Đã hiểu, thêm bài</button>
-                        <button className="btn" onClick={() => setWarn(null)}>Thôi</button>
+                        <button className="btn quiet" onClick={() => setWarn(null)}>Thôi</button>
                       </div>
                     </>
                   ) : (
@@ -204,7 +206,7 @@ export function CommunityCard({ state, busy, lessons, onEvent, onSetup }: Props)
           </div>
           <div className="card-actions">
             {state.results.length < state.total && <button className="btn" disabled={busy} onClick={() => onEvent({ type: "MORE" })}>Xem thêm</button>}
-            {close}
+            {closeQuiet}
           </div>
         </>
       )}
@@ -225,7 +227,7 @@ export function CommunityCard({ state, busy, lessons, onEvent, onSetup }: Props)
           {state.error && <p role="alert" className="guide-error">{state.error}</p>}
           <div className="card-actions">
             <button className="btn primary" disabled={busy} onClick={() => onEvent({ type: "REASON", reason, note })}>Gửi báo cáo</button>
-            <button className="btn" disabled={busy} onClick={() => onEvent({ type: "BACK" })}>Quay lại</button>
+            <button className="btn quiet" disabled={busy} onClick={() => onEvent({ type: "BACK" })}>Quay lại</button>
           </div>
         </>
       )}

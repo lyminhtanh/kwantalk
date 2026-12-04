@@ -191,7 +191,28 @@ label.btn { display: inline-grid; align-items: center; cursor: pointer; }
 .practice-answer { font-size: 20px; font-weight: 700; color: var(--green); }
 .suggestion { grid-column: 1 / -1; margin-top: 6px; padding: 10px 12px; border-radius: 12px; background: var(--hl-bg); color: var(--hl-ink); font-size: 14px; }
 .suggestion p { margin: 2px 0; }
-.guide-choices { display: grid; gap: 6px; margin: 6px 0; }
-.guide-note { font-size: 12px; color: var(--muted, var(--ink)); opacity: 0.8; margin: 6px 0; }
-.guide-error { color: var(--red, #b3261e); font-weight: 600; margin: 6px 0; }
+.guide-panel { --soft: color-mix(in srgb, var(--ink) 66%, var(--bg)); }
+.guide-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.chip.action { background: var(--hl-bg); color: var(--hl-ink); font-weight: 600; }
+.guide-topics summary { cursor: pointer; padding: 6px 2px; font-size: 13px; color: var(--soft); }
+.guide-topics .chips { margin-top: 6px; }
+.guide-bubble.flow { padding: 12px 14px; }
+.guide-bubble.flow .guide-card { margin-top: 0; padding-top: 0; border-top: 0; }
+.guide-progress { height: 4px; margin: 2px 0 10px; border-radius: 2px; background: var(--chip); overflow: hidden; }
+.guide-progress span { display: block; height: 100%; border-radius: 2px; background: var(--green); transition: width 0.25s; }
+.guide-key { display: block; margin: 8px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--chip); font-size: 13px; line-height: 1.45; user-select: all; }
+.guide-choices { display: grid; gap: 8px; margin: 8px 0; }
+.guide-entry { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.guide-entry .card-actions { margin-top: 4px; }
+.guide-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: var(--soft); }
+.guide-pill { padding: 1px 8px; border-radius: 10px; background: var(--hl-bg); color: var(--hl-ink); font-size: 12px; font-weight: 600; }
+.guide-note { margin: 6px 0; font-size: 13px; line-height: 1.4; color: var(--soft); }
+.guide-error { margin: 6px 0; font-weight: 600; color: var(--danger); }
 .guide-card code { word-break: break-all; }
+.guide-card .card-actions > .btn.primary { flex: 1 1 100%; }
+.guide-card a.btn { display: inline-flex; align-items: center; }
+.guide-card select { min-height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); font-size: 14px; }
+.guide-ai { margin: 8px 0; padding: 10px 12px; border-radius: 12px; background: var(--hl-bg); color: var(--hl-ink); }
+.guide-ai p { margin: 0; }
+.guide-ai .guide-note { margin-top: 6px; color: inherit; opacity: 0.75; }
+.btn.quiet { padding: 0 10px; border-color: transparent; background: none; color: var(--soft); }
