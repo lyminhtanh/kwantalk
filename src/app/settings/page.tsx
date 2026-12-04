@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ENGINES, VoiceInfo } from "@/lib/speech";
+import { CloudConfig, ENGINES, readCloudConfig, testCloudConnection, VoiceInfo, writeCloudConfig } from "@/lib/speech";
 import { applyTheme, readThemePref, ThemePref } from "@/lib/theme";
 import { RATES, useLessons } from "./../providers";
 
@@ -16,7 +16,7 @@ const VOICE_LANGS = [
   { lang: "vi-VN", label: "Giọng tiếng Việt", sample: "Xin chào, đây là giọng của tôi." },
 ] as const;
 
-function VoicePicker({ lang, label, sample }: { lang: string; label: string; sample: string }) {
+function VoicePicker({ lang, label, sample, cloudOn }: { lang: string; label: string; sample: string; cloudOn: boolean }) {
   const { voices, setVoice, speakText } = useLessons();
   const [list, setList] = useState<VoiceInfo[]>([]);
   const key = lang.split("-")[0];
@@ -30,7 +30,7 @@ function VoicePicker({ lang, label, sample }: { lang: string; label: string; sam
     return () => {
       alive = false;
     };
-  }, [lang]);
+  }, [lang, cloudOn]);
 
   const saved = voices[key];
   const value = list.some((voice) => voice.id === saved) ? saved : "";
@@ -47,8 +47,60 @@ function VoicePicker({ lang, label, sample }: { lang: string; label: string; sam
   );
 }
 
+function CloudVoiceSettings({ onChange }: { onChange: (config: CloudConfig) => void }) {
+  const [config, setConfig] = useState<CloudConfig>({ enabled: false, url: "", key: "" });
+  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    const saved = readCloudConfig();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read saved settings once on the client
+    setConfig(saved);
+    onChange(saved);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- run once on mount
+  }, []);
+
+  function update(next: CloudConfig) {
+    setConfig(next);
+    writeCloudConfig(next);
+    onChange(next);
+  }
+
+  async function test() {
+    setBusy(true);
+    setStatus("");
+    const error = await testCloudConnection(config);
+    setStatus(error || "Kết nối được. Giọng đám mây sẵn sàng.");
+    setBusy(false);
+  }
+
+  return (
+    <>
+      <div className="section-head"><h2>Giọng đám mây (tùy chọn)</h2></div>
+      <p className="section-sub">Giọng tiếng Anh tự nhiên hơn, chạy trong tài khoản Cloudflare miễn phí của chính bạn. Khi bật, các câu tiếng Anh được gửi tới Worker của bạn. Tiếng Việt vẫn dùng giọng trình duyệt.</p>
+      <div className="setting-row">
+        <label htmlFor="cloud-enabled">Bật giọng đám mây</label>
+        <input id="cloud-enabled" type="checkbox" checked={config.enabled} onChange={(event) => update({ ...config, enabled: event.target.checked })} />
+      </div>
+      <div className="setting-row">
+        <label htmlFor="cloud-url">Địa chỉ Worker</label>
+        <input id="cloud-url" className="input" inputMode="url" autoComplete="off" placeholder="https://kwankii-cloud-voice.<tên>.workers.dev" value={config.url} onChange={(event) => update({ ...config, url: event.target.value })} />
+      </div>
+      <div className="setting-row">
+        <label htmlFor="cloud-key">App key</label>
+        <input id="cloud-key" className="input" type="password" autoComplete="off" value={config.key} onChange={(event) => update({ ...config, key: event.target.value })} />
+      </div>
+      <div className="setting-row">
+        <button className="btn" disabled={busy} onClick={() => void test()}>Thử kết nối</button>
+        {status && <span role="status">{status}</span>}
+      </div>
+    </>
+  );
+}
+
 export default function SettingsPage() {
   const { pauseScale, setPauseScale, rate, setRate, speechSupported } = useLessons();
+  const [cloudOn, setCloudOn] = useState(false);
   const [pref, setPref] = useState<ThemePref>("system");
 
   useEffect(() => {
@@ -85,7 +137,7 @@ export default function SettingsPage() {
         <label htmlFor="pause-scale">Hệ số nghỉ</label>
         <input id="pause-scale" type="number" min={0.1} max={3} step={0.1} value={pauseScale} onChange={(event) => setPauseScale(Math.min(3, Math.max(0.1, Number(event.target.value) || 1)))} />
       </div>
-      {VOICE_LANGS.map((item) => <VoicePicker key={item.lang} {...item} />)}
+      {VOICE_LANGS.map((item) => <VoicePicker key={item.lang} {...item} cloudOn={cloudOn} />)}
       <div className="setting-row">
         <span>Tốc độ</span>
         <div className="chips" role="radiogroup" aria-label="Tốc độ đọc">
@@ -94,6 +146,8 @@ export default function SettingsPage() {
           ))}
         </div>
       </div>
+
+      <CloudVoiceSettings onChange={(config) => setCloudOn(config.enabled)} />
 
       <div className="section-head"><h2>Cài như ứng dụng</h2></div>
       <p className="section-sub">Trên Chrome Android: menu ⋮ → “Cài đặt ứng dụng”. Trên iPhone: Chia sẻ → “Thêm vào Màn hình chính”.</p>

@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "playwright test"
+    "test": "playwright test",
+    "test:worker": "node --test cloud-voice/worker/index.test.mjs"
   },
   "dependencies": {
     "next": "16.5.0",

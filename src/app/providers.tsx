@@ -148,6 +148,10 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(timer);
   }, [removed]);
 
+  const notifyFallback = useCallback((failed: { id: string }) => {
+    if (failed.id === "cloud") setNotice("Giọng đám mây lỗi hoặc hết hạn mức. Đang dùng giọng trình duyệt.");
+  }, []);
+
   const setVoice = useCallback((lang: string, voiceId: string | undefined) => {
     setVoices((current) => {
       const next = { ...current };
@@ -159,8 +163,8 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const speakText = useCallback(
-    (text: string, lang: string) => speakWithFallback(ENGINES, text, { lang, rate: rateRef.current, voiceId: voicesRef.current[voiceKey(lang)] }),
-    [],
+    (text: string, lang: string) => speakWithFallback(ENGINES, text, { lang, rate: rateRef.current, voiceId: voicesRef.current[voiceKey(lang)] }, () => true, notifyFallback),
+    [notifyFallback],
   );
 
   const setStore = useCallback((updater: (current: LessonStore) => LessonStore) => setStoreState(updater), []);
@@ -192,7 +196,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         setPlaying({ kind, lessonId: item.lessonId, pairIndex: item.index });
         if (kind === "lesson") patchLesson(item.lessonId, (lesson) => ({ ...lesson, currentIndex: item.index, completed: false }));
         for (const step of stepsForPair(item.pair, item.index, scaleRef.current)) {
-          await speakWithFallback(ENGINES, step.text, { lang: step.lang, rate: rateRef.current, voiceId: voicesRef.current[voiceKey(step.lang)] }, () => runId.current === myRun);
+          await speakWithFallback(ENGINES, step.text, { lang: step.lang, rate: rateRef.current, voiceId: voicesRef.current[voiceKey(step.lang)] }, () => runId.current === myRun, notifyFallback);
           if (runId.current !== myRun) return;
           await sleep(step.pauseAfterMs);
           if (runId.current !== myRun) return;
@@ -210,7 +214,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         setPlaying(null);
       }
     }
-  }, [patchLesson]);
+  }, [patchLesson, notifyFallback]);
 
   const playLesson = useCallback((lesson: Lesson, from?: number) => {
     const items = lesson.pairs.map((pair, index) => ({ pair, index, lessonId: lesson.id }));

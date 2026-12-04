@@ -207,3 +207,67 @@ test("voice picker saves a voice per language and uses it for speech", async ({ 
   await page.reload();
   await expect(page.getByLabel("Giọng tiếng Anh")).toHaveValue("");
 });
+
+test("cloud voice speaks English through the worker, caches audio, and falls back on quota errors", async ({ page }) => {
+  await stubBrowser(page);
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>;
+    w.__played = 0;
+    class FakeAudio {
+      onended: (() => void) | null = null; onerror: (() => void) | null = null; playbackRate = 1;
+      constructor(public src: string) {}
+      play() { (w.__played as number) += 1; setTimeout(() => this.onended?.(), 10); return Promise.resolve(); }
+      pause() {}
+    }
+    w.Audio = FakeAudio;
+  });
+  let calls = 0;
+  let quota = false;
+  const auth: string[] = [];
+  await page.route("https://voice.test/**", async (route) => {
+    const request = route.request();
+    const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
+    if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    if (request.url().endsWith("/health")) return route.fulfill({ status: 200, headers: cors, body: "{}" });
+    calls += 1;
+    auth.push(request.headers()["authorization"] ?? "");
+    if (quota) return route.fulfill({ status: 429, headers: cors, body: "{}" });
+    return route.fulfill({ status: 200, headers: { ...cors, "content-type": "audio/mpeg" }, body: "MP3" });
+  });
+
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  await page.getByLabel("Địa chỉ Worker").fill("https://voice.test");
+  await page.getByLabel("App key").fill("secret-key");
+  await page.getByRole("button", { name: "Thử kết nối" }).click();
+  await expect(page.getByText(/Kết nối được/)).toBeVisible();
+
+  // disabled until switched on: English still uses the browser voice
+  await page.getByRole("button", { name: "Nghe thử" }).first().click();
+  await expect.poll(async () => (await spoken(page)).length).toBe(1);
+  expect(calls).toBe(0);
+
+  await page.getByLabel("Bật giọng đám mây").check();
+  await expect(page.getByLabel("Giọng tiếng Anh").locator("option")).toHaveCount(3 + 12);
+  await page.getByRole("button", { name: "Nghe thử" }).first().click();
+  await expect.poll(() => calls).toBe(1);
+  expect(auth[0]).toBe("Bearer secret-key");
+
+  // same sentence again comes from the browser cache, not the worker
+  await page.getByRole("button", { name: "Nghe thử" }).first().click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __played: number }).__played)).toBe(2);
+  expect(calls).toBe(1);
+
+  // Vietnamese never goes to the worker
+  await page.getByRole("button", { name: "Nghe thử" }).nth(1).click();
+  await expect.poll(async () => (await spoken(page)).some((item) => item.startsWith("vi-VN"))).toBe(true);
+  expect(calls).toBe(1);
+
+  // quota error: new sentence falls back to the browser voice and tells the learner
+  quota = true;
+  await page.getByLabel("Giọng tiếng Anh").selectOption({ label: "Luna (đám mây) (en-US)" });
+  const before = (await spoken(page)).length;
+  await page.getByRole("button", { name: "Nghe thử" }).first().click();
+  await expect.poll(async () => (await spoken(page)).length).toBe(before + 1);
+  await expect(page.getByText(/Đang dùng giọng trình duyệt/)).toBeVisible();
+});
