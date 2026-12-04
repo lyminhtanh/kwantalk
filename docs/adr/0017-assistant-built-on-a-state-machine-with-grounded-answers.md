@@ -21,3 +21,4 @@ The model's answer, when used, follows five rules: use only the retrieved passag
 - The spike also showed that XState fits the job well. If the 275 kB cost proves painful on mobile, move to XState.
 - The question set must be maintained as guide pages change.
 - Playwright tests walk every flow against a fake Worker and a fake Directory. Unit tests walk every path of the state machine.
+- Stage 2 is built as `POST /ai/guide` on the Worker (version 3, `ai-guide` in `/health`). The Worker checks the request and the reply, and the app checks the reply again before showing it. The answer appears above the guide cards, which always stay. Only the answer is generated: the model never suggests a label for an intent, because typed intents are matched by keywords and that has been enough.

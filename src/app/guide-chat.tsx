@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { FormEvent, useEffect, useRef, useState } from "react";
-import { GUIDE_PAGES, GuidePage, answerGuide } from "@/lib/guide/search";
+import { GUIDE_PAGES, GuidePage, answerGuide, answerPassages } from "@/lib/guide/search";
+import { aiGuideAvailable, askGuideModel } from "@/lib/guide/ai-guide";
+import type { Passage } from "@/lib/guide/passages";
 import { parseCommand } from "@/lib/guide/flow/commands";
 import { COMMUNITY_STORAGE_KEY, loadCommunity, saveCommunity } from "@/lib/guide/flow/community-storage";
 import { type CommunityEvent, type CommunityState, INITIAL_COMMUNITY } from "@/lib/guide/flow/community-types";
@@ -17,7 +19,8 @@ import { CommunityCard } from "./guide-community-card";
 import { SetupCard } from "./guide-setup-card";
 import { useLessons } from "./providers";
 
-type Message = { id: number; from: "user" | "guide"; text: string; pages?: GuidePage[]; offerSetup?: boolean };
+type AiAnswer = { state: "pending" } | { state: "done"; text: string; sources: string[] };
+type Message = { id: number; from: "user" | "guide"; text: string; pages?: GuidePage[]; offerSetup?: boolean; ai?: AiAnswer };
 
 export const GUIDE_EVENT = "kwankii:guide";
 const GREETING = "Chào bạn. Hỏi mình cách dùng các tính năng của app, ví dụ cài giọng đám mây, sao lưu bài hay cài app lên điện thoại.";
@@ -153,9 +156,20 @@ export function GuideChat() {
     }
 
     const found = answerGuide(text);
+    // The model sees only the passages behind the cards, and only when the learner's Worker has AI turned on (ADR 0017).
+    const passages = found.length && aiGuideAvailable() ? answerPassages(text) : [];
+    const guideId = nextId.current + 1;
     say({ from: "user", text }, found.length
-      ? { from: "guide", text: "Mình tìm thấy hướng dẫn này:", pages: found.slice(0, 2), offerSetup: found.some((page) => page.id === "cloud-voice") }
+      ? { from: "guide", text: "Mình tìm thấy hướng dẫn này:", pages: found.slice(0, 2), offerSetup: found.some((page) => page.id === "cloud-voice"), ai: passages.length ? { state: "pending" } : undefined }
       : { from: "guide", text: "Mình chưa có hướng dẫn cho câu này. Bạn thử chọn một chủ đề ở trên, hoặc hỏi bằng từ khác." });
+    if (passages.length) void writeAiAnswer(guideId, text, passages);
+  }
+
+  /** Adds the model's short answer above the cards when it is good. Otherwise the cards stand alone and nothing says why. */
+  async function writeAiAnswer(messageId: number, question: string, passages: Passage[]) {
+    const result = await askGuideModel(question, passages);
+    const sources = result ? [...new Set(passages.filter((passage) => result.used.includes(passage.id)).map((passage) => passage.title))] : [];
+    setMessages((current) => current.map((message) => (message.id !== messageId ? message : { ...message, ai: result ? { state: "done", text: result.answer, sources } : undefined })));
   }
 
   /** Starts the Cloudflare flow, or shows the card again when the learner is already part-way through. */
@@ -230,6 +244,13 @@ export function GuideChat() {
             {messages.map((message) => (
               <div key={message.id} className={message.from === "user" ? "guide-bubble me" : "guide-bubble"}>
                 <p>{message.text}</p>
+                {message.ai?.state === "pending" && <p className="guide-note" role="status">Đang nhờ AI viết gọn từ hướng dẫn…</p>}
+                {message.ai?.state === "done" && (
+                  <div data-testid="guide-ai-answer">
+                    <p>{message.ai.text}</p>
+                    <p className="guide-note">AI tóm tắt từ: {message.ai.sources.join(", ")}. AI có thể sai, hãy đối chiếu với hướng dẫn bên dưới.</p>
+                  </div>
+                )}
                 {message.pages?.map((page) => (
                   <article className="guide-card" key={page.id} data-testid={`guide-${page.id}`}>
                     <h4>{page.title}</h4>

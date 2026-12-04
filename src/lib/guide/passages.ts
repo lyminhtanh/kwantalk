@@ -76,12 +76,19 @@ export function searchPassages(query: string, passages: readonly Passage[], limi
 export const MIN_SCORE = 2.5;
 export const MIN_COVERAGE = 0.4;
 
-/** Pages for the best passages, best first, at most `limit`. Empty when nothing is a good match. */
+/** The best passages for a question, best first, at most `limit`. Empty when nothing is a good match. */
+export function answerPassageList(query: string, passages: readonly Passage[], limit = 3, minScore = MIN_SCORE, minCoverage = MIN_COVERAGE): Passage[] {
+  return searchPassages(query, passages, 6)
+    .filter((hit) => hit.score >= minScore && hit.coverage >= minCoverage)
+    .slice(0, limit)
+    .map((hit) => hit.passage);
+}
+
+/** Pages for the best passages, best first, at most `limit`. */
 export function answerPageIds(query: string, passages: readonly Passage[], limit = 2, minScore = MIN_SCORE, minCoverage = MIN_COVERAGE): string[] {
   const ids: string[] = [];
-  for (const hit of searchPassages(query, passages, 6)) {
-    if (hit.score < minScore || hit.coverage < minCoverage) continue;
-    if (!ids.includes(hit.passage.pageId)) ids.push(hit.passage.pageId);
+  for (const passage of answerPassageList(query, passages, 6, minScore, minCoverage)) {
+    if (!ids.includes(passage.pageId)) ids.push(passage.pageId);
     if (ids.length >= limit) break;
   }
   return ids;
