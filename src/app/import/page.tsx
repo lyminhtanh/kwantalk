@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { FormEvent, useState } from "react";
 import { hasAudioStorage, MAX_TOTAL_BYTES, requestPersistence, saveAudio, totalAudioBytes } from "@/lib/audio-store";
+import { findNonEnglish } from "@/lib/language";
 import { parseLines, SentencePair, uniqueTitle } from "@/lib/lessons";
 import { TimedSentence } from "@/lib/sentences";
 import { RecordingPanel, RecordingResult } from "./recording-panel";
@@ -27,6 +28,7 @@ export default function ImportPage() {
   const [errors, setErrors] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState("");
+  const [nonEnglish, setNonEnglish] = useState<number[]>([]);
   const [recording, setRecording] = useState<{ blob: Blob; durationMs: number; sentences: TimedSentence[] } | null>(null);
 
   function acceptRecording(result: RecordingResult) {
@@ -52,14 +54,20 @@ export default function ImportPage() {
     }
     setPreviewPairs(pairs);
     setErrors(result.errors);
+    setNonEnglish([]);
     if (!result.pairs.length && !result.errors.length) setErrors(["Dán ít nhất một câu tiếng Anh."]);
+    if (!pairs.length) return;
+    void findNonEnglish(pairs.map((pair) => pair.english)).then(setNonEnglish);
+    if (!result.errors.length && pairs.some((pair) => !pair.vietnamese.trim())) void translateMissing(pairs, true);
   }
 
   function updatePair(index: number, patch: Partial<SentencePair>) {
     setPreviewPairs((pairs) => pairs.map((pair, position) => (position === index ? { ...pair, ...patch } : pair)));
   }
 
-  async function translateMissing() {
+  /** `auto` runs right after the preview. It only translates when the language pack is already on the device, and stays quiet otherwise. */
+  async function translateMissing(source: SentencePair[] = previewPairs, auto = false) {
+    if (auto && (!window.isSecureContext || !window.Translator)) return;
     if (!window.isSecureContext) {
       setNotice("Dịch trong trình duyệt cần HTTPS hoặc localhost. Các câu có thể sửa tay.");
       return;
@@ -69,11 +77,13 @@ export default function ImportPage() {
       return;
     }
     setBusy(true);
-    setNotice("");
+    if (!auto) setNotice("");
     let translator: TranslatorInstance | undefined;
     try {
       const options = { sourceLanguage: "en", targetLanguage: "vi" };
-      if ((await window.Translator.availability(options)) === "unavailable") {
+      const availability = await window.Translator.availability(options);
+      if (auto && availability !== "available") return;
+      if (availability === "unavailable") {
         setNotice("Bản dịch tiếng Anh–Việt chưa có trong trình duyệt này.");
         return;
       }
@@ -86,7 +96,7 @@ export default function ImportPage() {
           });
         },
       });
-      const missing = previewPairs.map((pair, index) => ({ pair, index })).filter(({ pair }) => !pair.vietnamese.trim());
+      const missing = source.map((pair, index) => ({ pair, index })).filter(({ pair }) => !pair.vietnamese.trim());
       for (let position = 0; position < missing.length; position += 1) {
         const { pair, index } = missing[position];
         setProgress(`Đang dịch ${position + 1}/${missing.length}`);
@@ -173,10 +183,15 @@ export default function ImportPage() {
         <section aria-label="Kiểm tra bản dịch">
           <div className="section-head">
             <h2>Kiểm tra bản dịch</h2>
-            {previewPairs.some((pair) => !pair.vietnamese.trim()) && <button className="btn" disabled={busy} onClick={translateMissing}>{busy ? "Đang dịch…" : "Dịch câu còn thiếu"}</button>}
+            {previewPairs.some((pair) => !pair.vietnamese.trim()) && <button className="btn" disabled={busy} onClick={() => void translateMissing()}>{busy ? "Đang dịch…" : "Dịch câu còn thiếu"}</button>}
           </div>
           <p className="section-sub">{previewPairs.length} câu hợp lệ · sửa bản dịch trước khi lưu</p>
           {progress && <p className="progress-note" role="status">{progress}</p>}
+          {nonEnglish.length > 0 && (
+            <p className="progress-note" role="status" data-testid="language-warning">
+              Câu {nonEnglish.map((index) => index + 1).join(", ")} có vẻ không phải tiếng Anh. Hãy kiểm tra lại, hoặc bỏ qua nếu đúng ý bạn.
+            </p>
+          )}
           {errors.length > 0 && <div className="error-box">{errors.map((error) => <p key={error}>{error}</p>)}</div>}
           {previewPairs.map((pair, index) => (
             <div className="pair-row" key={pair.id}>

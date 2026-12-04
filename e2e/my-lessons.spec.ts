@@ -2,8 +2,8 @@ import { expect, Page, test } from "@playwright/test";
 import { readFileSync, writeFileSync } from "node:fs";
 
 /** Stub speech and Translator at the browser boundary. Speech completes instantly; log is on window.__spoken. */
-async function stubBrowser(page: Page, opts: { translator?: boolean } = { translator: true }) {
-  await page.addInitScript((withTranslator) => {
+async function stubBrowser(page: Page, opts: { translator?: boolean; translatorAvailability?: string } = { translator: true }) {
+  await page.addInitScript(({ withTranslator, availability }) => {
     const w = window as unknown as Record<string, unknown>;
     w.__spoken = [] as string[];
     // Headless Chromium crashes when the real speech recognition is probed, so tests never reach it.
@@ -36,11 +36,15 @@ async function stubBrowser(page: Page, opts: { translator?: boolean } = { transl
       Object.defineProperty(window, "Translator", { value: undefined, configurable: true });
     } else {
       w.Translator = {
-        availability: async () => "available",
+        availability: async () => availability,
         create: async () => ({ translate: async (t: string) => `VI(${t})`, destroy() {} }),
       };
     }
-  }, opts.translator ?? true);
+    w.LanguageDetector = {
+      availability: async () => "available",
+      create: async () => ({ detect: async (text: string) => [{ detectedLanguage: /[à-ỹ]/i.test(text) ? "vi" : "en", confidence: 0.95 }], destroy() {} }),
+    };
+  }, { withTranslator: opts.translator ?? true, availability: opts.translatorAvailability ?? "available" });
 }
 
 const spoken = (page: Page) => page.evaluate(() => (window as unknown as { __spoken: string[] }).__spoken);
@@ -75,9 +79,9 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
   await page.getByLabel("Câu cần học").fill("Hello there.\n\nHello there.\nThanks. | Cảm ơn.");
   await page.getByRole("button", { name: /Xem và kiểm tra câu/ }).click();
   await expect(page.getByLabel("Câu tiếng Anh 3")).toHaveValue("Thanks.");
-  await expect(save(page)).toBeDisabled();
-  await page.getByRole("button", { name: "Dịch câu còn thiếu" }).click();
+  // the language pack is already on the device, so missing meanings are filled in without a click
   await expect(page.getByLabel("Nghĩa tiếng Việt 1")).toHaveValue("VI(Hello there.)");
+  await expect(page.getByRole("button", { name: "Dịch câu còn thiếu" })).toHaveCount(0);
   await page.getByLabel("Nghĩa tiếng Việt 2").fill("Xin chào (sửa)");
 
   // required title
@@ -504,4 +508,20 @@ test("media session shows the lesson, follows playback, and handles lock-screen 
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByTestId("lesson-Media").getByRole("button", { name: "Xóa bài" }).click();
   await expect.poll(media).toMatchObject({ title: null, state: "none" });
+});
+
+test("translation waits for a click when the language pack must be downloaded, and non-English lines are flagged", async ({ page }) => {
+  await stubBrowser(page, { translator: true, translatorAvailability: "downloadable" });
+  await page.goto("/import");
+  await page.waitForLoadState("networkidle");
+  await page.locator("#lesson-title").fill("Mixed");
+  await page.getByLabel("Câu cần học").fill("Good morning everyone.\nXin chào các bạn, hôm nay thế nào?\nOk.");
+  await page.getByRole("button", { name: /Xem và kiểm tra câu/ }).click();
+
+  await expect(page.getByTestId("language-warning")).toContainText("Câu 2");
+  await expect(page.getByTestId("language-warning")).not.toContainText("Câu 3");
+  await expect(page.getByLabel("Nghĩa tiếng Việt 1")).toHaveValue("");
+  await page.getByRole("button", { name: "Dịch câu còn thiếu" }).click();
+  await expect(page.getByLabel("Nghĩa tiếng Việt 1")).toHaveValue("VI(Good morning everyone.)");
+  await expect(save(page)).toBeEnabled();
 });
