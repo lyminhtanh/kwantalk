@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CloudConfig, ENGINES, readCloudConfig, testCloudConnection, VoiceInfo, writeCloudConfig } from "@/lib/speech";
 import { applyTheme, readThemePref, ThemePref } from "@/lib/theme";
@@ -78,6 +79,7 @@ function CloudVoiceSettings({ onChange }: { onChange: (config: CloudConfig) => v
     <>
       <div className="section-head"><h2>Giọng đám mây (tùy chọn)</h2></div>
       <p className="section-sub">Giọng tiếng Anh tự nhiên hơn, chạy trong tài khoản Cloudflare miễn phí của chính bạn. Khi bật, các câu tiếng Anh được gửi tới Worker của bạn. Tiếng Việt vẫn dùng giọng trình duyệt.</p>
+      <p className="section-sub"><Link href="/cloud-voice">Xem hướng dẫn cài (macOS)</Link></p>
       <div className="setting-row">
         <label htmlFor="cloud-enabled">Bật giọng đám mây</label>
         <input id="cloud-enabled" type="checkbox" checked={config.enabled} onChange={(event) => update({ ...config, enabled: event.target.checked })} />

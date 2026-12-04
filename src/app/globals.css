@@ -150,3 +150,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 @media (min-width: 720px) { .shell { padding-top: 40px; } }
 @media (prefers-reduced-motion: no-preference) { .bar > span, .seek > span { transition: width 0.3s ease; } }
 .setting-row select { flex: 1; min-width: 0; max-width: 55%; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text, inherit); padding: 8px; }
+.steps { padding-left: 20px; display: grid; gap: 14px; }
+.steps pre { margin: 8px 0; padding: 10px 12px; border-radius: 10px; background: var(--chip); overflow-x: auto; font-size: 13px; }
+.steps code, .card code { word-break: break-all; }

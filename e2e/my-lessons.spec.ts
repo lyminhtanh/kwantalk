@@ -271,3 +271,19 @@ test("cloud voice speaks English through the worker, caches audio, and falls bac
   await expect.poll(async () => (await spoken(page)).length).toBe(before + 1);
   await expect(page.getByText(/Đang dùng giọng trình duyệt/)).toBeVisible();
 });
+
+test("cloud voice guide serves a download whose checksum matches the page", async ({ page, request }) => {
+  await page.goto("/cloud-voice");
+  const shown = (await page.getByTestId("script-sha").textContent())?.trim();
+  const response = await request.get("/setup/cloud-voice-macos.sh");
+  expect(response.ok()).toBe(true);
+  const body = await response.body();
+  const { createHash } = await import("node:crypto");
+  expect(createHash("sha256").update(body).digest("hex")).toBe(shown);
+  expect(body.toString("utf8")).toContain("wrangler");
+  await expect(page.getByRole("link", { name: /Tải cloud-voice-macos.sh/ })).toHaveAttribute("download", "");
+
+  const worker = await request.get("/setup/cloud-voice-worker.js");
+  const workerHash = createHash("sha256").update(await worker.body()).digest("hex");
+  expect(body.toString("utf8")).toContain(workerHash);
+});

@@ -4,12 +4,14 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "sync:cloud-voice": "node scripts/sync-cloud-voice.mjs",
+    "prebuild": "node scripts/sync-cloud-voice.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "playwright test",
-    "test:worker": "node --test cloud-voice/worker/index.test.mjs"
+    "test:worker": "node --test cloud-voice/worker/index.test.mjs && node scripts/sync-cloud-voice.mjs --check"
   },
   "dependencies": {
     "next": "16.5.0",

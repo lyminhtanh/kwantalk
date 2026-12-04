@@ -1,0 +1,147 @@
+# ──────────────────────────────────────────────────────────────────────────
+# STAGES: Kwankii cloud voice on the learner's own Cloudflare account.
+# Keep every stage inside run_wizard and the last line as is: bash then parses
+# the whole file before the first prompt, so an edit mid-run can't break it.
+# ──────────────────────────────────────────────────────────────────────────
+
+APP_ORIGIN="${KWANKII_APP_ORIGIN:-https://pimsleur-webapp.vercel.app}"
+WORKER_SHA256="__WORKER_SHA256__"
+WORK_DIR="${KWANKII_DIR:-$HOME/.kwankii-cloud-voice}"
+WORKER_NAME="kwankii-cloud-voice"
+
+run_wizard() {
+
+TOTAL_STAGES=7
+
+banner "Kwankii: free English cloud voice (Cloudflare)"
+
+stage "Check your Mac"
+say "This sets up a small Cloudflare Worker in YOUR free Cloudflare account."
+say "It reads English sentences and returns audio. Nothing is shared with us."
+[[ "$(uname -s)" == "Darwin" ]] || warn "This script is written for macOS. Other systems may work but are untested."
+command -v curl >/dev/null 2>&1 || { warn "curl is missing"; exit 1; }
+command -v shasum >/dev/null 2>&1 || { warn "shasum is missing"; exit 1; }
+command -v openssl >/dev/null 2>&1 || { warn "openssl is missing"; exit 1; }
+if ! command -v node >/dev/null 2>&1 || ! command -v npx >/dev/null 2>&1; then
+  warn "Node.js is not installed. Wrangler (Cloudflare's tool) needs it."
+  if command -v brew >/dev/null 2>&1; then
+    confirm "Install Node.js with Homebrew now (brew install node)?" || { warn "stopped by you"; exit 1; }
+    brew install node
+  else
+    open_url "https://nodejs.org/en/download"
+    warn "Install Node.js from that page, then run this script again."
+    exit 1
+  fi
+fi
+say "Node $(node --version) found."
+mkdir -p "$WORK_DIR"
+chmod 700 "$WORK_DIR"
+ENV_FILE="$WORK_DIR/.env"
+say "Files go in $WORK_DIR"
+
+stage "Cloudflare account"
+say "You need a free Cloudflare account. No card is needed for the free plan."
+open_url "https://dash.cloudflare.com/sign-up"
+step "Sign up, or log in if you already have an account, and verify your email."
+step "Do NOT add a paid plan. The free plan gives 10,000 Neurons of Workers AI per day."
+pause "Press Enter when you are logged in to the Cloudflare dashboard."
+
+stage "Log in with Wrangler"
+say "Wrangler is Cloudflare's command line tool. It opens your browser to ask permission."
+say "No API token is needed."
+confirm "Run 'wrangler login' now?" || { warn "stopped by you"; exit 1; }
+(cd "$WORK_DIR" && npx --yes wrangler@latest login)
+(cd "$WORK_DIR" && npx --yes wrangler@latest whoami) || { warn "login did not finish"; exit 1; }
+
+stage "Download and verify the Worker"
+say "Downloading the Worker source from $APP_ORIGIN and checking its SHA-256."
+curl -fsSL "$APP_ORIGIN/setup/cloud-voice-worker.js" -o "$WORK_DIR/index.js" || { warn "download failed"; exit 1; }
+ACTUAL_SHA256=$(shasum -a 256 "$WORK_DIR/index.js" | awk '{print $1}')
+if [[ "$ACTUAL_SHA256" != "$WORKER_SHA256" ]]; then
+  warn "Checksum mismatch."
+  say "expected $WORKER_SHA256"
+  say "got      $ACTUAL_SHA256"
+  warn "Do not deploy this file. Download the script again from $APP_ORIGIN/cloud-voice"
+  exit 1
+fi
+say "Checksum matches. You can read the code at $WORK_DIR/index.js before deploying."
+say "The app will be allowed to call the Worker from: $APP_ORIGIN"
+ask EXTRA_ORIGIN "Another app address to allow (optional, press Enter to skip):"
+ORIGINS="$APP_ORIGIN"
+[[ -n "${EXTRA_ORIGIN:-}" ]] && ORIGINS="$ORIGINS,${EXTRA_ORIGIN%/}"
+cat > "$WORK_DIR/wrangler.toml" <<TOML
+name = "$WORKER_NAME"
+main = "index.js"
+compatibility_date = "2026-01-01"
+
+[ai]
+binding = "AI"
+
+[vars]
+ALLOWED_ORIGINS = "$ORIGINS"
+TOML
+say "Wrote $WORK_DIR/wrangler.toml"
+
+stage "Deploy the Worker"
+say "This creates the Worker '$WORKER_NAME' in your Cloudflare account."
+note "If Wrangler asks you to pick a workers.dev subdomain, choose any name."
+confirm "Deploy now?" || { warn "stopped by you"; exit 1; }
+DEPLOY_LOG="$WORK_DIR/deploy.log"
+(cd "$WORK_DIR" && npx --yes wrangler@latest deploy) 2>&1 | tee "$DEPLOY_LOG"
+WORKER_URL=$(grep -Eo 'https://[A-Za-z0-9._-]+\.workers\.dev' "$DEPLOY_LOG" | head -n1 || true)
+if [[ -z "$WORKER_URL" ]]; then
+  warn "Could not read the Worker address from the deploy output."
+  ask WORKER_URL "Paste the https://...workers.dev address Wrangler printed:"
+fi
+write_env WORKER_URL "$WORKER_URL"
+
+stage "Create the app key"
+say "The app key is a long random password. Only the app and your Worker know it."
+EXISTING_KEY=$(_existing APP_KEY || true)
+if [[ -n "$EXISTING_KEY" ]]; then
+  APP_KEY="$EXISTING_KEY"
+  say "Reusing the key from your last run."
+else
+  APP_KEY=$(openssl rand -hex 24)
+  write_env APP_KEY "$APP_KEY"
+fi
+printf '%s' "$APP_KEY" | (cd "$WORK_DIR" && npx --yes wrangler@latest secret put APP_KEY) >/dev/null
+say "Saved the key to your Worker as a secret."
+
+stage "Test it"
+say "Checking the Worker and asking it to speak one sentence."
+HEALTH=$(curl -s -o /dev/null -w '%{http_code}' -H "Origin: $APP_ORIGIN" -H "Authorization: Bearer $APP_KEY" "$WORKER_URL/health" || true)
+if [[ "$HEALTH" != "200" ]]; then
+  warn "The Worker answered $HEALTH instead of 200. It can take a minute to start; wait and run this script again."
+  exit 1
+fi
+say "Health check passed."
+TEST_MP3="$WORK_DIR/test.mp3"
+TTS=$(curl -s -o "$TEST_MP3" -w '%{http_code}' -X POST -H "Origin: $APP_ORIGIN" -H "Authorization: Bearer $APP_KEY" -H "Content-Type: application/json" -d '{"text":"Hello, your Kwankii cloud voice is working."}' "$WORKER_URL/tts" || true)
+if [[ "$TTS" == "200" ]]; then
+  say "Got audio ($(wc -c < "$TEST_MP3" | tr -d ' ') bytes)."
+  command -v afplay >/dev/null 2>&1 && afplay "$TEST_MP3" || true
+elif [[ "$TTS" == "429" ]]; then
+  warn "Today's free quota is used up. The voice works, try again after 00:00 UTC."
+else
+  warn "The voice request answered $TTS. Run this script again, or open an issue with this number."
+  exit 1
+fi
+
+stage "Put it in the app"
+say "Open the app, go to Settings, and fill in the Cloud voice section:"
+step "Worker address: $WORKER_URL"
+step "App key: copied to your clipboard if you say yes below (also saved in $ENV_FILE)."
+step "Turn on 'Bật giọng đám mây', then press 'Thử kết nối'."
+if command -v pbcopy >/dev/null 2>&1 && confirm "Copy the app key to the clipboard now?"; then
+  printf '%s' "$APP_KEY" | pbcopy
+  say "Copied. Paste it in the 'App key' field."
+fi
+open_url "$APP_ORIGIN/settings"
+warn "Keep your Cloudflare account on the Free plan. Do not buy Workers Paid unless you want to pay for extra voice use."
+note "To remove everything later: cd $WORK_DIR && npx wrangler delete $WORKER_NAME"
+
+finish
+}
+
+run_wizard "$@"; exit
