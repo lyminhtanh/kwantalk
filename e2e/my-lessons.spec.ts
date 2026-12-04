@@ -7,7 +7,7 @@ async function stubBrowser(page: Page, opts: { translator?: boolean } = { transl
     const w = window as unknown as Record<string, unknown>;
     w.__spoken = [] as string[];
     class Utter {
-      text: string; lang = ""; onend: (() => void) | null = null; onerror: (() => void) | null = null;
+      text: string; lang = ""; voice: { voiceURI: string } | null = null; onend: (() => void) | null = null; onerror: (() => void) | null = null;
       constructor(text: string) { this.text = text; }
     }
     w.SpeechSynthesisUtterance = Utter;
@@ -15,11 +15,18 @@ async function stubBrowser(page: Page, opts: { translator?: boolean } = { transl
     Object.defineProperty(window, "speechSynthesis", {
       value: {
         speak(u: Utter) {
-          (w.__spoken as string[]).push(`${u.lang}:${u.text}`);
+          (w.__spoken as string[]).push(`${u.lang}${u.voice ? "@" + u.voice.voiceURI : ""}:${u.text}`);
           pending = u;
           setTimeout(() => { if (pending === u) { pending = null; u.onend?.(); } }, 20);
         },
         cancel() { pending = null; },
+        getVoices: () => [
+          { voiceURI: "en-a", name: "Alice", lang: "en-US" },
+          { voiceURI: "en-b", name: "Bob", lang: "en-GB" },
+          { voiceURI: "vi-a", name: "Linh", lang: "vi-VN" },
+        ],
+        addEventListener() {},
+        removeEventListener() {},
       },
     });
     if (!withTranslator) {
@@ -181,4 +188,22 @@ test("theme choice persists and sets data-theme", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await page.getByRole("radio", { name: "Sáng" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+});
+
+test("voice picker saves a voice per language and uses it for speech", async ({ page }) => {
+  await stubBrowser(page);
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByLabel("Giọng tiếng Anh").locator("option")).toHaveCount(3);
+  await expect(page.getByLabel("Giọng tiếng Việt").locator("option")).toHaveCount(2);
+
+  await page.getByLabel("Giọng tiếng Anh").selectOption({ label: "Bob (en-GB)" });
+  await page.getByRole("button", { name: "Nghe thử" }).first().click();
+  await expect.poll(() => spoken(page)).toContain("en-US@en-b:Hello, this is how I sound.");
+
+  await page.reload();
+  await expect(page.getByLabel("Giọng tiếng Anh")).toHaveValue("browser:en-b");
+  await page.getByLabel("Giọng tiếng Anh").selectOption("");
+  await page.reload();
+  await expect(page.getByLabel("Giọng tiếng Anh")).toHaveValue("");
 });

@@ -1,7 +1,8 @@
 "use client";
 
 import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { emptyStore, isLessonStore, Lesson, LessonStore, SentencePair, STORAGE_KEY, stepsForPair, PlayStep } from "@/lib/lessons";
+import { ENGINES, readVoicePrefs, speakWithFallback, voiceKey, VoicePrefs, writeVoicePrefs } from "@/lib/speech";
+import { emptyStore, isLessonStore, Lesson, LessonStore, SentencePair, STORAGE_KEY, stepsForPair } from "@/lib/lessons";
 
 export type Playing = { kind: "lesson" | "difficult" | "pair"; lessonId: string; pairIndex: number } | null;
 export type Removed = { lessonId: string; pair: SentencePair; index: number };
@@ -30,6 +31,9 @@ type Api = {
   rate: number;
   setRate: (value: number) => void;
   speechSupported: boolean;
+  voices: VoicePrefs;
+  setVoice: (lang: string, voiceId: string | undefined) => void;
+  speakText: (text: string, lang: string) => Promise<void>;
   playLesson: (lesson: Lesson, from?: number) => void;
   openLesson: (lesson: Lesson) => void;
   stopPlayback: () => void;
@@ -47,15 +51,8 @@ export function useLessons(): Api {
   return value;
 }
 
-function speak(step: PlayStep, rate: number): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const utterance = new SpeechSynthesisUtterance(step.text);
-    utterance.lang = step.lang;
-    utterance.rate = rate;
-    utterance.onend = () => resolve();
-    utterance.onerror = () => reject(new Error("speech failed"));
-    window.speechSynthesis.speak(utterance);
-  });
+function cancelSpeech() {
+  for (const engine of ENGINES) engine.cancel();
 }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
@@ -71,6 +68,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const [pauseScale, setPauseScale] = useState(1);
   const [rate, setRate] = useState<number>(1);
   const [speechSupported, setSpeechSupported] = useState(true);
+  const [voices, setVoices] = useState<VoicePrefs>({});
 
   const runId = useRef(0);
   const storeRef = useRef(store);
@@ -78,12 +76,14 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const activeRef = useRef<string | null>(null);
   const scaleRef = useRef(pauseScale);
   const rateRef = useRef(rate);
+  const voicesRef = useRef<VoicePrefs>({});
   useEffect(() => {
     storeRef.current = store;
     playingRef.current = playing;
     activeRef.current = activeId;
     scaleRef.current = pauseScale;
     rateRef.current = rate;
+    voicesRef.current = voices;
   });
 
   useEffect(() => {
@@ -94,6 +94,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     }
     // eslint-disable-next-line react-hooks/set-state-in-effect -- browser capability is only known on the client
     setSpeechSupported("speechSynthesis" in window);
+    setVoices(readVoicePrefs());
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
@@ -111,7 +112,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     setHydrated(true);
     return () => {
       runId.current += 1;
-      window.speechSynthesis?.cancel();
+      cancelSpeech();
     };
   }, []);
 
@@ -147,6 +148,21 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(timer);
   }, [removed]);
 
+  const setVoice = useCallback((lang: string, voiceId: string | undefined) => {
+    setVoices((current) => {
+      const next = { ...current };
+      if (voiceId) next[voiceKey(lang)] = voiceId;
+      else delete next[voiceKey(lang)];
+      writeVoicePrefs(next);
+      return next;
+    });
+  }, []);
+
+  const speakText = useCallback(
+    (text: string, lang: string) => speakWithFallback(ENGINES, text, { lang, rate: rateRef.current, voiceId: voicesRef.current[voiceKey(lang)] }),
+    [],
+  );
+
   const setStore = useCallback((updater: (current: LessonStore) => LessonStore) => setStoreState(updater), []);
 
   const patchLesson = useCallback((lessonId: string, patch: (lesson: Lesson) => Lesson) => {
@@ -158,7 +174,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
 
   const stopPlayback = useCallback(() => {
     runId.current += 1;
-    window.speechSynthesis?.cancel();
+    cancelSpeech();
     setPlaying(null);
   }, []);
 
@@ -169,14 +185,14 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     }
     runId.current += 1;
     const myRun = runId.current;
-    window.speechSynthesis.cancel();
+    cancelSpeech();
     try {
       for (const item of items) {
         if (runId.current !== myRun) return;
         setPlaying({ kind, lessonId: item.lessonId, pairIndex: item.index });
         if (kind === "lesson") patchLesson(item.lessonId, (lesson) => ({ ...lesson, currentIndex: item.index, completed: false }));
         for (const step of stepsForPair(item.pair, item.index, scaleRef.current)) {
-          await speak(step, rateRef.current);
+          await speakWithFallback(ENGINES, step.text, { lang: step.lang, rate: rateRef.current, voiceId: voicesRef.current[voiceKey(step.lang)] }, () => runId.current === myRun);
           if (runId.current !== myRun) return;
           await sleep(step.pauseAfterMs);
           if (runId.current !== myRun) return;
@@ -273,7 +289,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
 
   const value: Api = {
     store, hydrated, setStore, patchLesson, notice, setNotice, removed, removePair, undoRemove, deleteLesson,
-    playing, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, rate, setRate, speechSupported,
+    playing, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, rate, setRate, speechSupported, voices, setVoice, speakText,
     playLesson, openLesson, stopPlayback, goTo, skip, playOne, playDifficult,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

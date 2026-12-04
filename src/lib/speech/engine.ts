@@ -1,0 +1,41 @@
+/** A source of spoken audio. The app depends on this interface, never on a concrete engine. */
+export type SpeakOptions = { lang: string; voiceId?: string; rate: number };
+export type VoiceInfo = { id: string; name: string; lang: string };
+
+export interface SpeechEngine {
+  readonly id: string;
+  readonly label: string;
+  supports(lang: string): boolean;
+  listVoices(lang: string): Promise<VoiceInfo[]>;
+  speak(text: string, options: SpeakOptions): Promise<void>;
+  cancel(): void;
+}
+
+export const langBase = (lang: string) => lang.split("-")[0].toLowerCase();
+
+/**
+ * Try each engine that supports the language, in order. The last error is thrown
+ * when all fail. `shouldContinue` stops the chain after a cancel, so stopping
+ * playback never starts the next engine.
+ */
+export async function speakWithFallback(
+  engines: readonly SpeechEngine[],
+  text: string,
+  options: SpeakOptions,
+  shouldContinue: () => boolean = () => true,
+  onFallback?: (failed: SpeechEngine, next: SpeechEngine) => void,
+): Promise<void> {
+  const usable = engines.filter((engine) => engine.supports(options.lang));
+  let lastError: unknown = new Error(`No speech engine supports ${options.lang}`);
+  for (let index = 0; index < usable.length; index += 1) {
+    try {
+      await usable[index].speak(text, options);
+      return;
+    } catch (error) {
+      lastError = error;
+      if (!shouldContinue()) throw error;
+      if (index + 1 < usable.length) onFallback?.(usable[index], usable[index + 1]);
+    }
+  }
+  throw lastError;
+}

@@ -2,7 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { ENGINES } from "@/lib/speech";
 import { useLessons } from "./providers";
+
+function cancelSpeech() {
+  for (const engine of ENGINES) engine.cancel();
+}
 
 const segments = [
   { locale: "vi-VN", text: "Tôi muốn một tách cà phê." },
@@ -12,19 +17,23 @@ const segments = [
 ];
 
 function SampleLesson() {
-  const { pauseScale, rate } = useLessons();
+  const { pauseScale, speakText } = useLessons();
   const [current, setCurrent] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [showText, setShowText] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const run = useRef(0);
+
   useEffect(() => () => {
-    window.speechSynthesis?.cancel();
+    run.current += 1;
+    cancelSpeech();
     if (timer.current) clearTimeout(timer.current);
   }, []);
 
   function stop() {
-    window.speechSynthesis.cancel();
+    run.current += 1;
+    cancelSpeech();
     if (timer.current) clearTimeout(timer.current);
     setPlaying(false);
   }
@@ -36,14 +45,15 @@ function SampleLesson() {
       return;
     }
     setCurrent(index);
-    const utterance = new SpeechSynthesisUtterance(segments[index].text);
-    utterance.lang = segments[index].locale;
-    utterance.rate = rate;
-    utterance.onend = () => {
-      timer.current = setTimeout(() => speakAt(index + 1), 3000 * pauseScale);
-    };
-    utterance.onerror = () => setPlaying(false);
-    window.speechSynthesis.speak(utterance);
+    const myRun = run.current;
+    speakText(segments[index].text, segments[index].locale)
+      .then(() => {
+        if (run.current !== myRun) return;
+        timer.current = setTimeout(() => speakAt(index + 1), 3000 * pauseScale);
+      })
+      .catch(() => {
+        if (run.current === myRun) setPlaying(false);
+      });
   }
 
   function toggle() {

@@ -149,3 +149,4 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 
 @media (min-width: 720px) { .shell { padding-top: 40px; } }
 @media (prefers-reduced-motion: no-preference) { .bar > span, .seek > span { transition: width 0.3s ease; } }
+.setting-row select { flex: 1; min-width: 0; max-width: 55%; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text, inherit); padding: 8px; }
