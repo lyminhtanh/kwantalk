@@ -335,14 +335,34 @@ say "Saved the key to your Worker as a secret."
 
 stage "Test it"
 say "Checking the Worker and asking it to speak one sentence."
-HEALTH=$(curl -s -o /dev/null -w '%{http_code}' -H "Origin: $APP_ORIGIN" -H "Authorization: Bearer $APP_KEY" "$WORKER_URL/health" || true)
-if [[ "$HEALTH" != "200" ]]; then
-  warn "The Worker answered $HEALTH instead of 200. It can take a minute to start; wait and run this script again."
-  exit 1
-fi
-say "Health check passed."
+# A new workers.dev address can take a minute or two to answer, so try again for a while.
+# curl prints 000 while the address does not resolve yet.
+# probe URL OUTFILE [curl args...] prints the HTTP status code.
+probe() {
+  curl -s --max-time 15 -o "$2" -w '%{http_code}' "${@:3}" "$1" || true
+}
+HEALTH="000"
+for attempt in $(seq 1 24); do
+  HEALTH=$(probe "$WORKER_URL/health" /dev/null -H "Origin: $APP_ORIGIN" -H "Authorization: Bearer $APP_KEY")
+  [[ "$HEALTH" == "200" ]] && break
+  [[ "$HEALTH" == "401" || "$HEALTH" == "403" ]] && break
+  say "Not ready yet (answer $HEALTH). Waiting 5 seconds... ($attempt/24)"
+  sleep 5
+done
+case "$HEALTH" in
+  200) say "Health check passed." ;;
+  401) warn "The Worker rejected the app key (401). Run this script again."; exit 1 ;;
+  403) warn "The Worker rejected the origin $APP_ORIGIN (403). Run this script again."; exit 1 ;;
+  *) warn "The Worker still answers $HEALTH after 2 minutes. Wait a little, then run this script again."; exit 1 ;;
+esac
 TEST_MP3="$WORK_DIR/test.mp3"
-TTS=$(curl -s -o "$TEST_MP3" -w '%{http_code}' -X POST -H "Origin: $APP_ORIGIN" -H "Authorization: Bearer $APP_KEY" -H "Content-Type: application/json" -d '{"text":"Hello, your Kwankii cloud voice is working."}' "$WORKER_URL/tts" || true)
+TTS="000"
+for attempt in 1 2 3 4 5; do
+  TTS=$(probe "$WORKER_URL/tts" "$TEST_MP3" -X POST -H "Origin: $APP_ORIGIN" -H "Authorization: Bearer $APP_KEY" -H "Content-Type: application/json" -d '{"text":"Hello, your Kwankii cloud voice is working."}')
+  [[ "$TTS" == "200" || "$TTS" == "429" ]] && break
+  say "The voice is not ready yet (answer $TTS). Waiting 5 seconds... ($attempt/5)"
+  sleep 5
+done
 if [[ "$TTS" == "200" ]]; then
   say "Got audio ($(wc -c < "$TEST_MP3" | tr -d ' ') bytes)."
   command -v afplay >/dev/null 2>&1 && afplay "$TEST_MP3" || true
@@ -367,6 +387,11 @@ warn "Keep your Cloudflare account on the Free plan. Do not buy Workers Paid unl
 note "To remove everything later: cd $WORK_DIR && npx wrangler delete $WORKER_NAME"
 
 finish
+# finish clears the screen, so print the values to paste once more at the very end.
+printf '  Your cloud voice settings for the app (Settings > Giọng đám mây):\n'
+printf '    Worker address: %s\n' "$WORKER_URL"
+printf '    App key:        saved in %s (line APP_KEY=...)\n' "$ENV_FILE"
+printf '    Show the key:   grep APP_KEY %s\n\n' "$ENV_FILE"
 }
 
 run_wizard "$@"; exit
