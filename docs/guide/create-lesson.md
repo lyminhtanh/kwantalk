@@ -1,6 +1,6 @@
 ---
 title: Tạo bài học riêng từ các câu của bạn
-keywords: tạo bài, nhập bài, dán câu, bài mới, dịch, translator, dịch tự động, lỗi dòng, tên bài, câu khó, xóa bài
+keywords: tạo bài, nhập bài, dán câu, bài mới, dịch, translator, dịch tự động, lỗi dòng, tên bài, câu khó, xóa bài, make, own, my own lesson, create lesson, new lesson, sentences, paste, delete lesson
 actions: Mở tab Nhập|/import; Mở Thư viện|/my-lessons
 ---
 1. Vào tab Nhập, đặt tên bài và dán mỗi câu tiếng Anh một dòng.

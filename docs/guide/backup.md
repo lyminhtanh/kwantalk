@@ -1,6 +1,6 @@
 ---
 title: Sao lưu và chuyển bài sang máy khác
-keywords: sao lưu, backup, xuất, nhập, export, import, chuyển máy, máy khác, điện thoại, đồng bộ, đồng bộ thiết bị, sync, mất dữ liệu, tiến độ
+keywords: sao lưu, backup, xuất, nhập, export, import, chuyển máy, máy khác, điện thoại, đồng bộ, đồng bộ thiết bị, sync, mất dữ liệu, tiến độ, export, lessons, file, transfer, phone, new phone, zip, backup file, import
 actions: Mở Thư viện|/my-lessons
 ---
 Bài và tiến độ chỉ lưu trong trình duyệt của thiết bị này. App chưa có đồng bộ tự động giữa các thiết bị.

@@ -1,0 +1,111 @@
+import { Annotation, END, START, StateGraph } from "@langchain/langgraph/web";
+import type { RunnableConfig } from "@langchain/core/runnables";
+import {
+  type Feature,
+  INITIAL_SETUP,
+  REQUIRED_BINDING,
+  REQUIRED_WORKER_FEATURE,
+  type SetupEvent,
+  type SetupServices,
+  type SetupState,
+  type Step,
+  isWorkerAddress,
+} from "./types.ts";
+
+const Graph = Annotation.Root({
+  step: Annotation<Step>(),
+  features: Annotation<Feature[]>(),
+  url: Annotation<string>(),
+  error: Annotation<string>(),
+  history: Annotation<Step[]>(),
+  event: Annotation<SetupEvent | null>(),
+});
+type G = typeof Graph.State;
+type Update = Partial<G>;
+
+const FORWARD: Partial<Record<Step, Step>> = { key: "cloudflare", cloudflare: "secret", secret: "bindings", bindings: "url" };
+const FEATURES: readonly Feature[] = ["voice", "ai", "publish"];
+
+/** Move to another step and remember where the learner came from. */
+const go = (s: G, to: Step): Update => ({ step: to, history: [...s.history, s.step], error: "" });
+
+const servicesOf = (config: RunnableConfig) => config.configurable?.services as SetupServices;
+
+/** The Cloudflare resources the chosen features need, with each one named once. */
+export const neededBindings = (features: readonly Feature[]) => [...new Set(features.map((feature) => REQUIRED_BINDING[feature]))];
+
+const graph = new StateGraph(Graph)
+  .addNode("start", (s: G): Update => go({ ...s, history: [] }, "features"))
+  .addNode("pick", async (s: G, config: RunnableConfig): Promise<Update> => {
+    const event = s.event;
+    if (s.step !== "features" || event?.type !== "PICK") return {};
+    const features = FEATURES.filter((feature) => event.features.includes(feature));
+    if (!features.length) return { error: "Chọn ít nhất một tính năng." };
+    try {
+      await servicesOf(config).ensureKey();
+    } catch {
+      return { error: "Chưa tạo được app key trên máy này. Thử lại sau." };
+    }
+    return { ...go(s, "key"), features };
+  })
+  .addNode("next", (s: G): Update => {
+    const to = FORWARD[s.step];
+    return to ? go(s, to) : {};
+  })
+  .addNode("back", (s: G): Update => {
+    const history = [...s.history];
+    const to = history.pop() ?? "idle";
+    return { step: to, history, error: "" };
+  })
+  .addNode("setUrl", (s: G): Update => {
+    const event = s.event;
+    if ((s.step !== "url" && s.step !== "failed") || event?.type !== "SET_URL") return {};
+    if (!isWorkerAddress(event.url)) return { error: "Địa chỉ phải có dạng https://tên-của-bạn.workers.dev" };
+    const url = event.url.trim().replace(/\/$/, "");
+    // From "failed" the history already ends with "url", so a retry does not add to it.
+    return s.step === "failed" ? { step: "checking", url, error: "" } : { ...go(s, "checking"), url };
+  })
+  .addNode("check", async (s: G, config: RunnableConfig): Promise<Update> => {
+    const services = servicesOf(config);
+    const health = await services.health(s.url).catch(() => null);
+    if (!health) return { step: "failed", error: "Worker chưa trả lời. Worker mới có thể cần một hai phút, bạn thử lại sau." };
+    const missing = s.features.filter((feature) => !health.features.includes(REQUIRED_WORKER_FEATURE[feature]));
+    if (missing.length) return { step: "failed", error: `Worker chưa sẵn sàng cho: ${missing.join(", ")}. Kiểm tra lại phần gắn ${neededBindings(missing).join(" và ")}.` };
+    try {
+      await services.saveWorker(s.url);
+    } catch {
+      return { step: "failed", error: "Worker đã trả lời nhưng chưa lưu được địa chỉ vào Cài đặt." };
+    }
+    return { step: "done", error: "" };
+  })
+  .addNode("cancel", (): Update => ({ ...INITIAL_SETUP }))
+  .addNode("ignore", (): Update => ({}))
+  .addConditionalEdges(START, (s: G) => {
+    switch (s.event?.type) {
+      case "START": return s.step === "idle" || s.step === "done" || s.step === "failed" ? "start" : "ignore";
+      case "PICK": return "pick";
+      case "NEXT": return "next";
+      case "BACK": return s.step === "idle" || s.step === "checking" ? "ignore" : "back";
+      case "SET_URL": return "setUrl";
+      case "CANCEL": return "cancel";
+      default: return "ignore";
+    }
+  })
+  .addConditionalEdges("setUrl", (s: G) => (s.step === "checking" ? "check" : END))
+  .addEdge("start", END)
+  .addEdge("pick", END)
+  .addEdge("next", END)
+  .addEdge("back", END)
+  .addEdge("check", END)
+  .addEdge("cancel", END)
+  .addEdge("ignore", END)
+  .compile();
+
+/** Apply one event to the saved state and return the new state. Nothing outside the services is touched. */
+export async function runSetup(state: SetupState, event: SetupEvent, services: SetupServices): Promise<SetupState> {
+  const out = await graph.invoke(
+    { step: state.step, features: state.features, url: state.url, error: state.error, history: state.history, event },
+    { configurable: { services } },
+  );
+  return { v: 1, step: out.step, features: out.features, url: out.url, error: out.error, history: out.history };
+}

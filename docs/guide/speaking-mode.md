@@ -1,6 +1,6 @@
 ---
 title: Chế độ nói, kiểm tra bạn nói lại
-keywords: chế độ nói, nói lại, chấm, chấm điểm, phát âm, micro, mic, nhận dạng, speech recognition, tai nghe, đúng sai, điểm
+keywords: chế độ nói, nói lại, chấm, chấm điểm, phát âm, micro, mic, nhận dạng, speech recognition, tai nghe, đúng sai, điểm, speaking, speaking mode, hear me, does not hear, microphone, score, repeat after, headphones
 actions: Mở Cài đặt chế độ nói|/settings
 ---
 Chế độ nói cho mic nghe bạn trả lời trong lúc nghỉ, rồi so với câu tiếng Anh đúng. Kết quả chỉ cho biết máy có hiểu bạn không, không phải điểm phát âm.

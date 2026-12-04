@@ -1,6 +1,6 @@
 ---
 title: Cài app lên điện thoại
-keywords: cài app, cài đặt ứng dụng, pwa, màn hình chính, android, iphone, ios, chrome, safari, offline, không có mạng
+keywords: cài app, cài đặt ứng dụng, pwa, màn hình chính, android, iphone, ios, chrome, safari, offline, không có mạng, install, iphone, home screen, add to home screen, offline, phone app
 actions: Mở Cài đặt|/settings
 ---
 Kwankii cài được như một ứng dụng, không cần cửa hàng ứng dụng.

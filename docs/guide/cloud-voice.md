@@ -1,6 +1,6 @@
 ---
 title: Cài giọng đám mây tiếng Anh
-keywords: cloudflare, mã qr, qr, điện thoại, chuyển máy, giọng đám mây, giọng tự nhiên, voice, worker, token, api key, app key, miễn phí, wrangler, tts, đọc tiếng Anh hay hơn
+keywords: cloudflare, mã qr, qr, điện thoại, chuyển máy, giọng đám mây, giọng tự nhiên, voice, worker, token, api key, app key, miễn phí, wrangler, tts, đọc tiếng Anh hay hơn, set up, setup, cloud voice, natural voice, free, worker, app key, script, install worker
 actions: Mở hướng dẫn cài và tải script|/cloud-voice; Mở Cài đặt giọng đám mây|/settings
 ---
 Giọng đám mây là giọng tiếng Anh tự nhiên hơn giọng trình duyệt. Nó chạy trong tài khoản Cloudflare miễn phí của chính bạn, nên không tốn tiền và không ai khác giữ khóa của bạn.

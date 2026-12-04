@@ -1,6 +1,6 @@
 ---
 title: Lấy bài học từ JP Tutor
-keywords: jp tutor, tamu, discord, nguồn bài học, feed, rss, bài từ video, youtube, thêm tất cả, link nguồn, mã truy cập, token
+keywords: jp tutor, tamu, discord, nguồn bài học, feed, rss, bài từ video, youtube, thêm tất cả, link nguồn, mã truy cập, token, lessons from video, source, import lessons, access link, add all
 actions: Mở Thư viện|/my-lessons; Mở Cài đặt|/settings
 ---
 Bài do JP Tutor tạo từ video (qua Tamu trên Discord) có thể đưa vào Kwankii. Bạn chọn bài nào được thêm, app không tự thêm.

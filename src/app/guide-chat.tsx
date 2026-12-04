@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { FormEvent, useEffect, useRef, useState } from "react";
-import { GUIDE_PAGES, GuidePage, searchGuide } from "@/lib/guide/search";
+import { GUIDE_PAGES, GuidePage, answerGuide } from "@/lib/guide/search";
 
 type Message = { id: number; from: "user" | "guide"; text: string; pages?: GuidePage[] };
 
@@ -33,7 +33,7 @@ export function GuideChat() {
   function ask(question: string) {
     const text = question.trim();
     if (!text) return;
-    const found = searchGuide(text);
+    const found = answerGuide(text);
     const answer: Message = found.length
       ? { id: nextId.current + 1, from: "guide", text: "Mình tìm thấy hướng dẫn này:", pages: found.slice(0, 2) }
       : { id: nextId.current + 1, from: "guide", text: "Mình chưa có hướng dẫn cho câu này. Bạn thử chọn một chủ đề ở trên, hoặc hỏi bằng từ khác." };

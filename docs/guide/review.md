@@ -1,6 +1,6 @@
 ---
 title: Ôn tập và luyện lại câu
-keywords: ôn tập, ôn, luyện, luyện tập, ôn lại, review, practice, lịch ôn, câu khó, câu sai, nhớ, chưa nhớ, hôm nay
+keywords: ôn tập, ôn, luyện, luyện tập, ôn lại, review, practice, lịch ôn, câu khó, câu sai, nhớ, chưa nhớ, hôm nay, practice, how does review work, review today, hard sentences, schedule, daily review
 actions: Mở tab Học để ôn|/
 ---
 Ở đầu tab Học có thẻ Hôm nay ôn N câu. Hàng ôn gồm câu khó, câu nói chưa đúng và câu đến hạn theo lịch.

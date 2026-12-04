@@ -1,6 +1,6 @@
 ---
 title: Chọn giọng đọc và tốc độ
-keywords: giọng, chọn giọng, đổi giọng, nghe thử, tốc độ, chậm, nhanh, hệ số nghỉ, nghỉ giữa câu, voice
+keywords: giọng, chọn giọng, đổi giọng, nghe thử, tốc độ, chậm, nhanh, hệ số nghỉ, nghỉ giữa câu, voice, speed, slow, slower, faster, change voice, pause, rate, listen
 actions: Mở Cài đặt giọng đọc|/settings
 ---
 Vào Cài đặt, mục Giọng đọc. Mỗi ngôn ngữ có ô chọn giọng riêng, tiếng Anh và tiếng Việt, và nút Nghe thử.

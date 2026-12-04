@@ -114,6 +114,9 @@ A shared list of public lessons that says what each one is and where to fetch it
 **Publisher**:
 A learner who shares public lessons from their own cloud. A publisher is known by the address of their cloud, not by an account.
 
+**Report**:
+A learner's note that a public lesson is wrong, such as copyrighted, harmful, spam or broken. It can hide the lesson from the Directory until the owner reviews it.
+
 ## Cleaning pasted text
 
 **Pasted lesson**:

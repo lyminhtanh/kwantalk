@@ -1,6 +1,6 @@
 ---
 title: Tạo bài từ video hoặc file âm thanh
-keywords: ghi âm, thu âm, youtube, video, tab, âm thanh, file âm thanh, mp3, nhận dạng giọng nói, speech recognition, tạo bài tự động, nghe bản gốc, nghe câu gốc
+keywords: ghi âm, thu âm, youtube, video, tab, âm thanh, file âm thanh, mp3, nhận dạng giọng nói, speech recognition, tạo bài tự động, nghe bản gốc, nghe câu gốc, record, audio, tab, video tab, mp3, audio file, original sentence, listen original
 actions: Mở tab Nhập|/import; Mở Thư viện|/my-lessons
 ---
 Kwankii ghi âm một tab Chrome, ví dụ video YouTube, rồi biến lời nói thành các câu để làm bài học. Việc này cần Chrome trên máy tính. Điện thoại chưa ghi được âm thanh từ tab, nhưng bạn vẫn tải file âm thanh lên được.

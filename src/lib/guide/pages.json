@@ -14,7 +14,15 @@
       "dán",
       "tách câu",
       "tiêu đề",
-      "discord"
+      "discord",
+      "suggestions",
+      "suggest",
+      "pasted",
+      "sentences",
+      "fix",
+      "wrong",
+      "check",
+      "button"
     ],
     "actions": [
       {
@@ -45,7 +53,16 @@
       "đồng bộ thiết bị",
       "sync",
       "mất dữ liệu",
-      "tiến độ"
+      "tiến độ",
+      "export",
+      "lessons",
+      "file",
+      "transfer",
+      "phone",
+      "new phone",
+      "zip",
+      "backup file",
+      "import"
     ],
     "actions": [
       {
@@ -68,7 +85,15 @@
       "nhanh",
       "hệ số nghỉ",
       "nghỉ giữa câu",
-      "voice"
+      "voice",
+      "speed",
+      "slow",
+      "slower",
+      "faster",
+      "change voice",
+      "pause",
+      "rate",
+      "listen"
     ],
     "actions": [
       {
@@ -97,7 +122,16 @@
       "miễn phí",
       "wrangler",
       "tts",
-      "đọc tiếng Anh hay hơn"
+      "đọc tiếng Anh hay hơn",
+      "set up",
+      "setup",
+      "cloud voice",
+      "natural voice",
+      "free",
+      "worker",
+      "app key",
+      "script",
+      "install worker"
     ],
     "actions": [
       {
@@ -125,7 +159,15 @@
       "lỗi dòng",
       "tên bài",
       "câu khó",
-      "xóa bài"
+      "xóa bài",
+      "make",
+      "own",
+      "my own lesson",
+      "create lesson",
+      "new lesson",
+      "sentences",
+      "paste",
+      "delete lesson"
     ],
     "actions": [
       {
@@ -153,7 +195,13 @@
       "chrome",
       "safari",
       "offline",
-      "không có mạng"
+      "không có mạng",
+      "install",
+      "iphone",
+      "home screen",
+      "add to home screen",
+      "offline",
+      "phone app"
     ],
     "actions": [
       {
@@ -178,7 +226,12 @@
       "thêm tất cả",
       "link nguồn",
       "mã truy cập",
-      "token"
+      "token",
+      "lessons from video",
+      "source",
+      "import lessons",
+      "access link",
+      "add all"
     ],
     "actions": [
       {
@@ -208,7 +261,15 @@
       "speech recognition",
       "tạo bài tự động",
       "nghe bản gốc",
-      "nghe câu gốc"
+      "nghe câu gốc",
+      "record",
+      "audio",
+      "tab",
+      "video tab",
+      "mp3",
+      "audio file",
+      "original sentence",
+      "listen original"
     ],
     "actions": [
       {
@@ -238,7 +299,13 @@
       "câu sai",
       "nhớ",
       "chưa nhớ",
-      "hôm nay"
+      "hôm nay",
+      "practice",
+      "how does review work",
+      "review today",
+      "hard sentences",
+      "schedule",
+      "daily review"
     ],
     "actions": [
       {
@@ -260,7 +327,14 @@
       "wake lock",
       "tự tắt",
       "ngủ",
-      "sáng"
+      "sáng",
+      "keep",
+      "screen",
+      "keep screen on",
+      "awake",
+      "screen off",
+      "sleep",
+      "stay on"
     ],
     "actions": [
       {
@@ -285,7 +359,15 @@
       "speech recognition",
       "tai nghe",
       "đúng sai",
-      "điểm"
+      "điểm",
+      "speaking",
+      "speaking mode",
+      "hear me",
+      "does not hear",
+      "microphone",
+      "score",
+      "repeat after",
+      "headphones"
     ],
     "actions": [
       {
@@ -306,7 +388,13 @@
       "light mode",
       "theme",
       "chế độ tối",
-      "màu"
+      "màu",
+      "dark",
+      "light",
+      "dark mode",
+      "light mode",
+      "appearance",
+      "colors"
     ],
     "actions": [
       {

@@ -1,6 +1,6 @@
 ---
 title: Nhờ AI kiểm tra và sửa câu đã dán
-keywords: ai, trí tuệ nhân tạo, kiểm tra, sửa câu, câu sai, câu lạ, dịch sai, gợi ý, dán, tách câu, tiêu đề, discord
+keywords: ai, trí tuệ nhân tạo, kiểm tra, sửa câu, câu sai, câu lạ, dịch sai, gợi ý, dán, tách câu, tiêu đề, discord, suggestions, suggest, pasted, sentences, fix, wrong, check, button
 actions: Mở tab Nhập|/import; Mở Cài đặt giọng đám mây|/settings
 ---
 Khi bạn dán nội dung có câu sai hoặc lạ, AI có thể xem lại và gợi ý sửa. Nút này chỉ hiện khi bạn đã bật giọng đám mây và cài Worker.
