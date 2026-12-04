@@ -65,3 +65,17 @@ One try at saying a sentence during a speaking check, with the words the browser
 
 **Match score**:
 The share of a sentence's words that the browser heard in order. It shows whether the learner was understood, not how good the pronunciation is.
+
+## Review
+
+**Review queue**:
+The sentences that are due for review today, plus difficult or low-scoring sentences not yet scheduled.
+
+**Review schedule**:
+When a sentence should next be reviewed, moved further away by correct answers and brought back by wrong ones.
+
+**Practice session**:
+A short run through up to ten sentences from the review queue, answering each one before hearing the model.
+
+**Self-grade**:
+The learner's own "remembered" or "not remembered" answer, used in a practice session when speaking mode is off.
