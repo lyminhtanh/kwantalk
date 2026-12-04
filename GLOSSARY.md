@@ -39,6 +39,15 @@ An optional English voice produced in the learner's own Cloudflare account, off 
 **Advanced feature guide**:
 A chat helper inside the app that answers the learner's questions and walks them through optional features.
 
+**Guide flow**:
+A multi-step conversation in the assistant, such as setting up Cloudflare or publishing a lesson. It remembers where the learner is and acts in the app only after a tap.
+
+**Passage**:
+A small piece of a guide page that the assistant finds and shows as the answer to a question.
+
+**Retrieval check**:
+A fixed list of sample questions, each with the passage it should find, used to test that the assistant finds the right help.
+
 ## Recordings
 
 **Recording**:
@@ -93,6 +102,17 @@ A secret, made for one learner, that lets the app read that learner's lessons fr
 
 **Imported lesson**:
 A lesson copied from a lesson feed into the library. It is an ordinary lesson and remembers where it came from, so it is not imported twice.
+
+## Community
+
+**Public lesson**:
+A lesson its author has chosen to share with everyone. The text stays with the author, and other learners can import a copy.
+
+**Directory**:
+A shared list of public lessons that says what each one is and where to fetch it. It never holds the lesson text.
+
+**Publisher**:
+A learner who shares public lessons from their own cloud. A publisher is known by the address of their cloud, not by an account.
 
 ## Cleaning pasted text
 
