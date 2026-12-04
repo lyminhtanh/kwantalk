@@ -199,7 +199,7 @@ finish() {
 # ──────────────────────────────────────────────────────────────────────────
 
 APP_ORIGIN="${KWANKII_APP_ORIGIN:-https://pimsleur-webapp.vercel.app}"
-WORKER_SHA256="a204bada1dbfb46e10230dbb81917ab8ac76e27e8f39b6fc8df201e392db1f4b"
+WORKER_SHA256="19654ada22c6c539c730124c118a93e89dd48a8aa1d82a0734d16e2d9aedec9e"
 WORK_DIR="${KWANKII_DIR:-$HOME/.kwankii-cloud-voice}"
 WORKER_NAME="kwankii-cloud-voice"
 
@@ -283,6 +283,25 @@ say "The app will be allowed to call the Worker from: $APP_ORIGIN"
 ask EXTRA_ORIGIN "Another app address to allow (optional, press Enter to skip):"
 ORIGINS="$APP_ORIGIN"
 [[ -n "${EXTRA_ORIGIN:-}" ]] && ORIGINS="$ORIGINS,${EXTRA_ORIGIN%/}"
+KV_TOML=""
+LESSONS_KV_ID=$(_existing LESSONS_KV_ID || true)
+if [[ -z "$LESSONS_KV_ID" ]]; then
+  say "Optional: let this Worker publish lessons that other learners can find. It needs a small KV store."
+  if confirm "Create the KV store 'kwankii-lessons' and turn publishing on?"; then
+    KV_OUT=$(cd "$WORK_DIR" && npx --yes wrangler@latest kv namespace create kwankii-lessons 2>&1) || { printf '%s\n' "$KV_OUT"; warn "Could not create the store."; exit 1; }
+    LESSONS_KV_ID=$(printf '%s\n' "$KV_OUT" | grep -Eo '[a-f0-9]{32}' | head -n1 || true)
+    if [[ -z "$LESSONS_KV_ID" ]]; then
+      printf '%s\n' "$KV_OUT"
+      ask LESSONS_KV_ID "Paste the 32-character store id from the lines above:"
+    fi
+    write_env LESSONS_KV_ID "$LESSONS_KV_ID"
+  fi
+else
+  say "Publishing stays on: reusing the KV store from your last run."
+fi
+if [[ -n "$LESSONS_KV_ID" ]]; then
+  KV_TOML=$'[[kv_namespaces]]\nbinding = "LESSONS"\nid = "'"$LESSONS_KV_ID"$'"\n'
+fi
 cat > "$WORK_DIR/wrangler.toml" <<TOML
 name = "$WORKER_NAME"
 main = "index.js"
@@ -291,6 +310,7 @@ compatibility_date = "2026-01-01"
 [ai]
 binding = "AI"
 
+$KV_TOML
 [vars]
 ALLOWED_ORIGINS = "$ORIGINS"
 TOML

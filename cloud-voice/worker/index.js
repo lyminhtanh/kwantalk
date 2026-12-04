@@ -1,13 +1,29 @@
 // Kwankii cloud voice: a tiny Cloudflare Worker that turns English text into MP3 with Workers AI.
 // It runs in the learner's own Cloudflare account and uses the AI binding, so no API token is needed.
-// It also reviews pasted lessons with a Workers AI text model (ADR 0013).
-// Secrets and vars: APP_KEY (required secret), ALLOWED_ORIGINS (comma separated, required), AI_MODEL (optional).
+// It also reviews pasted lessons with a Workers AI text model (ADR 0013) and, when a KV namespace is bound,
+// serves the lessons the owner chose to publish to everyone (ADR 0014).
+// Bindings: AI (Workers AI), LESSONS (KV namespace, only for publishing).
+// Secrets and vars: APP_KEY (required secret), ALLOWED_ORIGINS (optional, comma separated, adds to the default app address), AI_MODEL (optional).
+
+/** Changes whenever the Worker code changes in a way the app should tell the owner about. */
+const VERSION = 2;
+const DEFAULT_ORIGIN = "https://pimsleur-webapp.vercel.app";
 
 const MODEL = "@cf/deepgram/aura-1";
 const SPEAKERS = ["angus", "asteria", "arcas", "orion", "orpheus", "athena", "luna", "zeus", "perseus", "helios", "hera", "stella"];
 const DEFAULT_SPEAKER = "asteria";
 const MAX_CHARS = 500;
-const FEATURES = ["tts", "ai-review"];
+const PUBLIC_MAX_LESSONS = 100;
+const PUBLIC_MAX_BYTES = 64 * 1024;
+const PUBLIC_MAX_SENTENCES = 200;
+const PUBLIC_ID_RE = /^[A-Za-z0-9_-]{6,64}$/;
+const PUBLIC_LEVELS = ["beginner", "intermediate", "advanced"];
+const FEED_VERSION = "https://jsonfeed.org/version/1.1";
+
+/** What this Worker can do, from what is bound to it. The app reads this from /health. */
+function featuresOf(env) {
+  return [...(env.AI ? ["tts", "ai-review"] : []), ...(env.LESSONS ? ["public"] : [])];
+}
 const REVIEW_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const REVIEW_MAX_LINES = 30;
 const REVIEW_MAX_TOTAL = 4000;
@@ -28,7 +44,7 @@ function corsHeaders(origin) {
   return {
     "Access-Control-Allow-Origin": origin,
     "Access-Control-Allow-Headers": "authorization, content-type",
-    "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
+    "Access-Control-Allow-Methods": "POST, GET, PUT, DELETE, OPTIONS",
     "Access-Control-Max-Age": "86400",
     Vary: "Origin",
   };
@@ -111,10 +127,129 @@ async function reviewLines(request, env, cors) {
   }
 }
 
+// ---- Public lessons (ADR 0014) ----
+// KV keys in LESSONS: "meta" -> { updated, items: [...] } newest first, without sentences; "lesson:<id>" -> the full item.
+
+const PUBLIC_READ_CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "if-none-match",
+  "Access-Control-Allow-Methods": "GET, OPTIONS",
+  "Access-Control-Expose-Headers": "etag, last-modified",
+  "Access-Control-Max-Age": "86400",
+};
+
+/** Anyone can read these two paths, from any site, without a key. */
+function publicReadPath(url) {
+  if (url.pathname === "/public/feed") return "feed";
+  const match = /^\/public\/lessons\/([^/]+)$/.exec(url.pathname);
+  return match && PUBLIC_ID_RE.test(match[1]) ? match[1] : undefined;
+}
+
+async function sha256Hex(value) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function readPublic(request, env, what) {
+  const open = { ...PUBLIC_READ_CORS };
+  if (!env.LESSONS) return json({ error: "not_found" }, 404, open);
+  const stored = (await env.LESSONS.get("meta", "json")) ?? { updated: new Date(0).toISOString(), items: [] };
+  const caching = { ...open, "Cache-Control": "public, max-age=300" };
+  if (what !== "feed") {
+    const item = await env.LESSONS.get(`lesson:${what}`, "json");
+    return item ? json(item, 200, caching) : json({ error: "not_found" }, 404, open);
+  }
+  const etag = `"${(await sha256Hex(`${stored.updated}|${stored.items.length}|${stored.items[0]?.id ?? ""}`)).slice(0, 32)}"`;
+  const headers = { ...caching, ETag: etag, "Last-Modified": new Date(stored.updated).toUTCString() };
+  if (request.headers.get("If-None-Match") === etag) return new Response(null, { status: 304, headers });
+  const feed = { version: FEED_VERSION, title: "Kwankii public lessons", home_page_url: DEFAULT_ORIGIN, feed_url: request.url, items: stored.items };
+  return json(feed, 200, { ...headers, "Content-Type": "application/feed+json" });
+}
+
+/** One line of plain text: control characters become spaces, then it is trimmed and cut to `max`. */
+const line = (value, max) => (typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, max) : "");
+
+/** Turns what the app sent into the stored item, or returns an error name. */
+function buildPublicItem(id, body, previous) {
+  if (body?.rights !== true) return { error: "rights_required" };
+  const title = line(body.title, 120);
+  const sentences = Array.isArray(body.sentences) ? body.sentences.map((pair) => ({ en: line(pair?.en, REVIEW_MAX_FIELD), vi: line(pair?.vi, REVIEW_MAX_FIELD) })) : [];
+  if (!title || !sentences.length || sentences.length > PUBLIC_MAX_SENTENCES || sentences.some((pair) => !pair.en || !pair.vi)) return { error: "invalid_lesson" };
+  if (body.language !== undefined && body.language !== "en") return { error: "english_only" };
+  const level = PUBLIC_LEVELS.includes(body.level) ? body.level : "";
+  const topic = line(body.topic, 60);
+  const name = line(body.displayName, 40);
+  let video = "";
+  if (typeof body.videoUrl === "string" && body.videoUrl.trim()) {
+    try {
+      const parsed = new URL(body.videoUrl.trim());
+      if (parsed.protocol !== "https:" || parsed.href.length > 300) return { error: "invalid_video_url" };
+      video = parsed.href;
+    } catch {
+      return { error: "invalid_video_url" };
+    }
+  }
+  const now = new Date().toISOString();
+  const item = {
+    id,
+    title,
+    language: "en",
+    date_published: previous?.date_published ?? now,
+    date_modified: now,
+    tags: [level, topic].filter(Boolean),
+    _kwankii: { level, topic, sentence_count: sentences.length, sentences },
+  };
+  if (video) item.url = video;
+  if (name) item.authors = [{ name }];
+  return { item };
+}
+
+/** The same item without its sentences, as listed in the feed. */
+const summary = (item) => ({ ...item, _kwankii: { level: item._kwankii.level, topic: item._kwankii.topic, sentence_count: item._kwankii.sentence_count } });
+
+async function writePublic(request, env, cors, url) {
+  if (!env.LESSONS) return json({ error: "publishing_not_set_up" }, 501, cors);
+  const match = /^\/public\/lessons\/([^/]+)$/.exec(url.pathname);
+  if (!match || !PUBLIC_ID_RE.test(match[1])) return json({ error: "not_found" }, 404, cors);
+  const id = match[1];
+  const meta = (await env.LESSONS.get("meta", "json")) ?? { updated: new Date(0).toISOString(), items: [] };
+
+  if (request.method === "DELETE") {
+    const items = meta.items.filter((item) => item.id !== id);
+    await env.LESSONS.delete(`lesson:${id}`);
+    await env.LESSONS.put("meta", JSON.stringify({ updated: new Date().toISOString(), items }));
+    return json({ ok: true, count: items.length }, 200, cors);
+  }
+
+  const raw = await request.text();
+  if (raw.length > PUBLIC_MAX_BYTES) return json({ error: "lesson_too_large" }, 413, cors);
+  let body;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    return json({ error: "invalid_json" }, 400, cors);
+  }
+  const previous = meta.items.find((item) => item.id === id);
+  if (!previous && meta.items.length >= PUBLIC_MAX_LESSONS) return json({ error: "too_many_lessons", max: PUBLIC_MAX_LESSONS }, 409, cors);
+  const built = buildPublicItem(id, body, previous);
+  if (built.error) return json({ error: built.error }, 400, cors);
+  const items = [summary(built.item), ...meta.items.filter((item) => item.id !== id)].sort((a, b) => String(b.date_modified).localeCompare(String(a.date_modified)));
+  await env.LESSONS.put(`lesson:${id}`, JSON.stringify(built.item));
+  await env.LESSONS.put("meta", JSON.stringify({ updated: new Date().toISOString(), items }));
+  return json({ ok: true, count: items.length, url: `${url.origin}/public/lessons/${id}` }, 200, cors);
+}
+
 const worker = {
   async fetch(request, env) {
     const origin = request.headers.get("Origin") ?? "";
-    const allowed = (env.ALLOWED_ORIGINS ?? "").split(",").map((item) => item.trim()).filter(Boolean);
+    const url = new URL(request.url);
+
+    // Published lessons are for everyone: any site, no key. Only reading is open.
+    const open = publicReadPath(url);
+    if (open && request.method === "GET") return readPublic(request, env, open);
+    if (open && request.method === "OPTIONS" && request.headers.get("Access-Control-Request-Method") === "GET") return new Response(null, { status: 204, headers: PUBLIC_READ_CORS });
+
+    const allowed = [DEFAULT_ORIGIN, ...(env.ALLOWED_ORIGINS ?? "").split(",").map((item) => item.trim()).filter(Boolean)];
     if (!origin || !allowed.includes(origin)) return json({ error: "origin_not_allowed" }, 403, {});
     const cors = corsHeaders(origin);
 
@@ -123,8 +258,8 @@ const worker = {
     const token = (request.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
     if (!env.APP_KEY || !safeEqual(token, env.APP_KEY)) return json({ error: "unauthorized" }, 401, cors);
 
-    const url = new URL(request.url);
-    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, model: MODEL, features: FEATURES }, 200, cors);
+    if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, model: MODEL, version: VERSION, features: featuresOf(env) }, 200, cors);
+    if ((request.method === "PUT" || request.method === "DELETE") && url.pathname.startsWith("/public/")) return writePublic(request, env, cors, url);
     if (request.method === "POST" && url.pathname === "/ai/review") return reviewLines(request, env, cors);
     if (request.method !== "POST" || url.pathname !== "/tts") return json({ error: "not_found" }, 404, cors);
 
