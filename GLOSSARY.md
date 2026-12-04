@@ -93,3 +93,14 @@ A secret, made for one learner, that lets the app read that learner's lessons fr
 
 **Imported lesson**:
 A lesson copied from a lesson feed into the library. It is an ordinary lesson and remembers where it came from, so it is not imported twice.
+
+## Cleaning pasted text
+
+**Pasted lesson**:
+Text the learner pastes to make a lesson, which may hold headings, English and Vietnamese run together, or sentences that are wrong.
+
+**Cleanup**:
+The rule-based step that drops heading lines and splits a line into its English and Vietnamese parts. It needs no model.
+
+**Suggestion**:
+A fix proposed by the AI for one line of a pasted lesson, with a short reason. The learner accepts or keeps each one.
