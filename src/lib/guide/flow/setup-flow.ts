@@ -3,13 +3,13 @@ import type { RunnableConfig } from "@langchain/core/runnables";
 import {
   type Feature,
   INITIAL_SETUP,
-  REQUIRED_BINDING,
   REQUIRED_WORKER_FEATURE,
   type SetupEvent,
   type SetupServices,
   type SetupState,
   type Step,
   isWorkerAddress,
+  neededBindings,
 } from "./types.ts";
 
 const Graph = Annotation.Root({
@@ -30,9 +30,6 @@ const FEATURES: readonly Feature[] = ["voice", "ai", "publish"];
 const go = (s: G, to: Step): Update => ({ step: to, history: [...s.history, s.step], error: "" });
 
 const servicesOf = (config: RunnableConfig) => config.configurable?.services as SetupServices;
-
-/** The Cloudflare resources the chosen features need, with each one named once. */
-export const neededBindings = (features: readonly Feature[]) => [...new Set(features.map((feature) => REQUIRED_BINDING[feature]))];
 
 const graph = new StateGraph(Graph)
   .addNode("start", (s: G): Update => go({ ...s, history: [] }, "features"))
@@ -69,10 +66,12 @@ const graph = new StateGraph(Graph)
     const services = servicesOf(config);
     const health = await services.health(s.url).catch(() => null);
     if (!health) return { step: "failed", error: "Worker chưa trả lời. Worker mới có thể cần một hai phút, bạn thử lại sau." };
+    if (health.problem === "key") return { step: "failed", error: "Worker từ chối app key. Kiểm tra secret APP_KEY ở bước 4: nó phải giống hệt key ở bước 2." };
+    if (health.problem === "origin") return { step: "failed", error: "Worker từ chối domain của app này. Nếu bạn dùng domain riêng, thêm nó vào biến ALLOWED_ORIGINS của Worker." };
     const missing = s.features.filter((feature) => !health.features.includes(REQUIRED_WORKER_FEATURE[feature]));
     if (missing.length) return { step: "failed", error: `Worker chưa sẵn sàng cho: ${missing.join(", ")}. Kiểm tra lại phần gắn ${neededBindings(missing).join(" và ")}.` };
     try {
-      await services.saveWorker(s.url);
+      await services.saveWorker(s.url, s.features);
     } catch {
       return { step: "failed", error: "Worker đã trả lời nhưng chưa lưu được địa chỉ vào Cài đặt." };
     }

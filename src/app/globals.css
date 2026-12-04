@@ -191,3 +191,7 @@ label.btn { display: inline-grid; align-items: center; cursor: pointer; }
 .practice-answer { font-size: 20px; font-weight: 700; color: var(--green); }
 .suggestion { grid-column: 1 / -1; margin-top: 6px; padding: 10px 12px; border-radius: 12px; background: var(--hl-bg); color: var(--hl-ink); font-size: 14px; }
 .suggestion p { margin: 2px 0; }
+.guide-choices { display: grid; gap: 6px; margin: 6px 0; }
+.guide-note { font-size: 12px; color: var(--muted, var(--ink)); opacity: 0.8; margin: 6px 0; }
+.guide-error { color: var(--red, #b3261e); font-weight: 600; margin: 6px 0; }
+.guide-card code { word-break: break-all; }

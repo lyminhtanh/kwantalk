@@ -13,7 +13,7 @@ function fakes({ health = { features: ["tts", "ai-review", "public"] }, keyFails
     services: {
       ensureKey: async () => { calls.ensureKey += 1; if (keyFails) throw new Error("no key"); },
       health: async (url) => { calls.health.push(url); return health; },
-      saveWorker: async (url) => { if (saveFails) throw new Error("no save"); calls.saved.push(url); },
+      saveWorker: async (url, features) => { if (saveFails) throw new Error("no save"); calls.saved.push(url); calls.savedFeatures = features; },
     },
   };
 }
@@ -43,6 +43,18 @@ test("the whole setup, step by step, saves the Worker only at the end", async ()
   assert.equal(s.step, "done");
   assert.deepEqual(calls.health, [URL]);
   assert.deepEqual(calls.saved, [URL]);
+  assert.deepEqual(calls.savedFeatures, ["voice", "publish"]);
+});
+
+test("a Worker that refuses the key or the domain fails with a message that names the cause", async () => {
+  for (const [problem, pattern] of [["key", /APP_KEY/], ["origin", /ALLOWED_ORIGINS/]]) {
+    const refused = fakes({ health: { features: [], problem } });
+    let s = await toUrlStep(refused.services);
+    s = await send(s, { type: "SET_URL", url: URL }, refused.services);
+    assert.equal(s.step, "failed");
+    assert.match(s.error, pattern);
+    assert.deepEqual(refused.calls.saved, []);
+  }
 });
 
 test("events that do not fit the current step change nothing", async () => {
@@ -172,4 +184,14 @@ test("only a message that is just a command counts as one", () => {
   assert.equal(parseCommand("giúp tôi cài giọng đám mây"), null);
   assert.equal(parseCommand("hủy bài này giúp tôi nhé"), null);
   assert.equal(parseCommand(""), null);
+});
+
+test("only a request for step-by-step help with Cloudflare starts the flow", async () => {
+  const { wantsStepByStepSetup } = await import("./intents.ts");
+  assert.equal(wantsStepByStepSetup("cài cloudflare từng bước"), true);
+  assert.equal(wantsStepByStepSetup("hướng dẫn tôi từng bước cài giọng đám mây"), true);
+  assert.equal(wantsStepByStepSetup("set up my worker step by step"), true);
+  assert.equal(wantsStepByStepSetup("cài giọng đám mây"), false);
+  assert.equal(wantsStepByStepSetup("từng bước sao lưu bài"), false);
+  assert.equal(wantsStepByStepSetup("cloudflare là gì"), false);
 });
