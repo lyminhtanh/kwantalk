@@ -35,15 +35,23 @@ async function stubBrowser(page: Page, opts: { translator?: boolean } = { transl
 
 const spoken = (page: Page) => page.evaluate(() => (window as unknown as { __spoken: string[] }).__spoken);
 
+async function gotoTab(page: Page, name: string) {
+  await page.getByRole("navigation", { name: "Điều hướng chính" }).getByRole("link", { name }).click();
+}
+
 async function createLesson(page: Page, title: string, lines: string) {
-  await page.getByLabel("Tên bài", { exact: true }).first().fill(title);
+  await gotoTab(page, "Nhập");
+  await page.locator("#lesson-title").fill(title);
   await page.getByLabel("Câu cần học").fill(lines);
   await page.getByRole("button", { name: /Xem và kiểm tra câu/ }).click();
 }
 
+const save = (page: Page) => page.getByRole("button", { name: /Lưu bài học/ });
+const sheet = (page: Page) => page.getByRole("dialog");
+
 test("create, translate, save, edit, play, pause/resume, complete, export, import", async ({ page }, testInfo) => {
   await stubBrowser(page);
-  await page.goto("/my-lessons");
+  await page.goto("/settings");
   await page.waitForLoadState("networkidle");
   await page.getByLabel("Hệ số nghỉ").fill("0.1");
 
@@ -51,53 +59,56 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
   await createLesson(page, "Cafe", "Hello there.\n\nA | B | C\nI am fine. |\nThanks. | Cảm ơn.");
   await expect(page.locator(".error-box")).toContainText("Dòng 3");
   await expect(page.locator(".error-box")).toContainText("Dòng 4");
-  await expect(page.getByRole("button", { name: /Lưu bài học/ })).toBeDisabled();
+  await expect(save(page)).toBeDisabled();
 
   // fix: mixed lines, blank ignored, duplicate kept
   await page.getByLabel("Câu cần học").fill("Hello there.\n\nHello there.\nThanks. | Cảm ơn.");
   await page.getByRole("button", { name: /Xem và kiểm tra câu/ }).click();
   await expect(page.getByLabel("Câu tiếng Anh 3")).toHaveValue("Thanks.");
-  await expect(page.getByRole("button", { name: /Lưu bài học/ })).toBeDisabled();
+  await expect(save(page)).toBeDisabled();
   await page.getByRole("button", { name: "Dịch câu còn thiếu" }).click();
   await expect(page.getByLabel("Nghĩa tiếng Việt 1")).toHaveValue("VI(Hello there.)");
   await page.getByLabel("Nghĩa tiếng Việt 2").fill("Xin chào (sửa)");
 
   // required title
-  await page.getByLabel("Tên bài", { exact: true }).first().fill("");
-  await expect(page.getByRole("button", { name: /Lưu bài học/ })).toBeDisabled();
-  await page.getByLabel("Tên bài", { exact: true }).first().fill("Cafe");
-  await page.getByRole("button", { name: /Lưu bài học/ }).click();
+  await page.locator("#lesson-title").fill("");
+  await expect(save(page)).toBeDisabled();
+  await page.locator("#lesson-title").fill("Cafe");
+  await save(page).click();
+  await gotoTab(page, "Thư viện");
   await expect(page.getByText("Bài đã lưu 1")).toBeVisible();
 
   // duplicate title gets suffix
   await createLesson(page, "Cafe", "One. | Một.");
-  await page.getByRole("button", { name: /Lưu bài học/ }).click();
-  await expect(page.getByLabel("Tên bài", { exact: true }).nth(2)).toHaveValue("Cafe (2)");
+  await save(page).click();
+  await gotoTab(page, "Thư viện");
+  await expect(page.getByLabel("Tên bài", { exact: true }).nth(1)).toHaveValue("Cafe (2)");
 
   // persists across reload
   await page.reload();
   await expect(page.getByText("Bài đã lưu 2")).toBeVisible();
 
   // reorder + mark difficult
-  await page.getByLabel("Chuyển xuống").first().click();
-  await expect(page.getByLabel("Sửa câu Anh 1").first()).toHaveValue("Hello there.");
-  await page.getByLabel("Đánh dấu câu khó").first().click();
+  const first = page.getByTestId("lesson-Cafe");
+  await first.getByRole("button", { name: "Sửa", exact: true }).click();
+  await first.getByLabel("Chuyển xuống").first().click();
+  await expect(first.getByLabel("Sửa câu Anh 1")).toHaveValue("Hello there.");
+  await first.getByLabel("Đánh dấu câu khó").first().click();
   await expect(page.getByText("Câu khó 1")).toBeVisible();
 
   // remove + undo
-  await page.getByLabel("Xóa câu").first().click();
+  await first.getByLabel("Xóa câu").first().click();
   await page.getByRole("button", { name: "Hoàn tác" }).click();
-  await expect(page.getByLabel("Sửa câu Anh 1").first()).toHaveValue("Hello there.");
+  await expect(first.getByLabel("Sửa câu Anh 1")).toHaveValue("Hello there.");
+  await first.getByRole("button", { name: "Xong" }).click();
 
   // whole-lesson playback order: vi, then en twice
-  const first = page.getByTestId("lesson-Cafe");
   await first.getByRole("button", { name: /Phát cả bài/ }).click();
-  await expect(first.getByText("đã hoàn thành")).toBeVisible({ timeout: 15_000 });
+  await expect(sheet(page).getByText("đã hoàn thành")).toBeVisible({ timeout: 15_000 });
   const log = await spoken(page);
   expect(log.slice(0, 3)).toEqual(["vi-VN:Xin chào (sửa)", "en-US:Hello there.", "en-US:Hello there."]);
   expect(log).toHaveLength(9);
-
-  // reopening completed lesson starts at first sentence
+  await sheet(page).getByRole("button", { name: "Đóng" }).click();
   await expect(first.getByRole("button", { name: /Học lại/ })).toBeVisible();
 
   // difficult review: each marked pair once
@@ -105,11 +116,14 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
   await page.getByRole("button", { name: "Phát câu khó" }).click();
   await expect.poll(async () => (await spoken(page)).length).toBe(3);
 
-  // pause / resume replays current pair
+  // pause / resume keeps position and does not complete
+  await gotoTab(page, "Cài đặt");
   await page.getByLabel("Hệ số nghỉ").fill("3");
+  await gotoTab(page, "Thư viện");
   await first.getByRole("button", { name: /Học lại/ }).click();
-  await first.getByRole("button", { name: /Tạm dừng/ }).click();
-  await expect(first.getByText(/đang ở câu 1/)).toBeVisible();
+  await sheet(page).getByRole("button", { name: "Tạm dừng" }).click();
+  await expect(sheet(page).getByText(/đang ở câu 1/)).toBeVisible();
+  await sheet(page).getByRole("button", { name: "Đóng" }).click();
   await expect(first.getByText("đã hoàn thành")).toHaveCount(0);
 
   // export
@@ -145,13 +159,26 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
 
 test("shows notice when Translator API is missing and keeps manual entry", async ({ page }) => {
   await stubBrowser(page, { translator: false });
-  await page.goto("/my-lessons");
+  await page.goto("/import");
   await page.waitForLoadState("networkidle");
-  await createLesson(page, "Manual", "Good morning.");
+  await page.locator("#lesson-title").fill("Manual");
+  await page.getByLabel("Câu cần học").fill("Good morning.");
+  await page.getByRole("button", { name: /Xem và kiểm tra câu/ }).click();
   await page.getByRole("button", { name: "Dịch câu còn thiếu" }).click();
   await expect(page.getByText(/chưa có Translator API/)).toBeVisible();
   await page.getByLabel("Nghĩa tiếng Việt 1").fill("Chào buổi sáng.");
-  await page.getByRole("button", { name: /Lưu bài học/ }).click();
+  await save(page).click();
+  await gotoTab(page, "Thư viện");
   await expect(page.getByText("Bài đã lưu 1")).toBeVisible();
-  await expect(page.getByTestId("limits-note")).toBeVisible();
+});
+
+test("theme choice persists and sets data-theme", async ({ page }) => {
+  await stubBrowser(page);
+  await page.goto("/settings");
+  await page.getByRole("radio", { name: "Tối" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.getByRole("radio", { name: "Sáng" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 });

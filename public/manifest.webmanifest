@@ -1,18 +1,23 @@
 {
-  "name": "Pimsleur — Học tiếng Anh",
-  "short_name": "Pimsleur",
-  "description": "Bài học tiếng Anh cho người mới bắt đầu.",
+  "id": "/",
+  "name": "Kwankii — Học tiếng Anh",
+  "short_name": "Kwankii",
+  "description": "Nghe, nhớ và luyện tiếng Anh với bài học của riêng bạn.",
   "lang": "vi",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#fbfaf6",
   "theme_color": "#fbfaf6",
   "icons": [
-    {
-      "src": "/icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
-    }
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "Nhập bài mới", "url": "/import" },
+    { "name": "Thư viện", "url": "/my-lessons" }
   ]
 }

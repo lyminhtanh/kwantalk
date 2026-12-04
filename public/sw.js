@@ -1,7 +1,10 @@
-const CACHE_NAME = "pimsleur-shell-v1";
+const CACHE_NAME = "kwankii-shell-v2";
+const SHELL = ["/", "/import", "/my-lessons", "/settings", "/offline.html", "/manifest.webmanifest", "/icons/icon-192.png"];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(["/", "/my-lessons"])));
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => Promise.all(SHELL.map((url) => cache.add(url).catch(() => undefined)))),
+  );
   self.skipWaiting();
 });
 
@@ -14,38 +17,31 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
+function cachePut(request, response) {
+  if (response.ok) {
+    const copy = response.clone();
+    caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+  }
+  return response;
+}
+
 self.addEventListener("fetch", (event) => {
   const request = event.request;
-  if (request.method !== "GET" || new URL(request.url).origin !== self.location.origin) return;
+  const url = new URL(request.url);
+  if (request.method !== "GET" || url.origin !== self.location.origin) return;
 
   if (request.mode === "navigate") {
     event.respondWith(
       fetch(request)
-        .then((response) => {
-          if (response.ok) {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-          }
-          return response;
-        })
-        .catch(async () => (await caches.match(request)) || caches.match("/")),
+        .then((response) => cachePut(request, response))
+        .catch(async () => (await caches.match(request)) || (await caches.match("/")) || caches.match("/offline.html")),
     );
     return;
   }
 
-  if (new URL(request.url).pathname.startsWith("/_next/static/")) {
+  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/")) {
     event.respondWith(
-      caches.match(request).then(
-        (cached) =>
-          cached ||
-          fetch(request).then((response) => {
-            if (response.ok) {
-              const copy = response.clone();
-              caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-            }
-            return response;
-          }),
-      ),
+      caches.match(request).then((cached) => cached || fetch(request).then((response) => cachePut(request, response))),
     );
   }
 });

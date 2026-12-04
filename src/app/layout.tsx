@@ -1,21 +1,41 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import { AppChrome } from "./app-chrome";
+import { LessonsProvider } from "./providers";
 
 export const metadata: Metadata = {
-  title: "Pimsleur — Học tiếng Anh bằng nghe",
-  description: "Bài học tiếng Anh cho người mới bắt đầu.",
-  applicationName: "Pimsleur",
+  title: "Kwankii — Học tiếng Anh bằng nghe",
+  description: "Nghe, nhớ và luyện tiếng Anh với bài học của riêng bạn.",
+  applicationName: "Kwankii",
   manifest: "/manifest.webmanifest",
+  icons: { icon: "/icon.svg", apple: "/icons/apple-touch-icon.png" },
+  appleWebApp: { capable: true, title: "Kwankii", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#fbfaf6",
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#fbfaf6" },
+    { media: "(prefers-color-scheme: dark)", color: "#111111" },
+  ],
 };
+
+// Runs before first paint so the saved theme never flashes. Keep in sync with theme.ts.
+const themeInit = `(function(){try{var p=localStorage.getItem('kwankii.theme')||'system';var d=p==='dark'||(p==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light';}catch(e){}})();`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="vi">
-      <body>{children}</body>
+    <html lang="vi" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInit }} />
+      </head>
+      <body>
+        <LessonsProvider>
+          <AppChrome>{children}</AppChrome>
+        </LessonsProvider>
+      </body>
     </html>
   );
 }
