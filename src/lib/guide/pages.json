@@ -1,0 +1,154 @@
+[
+  {
+    "id": "backup",
+    "title": "Sao lưu và chuyển bài sang máy khác",
+    "keywords": [
+      "sao lưu",
+      "backup",
+      "xuất",
+      "nhập",
+      "export",
+      "import",
+      "chuyển máy",
+      "máy khác",
+      "điện thoại",
+      "đồng bộ",
+      "đồng bộ thiết bị",
+      "sync",
+      "mất dữ liệu",
+      "tiến độ"
+    ],
+    "actions": [
+      {
+        "label": "Mở Thư viện",
+        "href": "/my-lessons"
+      }
+    ],
+    "body": "Bài và tiến độ chỉ lưu trong trình duyệt của thiết bị này. App chưa có đồng bộ tự động giữa các thiết bị.\n1. Trên máy cũ, vào Thư viện và bấm Xuất bài và tiến độ. Bạn nhận một file JSON.\n2. Gửi file đó sang máy mới.\n3. Trên máy mới, vào Thư viện, bấm Nhập bản sao lưu và chọn file.\nFile sai dạng sẽ bị từ chối cả file. Bài trùng tên hoặc trùng ID được giữ riêng, không ghi đè. Nên xuất file sao lưu trước khi xóa dữ liệu trình duyệt."
+  },
+  {
+    "id": "choose-voice",
+    "title": "Chọn giọng đọc và tốc độ",
+    "keywords": [
+      "giọng",
+      "chọn giọng",
+      "đổi giọng",
+      "nghe thử",
+      "tốc độ",
+      "chậm",
+      "nhanh",
+      "hệ số nghỉ",
+      "nghỉ giữa câu",
+      "voice"
+    ],
+    "actions": [
+      {
+        "label": "Mở Cài đặt giọng đọc",
+        "href": "/settings"
+      }
+    ],
+    "body": "Vào Cài đặt, mục Giọng đọc. Mỗi ngôn ngữ có ô chọn giọng riêng, tiếng Anh và tiếng Việt, và nút Nghe thử.\n1. Chọn giọng trong ô tiếng Anh hoặc tiếng Việt.\n2. Bấm Nghe thử để nghe ngay.\n3. Chỉnh Tốc độ 0.75x, 1x hoặc 1.25x, và Hệ số nghỉ để đổi thời gian chờ giữa các câu.\nDanh sách giọng phụ thuộc trình duyệt và thiết bị. Giọng Google hoặc giọng mạng thường tự nhiên hơn giọng cài sẵn trên máy."
+  },
+  {
+    "id": "cloud-voice",
+    "title": "Cài giọng đám mây tiếng Anh",
+    "keywords": [
+      "cloudflare",
+      "giọng đám mây",
+      "giọng tự nhiên",
+      "voice",
+      "worker",
+      "token",
+      "api key",
+      "app key",
+      "miễn phí",
+      "wrangler",
+      "tts",
+      "đọc tiếng Anh hay hơn"
+    ],
+    "actions": [
+      {
+        "label": "Mở hướng dẫn cài và tải script",
+        "href": "/cloud-voice"
+      },
+      {
+        "label": "Mở Cài đặt giọng đám mây",
+        "href": "/settings"
+      }
+    ],
+    "body": "Giọng đám mây là giọng tiếng Anh tự nhiên hơn giọng trình duyệt. Nó chạy trong tài khoản Cloudflare miễn phí của chính bạn, nên không tốn tiền và không ai khác giữ khóa của bạn.\n1. Mở trang hướng dẫn, tải script cho macOS và kiểm tra mã SHA-256.\n2. Chạy script bằng Terminal. Nó dẫn bạn đăng nhập Cloudflare và tự tạo Worker. Bạn không cần API token.\n3. Dán địa chỉ Worker và app key vào Cài đặt, bật giọng đám mây, rồi bấm Thử kết nối.\nChỉ tiếng Anh dùng giọng này. Tiếng Việt vẫn dùng giọng trình duyệt. Hết hạn mức miễn phí trong ngày thì app tự quay về giọng trình duyệt. Hiện chỉ có script cho macOS."
+  },
+  {
+    "id": "create-lesson",
+    "title": "Tạo bài học riêng từ các câu của bạn",
+    "keywords": [
+      "tạo bài",
+      "nhập bài",
+      "dán câu",
+      "bài mới",
+      "dịch",
+      "translator",
+      "dịch tự động",
+      "lỗi dòng",
+      "tên bài",
+      "câu khó",
+      "xóa bài"
+    ],
+    "actions": [
+      {
+        "label": "Mở tab Nhập",
+        "href": "/import"
+      },
+      {
+        "label": "Mở Thư viện",
+        "href": "/my-lessons"
+      }
+    ],
+    "body": "1. Vào tab Nhập, đặt tên bài và dán mỗi câu tiếng Anh một dòng.\n2. Muốn tự nhập nghĩa, viết dạng English | Tiếng Việt trên cùng dòng.\n3. Bấm Xem và kiểm tra câu. Dòng sai được báo theo số dòng.\n4. Bấm Dịch câu còn thiếu để dịch trong trình duyệt, rồi sửa nghĩa nếu cần, và bấm Lưu bài học.\nDịch tự động cần Chrome có Translator API và địa chỉ HTTPS. Nếu không có, hãy gõ nghĩa tiếng Việt bằng tay. Bài đã lưu nằm ở tab Thư viện, nơi bạn phát cả bài, sửa câu, đánh dấu câu khó hoặc xóa bài."
+  },
+  {
+    "id": "install-pwa",
+    "title": "Cài app lên điện thoại",
+    "keywords": [
+      "cài app",
+      "cài đặt ứng dụng",
+      "pwa",
+      "màn hình chính",
+      "android",
+      "iphone",
+      "ios",
+      "chrome",
+      "safari",
+      "offline",
+      "không có mạng"
+    ],
+    "actions": [
+      {
+        "label": "Mở Cài đặt",
+        "href": "/settings"
+      }
+    ],
+    "body": "Kwankii cài được như một ứng dụng, không cần cửa hàng ứng dụng.\n1. Android, Chrome: mở menu ba chấm và chọn Cài đặt ứng dụng.\n2. iPhone, Safari: bấm Chia sẻ và chọn Thêm vào Màn hình chính.\nSau khi cài, app mở toàn màn hình và có trang offline khi mất mạng. Địa chỉ phải là HTTPS thì mới cài được."
+  },
+  {
+    "id": "theme",
+    "title": "Đổi giao diện sáng hoặc tối",
+    "keywords": [
+      "giao diện",
+      "sáng",
+      "tối",
+      "dark mode",
+      "light mode",
+      "theme",
+      "chế độ tối",
+      "màu"
+    ],
+    "actions": [
+      {
+        "label": "Mở Cài đặt giao diện",
+        "href": "/settings"
+      }
+    ],
+    "body": "Vào Cài đặt, mục Giao diện, và chọn Sáng, Tối hoặc Theo hệ thống. Mặc định là Theo hệ thống. Lựa chọn được lưu trong trình duyệt này."
+  }
+]

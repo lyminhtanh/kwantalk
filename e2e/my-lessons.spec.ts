@@ -287,3 +287,38 @@ test("cloud voice guide serves a download whose checksum matches the page", asyn
   const workerHash = createHash("sha256").update(await worker.body()).digest("hex");
   expect(body.toString("utf8")).toContain(workerHash);
 });
+
+test("guide chat answers from bundled pages, links to the feature, and admits unknown topics", async ({ page }) => {
+  await stubBrowser(page);
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: "Mở trợ lý hướng dẫn" }).click();
+  const ask = async (question: string) => {
+    await page.getByLabel("Câu hỏi cho trợ lý").fill(question);
+    await page.getByRole("button", { name: "Hỏi", exact: true }).click();
+  };
+
+  await ask("Làm sao đồng bộ bài sang máy khác?");
+  const backup = page.getByTestId("guide-backup");
+  await expect(backup).toBeVisible();
+  await expect(backup).toContainText("chưa có đồng bộ tự động");
+
+  await ask("muốn dùng giọng cloudflare miễn phí");
+  const cloud = page.getByTestId("guide-cloud-voice").last();
+  await expect(cloud).toBeVisible();
+
+  await ask("xyzzy plugh");
+  await expect(page.getByText(/chưa có hướng dẫn cho câu này/)).toBeVisible();
+
+  await cloud.getByRole("link", { name: /Mở hướng dẫn cài và tải script/ }).click();
+  await expect(page).toHaveURL(/\/cloud-voice$/);
+  await expect(page.getByRole("dialog", { name: "Trợ lý hướng dẫn" })).toHaveCount(0);
+});
+
+test("settings opens the guide with the cloud voice answer", async ({ page }) => {
+  await stubBrowser(page);
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: "Hỏi trợ lý cách cài" }).click();
+  await expect(page.getByTestId("guide-cloud-voice")).toBeVisible();
+});

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ReactNode } from "react";
+import { GuideChat } from "./guide-chat";
 import { RATES, useLessons } from "./providers";
 
 const TABS = [
@@ -99,6 +100,7 @@ export function AppChrome({ children }: { children: ReactNode }) {
     <>
       <main className="shell">{children}</main>
       <MiniPlayer />
+      <GuideChat />
       <nav className="tabbar" aria-label="Điều hướng chính">
         {TABS.map((tab) => (
           <Link key={tab.href} href={tab.href} className="tab" aria-current={pathname === tab.href ? "page" : undefined}>
