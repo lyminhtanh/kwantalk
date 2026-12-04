@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ReactNode } from "react";
+import { ReactNode, useEffect } from "react";
+import { useOnline } from "@/lib/online";
 import { GuideChat } from "./guide-chat";
 import { RATES, useLessons } from "./providers";
 
@@ -126,8 +127,15 @@ function MiniPlayer() {
 export function AppChrome({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { notice, removed, undoRemove, sheetOpen, activeId } = useLessons();
+  const online = useOnline();
+
+  useEffect(() => {
+    if (online) navigator.serviceWorker?.controller?.postMessage("refresh-shell");
+  }, [online]);
+
   return (
     <>
+      {!online && <div className="offline-bar" role="status">Đang ngoại tuyến. Bài học, giọng đã lưu và nhận dạng trên máy vẫn dùng được.</div>}
       <main className="shell">{children}</main>
       <MiniPlayer />
       <GuideChat />

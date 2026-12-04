@@ -40,6 +40,36 @@ async function withStore<T>(mode: IDBTransactionMode, work: (store: IDBObjectSto
 
 export const hasVoiceStorage = () => typeof indexedDB !== "undefined";
 
+// Remembers whether the store is empty so a device with no clips does not query it for every sentence.
+let emptyKnown: boolean | null = null;
+const touched = () => {
+  emptyKnown = null;
+};
+
+export async function hasAnyClip(): Promise<boolean> {
+  if (emptyKnown === null) emptyKnown = (await withStore("readonly", (store) => wrap(store.count()))) === 0;
+  return !emptyKnown;
+}
+
+/** Speakers that have at least one stored clip. */
+export async function storedSpeakers(): Promise<string[]> {
+  const keys = await withStore("readonly", (store) => wrap(store.getAllKeys()));
+  return [...new Set(keys.map((key) => String(key).split("|")[1]).filter(Boolean))];
+}
+
+/**
+ * Finds a stored clip for the sentence: the chosen speaker first, then any other speaker.
+ * A backup from another device may have used a different speaker, and any recorded voice beats none.
+ */
+export async function findClip(text: string, speakers: string[]): Promise<Blob | undefined> {
+  if (!(await hasAnyClip())) return undefined;
+  for (const speaker of speakers) {
+    const blob = await getClip(clipKey(speaker, text));
+    if (blob) return blob;
+  }
+  return undefined;
+}
+
 /** Returns the clip and marks it as just used. */
 export async function getClip(key: string): Promise<Blob | undefined> {
   return withStore("readwrite", async (store) => {
@@ -55,6 +85,7 @@ export async function hasClip(key: string): Promise<boolean> {
 }
 
 export async function putClip(key: string, blob: Blob, lastUsed = Date.now()): Promise<void> {
+  touched();
   await withStore("readwrite", (store) => wrap(store.put({ key, blob, size: blob.size, lastUsed } satisfies Clip)));
   await evictVoice();
 }
@@ -69,6 +100,7 @@ export async function voiceStats(): Promise<{ count: number; bytes: number }> {
 }
 
 export async function clearVoice(): Promise<void> {
+  touched();
   await withStore("readwrite", (store) => wrap(store.clear()));
 }
 
@@ -82,6 +114,7 @@ export async function evictVoice(max = MAX_VOICE_BYTES): Promise<number> {
     doomed.push(clip.key);
     total -= clip.size;
   }
+  if (doomed.length) touched();
   if (doomed.length) await withStore("readwrite", async (store) => void (await Promise.all(doomed.map((key) => wrap(store.delete(key))))));
   return doomed.length;
 }

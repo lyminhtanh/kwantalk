@@ -1,4 +1,4 @@
-import { clipKey, getClip, hasClip, hasVoiceStorage, putClip } from "../voice-cache";
+import { clipKey, findClip, hasAnyClip, hasClip, hasVoiceStorage, putClip, storedSpeakers } from "../voice-cache";
 import { langBase, SpeakOptions, SpeechEngine, VoiceInfo } from "./engine";
 
 const PREFIX = "cloud:";
@@ -56,17 +56,6 @@ export class CloudVoiceError extends Error {
   }
 }
 
-/** Reads a stored clip when allowed. A broken store never blocks speech: it only means a new request. */
-async function storedClip(config: CloudConfig, key: string): Promise<Blob | undefined> {
-  if (!config.storeClips || !hasVoiceStorage()) return undefined;
-  try {
-    return await getClip(key);
-  } catch (error) {
-    console.error("Could not read the voice cache", error);
-    return undefined;
-  }
-}
-
 async function requestAudio(config: CloudConfig, text: string, speaker: string, signal?: AbortSignal): Promise<Blob> {
   const response = await fetch(`${normalizeWorkerUrl(config.url)}/tts`, {
     method: "POST",
@@ -78,10 +67,27 @@ async function requestAudio(config: CloudConfig, text: string, speaker: string, 
   return response.blob();
 }
 
+/** Thrown when a sentence is not stored and the Worker cannot be asked. Playback quietly uses the browser voice. */
+export class ClipMissError extends Error {
+  constructor() {
+    super("no stored clip and no worker");
+  }
+}
+
+const isOnline = () => typeof navigator === "undefined" || navigator.onLine;
+const speakerOf = (voiceId?: string) => (voiceId?.startsWith(PREFIX) ? voiceId.slice(PREFIX.length) : CLOUD_SPEAKERS[0]);
+
 async function fetchAudio(config: CloudConfig, text: string, speaker: string, signal: AbortSignal): Promise<Blob> {
   const key = clipKey(speaker, text);
-  const hit = await storedClip(config, key);
-  if (hit) return hit;
+  if (config.storeClips && hasVoiceStorage()) {
+    try {
+      const hit = await findClip(text, [speaker, ...CLOUD_SPEAKERS.filter((name) => name !== speaker)]);
+      if (hit) return hit;
+    } catch (error) {
+      console.error("Could not read the voice cache", error);
+    }
+  }
+  if (!usable(config) || !isOnline()) throw new ClipMissError();
   const blob = await requestAudio(config, text, speaker, signal);
   if (config.storeClips && hasVoiceStorage()) {
     putClip(key, blob).catch((error: unknown) => console.error("Could not store the voice clip", error));
@@ -89,7 +95,7 @@ async function fetchAudio(config: CloudConfig, text: string, speaker: string, si
   return blob;
 }
 
-export type PrefetchResult = { total: number; fetched: number; alreadyStored: number; stoppedBy: "quota" | "error" | "cancelled" | null };
+export type PrefetchResult = { total: number; fetched: number; alreadyStored: number; stoppedBy: "quota" | "error" | "cancelled" | "offline" | null };
 
 /**
  * Fetches and stores the audio for sentences that are not stored yet. Stops at the first quota error (429)
@@ -103,12 +109,13 @@ export async function prefetchSentences(
 ): Promise<PrefetchResult> {
   const config = readCloudConfig();
   if (!usable(config) || !config.storeClips || !hasVoiceStorage()) throw new Error("cloud voice storage is off");
-  const speaker = speakerId?.startsWith(PREFIX) ? speakerId.slice(PREFIX.length) : CLOUD_SPEAKERS[0];
+  const speaker = speakerOf(speakerId);
   const unique = [...new Map(sentences.map((text) => [clipKey(speaker, text), text.trim()])).entries()].filter(([, text]) => text);
   const result: PrefetchResult = { total: unique.length, fetched: 0, alreadyStored: 0, stoppedBy: null };
   onProgress(0, unique.length);
   for (const [index, [key, text]] of unique.entries()) {
     if (signal?.aborted) return { ...result, stoppedBy: "cancelled" };
+    if (!isOnline()) return { ...result, stoppedBy: "offline" };
     try {
       if (await hasClip(key)) {
         result.alreadyStored += 1;
@@ -126,19 +133,36 @@ export async function prefetchSentences(
   return result;
 }
 
-/** English-only voice from the learner's own Cloudflare Worker. Off until configured and enabled. */
+const speakerVoice = (name: string): VoiceInfo => ({ id: `${PREFIX}${name}`, name: `${name[0].toUpperCase()}${name.slice(1)} (đám mây)`, lang: "en-US" });
+
+/**
+ * English voice from the learner's own Cloudflare Worker (ADR 0004), and from clips stored on this device
+ * (ADR 0010). Stored clips play even without a Worker or a network; the Worker is only asked for new sentences.
+ */
 export const cloudEngine: SpeechEngine = {
   id: "cloud",
   label: "Giọng đám mây",
-  supports: (lang) => typeof window !== "undefined" && langBase(lang) === "en" && usable(readCloudConfig()),
+  supports: (lang) => {
+    if (typeof window === "undefined" || langBase(lang) !== "en") return false;
+    const config = readCloudConfig();
+    return usable(config) || (config.storeClips && hasVoiceStorage());
+  },
   async listVoices(lang: string): Promise<VoiceInfo[]> {
     if (!this.supports(lang)) return [];
-    return CLOUD_SPEAKERS.map((name) => ({ id: `${PREFIX}${name}`, name: `${name[0].toUpperCase()}${name.slice(1)} (đám mây)`, lang: "en-US" }));
+    const config = readCloudConfig();
+    if (usable(config)) return CLOUD_SPEAKERS.map(speakerVoice);
+    try {
+      if (!(await hasAnyClip())) return [];
+      const stored = await storedSpeakers();
+      return CLOUD_SPEAKERS.filter((name) => stored.includes(name)).map(speakerVoice);
+    } catch (error) {
+      console.error("Could not list stored voices", error);
+      return [];
+    }
   },
   async speak(text: string, options: SpeakOptions): Promise<void> {
     const config = readCloudConfig();
-    if (!usable(config)) throw new Error("cloud voice is not configured");
-    const speaker = options.voiceId?.startsWith(PREFIX) ? options.voiceId.slice(PREFIX.length) : CLOUD_SPEAKERS[0];
+    const speaker = speakerOf(options.voiceId);
     this.cancel();
     const mine = new AbortController();
     controller = mine;

@@ -6,7 +6,7 @@ import { Attempt, scoreAttempt } from "@/lib/score";
 import { syncMediaSession } from "@/lib/media-session";
 import { deleteAudio } from "@/lib/audio-store";
 import { stopSourceAudio } from "@/lib/source-audio";
-import { ENGINES, readVoicePrefs, speakWithFallback, voiceKey, VoicePrefs, writeVoicePrefs } from "@/lib/speech";
+import { ClipMissError, ENGINES, readVoicePrefs, speakWithFallback, voiceKey, VoicePrefs, writeVoicePrefs } from "@/lib/speech";
 import { emptyStore, isLessonStore, Lesson, LessonStore, SentencePair, STORAGE_KEY, stepsForPair } from "@/lib/lessons";
 
 export type Playing = { kind: "lesson" | "difficult" | "pair"; lessonId: string; pairIndex: number } | null;
@@ -110,6 +110,8 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
       void navigator.serviceWorker.register("/sw.js").catch((error: unknown) => {
         console.error("Service worker registration failed", error);
       });
+      // Keep the offline copy in step with the latest deploy whenever the app opens with a network.
+      if (navigator.onLine) navigator.serviceWorker.controller?.postMessage("refresh-shell");
     }
     // eslint-disable-next-line react-hooks/set-state-in-effect -- browser capability is only known on the client
     setSpeechSupported("speechSynthesis" in window);
@@ -168,8 +170,9 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(timer);
   }, [removed]);
 
-  const notifyFallback = useCallback((failed: { id: string }) => {
-    if (failed.id === "cloud") setNotice("Giọng đám mây lỗi hoặc hết hạn mức. Đang dùng giọng trình duyệt.");
+  const notifyFallback = useCallback((failed: { id: string }, _next: unknown, error: unknown) => {
+    // A sentence that is simply not stored on a device without a Worker is expected, not an error.
+    if (failed.id === "cloud" && !(error instanceof ClipMissError)) setNotice("Giọng đám mây lỗi hoặc hết hạn mức. Đang dùng giọng trình duyệt.");
   }, []);
 
   const setVoice = useCallback((lang: string, voiceId: string | undefined) => {

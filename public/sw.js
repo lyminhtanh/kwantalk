@@ -1,28 +1,75 @@
-const CACHE_NAME = "kwankii-shell-v2";
-const SHELL = ["/", "/import", "/my-lessons", "/settings", "/offline.html", "/manifest.webmanifest", "/icons/icon-192.png"];
+// Kwankii offline support.
+// Pages and the files they need are kept as one consistent set: whenever the app is online, the shell is
+// refreshed in the background (each page's HTML plus every /_next/static file it references), and files no
+// page needs any more are removed. So after a deploy the offline copy never mixes HTML with missing JS.
+const CACHE_NAME = "kwankii-shell-v3";
+const PAGES = ["/", "/import", "/my-lessons", "/settings", "/cloud-voice"];
+const EXTRA = ["/offline.html", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/icon.svg"];
+const REFRESH_EVERY_MS = 5 * 60 * 1000;
+let lastRefresh = 0;
+let refreshing = null;
+
+function assetsIn(html) {
+  const found = new Set();
+  for (const match of html.matchAll(/["'(](\/_next\/static\/[^"'()\s\\]+)/g)) found.add(match[1]);
+  return [...found];
+}
+
+async function refreshShell() {
+  const cache = await caches.open(CACHE_NAME);
+  const pages = await Promise.all(PAGES.map(async (path) => {
+    const response = await fetch(path, { cache: "no-store", credentials: "same-origin" });
+    if (!response.ok) throw new Error(`could not fetch ${path}`);
+    return { path, response, html: await response.clone().text() };
+  }));
+  const needed = new Set(pages.flatMap((page) => assetsIn(page.html)));
+  // Store every file first, and only then the HTML that points at them.
+  await Promise.all([...needed].map(async (asset) => {
+    if (await cache.match(asset)) return;
+    const response = await fetch(asset, { credentials: "same-origin" });
+    if (response.ok) await cache.put(asset, response);
+  }));
+  await Promise.all(pages.map((page) => cache.put(page.path, page.response)));
+  await Promise.all(EXTRA.map((path) => cache.add(path).catch(() => undefined)));
+  for (const request of await cache.keys()) {
+    const path = new URL(request.url).pathname;
+    if (path.startsWith("/_next/static/") && !needed.has(path)) await cache.delete(request);
+  }
+  lastRefresh = Date.now();
+}
+
+function refreshSoon(force) {
+  if (refreshing || (!force && Date.now() - lastRefresh < REFRESH_EVERY_MS)) return refreshing;
+  refreshing = refreshShell()
+    .catch(() => undefined)
+    .finally(() => {
+      refreshing = null;
+    });
+  return refreshing;
+}
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => Promise.all(SHELL.map((url) => cache.add(url).catch(() => undefined)))),
-  );
+  event.waitUntil(refreshShell().catch(() => undefined));
   self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))),
-    ),
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE_NAME && key.startsWith("kwankii-shell-")).map((key) => caches.delete(key))))
+      .then(() => self.clients.claim()),
   );
-  self.clients.claim();
 });
 
-function cachePut(request, response) {
-  if (response.ok) {
-    const copy = response.clone();
-    caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-  }
-  return response;
+self.addEventListener("message", (event) => {
+  if (event.data === "refresh-shell") event.waitUntil(refreshSoon(true));
+});
+
+async function offlinePage(request) {
+  const url = new URL(request.url);
+  const cache = await caches.open(CACHE_NAME);
+  // Never answer one page with another page's HTML: the app would start on the wrong screen.
+  return (await cache.match(url.pathname)) || (await cache.match("/offline.html")) || Response.error();
 }
 
 self.addEventListener("fetch", (event) => {
@@ -33,15 +80,24 @@ self.addEventListener("fetch", (event) => {
   if (request.mode === "navigate") {
     event.respondWith(
       fetch(request)
-        .then((response) => cachePut(request, response))
-        .catch(async () => (await caches.match(request)) || (await caches.match("/")) || caches.match("/offline.html")),
+        .then((response) => {
+          event.waitUntil(refreshSoon(false));
+          return response;
+        })
+        .catch(() => offlinePage(request)),
     );
     return;
   }
 
   if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/")) {
     event.respondWith(
-      caches.match(request).then((cached) => cached || fetch(request).then((response) => cachePut(request, response))),
+      caches.match(request).then((cached) => cached || fetch(request).then(async (response) => {
+        if (response.ok) {
+          const cache = await caches.open(CACHE_NAME);
+          await cache.put(request, response.clone());
+        }
+        return response;
+      })),
     );
   }
 });

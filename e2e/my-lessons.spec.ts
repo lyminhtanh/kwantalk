@@ -271,11 +271,21 @@ test("cloud voice speaks English through the worker, caches audio, and falls bac
   expect(calls).toBe(1);
 
   // quota error: new sentence falls back to the browser voice and tells the learner
+  // another speaker: the sentence stored under the first speaker plays instead of a new request (ADR 0010)
   quota = true;
   await page.getByLabel("Giọng tiếng Anh").selectOption({ label: "Luna (đám mây) (en-US)" });
+  await page.getByRole("button", { name: "Nghe thử" }).first().click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __played: number }).__played)).toBe(3);
+  expect(calls).toBe(1);
+
+  // quota error on a sentence that is not stored: falls back to the browser voice and tells the learner
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Xóa bộ nhớ giọng" }).click();
+  await expect(page.getByTestId("voice-store")).toContainText("Đã lưu 0 câu", { timeout: 10_000 });
   const before = (await spoken(page)).length;
   await page.getByRole("button", { name: "Nghe thử" }).first().click();
   await expect.poll(async () => (await spoken(page)).length).toBe(before + 1);
+  expect(calls).toBe(2);
   await expect(page.getByText(/Đang dùng giọng trình duyệt/)).toBeVisible();
 });
 
@@ -746,4 +756,192 @@ test("speaking mode is hidden when the browser has no speech recognition", async
   await page.waitForLoadState("networkidle");
   await expect(page.getByLabel("Giọng tiếng Anh")).toBeVisible();
   await expect(page.getByLabel("Bật chế độ nói")).toHaveCount(0);
+});
+
+test("offline: tabs still switch, lessons still load and play", async ({ page, context }) => {
+  await stubBrowser(page);
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  await page.getByLabel("Hệ số nghỉ").fill("0.1");
+  await createLesson(page, "Offline", "One. | Một.");
+  await save(page).click();
+  // wait until the service worker controls the page and has finished its offline copy
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await expect.poll(() => page.evaluate(async () => Boolean(navigator.serviceWorker.controller) && (await caches.keys()).length > 0)).toBe(true);
+  await page.waitForTimeout(1500);
+
+  await page.goto("/");
+  await context.setOffline(true);
+  // a cold start without network, like opening the installed app on a train
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1, name: "Học" })).toBeVisible();
+  await expect(page.getByText(/Đang ngoại tuyến/)).toBeVisible();
+  for (const [tab, heading] of [["Thư viện", "Thư viện"], ["Cài đặt", "Cài đặt"], ["Nhập", "Nhập bài"], ["Học", "Học"], ["Thư viện", "Thư viện"]] as const) {
+    await gotoTab(page, tab);
+    await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
+  }
+  await expect(page.getByTestId("lesson-Offline")).toBeVisible();
+  await page.getByTestId("lesson-Offline").getByRole("button", { name: /Phát cả bài/ }).click();
+  await expect(page.getByRole("dialog").getByText("đã hoàn thành")).toBeVisible({ timeout: 15_000 });
+  await context.setOffline(false);
+});
+
+test("offline copy heals after a deploy, so a page never pairs old HTML with missing files", async ({ page, context }) => {
+  await stubBrowser(page);
+  await page.goto("/");
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+
+  // what an older install looked like: the settings HTML points at a file that is not stored
+  await page.evaluate(async () => {
+    const cache = await caches.open("kwankii-shell-v3");
+    await cache.put("/settings", new Response('<html><body><h1>STALE</h1><script src="/_next/static/chunks/gone-from-an-old-build.js"></script></body></html>', { headers: { "content-type": "text/html" } }));
+  });
+  await page.reload();
+  await expect.poll(() => page.evaluate(async () => (await (await caches.open("kwankii-shell-v3")).match("/settings"))?.text() ?? ""), { timeout: 15_000 }).not.toContain("STALE");
+  const missing = await page.evaluate(async () => {
+    const cache = await caches.open("kwankii-shell-v3");
+    const html = await (await cache.match("/settings"))!.text();
+    const assets = [...html.matchAll(/["'(](\/_next\/static\/[^"'()\s\\]+)/g)].map((match) => match[1]);
+    const absent = [];
+    for (const asset of new Set(assets)) if (!(await cache.match(asset))) absent.push(asset);
+    return absent;
+  });
+  expect(missing).toEqual([]);
+
+  await context.setOffline(true);
+  await page.reload();
+  await gotoTab(page, "Cài đặt");
+  await expect(page.getByRole("heading", { level: 1, name: "Cài đặt" })).toBeVisible();
+  await expect(page.getByLabel("Giọng tiếng Anh")).toBeVisible();
+  // a page that was never stored gets the offline notice, not another page's screen
+  await page.goto("/not-a-kwankii-page").catch(() => undefined);
+  await expect(page.getByText("Bạn đang ngoại tuyến")).toBeVisible();
+  await context.setOffline(false);
+});
+
+/** Audio elements that report what they played; cloud clips play as blob: URLs. */
+async function stubAudioLog(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>;
+    w.__audioPlays = 0;
+    class FakeAudio {
+      onended: (() => void) | null = null; onerror: (() => void) | null = null; playbackRate = 1; loop = false;
+      constructor(public src: string) {}
+      play() { if (this.src.startsWith("blob:") && !this.loop) (w.__audioPlays as number) += 1; setTimeout(() => this.onended?.(), 10); return Promise.resolve(); }
+      pause() {}
+    }
+    w.Audio = FakeAudio;
+  });
+}
+
+async function fakeWorker(target: Page | import("@playwright/test").BrowserContext, calls: string[]) {
+  await target.route("https://voice.test/**", async (route) => {
+    const request = route.request();
+    const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
+    if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    if (request.url().endsWith("/health")) return route.fulfill({ status: 200, headers: cors, body: "{}" });
+    calls.push((request.postDataJSON() as { text: string; speaker: string }).speaker);
+    return route.fulfill({ status: 200, headers: { ...cors, "content-type": "audio/mpeg" }, body: "MP3-BYTES" });
+  });
+}
+
+test("a phone without a Worker plays stored voice from a zip, even offline, with the desktop's voice choice", async ({ page, browser }, testInfo) => {
+  // desktop: Worker set up, Luna chosen, the lesson fetched ahead and exported with its voice
+  await stubBrowser(page);
+  await stubAudioLog(page);
+  const desktopCalls: string[] = [];
+  await fakeWorker(page, desktopCalls);
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  await page.getByLabel("Địa chỉ Worker").fill("https://voice.test");
+  await page.getByLabel("App key").fill("secret-key");
+  await page.getByLabel("Bật giọng đám mây").check();
+  await page.getByLabel("Giọng tiếng Anh").selectOption({ label: "Luna (đám mây) (en-US)" });
+  await page.getByLabel("Hệ số nghỉ").fill("0.1");
+  await createLesson(page, "Trip", "Good morning. | Chào buổi sáng.\nSee you soon. | Hẹn gặp lại.");
+  await save(page).click();
+  await gotoTab(page, "Thư viện");
+  await page.getByTestId("lesson-Trip").getByRole("button", { name: "Tải giọng cho cả bài" }).click();
+  await expect(page.getByText(/Đã tải 2 câu/)).toBeVisible();
+  expect(desktopCalls).toEqual(["luna", "luna"]);
+  await page.getByLabel("Kèm giọng đám mây đã lưu").check();
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Xuất bài và tiến độ" }).click()]);
+  const zipPath = testInfo.outputPath("trip.zip");
+  await download.saveAs(zipPath);
+
+  // phone: a fresh browser with no Worker settings at all
+  const phone = await browser.newContext({ baseURL: "http://127.0.0.1:3100" });
+  const mobile = await phone.newPage();
+  await stubBrowser(mobile);
+  await stubAudioLog(mobile);
+  const phoneCalls: string[] = [];
+  await fakeWorker(phone, phoneCalls);
+  await mobile.goto("/my-lessons");
+  await mobile.waitForLoadState("networkidle");
+  await mobile.getByTestId("import-file").setInputFiles(zipPath);
+  await expect(mobile.getByText(/Kèm 0 bản ghi và 2 câu giọng đám mây/)).toBeVisible();
+
+  await gotoTab(mobile, "Cài đặt");
+  await expect(mobile.getByLabel("Giọng tiếng Anh")).toHaveValue("cloud:luna");
+  await expect(mobile.getByLabel("Bật giọng đám mây")).not.toBeChecked();
+  await mobile.getByLabel("Hệ số nghỉ").fill("0.1");
+
+  await phone.setOffline(true);
+  await gotoTab(mobile, "Thư viện");
+  await mobile.getByTestId("lesson-Trip").getByRole("button", { name: /Phát cả bài/ }).click();
+  await expect(mobile.getByRole("dialog").getByText("đã hoàn thành")).toBeVisible({ timeout: 15_000 });
+  // 2 sentences x 2 English repeats, all from stored clips; the browser voice only spoke Vietnamese
+  expect(await mobile.evaluate(() => (window as unknown as { __audioPlays: number }).__audioPlays)).toBe(4);
+  expect((await spoken(mobile)).filter((line) => line.startsWith("en-US"))).toEqual([]);
+  expect(phoneCalls).toEqual([]);
+  await expect(mobile.getByText(/Giọng đám mây lỗi/)).toHaveCount(0);
+
+  // a sentence that is not stored falls back to the browser voice without a warning
+  await mobile.getByRole("dialog").getByRole("button", { name: "Đóng" }).click();
+  await gotoTab(mobile, "Cài đặt");
+  await mobile.getByRole("button", { name: "Nghe thử" }).first().click();
+  await expect.poll(async () => (await spoken(mobile)).filter((line) => line.startsWith("en-US")).length).toBe(1);
+  await expect(mobile.getByText(/Giọng đám mây lỗi/)).toHaveCount(0);
+  await phone.close();
+});
+
+test("the Worker moves to a phone through a QR link, after asking, and the secret leaves the address bar", async ({ page, browser }) => {
+  await stubBrowser(page);
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: "Chuyển sang điện thoại bằng mã QR" }).click();
+  await expect(page.getByText(/Nhập địa chỉ Worker và app key trước/)).toBeVisible();
+  await page.getByLabel("Địa chỉ Worker").fill("https://voice.test");
+  await page.getByLabel("App key").fill("secret-key");
+  await page.getByRole("button", { name: "Chuyển sang điện thoại bằng mã QR" }).click();
+  await expect(page.getByTestId("cloud-qr").locator("svg")).toBeVisible();
+  await page.getByRole("button", { name: "Ẩn mã QR" }).click();
+  await expect(page.getByTestId("cloud-qr")).toHaveCount(0);
+
+  const fragment = Buffer.from(JSON.stringify({ u: "https://voice.test", k: "secret-key" })).toString("base64url");
+  const phone = await browser.newContext({ baseURL: "http://127.0.0.1:3100" });
+  const mobile = await phone.newPage();
+  await stubBrowser(mobile);
+
+  mobile.once("dialog", (dialog) => dialog.dismiss());
+  await mobile.goto(`/settings#cloud=${fragment}`);
+  await expect.poll(() => mobile.evaluate(() => window.location.hash)).toBe("");
+  await expect(mobile.getByLabel("Địa chỉ Worker")).toHaveValue("");
+
+  mobile.once("dialog", (dialog) => dialog.accept());
+  await mobile.goto("/");
+  await mobile.goto(`/settings#cloud=${fragment}`);
+  await expect(mobile.getByLabel("Địa chỉ Worker")).toHaveValue("https://voice.test");
+  await expect(mobile.getByLabel("App key")).toHaveValue("secret-key");
+  await expect(mobile.getByLabel("Bật giọng đám mây")).toBeChecked();
+  expect(await mobile.evaluate(() => window.location.href)).not.toContain("secret");
+
+  // a broken link is ignored
+  await mobile.goto("/");
+  await mobile.goto("/settings#cloud=not-base64-json");
+  await expect.poll(() => mobile.evaluate(() => window.location.hash)).toBe("");
+  await phone.close();
 });

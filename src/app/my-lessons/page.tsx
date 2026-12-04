@@ -37,6 +37,7 @@ function LessonCard({ lesson }: { lesson: Lesson }) {
     try {
       const result = await prefetchSentences(lesson.pairs.map((pair) => pair.english), voices.en, (done, total) => setPrefetchProgress(`${done}/${total}`));
       if (result.stoppedBy === "quota") setNotice(`Hết hạn mức miễn phí hôm nay. Đã tải ${result.fetched} câu, tiếp tục sau 00:00 UTC.`);
+      else if (result.stoppedBy === "offline") setNotice(`Đang ngoại tuyến. Đã tải ${result.fetched} câu, tiếp tục khi có mạng.`);
       else if (result.stoppedBy === "error") setNotice(`Không tải hết được. Đã tải ${result.fetched} câu, thử lại sau.`);
       else setNotice(result.fetched ? `Đã tải ${result.fetched} câu. Lần phát sau không tốn hạn mức.` : "Mọi câu của bài này đã được lưu sẵn.");
     } catch (error) {
@@ -169,7 +170,7 @@ function LessonCard({ lesson }: { lesson: Lesson }) {
 }
 
 export default function LibraryPage() {
-  const { store, setStore, setNotice, playing, playDifficult, stopPlayback, patchLesson } = useLessons();
+  const { store, setStore, setNotice, playing, playDifficult, stopPlayback, patchLesson, voices, setVoice } = useLessons();
   const importRef = useRef<HTMLInputElement>(null);
   const [withRecordings, setWithRecordings] = useState(false);
   const [withVoice, setWithVoice] = useState(false);
@@ -182,7 +183,7 @@ export default function LibraryPage() {
   async function exportBackup() {
     setExporting(true);
     try {
-      const { blob, filename } = await buildBackup(store, { recordings: withRecordings, voice: withVoice });
+      const { blob, filename } = await buildBackup(store, { recordings: withRecordings, voice: withVoice, voices });
       downloadBlob(blob, filename);
     } catch (error) {
       console.error("Could not build the backup", error);
@@ -198,6 +199,8 @@ export default function LibraryPage() {
     try {
       const { store: merged, summary } = await readBackup(file, store);
       setStore(() => merged);
+      // Take the other device's voice choice only where this device has none.
+      for (const [lang, voiceId] of Object.entries(summary.voices)) if (!voices[lang]) setVoice(lang, voiceId);
       const audio = summary.recordings || summary.voice ? ` Kèm ${summary.recordings} bản ghi và ${summary.voice} câu giọng đám mây.` : "";
       const skipped = summary.skippedRecordings ? ` Bỏ ${summary.skippedRecordings} bản ghi vì bộ nhớ âm thanh đã đầy.` : "";
       setNotice(`Đã nhập ${summary.lessons} bài. Bài trùng tên hoặc ID được giữ riêng.${audio}${skipped}`);

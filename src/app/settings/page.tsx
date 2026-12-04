@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { CloudConfig, ENGINES, readCloudConfig, testCloudConnection, VoiceInfo, writeCloudConfig } from "@/lib/speech";
+import { renderSVG } from "uqr";
+import { makeCloudLink, readCloudLink } from "@/lib/cloud-link";
+import { CloudConfig, ENGINES, normalizeWorkerUrl, readCloudConfig, testCloudConnection, VoiceInfo, writeCloudConfig } from "@/lib/speech";
 import { Availability, TRANSCRIBERS } from "@/lib/transcribe";
 import { clearVoice, voiceStats } from "@/lib/voice-cache";
 import { GUIDE_EVENT } from "../guide-chat";
@@ -162,13 +164,36 @@ function CloudVoiceSettings({ onChange }: { onChange: (config: CloudConfig) => v
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
 
+  const [qr, setQr] = useState("");
+
   useEffect(() => {
-    const saved = readCloudConfig();
+    let saved = readCloudConfig();
+    // A link from another device's QR code carries the Worker in the fragment. Ask, save, then erase it.
+    const link = readCloudLink(window.location.hash);
+    if (window.location.hash.startsWith("#cloud=")) {
+      window.history.replaceState(null, "", window.location.pathname);
+      if (link && window.confirm(`Dùng giọng đám mây từ ${link.url} trên máy này?`)) {
+        saved = { ...saved, enabled: true, url: link.url, key: link.key };
+        writeCloudConfig(saved);
+      }
+    }
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read saved settings once on the client
     setConfig(saved);
     onChange(saved);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- run once on mount
   }, []);
+
+  useEffect(() => {
+    if (!qr) return;
+    const timer = window.setTimeout(() => setQr(""), 60_000);
+    return () => window.clearTimeout(timer);
+  }, [qr]);
+
+  function showQr() {
+    const url = normalizeWorkerUrl(config.url);
+    if (!url || !config.key) return setStatus("Nhập địa chỉ Worker và app key trước.");
+    setQr(renderSVG(makeCloudLink(window.location.origin, url, config.key), { pixelSize: 6, whiteColor: "#ffffff", blackColor: "#000000" }));
+  }
 
   function update(next: CloudConfig) {
     setConfig(next);
@@ -208,6 +233,17 @@ function CloudVoiceSettings({ onChange }: { onChange: (config: CloudConfig) => v
         <button className="btn" disabled={busy} onClick={() => void test()}>Thử kết nối</button>
         {status && <span role="status">{status}</span>}
       </div>
+      <div className="setting-row">
+        {qr
+          ? <button className="btn" onClick={() => setQr("")}>Ẩn mã QR</button>
+          : <button className="btn" onClick={showQr}>Chuyển sang điện thoại bằng mã QR</button>}
+      </div>
+      {qr && (
+        <div className="qr-box" data-testid="cloud-qr">
+          <div className="qr-image" role="img" aria-label="Mã QR chứa địa chỉ Worker và app key" dangerouslySetInnerHTML={{ __html: qr }} />
+          <p className="hint">Quét bằng camera điện thoại để mở Kwankii với giọng đám mây của bạn. Mã chứa app key, đừng để người khác chụp. Mã tự ẩn sau 60 giây.</p>
+        </div>
+      )}
       <div className="setting-row">
         <label htmlFor="cloud-store">Lưu câu đã đọc trên máy</label>
         <input id="cloud-store" type="checkbox" checked={config.storeClips} onChange={(event) => update({ ...config, storeClips: event.target.checked })} />

@@ -3,13 +3,15 @@ import { getAudio, MAX_TOTAL_BYTES, deleteAudio, saveAudio, totalAudioBytes } fr
 import { isLessonStore, LessonStore, mergeImportWithIds } from "./lessons";
 import { listClips, putClip } from "./voice-cache";
 
-export type BackupOptions = { recordings: boolean; voice: boolean };
-export type ImportSummary = { lessons: number; recordings: number; skippedRecordings: number; voice: number };
+/** `voices` are the learner's voice choices (never the Worker URL or key, which are secrets). */
+export type BackupOptions = { recordings: boolean; voice: boolean; voices?: Record<string, string> };
+export type ImportSummary = { lessons: number; recordings: number; skippedRecordings: number; voice: number; voices: Record<string, string> };
 
 type Manifest = {
   version: 1;
   recordings: { lessonId: string; file: string; durationMs: number; createdAt: string }[];
   voice: { key: string; file: string; lastUsed: number }[];
+  voices?: Record<string, string>;
 };
 
 const stamp = () => new Date().toISOString().slice(0, 10);
@@ -20,7 +22,7 @@ export async function buildBackup(store: LessonStore, options: BackupOptions): P
   if (!options.recordings && !options.voice) {
     return { blob: new Blob([json], { type: "application/json" }), filename: `kwankii-backup-${stamp()}.json` };
   }
-  const manifest: Manifest = { version: 1, recordings: [], voice: [] };
+  const manifest: Manifest = { version: 1, recordings: [], voice: [], voices: options.voices ?? {} };
   const entries = [{ name: "backup.json", data: new Blob([json]) }];
   if (options.recordings) {
     for (const lesson of store.lessons) {
@@ -50,7 +52,8 @@ function isManifest(value: unknown): value is Manifest {
     Array.isArray(manifest.recordings) &&
     manifest.recordings.every((item) => typeof item?.lessonId === "string" && typeof item.file === "string" && Number.isFinite(item.durationMs) && typeof item.createdAt === "string") &&
     Array.isArray(manifest.voice) &&
-    manifest.voice.every((item) => typeof item?.key === "string" && typeof item.file === "string" && Number.isFinite(item.lastUsed))
+    manifest.voice.every((item) => typeof item?.key === "string" && typeof item.file === "string" && Number.isFinite(item.lastUsed)) &&
+    (manifest.voices === undefined || (typeof manifest.voices === "object" && manifest.voices !== null && Object.values(manifest.voices).every((value) => typeof value === "string")))
   );
 }
 
@@ -63,7 +66,7 @@ export async function importBackup(file: File, current: LessonStore): Promise<{ 
     const parsed: unknown = JSON.parse(await file.text());
     if (!isLessonStore(parsed)) throw new Error("invalid backup");
     const { store } = mergeImportWithIds(current, parsed);
-    return { store, summary: { lessons: parsed.lessons.length, recordings: 0, skippedRecordings: 0, voice: 0 } };
+    return { store, summary: { lessons: parsed.lessons.length, recordings: 0, skippedRecordings: 0, voice: 0, voices: {} } };
   }
 
   const archive = await zipFormat.read(file);
@@ -80,7 +83,7 @@ export async function importBackup(file: File, current: LessonStore): Promise<{ 
   if ([...manifest.recordings, ...manifest.voice].some((item) => !archive.has(item.file))) throw new Error("manifest lists a missing file");
 
   const { store, newIds } = mergeImportWithIds(current, parsed);
-  const summary: ImportSummary = { lessons: parsed.lessons.length, recordings: 0, skippedRecordings: 0, voice: 0 };
+  const summary: ImportSummary = { lessons: parsed.lessons.length, recordings: 0, skippedRecordings: 0, voice: 0, voices: manifest.voices ?? {} };
   const written: string[] = [];
   try {
     let used = await totalAudioBytes();

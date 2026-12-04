@@ -23,7 +23,7 @@ export async function speakWithFallback(
   text: string,
   options: SpeakOptions,
   shouldContinue: () => boolean = () => true,
-  onFallback?: (failed: SpeechEngine, next: SpeechEngine) => void,
+  onFallback?: (failed: SpeechEngine, next: SpeechEngine, error: unknown) => void,
 ): Promise<void> {
   const usable = engines.filter((engine) => engine.supports(options.lang));
   let lastError: unknown = new Error(`No speech engine supports ${options.lang}`);
@@ -34,7 +34,7 @@ export async function speakWithFallback(
     } catch (error) {
       lastError = error;
       if (!shouldContinue()) throw error;
-      if (index + 1 < usable.length) onFallback?.(usable[index], usable[index + 1]);
+      if (index + 1 < usable.length) onFallback?.(usable[index], usable[index + 1], error);
     }
   }
   throw lastError;
