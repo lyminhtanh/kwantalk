@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { ReactNode, useEffect } from "react";
 import { useOnline } from "@/lib/online";
 import { PAUSE_PRESETS } from "@/lib/lessons";
+import { GuideChat } from "./guide-chat";
 import { RATES, useLessons } from "./providers";
 
 const TABS = [
@@ -63,7 +64,7 @@ function PlayerStage() {
     body = (
       <>
         <h2 className="stage-done">Xong rồi</h2>
-        <p className="muted">{ended.ok} câu ổn, {ended.no} câu chưa ổn{ended.kind === "difficult" ? `. Còn ${hardLeft} câu khó.` : ""}</p>
+        <p className="muted">{ended.ok} câu ổn, {ended.no} câu chưa ổn{ended.skipped > 0 ? `, bỏ qua ${ended.skipped} câu` : ""}{ended.kind === "difficult" ? `. Còn ${hardLeft} câu khó.` : ""}</p>
         <SpeakingFeedback lessonId={lesson.id} index={ended.pairIndex} />
       </>
     );
@@ -168,7 +169,7 @@ function MiniPlayer() {
 
 export function AppChrome({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const { notice, removed, undoRemove, sheetOpen, activeId } = useLessons();
+  const { notice, removed, undoRemove, sheetOpen, activeId, store } = useLessons();
   const online = useOnline();
 
   useEffect(() => {
@@ -188,6 +189,9 @@ export function AppChrome({ children }: { children: ReactNode }) {
         {children}
       </main>
       <MiniPlayer />
+      <div hidden={sheetOpen} className={activeId && !sheetOpen && store.lessons.some((lesson) => lesson.id === activeId) ? "guide-above-mini" : undefined}>
+        <GuideChat />
+      </div>
       <nav className="tabbar" aria-label="Điều hướng chính">
         {TABS.map((tab) => (
           <Link key={tab.href} href={tab.href} className="tab" aria-current={pathname === tab.href ? "page" : undefined}>

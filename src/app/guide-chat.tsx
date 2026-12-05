@@ -40,7 +40,7 @@ function Body({ text }: { text: string }) {
 }
 
 /** Floating help chat. Answers come from the bundled guide pages. The "Cài Cloudflare" flow can also save settings on this device, but only after the learner taps a button on its card. */
-export function GuideChat({ inline = false }: { inline?: boolean } = {}) {
+export function GuideChat() {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
@@ -227,17 +227,30 @@ export function GuideChat({ inline = false }: { inline?: boolean } = {}) {
 
   return (
     <>
-      {!open && (inline
-        ? <button type="button" className="btn" onClick={() => setOpen(true)}>Hỏi trợ lý</button>
-        : <button className="guide-fab" aria-label="Mở trợ lý hướng dẫn" onClick={() => setOpen(true)}>?</button>)}
+      {!open && (
+        <button type="button" className="guide-fab-row" aria-label="Mở trợ lý hướng dẫn" onClick={() => setOpen(true)}>
+          <span className="guide-pill-label">Trợ lý<i className="guide-dot" aria-hidden="true" /></span>
+          <span className="guide-fab" aria-hidden="true">?</span>
+        </button>
+      )}
       {open && (
-        <section className={inline ? "guide-panel guide-inline" : "guide-panel"} role="dialog" aria-label="Trợ lý hướng dẫn">
+        <section className="guide-panel" role="dialog" aria-label="Trợ lý hướng dẫn">
           <div className="guide-head">
             <strong>Trợ lý hướng dẫn</strong>
-            <button className="icon-btn" aria-label="Đóng trợ lý" onClick={() => setOpen(false)}>⌄</button>
+            <button type="button" className="guide-close" aria-label="Đóng trợ lý" onClick={() => setOpen(false)}>✕</button>
           </div>
           <div className="guide-list" ref={listRef}>
             <p className="guide-bubble">{GREETING}</p>
+            {messages.length === 0 && setup.step === "idle" && community.step === "idle" && (
+              <>
+                <p className="guide-note">Gửi câu hỏi mẫu:</p>
+                <div className="guide-chips">
+                  {["Làm sao chuyển bài sang máy khác?", "Cài giọng đám mây miễn phí", "Ôn câu khó là gì?"].map((question) => (
+                    <button key={question} type="button" className="chip" onClick={() => ask(question)}>{question}</button>
+                  ))}
+                </div>
+              </>
+            )}
             <div className="guide-chips">
               {needsSetup && setup.step === "idle" && <button className="chip action" onClick={startSetup}>Cài Cloudflare từng bước</button>}
               <button className="chip action" onClick={() => startCommunity({ type: "START_SEARCH", query: "", level: "" })}>Tìm bài cộng đồng</button>
@@ -289,7 +302,7 @@ export function GuideChat({ inline = false }: { inline?: boolean } = {}) {
           </div>
           <form className="guide-form" onSubmit={submit}>
             <input aria-label="Câu hỏi cho trợ lý" className="input" value={input} onChange={(event) => setInput(event.target.value)} placeholder="Ví dụ: làm sao chuyển bài sang máy khác?" />
-            <button className="btn primary" type="submit">Hỏi</button>
+            <button className="guide-send" type="submit" aria-label="Hỏi">↑</button>
           </form>
         </section>
       )}

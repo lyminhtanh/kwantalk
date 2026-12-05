@@ -8,7 +8,7 @@ import { makeCloudLink, readCloudLink } from "@/lib/cloud-link";
 import { CloudConfig, ENGINES, normalizeWorkerUrl, readCloudConfig, testCloudConnection, VoiceInfo, writeCloudConfig } from "@/lib/speech";
 import { Availability, TRANSCRIBERS } from "@/lib/transcribe";
 import { clearVoice, voiceStats } from "@/lib/voice-cache";
-import { GuideChat, GUIDE_EVENT } from "../guide-chat";
+import { GUIDE_EVENT } from "../guide-chat";
 import { PracticeSession } from "../practice";
 import { applyTheme, readThemePref, ThemePref } from "@/lib/theme";
 import { useLessons } from "./../providers";
@@ -536,8 +536,6 @@ export default function SettingsPage() {
         </div>
         {practiceOpen && <PracticeSession onClose={() => setPracticeOpen(false)} />}
 
-        <div className="section-head"><h2>Trợ lý</h2></div>
-        <GuideChat inline />
       </details>
 
       <p className="limits-note" data-testid="limits-note">
