@@ -11,6 +11,8 @@ import { clearVoice, voiceStats } from "@/lib/voice-cache";
 import { GUIDE_EVENT } from "../guide-chat";
 import { applyTheme, readThemePref, ThemePref } from "@/lib/theme";
 import { RATES, useLessons } from "./../providers";
+import { mergeImport } from "@/lib/lessons";
+import { deleteRemoteSyncData, readFirstSyncSnapshot, readSyncPreferences, SyncPreferences, writeSyncPreferences } from "@/lib/sync";
 
 const OPTIONS: { value: ThemePref; label: string }[] = [
   { value: "light", label: "Sáng" },
@@ -315,9 +317,91 @@ function CloudVoiceSettings({ onChange }: { onChange: (config: CloudConfig) => v
   );
 }
 
+function SyncSettings({ config }: { config: CloudConfig }) {
+  const { setStore, setNotice, syncNow, syncStatus } = useLessons();
+  const [prefs, setPrefs] = useState<SyncPreferences>({ enabled: false, audioEnabled: false });
+  const [hasSnapshot, setHasSnapshot] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const canSync = Boolean(normalizeWorkerUrl(config.url) && config.key);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- browser preferences are read once on the client
+    setPrefs(readSyncPreferences());
+    void readFirstSyncSnapshot().then((snapshot) => setHasSnapshot(Boolean(snapshot)))
+      .catch((error: unknown) => console.error("Could not read the first-sync snapshot", error));
+  }, []);
+
+  useEffect(() => {
+    if (syncStatus.state !== "success") return;
+    void readFirstSyncSnapshot().then((snapshot) => setHasSnapshot(Boolean(snapshot)))
+      .catch((error: unknown) => console.error("Could not refresh the first-sync snapshot", error));
+  }, [syncStatus.state]);
+
+  function update(next: SyncPreferences) {
+    setPrefs(next);
+    writeSyncPreferences(next);
+  }
+
+  async function restoreSnapshot() {
+    const snapshot = await readFirstSyncSnapshot();
+    if (!snapshot) {
+      setHasSnapshot(false);
+      setNotice("Bản sao trước lần đồng bộ đầu tiên đã hết hạn hoặc không còn trên máy.");
+      return;
+    }
+    if (!window.confirm("Khôi phục bản sao sẽ thêm các bài cũ vào thư viện hiện tại, không xóa bài nào. Tiếp tục?")) return;
+    setStore((current) => mergeImport(current, snapshot));
+    setNotice("Đã thêm các bài trong bản sao vào thư viện.");
+  }
+
+  async function deleteCloudCopy() {
+    if (!window.confirm("Xóa mọi bài học, tiến độ và âm thanh đồng bộ trên Worker? Hãy tắt đồng bộ trên mọi thiết bị khác trước; chúng có thể tải dữ liệu lên lại. Đồng bộ trên thiết bị này cũng sẽ tắt.")) return;
+    setBusy(true);
+    try {
+      await deleteRemoteSyncData();
+      update({ enabled: false, audioEnabled: false });
+      setNotice("Đã xóa dữ liệu đồng bộ trên Worker và tắt đồng bộ trên thiết bị này.");
+    } catch (error) {
+      console.error("Could not delete cloud sync data", error);
+      setNotice(error instanceof Error ? `Không xóa được dữ liệu đồng bộ: ${error.message}` : "Không xóa được dữ liệu đồng bộ.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <div className="section-head"><h2>Đồng bộ thiết bị (tùy chọn)</h2></div>
+      <p className="section-sub">Dùng Worker Cloudflare của bạn để đồng bộ bài học và tiến độ giữa các thiết bị. Trình duyệt vẫn là bản làm việc chính; dữ liệu trên Worker không được mã hóa và người có app key có thể đọc. Trước lần đầu, ứng dụng lưu bản sao trên thiết bị này trong 7 ngày.</p>
+      {!canSync && <p className="hint">Hãy nhập địa chỉ Worker và app key ở mục “Giọng đám mây” trước khi bật đồng bộ.</p>}
+      <div className="setting-row">
+        <label htmlFor="sync-enabled">Bật đồng bộ bài học và tiến độ</label>
+        <input id="sync-enabled" type="checkbox" checked={prefs.enabled} disabled={!canSync || busy} onChange={(event) => update({ ...prefs, enabled: event.target.checked, audioEnabled: event.target.checked && prefs.audioEnabled })} />
+      </div>
+      <div className="setting-row">
+        <label htmlFor="sync-audio">Đồng bộ bản ghi và câu giọng đám mây</label>
+        <input id="sync-audio" type="checkbox" checked={prefs.audioEnabled} disabled={!prefs.enabled || busy} onChange={(event) => update({ ...prefs, audioEnabled: event.target.checked })} />
+      </div>
+      <p className="section-sub">Âm thanh được tải khi mở bài hoặc phát câu; giới hạn lưu trên Worker là 600 MB. Tệp ghi âm riêng tư, câu giọng được chia sẻ theo nội dung.</p>
+      <div className="setting-row">
+        <span role="status">{syncStatus.message || (prefs.enabled ? "Đồng bộ đang chờ." : "Đồng bộ đang tắt.")}</span>
+        <button className="btn" disabled={!prefs.enabled || busy || syncStatus.state === "syncing"} onClick={() => void syncNow()}>Đồng bộ ngay</button>
+      </div>
+      {hasSnapshot && <div className="setting-row">
+        <span>Bản sao trước lần đồng bộ đầu tiên còn trên thiết bị này.</span>
+        <button className="btn" disabled={busy} onClick={() => void restoreSnapshot()}>Khôi phục bản sao</button>
+      </div>}
+      <div className="setting-row">
+        <button className="btn danger" disabled={!canSync || busy} onClick={() => void deleteCloudCopy()}>Xóa dữ liệu đồng bộ trên Worker</button>
+      </div>
+    </>
+  );
+}
+
 export default function SettingsPage() {
   const { pauseScale, setPauseScale, rate, setRate, speechSupported } = useLessons();
   const [cloudOn, setCloudOn] = useState(false);
+  const [cloudConfig, setCloudConfig] = useState<CloudConfig>({ enabled: false, url: "", key: "", storeClips: true });
   const [pref, setPref] = useState<ThemePref>("system");
 
   useEffect(() => {
@@ -368,7 +452,12 @@ export default function SettingsPage() {
 
       <SpeakingSettings />
 
-      <CloudVoiceSettings onChange={(config) => setCloudOn(config.enabled)} />
+      <CloudVoiceSettings onChange={(config) => {
+        setCloudOn(config.enabled);
+        setCloudConfig(config);
+      }} />
+
+      <SyncSettings config={cloudConfig} />
 
       <div className="section-head"><h2>Màn hình</h2></div>
       <KeepAwakeSetting />

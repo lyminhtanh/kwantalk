@@ -198,6 +198,76 @@ test("theme choice persists and sets data-theme", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 });
 
+test("sync settings use the configured Worker, expose progress, and keep audio sync optional", async ({ page }) => {
+  await stubBrowser(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("kwankii.cloudvoice.v1", JSON.stringify({
+      enabled: true,
+      url: "https://sync.example.test",
+      key: "test-key",
+      storeClips: true,
+    }));
+    localStorage.setItem("pimsleur.custom-lessons.v1", JSON.stringify({
+      version: 1,
+      lessons: [{
+        id: "sync-test-lesson",
+        title: "Sync test",
+        createdAt: "2026-12-01T00:00:00.000Z",
+        pairs: [{
+          id: "sync-test-pair",
+          english: "Hello.",
+          vietnamese: "Xin chào.",
+          difficult: true,
+          stats: { attempts: 1, best: 0.9, last: 0.9 },
+          attempts: [{ id: "sync-test-attempt", at: "2026-12-01T00:00:00.000Z", score: 0.9 }],
+        }],
+        currentIndex: 0,
+        completed: false,
+        published: { at: "2026-12-01T00:00:00.000Z" },
+      }],
+    }));
+  });
+  let syncReads = 0;
+  let audioReads = 0;
+  const uploaded: Record<string, unknown>[] = [];
+  await page.route("https://sync.example.test/**", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === "/sync/audio") {
+      audioReads += 1;
+      await route.fulfill({ json: { keys: [], cursor: "", complete: true } });
+      return;
+    }
+    if (url.pathname === "/health") {
+      await route.fulfill({ json: { ok: true, features: ["sync"] } });
+      return;
+    }
+    if (url.pathname === "/sync" && route.request().method() === "GET") {
+      syncReads += 1;
+      await route.fulfill({ json: { keys: [], cursor: "", complete: true } });
+      return;
+    }
+    if (url.pathname.startsWith("/sync/") && route.request().method() === "PUT") {
+      uploaded.push(route.request().postDataJSON() as Record<string, unknown>);
+    }
+    await route.fulfill({ json: { ok: true } });
+  });
+
+  await page.goto("/settings");
+  await page.getByLabel("Bật đồng bộ bài học và tiến độ").check();
+  await expect(page.getByRole("status")).toContainText("Đã đồng bộ");
+  await expect.poll(() => syncReads).toBeGreaterThan(0);
+  await expect.poll(() => uploaded.map((item) => item.kind)).toEqual(expect.arrayContaining(["lesson", "progress"]));
+  const lessonRevision = uploaded.find((item) => item.kind === "lesson");
+  expect(lessonRevision?.lesson).not.toHaveProperty("published");
+  await expect(page.getByRole("button", { name: "Khôi phục bản sao" })).toBeVisible();
+  await expect.poll(() => audioReads).toBe(0);
+
+  await page.getByLabel("Đồng bộ bản ghi và câu giọng đám mây").check();
+  await expect.poll(() => audioReads).toBeGreaterThan(0);
+  await page.getByRole("button", { name: "Đồng bộ ngay" }).click();
+  await expect(page.getByRole("status")).toContainText("Đã đồng bộ");
+});
+
 test("voice picker saves a voice per language and uses it for speech", async ({ page }) => {
   await stubBrowser(page);
   await page.goto("/settings");

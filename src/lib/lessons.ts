@@ -9,6 +9,7 @@ export type SentencePair = {
   clip?: { startMs: number; endMs: number };
   /** Speaking check results: how many tries, the best and the latest match score (0 to 1). */
   stats?: { attempts: number; best: number; last: number };
+  attempts?: { id: string; at: string; score: number; count?: number; best?: number }[];
   /** Review schedule (ADR 0011). */
   review?: Review;
 };
@@ -74,6 +75,11 @@ function isPair(value: unknown): value is SentencePair {
     typeof pair.difficult === "boolean" &&
     (pair.clip === undefined || (typeof pair.clip === "object" && pair.clip !== null && Number.isFinite(pair.clip.startMs) && Number.isFinite(pair.clip.endMs))) &&
     (pair.stats === undefined || (typeof pair.stats === "object" && pair.stats !== null && Number.isFinite(pair.stats.attempts) && Number.isFinite(pair.stats.best) && Number.isFinite(pair.stats.last))) &&
+    (pair.attempts === undefined || (Array.isArray(pair.attempts) && pair.attempts.every((attempt) =>
+      typeof attempt.id === "string" && attempt.id !== "" && typeof attempt.at === "string"
+      && Number.isFinite(Date.parse(attempt.at)) && Number.isFinite(attempt.score) && attempt.score >= 0 && attempt.score <= 1
+      && (attempt.count === undefined || (Number.isInteger(attempt.count) && attempt.count > 0))
+      && (attempt.best === undefined || (Number.isFinite(attempt.best) && attempt.best >= 0 && attempt.best <= 1))))) &&
     (pair.review === undefined || (typeof pair.review === "object" && pair.review !== null && Number.isInteger(pair.review.step) && Number.isFinite(pair.review.due)))
   );
 }
@@ -153,7 +159,19 @@ export function stepsForPair(pair: SentencePair, pairIndex: number, scale: numbe
 /** One heard answer: updates the speaking stats. */
 export function withAttempt(pair: SentencePair, score: number): SentencePair {
   const before = pair.stats ?? { attempts: 0, best: 0, last: 0 };
-  return { ...pair, stats: { attempts: before.attempts + 1, best: Math.max(before.best, score), last: score } };
+  const now = new Date();
+  const attempts = [...(pair.attempts ?? [])];
+  if (!attempts.length && before.attempts > 0) {
+    attempts.push({
+      id: `legacy:${pair.id}`,
+      at: new Date(now.getTime() - 1).toISOString(),
+      score: before.last,
+      count: before.attempts,
+      best: before.best,
+    });
+  }
+  attempts.push({ id: crypto.randomUUID(), at: now.toISOString(), score });
+  return { ...pair, attempts, stats: { attempts: before.attempts + 1, best: Math.max(before.best, score), last: score } };
 }
 
 export function withReviewResult(pair: SentencePair, correct: boolean, now: number): SentencePair {

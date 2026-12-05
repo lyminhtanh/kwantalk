@@ -6,6 +6,9 @@ import { Attempt, scoreAttempt } from "@/lib/score";
 import { useHoldAwake } from "@/lib/use-hold-awake";
 import { syncMediaSession } from "@/lib/media-session";
 import { deleteAudio } from "@/lib/audio-store";
+import { downloadSyncedRecording, uploadSyncedAudio } from "@/lib/sync-audio";
+import { readCloudConfig } from "@/lib/speech/cloud";
+import { readSyncPreferences, SYNC_PREFS_EVENT, syncLessonStore, SyncSummary } from "@/lib/sync";
 import { stopSourceAudio } from "@/lib/source-audio";
 import { ClipMissError, ENGINES, readVoicePrefs, speakWithFallback, voiceKey, VoicePrefs, writeVoicePrefs } from "@/lib/speech";
 import { withAttempt, withReviewResult } from "@/lib/lessons";
@@ -20,6 +23,7 @@ const SETTINGS_KEY = "kwankii.settings.v1";
 export type SpeakingMode = "off" | "local" | "network";
 export type AttemptView = { lessonId: string; pairIndex: number; result: Attempt };
 export type Summary = { correct: number; total: number };
+export type SyncStatus = { state: "off" | "idle" | "syncing" | "success" | "error"; message: string; summary?: SyncSummary };
 
 type Api = {
   store: LessonStore;
@@ -57,6 +61,8 @@ type Api = {
   skip: (direction: -1 | 1) => void;
   playOne: (lesson: Lesson, index: number) => void;
   playDifficult: () => void;
+  syncStatus: SyncStatus;
+  syncNow: () => Promise<void>;
 };
 
 const Ctx = createContext<Api | null>(null);
@@ -89,9 +95,15 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const [keepAwake, setKeepAwake] = useState(true);
   const [attempt, setAttempt] = useState<AttemptView | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>({ state: "off", message: "" });
   const speakingRef = useRef<SpeakingMode>("off");
   const listening = useRef<Listening | null>(null);
   const tally = useRef<Summary>({ correct: 0, total: 0 });
+  const syncDisabled = syncStatus.state === "off";
+  const syncInProgress = useRef(false);
+  const syncQueued = useRef(false);
+  const syncNowRef = useRef<() => Promise<void>>(async () => undefined);
+  const lastSyncError = useRef("");
 
   const runId = useRef(0);
   const storeRef = useRef(store);
@@ -153,7 +165,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- surface a storage failure to the learner
       setNotice("Không lưu được. Thiết bị có thể đã hết chỗ.");
     }
-  }, [store, hydrated]);
+  }, [store, hydrated, syncDisabled]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -197,6 +209,97 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   );
 
   const setStore = useCallback((updater: (current: LessonStore) => LessonStore) => setStoreState(updater), []);
+
+  const syncNow = useCallback(async () => {
+    if (!readSyncPreferences().enabled) {
+      setSyncStatus({ state: "off", message: "" });
+      return;
+    }
+    if (syncInProgress.current) {
+      syncQueued.current = true;
+      return;
+    }
+    syncInProgress.current = true;
+    setSyncStatus({ state: "syncing", message: "Đang đồng bộ bài học và tiến độ…" });
+    try {
+      const syncInput = storeRef.current;
+      const result = await syncLessonStore(syncInput);
+      await uploadSyncedAudio(readCloudConfig(), result.deviceId, new Set(result.store.lessons.map((lesson) => lesson.id)));
+      if (storeRef.current !== syncInput) syncQueued.current = true;
+      else if (JSON.stringify(syncInput) !== JSON.stringify(result.store)) setStoreState(result.store);
+      lastSyncError.current = "";
+      setSyncStatus({
+        state: "success",
+        message: `Đã đồng bộ · tải lên ${result.summary.uploaded}, tải về ${result.summary.downloaded}.`,
+        summary: result.summary,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Lỗi không xác định.";
+      console.error("Cross-device sync failed", error);
+      setSyncStatus({ state: "error", message: `Đồng bộ chưa xong: ${message}` });
+      if (lastSyncError.current !== message) {
+        setNotice(`Đồng bộ chưa xong: ${message}`);
+        lastSyncError.current = message;
+      }
+    } finally {
+      syncInProgress.current = false;
+      if (syncQueued.current) {
+        syncQueued.current = false;
+        window.setTimeout(() => void syncNowRef.current(), 0);
+      }
+    }
+  }, [setNotice]);
+  useEffect(() => {
+    syncNowRef.current = syncNow;
+  }, [syncNow]);
+
+  useEffect(() => {
+    const refresh = () => {
+      const enabled = readSyncPreferences().enabled;
+      setSyncStatus((current) => enabled
+        ? (current.state === "off" ? { state: "idle", message: "Đồng bộ đã bật." } : current)
+        : { state: "off", message: "" });
+      if (enabled && hydrated) void syncNowRef.current();
+    };
+    refresh();
+    window.addEventListener(SYNC_PREFS_EVENT, refresh);
+    return () => window.removeEventListener(SYNC_PREFS_EVENT, refresh);
+  }, [hydrated]);
+
+  useEffect(() => {
+    if (!hydrated || syncDisabled || !readSyncPreferences().enabled) return;
+    const timer = window.setTimeout(() => void syncNowRef.current(), 20_000);
+    return () => window.clearTimeout(timer);
+  }, [store, hydrated, syncDisabled]);
+
+  useEffect(() => {
+    if (!hydrated || !readSyncPreferences().enabled) return;
+    const onForeground = () => {
+      if (document.visibilityState === "visible") void syncNowRef.current();
+    };
+    window.addEventListener("online", onForeground);
+    window.addEventListener("focus", onForeground);
+    document.addEventListener("visibilitychange", onForeground);
+    const timer = window.setInterval(() => void syncNowRef.current(), 5 * 60_000);
+    return () => {
+      window.removeEventListener("online", onForeground);
+      window.removeEventListener("focus", onForeground);
+      document.removeEventListener("visibilitychange", onForeground);
+      window.clearInterval(timer);
+    };
+  }, [hydrated, syncDisabled]);
+
+  const downloadRecording = useCallback((lessonId: string) => {
+    if (!readSyncPreferences().enabled || !readSyncPreferences().audioEnabled) return;
+    void downloadSyncedRecording(readCloudConfig(), lessonId).catch((error: unknown) => {
+      console.error("Could not download synced recording", error);
+      const message = error instanceof Error ? error.message : "Lỗi không xác định.";
+      if (lastSyncError.current !== message) {
+        setNotice(`Không tải được bản ghi đã đồng bộ: ${message}`);
+        lastSyncError.current = message;
+      }
+    });
+  }, [setNotice]);
 
   const patchLesson = useCallback((lessonId: string, patch: (lesson: Lesson) => Lesson) => {
     setStoreState((current) => ({
@@ -285,6 +388,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   }, [patchLesson, notifyFallback]);
 
   const playLesson = useCallback((lesson: Lesson, from?: number) => {
+    downloadRecording(lesson.id);
     const items = lesson.pairs.map((pair, index) => ({ pair, index, lessonId: lesson.id }));
     if (!items.length || items.some(({ pair }) => !pair.english.trim() || !pair.vietnamese.trim())) {
       setNotice("Bài này còn câu thiếu tiếng Anh hoặc tiếng Việt.");
@@ -293,12 +397,13 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     const start = from ?? (lesson.completed ? 0 : Math.min(lesson.currentIndex, items.length - 1));
     setActiveId(lesson.id);
     void playPairs("lesson", lesson.id, items.slice(start));
-  }, [playPairs]);
+  }, [downloadRecording, playPairs]);
 
   const openLesson = useCallback((lesson: Lesson) => {
+    downloadRecording(lesson.id);
     setActiveId(lesson.id);
     setSheetOpen(true);
-  }, []);
+  }, [downloadRecording]);
 
   const goTo = useCallback((index: number) => {
     const lesson = storeRef.current.lessons.find((item) => item.id === activeRef.current);
@@ -386,7 +491,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const value: Api = {
     store, hydrated, setStore, patchLesson, notice, setNotice, removed, removePair, undoRemove, deleteLesson,
     playing, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, rate, setRate, speechSupported, keepAwake, setKeepAwake, speaking, setSpeaking, attempt, summary, voices, setVoice, speakText,
-    playLesson, openLesson, stopPlayback, goTo, skip, playOne, playDifficult,
+    playLesson, openLesson, stopPlayback, goTo, skip, playOne, playDifficult, syncStatus, syncNow,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

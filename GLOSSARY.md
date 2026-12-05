@@ -11,7 +11,7 @@ A set of ordered sentence pairs supplied by a learner for practice.
 An English sentence and its Vietnamese meaning, used together in practice.
 
 **Personal study data**:
-A learner's own lessons and progress, kept in their browser and not shared with an account.
+A learner's own lessons and progress, kept in their browser and optionally synced through their own Cloudflare Worker.
 
 **Difficult sentence**:
 A sentence the learner marks to practice again later.
@@ -51,7 +51,7 @@ A fixed list of sample questions, each with the passage it should find, used to 
 ## Recordings
 
 **Recording**:
-Audio the learner captured from a browser tab or uploaded, kept on their device and linked to the lesson made from it.
+Audio the learner captured from a browser tab or uploaded, linked to the lesson made from it, and kept on their device. When sync is on, a private copy can also be kept in the learner's own Cloudflare account.
 
 **Transcriber**:
 A source of text from speech audio, such as the browser's built-in speech recognition.
@@ -61,7 +61,19 @@ The approximate part of a recording that matches one sentence of the lesson.
 
 
 **Voice cache**:
-Cloud voice audio for sentences already spoken, kept on the device so that replaying them costs no quota.
+Cloud voice audio for sentences already spoken, kept on the device so that replaying them costs no quota. When sync is on, copies can move between the learner's devices.
+
+**Cross-device sync**:
+The learner's lessons, progress, recordings and saved cloud voice audio copied between their devices through their own Cloudflare account.
+
+**Sync revision**:
+A device's latest saved version of one lesson or progress item, kept separately so changes from other devices can be merged.
+
+**Sync tombstone**:
+A time-limited mark that a lesson was deleted, so another device does not restore an older copy by mistake.
+
+**Voice package**:
+An immutable bundle of saved cloud voice clips for one model and one speaker. Clips are shared by matching model, speaker and sentence.
 
 **Backup archive**:
 A zip file holding a lesson backup and, if the learner chose, their recordings and voice cache.
