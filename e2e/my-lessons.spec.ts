@@ -51,14 +51,50 @@ async function stubBrowser(page: Page, opts: { translator?: boolean; translatorA
 const spoken = (page: Page) => page.evaluate(() => (window as unknown as { __spoken: string[] }).__spoken);
 
 async function gotoTab(page: Page, name: string) {
+  if (name === "Nhập") {
+    await page.getByRole("link", { name: /Thêm bài/ }).click();
+    return;
+  }
+  if (name === "Cài đặt") {
+    // the gear is hidden on the settings page itself
+    if (!page.url().includes("/settings")) await page.getByRole("link", { name: "Cài đặt" }).click();
+    return;
+  }
   await page.getByRole("navigation", { name: "Điều hướng chính" }).getByRole("link", { name }).click();
+}
+
+async function setPauseScale(page: Page, value: string) {
+  await page.evaluate((v) => {
+    const key = "kwankii.settings.v1";
+    const current = JSON.parse(localStorage.getItem(key) ?? "{}") as Record<string, unknown>;
+    current.pauseScale = Number(v);
+    localStorage.setItem(key, JSON.stringify(current));
+  }, value);
+  await page.reload();
+}
+
+async function gradeOk(page: Page, count: number) {
+  const okButton = page.getByTestId("self-grade").getByRole("button", { name: "Ổn", exact: true });
+  for (let i = 0; i < count; i += 1) {
+    await okButton.click();
+  }
+}
+
+async function openAdvanced(page: Page) {
+  const box = page.locator("details.advanced");
+  if (!(await box.evaluate((el) => (el as HTMLDetailsElement).open))) await box.locator("summary").click();
+}
+
+async function openMoreWays(page: Page) {
+  const box = page.locator("details.more-ways:not(.tips)");
+  if (!(await box.evaluate((el) => (el as HTMLDetailsElement).open))) await box.locator("summary").click();
 }
 
 async function createLesson(page: Page, title: string, lines: string) {
   await gotoTab(page, "Nhập");
-  await page.locator("#lesson-title").fill(title);
   await page.getByLabel("Câu cần học").fill(lines);
-  await page.getByRole("button", { name: /Xem và kiểm tra câu/ }).click();
+  await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
+  await page.locator("#lesson-title").fill(title);
 }
 
 const save = (page: Page) => page.getByRole("button", { name: /Lưu bài học/ });
@@ -68,48 +104,47 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
   await stubBrowser(page);
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
-  await page.getByLabel("Hệ số nghỉ").fill("0.1");
+  await setPauseScale(page, "0.1");
 
   // malformed lines: reported by number, save blocked, draft kept
   await createLesson(page, "Cafe", "Hello there.\n\nA | B | C\nI am fine. |\nThanks. | Cảm ơn.");
   await expect(page.getByRole("region", { name: "Kiểm tra bản dịch" }).locator(".error-box")).toContainText("Dòng 3");
-  await expect(page.getByRole("region", { name: "Kiểm tra bản dịch" }).locator(".error-box")).toContainText("Dòng 4");
+  await expect(page.getByRole("region", { name: "Kiểm tra bản dịch" }).locator(".error-box")).not.toContainText("Dòng 4");
   await expect(save(page)).toBeDisabled();
 
   // fix: mixed lines, blank ignored, duplicate kept
   await page.getByLabel("Câu cần học").fill("Hello there.\n\nHello there.\nThanks. | Cảm ơn.");
-  await page.getByRole("button", { name: /Xem và kiểm tra câu/ }).click();
+  await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
   await expect(page.getByLabel("Câu tiếng Anh 3")).toHaveValue("Thanks.");
   // the language pack is already on the device, so missing meanings are filled in without a click
   await expect(page.getByLabel("Nghĩa tiếng Việt 1")).toHaveValue("VI(Hello there.)");
   await expect(page.getByRole("button", { name: "Dịch câu còn thiếu" })).toHaveCount(0);
   await page.getByLabel("Nghĩa tiếng Việt 2").fill("Xin chào (sửa)");
 
-  // required title
+  await expect(page.locator("#lesson-title")).toHaveValue("Cafe");
   await page.locator("#lesson-title").fill("");
-  await expect(save(page)).toBeDisabled();
+  await expect(save(page)).toBeEnabled();
   await page.locator("#lesson-title").fill("Cafe");
   await save(page).click();
   await gotoTab(page, "Thư viện");
-  await expect(page.getByText("Bài đã lưu 1")).toBeVisible();
+  await expect(page.getByText("Bài 2")).toBeVisible();
 
   // duplicate title gets suffix
   await createLesson(page, "Cafe", "One. | Một.");
   await save(page).click();
   await gotoTab(page, "Thư viện");
-  await expect(page.getByLabel("Tên bài", { exact: true }).nth(1)).toHaveValue("Cafe (2)");
+  await expect(page.getByLabel("Tên bài", { exact: true }).nth(2)).toHaveValue("Cafe (2)");
 
   // persists across reload
   await page.reload();
-  await expect(page.getByText("Bài đã lưu 2")).toBeVisible();
+  await gotoTab(page, "Thư viện");
+  await expect(page.getByText("Bài 3")).toBeVisible();
 
-  // reorder + mark difficult
+  // reorder, then mark difficult by self-grading Chưa ổn during playback
   const first = page.getByTestId("lesson-Cafe");
   await first.getByRole("button", { name: "Sửa", exact: true }).click();
   await first.getByLabel("Chuyển xuống").first().click();
   await expect(first.getByLabel("Sửa câu Anh 1")).toHaveValue("Hello there.");
-  await first.getByLabel("Đánh dấu câu khó").first().click();
-  await expect(page.getByText("Câu khó 1")).toBeVisible();
 
   // remove + undo
   await first.getByLabel("Xóa câu").first().click();
@@ -117,12 +152,21 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
   await expect(first.getByLabel("Sửa câu Anh 1")).toHaveValue("Hello there.");
   await first.getByRole("button", { name: "Xong" }).click();
 
-  // whole-lesson playback order: vi, then en twice
+  // mark the first pair difficult by self-grading Chưa ổn after its reveal
   await first.getByRole("button", { name: /Phát cả bài/ }).click();
+  await sheet(page).getByTestId("self-grade").getByRole("button", { name: "Chưa ổn", exact: true }).click();
+  await sheet(page).getByRole("button", { name: "Tạm dừng" }).click();
+  await sheet(page).getByRole("button", { name: "Đóng" }).click();
+  await expect(page.getByText("Câu khó 1")).toBeVisible();
+
+  // whole-lesson playback order from the second pair: vi, then en twice
+  await page.evaluate(() => ((window as unknown as { __spoken: string[] }).__spoken.length = 0));
+  await first.getByRole("button", { name: /Tiếp tục/ }).click();
+  await gradeOk(page, 2);
   await expect(sheet(page).getByText("đã hoàn thành")).toBeVisible({ timeout: 15_000 });
   const log = await spoken(page);
-  expect(log.slice(0, 3)).toEqual(["vi-VN:Xin chào (sửa)", "en-US:Hello there.", "en-US:Hello there."]);
-  expect(log).toHaveLength(9);
+  expect(log.slice(0, 3)).toEqual(["vi-VN:VI(Hello there.)", "en-US:Hello there.", "en-US:Hello there."]);
+  expect(log).toHaveLength(6);
   await sheet(page).getByRole("button", { name: "Đóng" }).click();
   await expect(first.getByRole("button", { name: /Học lại/ })).toBeVisible();
 
@@ -133,7 +177,7 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
 
   // pause / resume keeps position and does not complete
   await gotoTab(page, "Cài đặt");
-  await page.getByLabel("Hệ số nghỉ").fill("3");
+  await setPauseScale(page, "3");
   await gotoTab(page, "Thư viện");
   await first.getByRole("button", { name: /Học lại/ }).click();
   await sheet(page).getByRole("button", { name: "Tạm dừng" }).click();
@@ -141,7 +185,8 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
   await sheet(page).getByRole("button", { name: "Đóng" }).click();
   await expect(first.getByText("đã hoàn thành")).toHaveCount(0);
 
-  // export
+  // export (Sao lưu now lives in Settings)
+  await gotoTab(page, "Cài đặt");
   const [download] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: "Xuất bài và tiến độ" }).click(),
@@ -149,42 +194,42 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
   const backup = testInfo.outputPath("backup.json");
   await download.saveAs(backup);
   const data = JSON.parse(readFileSync(backup, "utf8"));
-  expect(data.lessons).toHaveLength(2);
+  expect(data.lessons).toHaveLength(3);
 
   // invalid import is all-or-nothing
   const bad = testInfo.outputPath("bad.json");
   writeFileSync(bad, JSON.stringify({ ...data, lessons: [...data.lessons, { id: "x" }] }));
   await page.getByTestId("import-file").setInputFiles(bad);
   await expect(page.getByText(/File sao lưu không hợp lệ/)).toBeVisible();
-  await expect(page.getByText("Bài đã lưu 2")).toBeVisible();
 
   // valid import keeps colliding lessons separately
   await page.getByTestId("import-file").setInputFiles(backup);
-  await expect(page.getByText("Bài đã lưu 4")).toBeVisible();
-  await expect(page.getByLabel("Tên bài", { exact: true }).nth(3)).toHaveValue(/Cafe.*\(/);
+  await gotoTab(page, "Thư viện");
+  await expect(page.getByText("Bài 6")).toBeVisible();
+  await expect(page.getByLabel("Tên bài", { exact: true }).nth(5)).toHaveValue(/Cafe.*\(/);
 
   // delete whole lesson asks confirmation
   page.once("dialog", (d) => d.dismiss());
   await first.getByRole("button", { name: "Xóa bài" }).click();
-  await expect(page.getByText("Bài đã lưu 4")).toBeVisible();
+  await expect(page.getByText("Bài 6")).toBeVisible();
   page.once("dialog", (d) => d.accept());
   await first.getByRole("button", { name: "Xóa bài" }).click();
-  await expect(page.getByText("Bài đã lưu 3")).toBeVisible();
+  await expect(page.getByText("Bài 5")).toBeVisible();
 });
 
 test("shows notice when Translator API is missing and keeps manual entry", async ({ page }) => {
   await stubBrowser(page, { translator: false });
   await page.goto("/import");
   await page.waitForLoadState("networkidle");
-  await page.locator("#lesson-title").fill("Manual");
   await page.getByLabel("Câu cần học").fill("Good morning.");
-  await page.getByRole("button", { name: /Xem và kiểm tra câu/ }).click();
+  await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
+  await page.locator("#lesson-title").fill("Manual");
   await page.getByRole("button", { name: "Dịch câu còn thiếu" }).click();
   await expect(page.getByText(/chưa có Translator API/)).toBeVisible();
   await page.getByLabel("Nghĩa tiếng Việt 1").fill("Chào buổi sáng.");
   await save(page).click();
   await gotoTab(page, "Thư viện");
-  await expect(page.getByText("Bài đã lưu 1")).toBeVisible();
+  await expect(page.getByText("Bài 2")).toBeVisible();
 });
 
 test("theme choice persists and sets data-theme", async ({ page }) => {
@@ -253,6 +298,7 @@ test("sync settings use the configured Worker, expose progress, and keep audio s
   });
 
   await page.goto("/settings");
+  await openAdvanced(page);
   await page.getByLabel("Bật đồng bộ bài học và tiến độ").check();
   await expect(page.getByRole("status")).toContainText("Đã đồng bộ");
   await expect.poll(() => syncReads).toBeGreaterThan(0);
@@ -315,6 +361,7 @@ test("cloud voice speaks English through the worker, caches audio, and falls bac
 
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
+  await openAdvanced(page);
   await page.getByLabel("Địa chỉ Worker").fill("https://voice.test");
   await page.getByLabel("App key").fill("secret-key");
   await page.getByRole("button", { name: "Thử kết nối" }).click();
@@ -378,9 +425,10 @@ test("cloud voice guide serves a download whose checksum matches the page", asyn
 
 test("guide chat answers from bundled pages, links to the feature, and admits unknown topics", async ({ page }) => {
   await stubBrowser(page);
-  await page.goto("/");
+  await page.goto("/settings");
   await page.waitForLoadState("networkidle");
-  await page.getByRole("button", { name: "Mở trợ lý hướng dẫn" }).click();
+  await openAdvanced(page);
+  await page.getByRole("button", { name: "Hỏi trợ lý", exact: true }).click();
   const ask = async (question: string) => {
     await page.getByLabel("Câu hỏi cho trợ lý").fill(question);
     await page.getByRole("button", { name: "Hỏi", exact: true }).click();
@@ -389,7 +437,7 @@ test("guide chat answers from bundled pages, links to the feature, and admits un
   await ask("Làm sao đồng bộ bài sang máy khác?");
   const backup = page.getByTestId("guide-backup");
   await expect(backup).toBeVisible();
-  await expect(backup).toContainText("chưa có đồng bộ tự động");
+  await expect(backup).toContainText("mục Sao lưu");
 
   await ask("muốn dùng giọng cloudflare miễn phí");
   const cloud = page.getByTestId("guide-cloud-voice").last();
@@ -407,6 +455,7 @@ test("settings opens the guide with the cloud voice answer", async ({ page }) =>
   await stubBrowser(page);
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
+  await openAdvanced(page);
   await page.getByRole("button", { name: "Hỏi trợ lý cách cài" }).click();
   await expect(page.getByTestId("guide-cloud-voice")).toBeVisible();
 });
@@ -469,6 +518,7 @@ test("record a tab, review sentences, keep the audio, play it back, and delete i
   await stubRecording(page);
   await page.goto("/import");
   await page.waitForLoadState("networkidle");
+  await openMoreWays(page);
 
   await page.getByRole("button", { name: "Ghi âm từ tab" }).click();
   await expect(page.getByTestId("live-text")).toContainText("Hello there. How are you today?");
@@ -476,10 +526,10 @@ test("record a tab, review sentences, keep the audio, play it back, and delete i
   await page.getByRole("button", { name: /^Dừng/ }).click();
 
   await expect(page.getByLabel("Câu cần học")).toHaveValue("Hello there.\nHow are you today?\nI am fine.");
-  await expect(page.locator("#lesson-title")).toHaveValue(/^Ghi âm /);
   expect((await page.evaluate(() => (window as unknown as { __recNetwork: boolean[] }).__recNetwork))[0]).toBe(false);
 
-  await page.getByRole("button", { name: /Xem và kiểm tra câu/ }).click();
+  await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
+  await expect(page.locator("#lesson-title")).toHaveValue(/^Ghi âm /);
   for (const [index, text] of ["Xin chào.", "Bạn khỏe không?", "Tôi khỏe."].entries()) {
     await page.getByLabel(`Nghĩa tiếng Việt ${index + 1}`).fill(text);
   }
@@ -509,11 +559,12 @@ test("deleting a lesson also deletes its recording", async ({ page }) => {
   await stubRecording(page);
   await page.goto("/import");
   await page.waitForLoadState("networkidle");
+  await openMoreWays(page);
   await page.getByRole("button", { name: "Ghi âm từ tab" }).click();
   await expect(page.getByTestId("live-text")).toContainText("Hello there.");
   await page.waitForTimeout(700);
   await page.getByRole("button", { name: /^Dừng/ }).click();
-  await page.getByRole("button", { name: /Xem và kiểm tra câu/ }).click();
+  await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
   for (const index of [1, 2, 3]) await page.getByLabel(`Nghĩa tiếng Việt ${index}`).fill(`Câu ${index}`);
   await save(page).click();
   await expect.poll(() => audioRows(page)).toBe(1);
@@ -528,6 +579,7 @@ test("recording needs consent when only network recognition exists,", async ({ p
   await stubRecording(page, { recognition: "unavailable" });
   await page.goto("/import");
   await page.waitForLoadState("networkidle");
+  await openMoreWays(page);
   await expect(page.getByRole("button", { name: "Ghi âm từ tab" })).toBeDisabled();
   await page.getByLabel(/Tôi đồng ý để trình duyệt gửi âm thanh/).check();
   await expect(page.getByRole("button", { name: "Ghi âm từ tab" })).toBeEnabled();
@@ -538,8 +590,9 @@ test("recording explains when speech recognition is missing", async ({ page }) =
   await stubRecording(page, { recognition: "none" });
   await page.goto("/import");
   await page.waitForLoadState("networkidle");
-  await expect(page.getByText(/chưa có nhận dạng giọng nói/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Ghi âm từ tab" })).toBeDisabled();
+  await openMoreWays(page);
+  await expect(page.getByText(/Tạo bài từ âm thanh/)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Ghi âm từ tab" })).toHaveCount(0);
 });
 
 test("media session shows the lesson, follows playback, and handles lock-screen buttons", async ({ page }) => {
@@ -568,7 +621,7 @@ test("media session shows the lesson, follows playback, and handles lock-screen 
 
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
-  await page.getByLabel("Hệ số nghỉ").fill("3");
+  await setPauseScale(page, "3");
   await createLesson(page, "Media", "One. | Một.\nTwo. | Hai.\nThree. | Ba.");
   await save(page).click();
   await gotoTab(page, "Thư viện");
@@ -600,9 +653,9 @@ test("translation waits for a click when the language pack must be downloaded, a
   await stubBrowser(page, { translator: true, translatorAvailability: "downloadable" });
   await page.goto("/import");
   await page.waitForLoadState("networkidle");
-  await page.locator("#lesson-title").fill("Mixed");
   await page.getByLabel("Câu cần học").fill("Good morning everyone.\nXin chào các bạn, hôm nay thế nào?\nOk.");
-  await page.getByRole("button", { name: /Xem và kiểm tra câu/ }).click();
+  await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
+  await page.locator("#lesson-title").fill("Mixed");
 
   await expect(page.getByTestId("language-warning")).toContainText("Câu 2");
   await expect(page.getByTestId("language-warning")).not.toContainText("Câu 3");
@@ -615,11 +668,12 @@ test("translation waits for a click when the language pack must be downloaded, a
 async function recordLesson(page: Page) {
   await page.goto("/import");
   await page.waitForLoadState("networkidle");
+  await openMoreWays(page);
   await page.getByRole("button", { name: "Ghi âm từ tab" }).click();
   await expect(page.getByTestId("live-text")).toContainText("Hello there.");
   await page.waitForTimeout(700);
   await page.getByRole("button", { name: /^Dừng/ }).click();
-  await page.getByRole("button", { name: /Xem và kiểm tra câu/ }).click();
+  await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
   for (const index of [1, 2, 3]) await page.getByLabel(`Nghĩa tiếng Việt ${index}`).fill(`Câu ${index}`);
   await save(page).click();
   await expect.poll(() => audioRows(page)).toBe(1);
@@ -629,8 +683,7 @@ test("zip backup with recordings restores audio on new lesson ids, and a damaged
   await stubBrowser(page);
   await stubRecording(page);
   await recordLesson(page);
-  await gotoTab(page, "Thư viện");
-  await expect(page).toHaveURL(/\/my-lessons$/);
+  await gotoTab(page, "Cài đặt");
 
   // without the options the backup is plain JSON
   const [plain] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Xuất bài và tiến độ" }).click()]);
@@ -648,14 +701,15 @@ test("zip backup with recordings restores audio on new lesson ids, and a damaged
 
   // importing next to the original keeps both, with their own audio
   await page.getByTestId("import-file").setInputFiles(zipPath);
-  await expect(page.getByText("Bài đã lưu 2")).toBeVisible();
   await expect(page.getByText(/Kèm 1 bản ghi/)).toBeVisible();
+  await gotoTab(page, "Thư viện");
+  await expect(page.getByText("Bài 4")).toBeVisible();
   await expect.poll(() => audioRows(page)).toBe(2);
   await expect(page.getByRole("button", { name: "Nghe bản gốc" })).toHaveCount(2);
 
   // deleting the original leaves the imported copy playable
   page.once("dialog", (dialog) => dialog.accept());
-  await page.getByRole("button", { name: "Xóa bài" }).first().click();
+  await page.getByTestId(/^lesson-Ghi âm/).first().getByRole("button", { name: "Xóa bài" }).click();
   await expect.poll(() => audioRows(page)).toBe(1);
   await expect(page.getByRole("button", { name: "Nghe bản gốc" })).toHaveCount(1);
 
@@ -664,9 +718,11 @@ test("zip backup with recordings restores audio on new lesson ids, and a damaged
   damaged[Math.floor(damaged.length / 2)] ^= 0xff;
   const badPath = testInfo.outputPath("damaged.zip");
   writeFileSync(badPath, damaged);
+  await gotoTab(page, "Cài đặt");
   await page.getByTestId("import-file").setInputFiles(badPath);
   await expect(page.getByText(/File sao lưu không hợp lệ/)).toBeVisible();
-  await expect(page.getByText("Bài đã lưu 1")).toBeVisible();
+  await gotoTab(page, "Thư viện");
+  await expect(page.getByText("Bài 3")).toBeVisible();
   expect(await audioRows(page)).toBe(1);
 });
 
@@ -696,6 +752,7 @@ test("voice store: saves spoken sentences, prefetches a lesson, stops at the quo
 
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
+  await openAdvanced(page);
   await page.getByLabel("Địa chỉ Worker").fill("https://voice.test");
   await page.getByLabel("App key").fill("secret-key");
   await page.getByLabel("Bật giọng đám mây").check();
@@ -721,13 +778,22 @@ test("voice store: saves spoken sentences, prefetches a lesson, stops at the quo
   await createLesson(page, "Fetch", "Good morning.\nGood morning.\nSee you soon.\nHave a nice day.\nThank you.");
   await page.getByLabel("Nghĩa tiếng Việt 1").fill("a");
   await save(page).click();
+  await gotoTab(page, "Cài đặt");
+  await openAdvanced(page);
+  await expect(page.getByTestId("voice-store")).toContainText(/Đã lưu \d+ câu/, { timeout: 10_000 });
+  if (!(await page.getByTestId("voice-store").innerText()).includes("Đã lưu 0 câu")) {
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.getByRole("button", { name: "Xóa bộ nhớ giọng" }).click();
+    await expect(page.getByTestId("voice-store")).toContainText("Đã lưu 0 câu", { timeout: 10_000 });
+  }
+  requested.length = 0;
   await gotoTab(page, "Thư viện");
   const card = page.getByTestId("lesson-Fetch");
   quota = true;
   await card.getByRole("button", { name: "Tải giọng cho cả bài" }).click();
   await expect(page.getByText(/Hết hạn mức miễn phí hôm nay/)).toBeVisible();
   const afterQuota = requested.length;
-  expect(afterQuota).toBe(4); // stopped at the first 429
+  expect(afterQuota).toBe(1); // stopped at the first 429
   quota = false;
   await card.getByRole("button", { name: "Tải giọng cho cả bài" }).click();
   await expect(page.getByText(/Đã tải 4 câu/)).toBeVisible();
@@ -736,20 +802,19 @@ test("voice store: saves spoken sentences, prefetches a lesson, stops at the quo
   await expect(page.getByText(/đã được lưu sẵn/)).toBeVisible();
 
   // the voice store goes into a zip and back
+  await gotoTab(page, "Cài đặt");
   await page.getByLabel("Kèm giọng đám mây đã lưu").check();
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Xuất bài và tiến độ" }).click()]);
   const zipPath = testInfo.outputPath("voice.zip");
   await download.saveAs(zipPath);
   expect(readFileSync(zipPath).includes(Buffer.from("audio/voice/00001.mp3"))).toBe(true);
 
-  await gotoTab(page, "Cài đặt");
+  await openAdvanced(page);
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Xóa bộ nhớ giọng" }).click();
   await expect(page.getByTestId("voice-store")).toContainText("Đã lưu 0 câu", { timeout: 10_000 });
-  await gotoTab(page, "Thư viện");
   await page.getByTestId("import-file").setInputFiles(zipPath);
   await expect(page.getByRole("status").filter({ hasText: /câu giọng đám mây/ })).toBeVisible();
-  await gotoTab(page, "Cài đặt");
   await expect(page.getByTestId("voice-store")).toContainText(/Đã lưu [1-9]\d* câu/, { timeout: 10_000 });
 });
 
@@ -767,7 +832,8 @@ test("speaking mode scores a wrong answer, shows what was heard, saves stats, an
   await speakingSetup(page, ["see yo"]);
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
-  await page.getByLabel("Hệ số nghỉ").fill("0.5");
+  await setPauseScale(page, "0.5");
+  await openAdvanced(page);
   await page.getByLabel("Bật chế độ nói").check();
   await expect(page.getByLabel("Bật chế độ nói")).toBeChecked();
   await createLesson(page, "Say", "See you soon. | Hẹn gặp lại.");
@@ -780,9 +846,9 @@ test("speaking mode scores a wrong answer, shows what was heard, saves stats, an
   await expect(feedback).toContainText("Máy nghe: “see yo”");
   await expect(feedback.locator(".speaking-words .miss")).toHaveCount(2);
   await expect(feedback.locator(".speaking-words .ok")).toHaveCount(1);
-  await expect(page.getByTestId("speaking-summary")).toContainText("0/1");
   await expect(feedback).toContainText("Tốt nhất 33% · 1 lần thử");
-  await feedback.getByRole("button", { name: "Đánh dấu khó" }).click();
+  await sheet(page).getByTestId("self-grade").getByRole("button", { name: "Chưa ổn", exact: true }).click();
+  await expect(page.getByTestId("speaking-summary")).toContainText("0/1");
   await expect(feedback.getByRole("button", { name: "Đánh dấu khó" })).toHaveCount(0);
 
   await page.reload();
@@ -794,12 +860,14 @@ test("speaking mode counts only heard answers in the lesson summary", async ({ p
   await speakingSetup(page, ["good morning", "see you soon", ""]);
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
-  await page.getByLabel("Hệ số nghỉ").fill("0.1");
+  await setPauseScale(page, "0.1");
+  await openAdvanced(page);
   await page.getByLabel("Bật chế độ nói").check();
   await createLesson(page, "Trio", "Good morning. | Chào buổi sáng.\nSee you soon. | Hẹn gặp lại.\nHave a nice day. | Chúc ngày tốt lành.");
   await save(page).click();
   await gotoTab(page, "Thư viện");
   await page.getByTestId("lesson-Trio").getByRole("button", { name: /Phát cả bài/ }).click();
+  await gradeOk(page, 3);
   await expect(page.getByTestId("speaking-summary")).toContainText("Bạn nói đúng 2/2 câu", { timeout: 30_000 });
   await expect(page.getByTestId("speaking-feedback")).toContainText("Tốt nhất 100% · 1 lần thử");
 });
@@ -808,6 +876,7 @@ test("speaking mode needs consent without on-device recognition, asks for the mi
   await speakingSetup(page, [], "unavailable");
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
+  await openAdvanced(page);
   await expect(page.getByLabel("Bật chế độ nói")).toBeDisabled();
   await page.getByLabel(/Tôi đồng ý để trình duyệt gửi âm thanh/).check();
   await expect(page.getByLabel("Bật chế độ nói")).toBeEnabled();
@@ -833,7 +902,7 @@ test("offline: tabs still switch, lessons still load and play", async ({ page, c
   await stubBrowser(page);
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
-  await page.getByLabel("Hệ số nghỉ").fill("0.1");
+  await setPauseScale(page, "0.1");
   await createLesson(page, "Offline", "One. | Một.");
   await save(page).click();
   // wait until the service worker controls the page and has finished its offline copy
@@ -848,7 +917,7 @@ test("offline: tabs still switch, lessons still load and play", async ({ page, c
   await page.reload();
   await expect(page.getByRole("heading", { level: 1, name: "Học" })).toBeVisible();
   await expect(page.getByText(/Đang ngoại tuyến/)).toBeVisible();
-  for (const [tab, heading] of [["Thư viện", "Thư viện"], ["Cài đặt", "Cài đặt"], ["Nhập", "Nhập bài"], ["Học", "Học"], ["Thư viện", "Thư viện"]] as const) {
+  for (const [tab, heading] of [["Thư viện", "Thư viện"], ["Cài đặt", "Cài đặt"], ["Nhập", "Thêm bài"], ["Học", "Học"], ["Thư viện", "Thư viện"]] as const) {
     await gotoTab(page, tab);
     await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
   }
@@ -927,17 +996,29 @@ test("a phone without a Worker plays stored voice from a zip, even offline, with
   await fakeWorker(page, desktopCalls);
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
+  await openAdvanced(page);
   await page.getByLabel("Địa chỉ Worker").fill("https://voice.test");
   await page.getByLabel("App key").fill("secret-key");
   await page.getByLabel("Bật giọng đám mây").check();
   await page.getByLabel("Giọng tiếng Anh").selectOption({ label: "Luna (đám mây) (en-US)" });
-  await page.getByLabel("Hệ số nghỉ").fill("0.1");
+  await setPauseScale(page, "0.1");
   await createLesson(page, "Trip", "Good morning. | Chào buổi sáng.\nSee you soon. | Hẹn gặp lại.");
   await save(page).click();
+  // the draft preview may have cached the sentences already; clear the store for a clean count
+  await gotoTab(page, "Cài đặt");
+  await openAdvanced(page);
+  await expect(page.getByTestId("voice-store")).toContainText(/Đã lưu \d+ câu/, { timeout: 10_000 });
+  if (!(await page.getByTestId("voice-store").innerText()).includes("Đã lưu 0 câu")) {
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.getByRole("button", { name: "Xóa bộ nhớ giọng" }).click();
+    await expect(page.getByTestId("voice-store")).toContainText("Đã lưu 0 câu", { timeout: 10_000 });
+  }
+  desktopCalls.length = 0;
   await gotoTab(page, "Thư viện");
   await page.getByTestId("lesson-Trip").getByRole("button", { name: "Tải giọng cho cả bài" }).click();
   await expect(page.getByText(/Đã tải 2 câu/)).toBeVisible();
   expect(desktopCalls).toEqual(["luna", "luna"]);
+  await gotoTab(page, "Cài đặt");
   await page.getByLabel("Kèm giọng đám mây đã lưu").check();
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Xuất bài và tiến độ" }).click()]);
   const zipPath = testInfo.outputPath("trip.zip");
@@ -950,19 +1031,21 @@ test("a phone without a Worker plays stored voice from a zip, even offline, with
   await stubAudioLog(mobile);
   const phoneCalls: string[] = [];
   await fakeWorker(phone, phoneCalls);
-  await mobile.goto("/my-lessons");
+  await mobile.goto("/settings");
   await mobile.waitForLoadState("networkidle");
   await mobile.getByTestId("import-file").setInputFiles(zipPath);
   await expect(mobile.getByText(/Kèm 0 bản ghi và 2 câu giọng đám mây/)).toBeVisible();
 
-  await gotoTab(mobile, "Cài đặt");
-  await expect(mobile.getByLabel("Giọng tiếng Anh")).toHaveValue("cloud:luna");
+  await mobile.goto("/settings");
+  await mobile.waitForLoadState("networkidle");
+  await expect(mobile.getByLabel("Giọng tiếng Anh")).toHaveValue("cloud:luna", { timeout: 10_000 });
   await expect(mobile.getByLabel("Bật giọng đám mây")).not.toBeChecked();
-  await mobile.getByLabel("Hệ số nghỉ").fill("0.1");
+  await setPauseScale(mobile, "0.1");
 
   await phone.setOffline(true);
   await gotoTab(mobile, "Thư viện");
   await mobile.getByTestId("lesson-Trip").getByRole("button", { name: /Phát cả bài/ }).click();
+  await gradeOk(mobile, 2);
   await expect(mobile.getByRole("dialog").getByText("đã hoàn thành")).toBeVisible({ timeout: 15_000 });
   // 2 sentences x 2 English repeats, all from stored clips; the browser voice only spoke Vietnamese
   expect(await mobile.evaluate(() => (window as unknown as { __audioPlays: number }).__audioPlays)).toBe(4);
@@ -983,6 +1066,7 @@ test("the Worker moves to a phone through a QR link, after asking, and the secre
   await stubBrowser(page);
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
+  await openAdvanced(page);
   await page.getByRole("button", { name: "Chuyển sang điện thoại bằng mã QR" }).click();
   await expect(page.getByText(/Nhập địa chỉ Worker và app key trước/)).toBeVisible();
   await page.getByLabel("Địa chỉ Worker").fill("https://voice.test");
@@ -1018,20 +1102,26 @@ test("the Worker moves to a phone through a QR link, after asking, and the secre
 });
 
 async function markDifficult(page: Page, title: string, count: number) {
-  const card = page.getByTestId(`lesson-${title}`);
-  await card.getByRole("button", { name: "Sửa", exact: true }).click();
-  for (let index = 0; index < count; index += 1) await card.getByLabel("Đánh dấu câu khó", { exact: true }).first().click();
-  await card.getByRole("button", { name: "Xong" }).click();
+  await page.evaluate(({ t, n }) => {
+    const key = "pimsleur.custom-lessons.v1";
+    const store = JSON.parse(localStorage.getItem(key) ?? "{}") as { lessons: { title: string; pairs: { difficult: boolean }[] }[] };
+    const lesson = store.lessons.find((item) => item.title === t);
+    if (lesson) lesson.pairs.forEach((pair, index) => { if (index < n) pair.difficult = true; });
+    localStorage.setItem(key, JSON.stringify(store));
+  }, { t: title, n: count });
+  await page.reload();
+  await gotoTab(page, "Thư viện");
 }
 
 const storedPairs = (page: Page) =>
-  page.evaluate(() => (JSON.parse(localStorage.getItem("pimsleur.custom-lessons.v1") ?? "{}") as { lessons: { pairs: { english: string; review?: { step: number; due: number }; stats?: { attempts: number } }[] }[] }).lessons.flatMap((lesson) => lesson.pairs));
+  page.evaluate(() => (JSON.parse(localStorage.getItem("pimsleur.custom-lessons.v1") ?? "{}") as { lessons: { sample?: boolean; pairs: { english: string; review?: { step: number; due: number }; stats?: { attempts: number } }[] }[] }).lessons.filter((lesson) => !lesson.sample).flatMap((lesson) => lesson.pairs));
 
 test("practice with speaking mode: retries, model answer, schedule, and the queue comes back when due", async ({ page }) => {
   // first sentence: wrong, then right; second: wrong three times
   await speakingSetup(page, ["good evening", "good morning", "see", "see me", "you soon see"]);
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
+  await openAdvanced(page);
   await page.getByLabel("Bật chế độ nói").check();
   await createLesson(page, "Daily", "Good morning. | Chào buổi sáng.\nSee you soon. | Hẹn gặp lại.\nThank you. | Cảm ơn.");
   await save(page).click();
@@ -1040,8 +1130,10 @@ test("practice with speaking mode: retries, model answer, schedule, and the queu
   await expect(page.getByText("Câu khó 2")).toBeVisible();
 
   await gotoTab(page, "Học");
-  await expect(page.getByTestId("review-count")).toHaveText("Hôm nay ôn 2 câu");
-  await page.getByRole("button", { name: "Bắt đầu ôn" }).click();
+  await expect(page.getByTestId("hard-count")).toHaveText("Ôn 2 câu khó");
+  await gotoTab(page, "Cài đặt");
+  await openAdvanced(page);
+  await page.getByRole("button", { name: "Bắt đầu ôn tập" }).click();
   const session = page.getByRole("dialog", { name: "Ôn tập" });
   await expect(session.getByText("Chào buổi sáng.")).toBeVisible();
   await expect(session.getByTestId("practice-feedback")).toContainText("✓ Máy nghe đúng", { timeout: 15_000 });
@@ -1061,13 +1153,15 @@ test("practice with speaking mode: retries, model answer, schedule, and the queu
   expect(pairs[2].review).toBeUndefined();
 
   await session.getByRole("button", { name: "Xong" }).click();
-  await expect(page.getByTestId("review-count")).toHaveText("Không có câu nào cần ôn hôm nay");
-  await expect(page.getByRole("button", { name: "Bắt đầu ôn" })).toBeDisabled();
+  await gotoTab(page, "Học");
+  await expect(page.getByTestId("hard-count")).toHaveText("Ôn 2 câu khó");
 
-  // two days later both are due again
   await page.clock.setFixedTime(now + 2 * 24 * 3600_000);
   await page.reload();
-  await expect(page.getByTestId("review-count")).toHaveText("Hôm nay ôn 2 câu");
+  await gotoTab(page, "Cài đặt");
+  await openAdvanced(page);
+  await page.getByRole("button", { name: "Bắt đầu ôn tập" }).click();
+  await expect(page.getByRole("dialog", { name: "Ôn tập" }).getByText("Chào buổi sáng.")).toBeVisible();
 });
 
 test("practice without speaking mode: reveal, hear the model, and grade yourself", async ({ page }) => {
@@ -1079,8 +1173,10 @@ test("practice without speaking mode: reveal, hear the model, and grade yourself
   await gotoTab(page, "Thư viện");
   await markDifficult(page, "Self", 2);
   await gotoTab(page, "Học");
-  await expect(page.getByTestId("review-count")).toHaveText("Hôm nay ôn 2 câu");
-  await page.getByRole("button", { name: "Bắt đầu ôn" }).click();
+  await expect(page.getByTestId("hard-count")).toHaveText("Ôn 2 câu khó");
+  await gotoTab(page, "Cài đặt");
+  await openAdvanced(page);
+  await page.getByRole("button", { name: "Bắt đầu ôn tập" }).click();
   const session = page.getByRole("dialog", { name: "Ôn tập" });
 
   await expect(session.getByText("Chúc ngủ ngon.")).toBeVisible();
@@ -1088,11 +1184,11 @@ test("practice without speaking mode: reveal, hear the model, and grade yourself
   await session.getByRole("button", { name: "Xem đáp án" }).click();
   await expect(session.getByText("Good night.")).toBeVisible();
   await expect.poll(async () => (await spoken(page)).includes("en-US:Good night.")).toBe(true);
-  await session.getByRole("button", { name: "Nhớ", exact: true }).click();
+  await session.getByRole("button", { name: "Ổn", exact: true }).click();
 
   await expect(session.getByText("Chào mừng.")).toBeVisible();
   await session.getByRole("button", { name: "Xem đáp án" }).click();
-  await session.getByRole("button", { name: "Chưa nhớ" }).click();
+  await session.getByRole("button", { name: "Chưa ổn" }).click();
   await expect(session.getByTestId("practice-summary")).toHaveText("Đã ôn 2 câu · đúng 1");
   const pairs = await storedPairs(page);
   expect(pairs.map((pair) => pair.review?.step)).toEqual([0, 0]);
@@ -1100,14 +1196,21 @@ test("practice without speaking mode: reveal, hear the model, and grade yourself
 
   // marking a scheduled sentence difficult again puts it straight back in the queue
   await session.getByRole("button", { name: "Xong" }).click();
-  await expect(page.getByTestId("review-count")).toHaveText("Không có câu nào cần ôn hôm nay");
-  await gotoTab(page, "Thư viện");
-  const card = page.getByTestId("lesson-Self");
-  await card.getByRole("button", { name: "Sửa", exact: true }).click();
-  await card.getByLabel("Bỏ đánh dấu câu khó").first().click();
-  await card.getByLabel("Đánh dấu câu khó", { exact: true }).first().click();
-  await gotoTab(page, "Học");
-  await expect(page.getByTestId("review-count")).toHaveText("Hôm nay ôn 1 câu");
+  await page.evaluate(() => {
+    const key = "pimsleur.custom-lessons.v1";
+    const store = JSON.parse(localStorage.getItem(key) ?? "{}") as { lessons: { title: string; pairs: { difficult: boolean; review?: unknown }[] }[] };
+    const lesson = store.lessons.find((item) => item.title === "Self");
+    if (lesson) {
+      lesson.pairs[0].difficult = true;
+      delete lesson.pairs[0].review;
+    }
+    localStorage.setItem(key, JSON.stringify(store));
+  });
+  await page.reload();
+  await gotoTab(page, "Cài đặt");
+  await openAdvanced(page);
+  await page.getByRole("button", { name: "Bắt đầu ôn tập" }).click();
+  await expect(page.getByRole("dialog", { name: "Ôn tập" }).getByText("Chúc ngủ ngon.")).toBeVisible();
 });
 
 type FeedState = { items: object[]; etag: string; status: number; requests: { auth: string; ifNoneMatch: string | null }[] };
@@ -1155,11 +1258,13 @@ test("feed: add a source from a link, import lessons by choice, never twice, and
   await page.goto("/");
   page.once("dialog", (dialog) => dialog.accept());
   await page.goto(`/settings#feed=${fragment}`);
+  await openAdvanced(page);
   await expect(page.getByTestId("feed-setting")).toContainText("feed.test");
   expect(await page.evaluate(() => window.location.href)).not.toContain("feed-token");
 
-  // the library lists the lessons that are valid, newest source data, and sends the token
-  await gotoTab(page, "Thư viện");
+  // Thêm bài → Cách khác lists the lessons that are valid, newest source data, and sends the token
+  await gotoTab(page, "Nhập");
+  await openMoreWays(page);
   await expect(page.getByTestId("feed-item-job-1")).toBeVisible();
   await expect(page.getByTestId("feed-item-job-2")).toBeVisible();
   await expect(page.getByTestId("feed-item-bad")).toHaveCount(0);
@@ -1167,7 +1272,9 @@ test("feed: add a source from a link, import lessons by choice, never twice, and
 
   // importing one makes an ordinary lesson with its sentence pairs
   await page.getByTestId("feed-item-job-1").getByRole("button", { name: "Thêm vào thư viện" }).click();
-  await expect(page.getByText("Bài đã lưu 1")).toBeVisible();
+  await expect(page.getByTestId("feed-item-job-1")).toHaveCount(0);
+  await gotoTab(page, "Thư viện");
+  await expect(page.getByText("Bài 2")).toBeVisible();
   const lesson = page.getByTestId("lesson-Meta launches an AI helper");
   await lesson.getByRole("button", { name: "Sửa", exact: true }).click();
   await expect(lesson.getByLabel("Sửa câu Việt 2")).toHaveValue("Nó có thể quản lý email.");
@@ -1176,6 +1283,8 @@ test("feed: add a source from a link, import lessons by choice, never twice, and
   // deleting the lesson does not bring the feed item back, even after a refresh
   page.once("dialog", (dialog) => dialog.accept());
   await lesson.getByRole("button", { name: "Xóa bài" }).click();
+  await gotoTab(page, "Nhập");
+  await openMoreWays(page);
   await page.getByRole("button", { name: "Làm mới" }).click();
   await expect.poll(() => state.requests.length).toBeGreaterThan(1);
   await expect(page.getByTestId("feed-item-job-1")).toHaveCount(0);
@@ -1190,8 +1299,11 @@ test("feed: add a source from a link, import lessons by choice, never twice, and
 
   // import all
   await page.getByRole("button", { name: /Thêm tất cả \(2\)/ }).click();
-  await expect(page.getByText("Bài đã lưu 2")).toBeVisible();
   await expect(page.getByText(/Bạn đã thêm hết/)).toBeVisible();
+  await gotoTab(page, "Thư viện");
+  await expect(page.getByText("Bài 3")).toBeVisible();
+  await gotoTab(page, "Nhập");
+  await openMoreWays(page);
 
   // offline: cached state stays, with a calm message and no error page
   await context.setOffline(true);
@@ -1216,20 +1328,28 @@ test("feed: imported lessons keep their source in a backup, so a restore does no
   const fragment = Buffer.from(JSON.stringify({ u: "https://feed.test", t: "feed-token" })).toString("base64url");
   page.once("dialog", (dialog) => dialog.accept());
   await page.goto(`/settings#feed=${fragment}`);
-  await gotoTab(page, "Thư viện");
+  await gotoTab(page, "Nhập");
+  await openMoreWays(page);
   await page.getByTestId("feed-item-job-9").getByRole("button", { name: "Thêm vào thư viện" }).click();
+  await gotoTab(page, "Cài đặt");
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Xuất bài và tiến độ" }).click()]);
   const backup = testInfo.outputPath("feed-backup.json");
   await download.saveAs(backup);
-  expect(JSON.parse(readFileSync(backup, "utf8")).lessons[0].source).toEqual({ feed: "feed:feed.test", item: "job-9" });
+  const restored = JSON.parse(readFileSync(backup, "utf8")) as { lessons: { source?: unknown }[] };
+  expect(restored.lessons.find((lesson) => lesson.source)?.source).toEqual({ feed: "feed:feed.test", item: "job-9" });
 
   // a fresh browser that has the source but not the imported list: the restored lesson hides the item
   await page.evaluate(() => localStorage.removeItem("kwankii.feeds.imported.v1"));
   await page.evaluate(() => localStorage.removeItem("pimsleur.custom-lessons.v1"));
   await page.reload();
+  await gotoTab(page, "Nhập");
+  await openMoreWays(page);
   await expect(page.getByTestId("feed-item-job-9")).toBeVisible();
+  await gotoTab(page, "Cài đặt");
   await page.getByTestId("import-file").setInputFiles(backup);
-  await expect(page.getByText("Bài đã lưu 1")).toBeVisible();
+  await expect(page.getByText(/Đã nhập 2 bài/)).toBeVisible();
+  await gotoTab(page, "Nhập");
+  await openMoreWays(page);
   await expect(page.getByTestId("feed-item-job-9")).toHaveCount(0);
 });
 
@@ -1266,7 +1386,7 @@ test("the screen stays on while a lesson plays, is let go afterwards, comes back
   await stubWakeLock(page);
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
-  await page.getByLabel("Hệ số nghỉ").fill("1");
+  await setPauseScale(page, "1");
   await createLesson(page, "Awake", "One. | Một.\nTwo. | Hai.\nThree. | Ba.");
   await save(page).click();
   expect(await lockState(page)).toEqual([]);
@@ -1290,6 +1410,7 @@ test("the screen stays on while a lesson plays, is let go afterwards, comes back
   // turned off in Settings: no new lock
   await page.getByRole("dialog").getByRole("button", { name: "Đóng" }).click();
   await gotoTab(page, "Cài đặt");
+  await openAdvanced(page);
   await page.getByLabel("Giữ màn hình sáng khi đang học").uncheck();
   await gotoTab(page, "Thư viện");
   await page.getByTestId("lesson-Awake").getByRole("button", { name: /Tiếp tục|Phát cả bài|Học lại/ }).click();
@@ -1306,13 +1427,15 @@ test("the screen stays on during practice and recording, sharing one lock", asyn
   await save(page).click();
   await gotoTab(page, "Thư viện");
   await markDifficult(page, "Hold", 1);
-  await gotoTab(page, "Học");
-  await page.getByRole("button", { name: "Bắt đầu ôn" }).click();
+  await gotoTab(page, "Cài đặt");
+  await openAdvanced(page);
+  await page.getByRole("button", { name: "Bắt đầu ôn tập" }).click();
   await expect.poll(() => lockState(page)).toEqual(["held"]);
   await page.getByRole("dialog", { name: "Ôn tập" }).getByRole("button", { name: "Đóng ôn tập" }).click();
   await expect.poll(() => lockState(page)).toEqual(["released"]);
 
   await gotoTab(page, "Nhập");
+  await openMoreWays(page);
   await page.getByRole("button", { name: "Ghi âm từ tab" }).click();
   await expect.poll(() => lockState(page)).toEqual(["released", "held"]);
   await page.getByRole("button", { name: /^Dừng/ }).click();
@@ -1343,6 +1466,7 @@ async function fakeReviewWorker(page: Page, state: ReviewState) {
 async function turnOnCloud(page: Page) {
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
+  await openAdvanced(page);
   await page.getByLabel("Địa chỉ Worker").fill("https://voice.test");
   await page.getByLabel("App key").fill("secret-key");
   await page.getByLabel("Bật giọng đám mây").check();
@@ -1352,9 +1476,9 @@ test("pasting the Discord lesson is split and cleaned by rules alone, with no AI
   await stubBrowser(page, { translator: false });
   await page.goto("/import");
   await page.waitForLoadState("networkidle");
-  await page.locator("#lesson-title").fill("Breakfast");
   await page.getByLabel("Câu cần học").fill(DISCORD_PASTE);
-  await page.getByRole("button", { name: /Xem và kiểm tra câu/ }).click();
+  await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
+  await page.locator("#lesson-title").fill("Breakfast");
 
   await expect(page.getByTestId("clean-note")).toContainText("tách 10 dòng");
   await expect(page.getByTestId("clean-note")).toContainText("bỏ 1 dòng tiêu đề");
@@ -1447,11 +1571,12 @@ test("AI review explains each way it can fail, and turns the button off when the
 
   // turn the cloud voice off: the button is gone
   await gotoTab(page, "Cài đặt");
+  await openAdvanced(page);
   await page.getByLabel("Bật giọng đám mây").uncheck();
   await gotoTab(page, "Nhập");
-  await page.locator("#lesson-title").fill("Again");
   await page.getByLabel("Câu cần học").fill("Good morning. | Chào buổi sáng.");
-  await page.getByRole("button", { name: /Xem và kiểm tra câu/ }).click();
+  await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
+  await page.locator("#lesson-title").fill("Again");
   await expect(page.getByRole("button", { name: "Nhờ AI kiểm tra" })).toHaveCount(0);
 });
 

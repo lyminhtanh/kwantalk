@@ -1,23 +1,12 @@
 "use client";
 
-import { ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { deleteAudio, getAudio } from "@/lib/audio-store";
 import { prefetchSentences, readCloudConfig } from "@/lib/speech";
 import { playSourceAudio, stopSourceAudio } from "@/lib/source-audio";
-import { buildBackup, importBackup as readBackup } from "@/lib/backup";
 import { Lesson } from "@/lib/lessons";
 import { withDifficult } from "@/lib/review";
 import { useLessons } from "../providers";
-import { FeedSection } from "./feed-section";
-
-function downloadBlob(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
-}
 
 function LessonCard({ lesson }: { lesson: Lesson }) {
   const { patchLesson, removePair, deleteLesson, playing, openLesson, playLesson, stopPlayback, playOne } = useLessons();
@@ -127,10 +116,6 @@ function LessonCard({ lesson }: { lesson: Lesson }) {
     }));
   }
 
-  function toggleDifficult(pairId: string) {
-    patchLesson(lesson.id, (item) => ({ ...item, pairs: item.pairs.map((pair) => (pair.id === pairId ? withDifficult(pair, !pair.difficult) : pair)) }));
-  }
-
   return (
     <article className="card" data-testid={`lesson-${lesson.title}`}>
       <div className="card-row">
@@ -166,10 +151,9 @@ function LessonCard({ lesson }: { lesson: Lesson }) {
               </div>
               <div className="pair-tools">
                 {hasAudio && pair.clip && <button onClick={() => void playSource(pair.clip)} aria-label={`Nghe câu gốc ${index + 1} (xấp xỉ)`} title="Nghe câu gốc (xấp xỉ)">🎧</button>}
-                <button onClick={() => playOne(lesson, index)} disabled={!pair.english.trim() || !pair.vietnamese.trim()} aria-label={`Luyện câu ${index + 1}`}>▶</button>
+                <button onClick={() => playOne(lesson, index)} disabled={!pair.english.trim()} aria-label={`Luyện câu ${index + 1}`}>▶</button>
                 <button onClick={() => movePair(index, -1)} disabled={index === 0} aria-label="Chuyển lên">↑</button>
                 <button onClick={() => movePair(index, 1)} disabled={index === lesson.pairs.length - 1} aria-label="Chuyển xuống">↓</button>
-                <button className={pair.difficult ? "on" : ""} aria-pressed={pair.difficult} onClick={() => toggleDifficult(pair.id)} aria-label={pair.difficult ? "Bỏ đánh dấu câu khó" : "Đánh dấu câu khó"}>{pair.difficult ? "★" : "☆"}</button>
                 <button onClick={() => removePair(lesson.id, pair.id)} aria-label="Xóa câu">×</button>
               </div>
             </div>
@@ -182,85 +166,42 @@ function LessonCard({ lesson }: { lesson: Lesson }) {
 }
 
 export default function LibraryPage() {
-  const { store, setStore, setNotice, playing, playDifficult, stopPlayback, patchLesson, voices, setVoice } = useLessons();
-  const importRef = useRef<HTMLInputElement>(null);
-  const [withRecordings, setWithRecordings] = useState(false);
-  const [withVoice, setWithVoice] = useState(false);
-  const [exporting, setExporting] = useState(false);
+  const { store, playing, playDifficult, playOne, stopPlayback, patchLesson } = useLessons();
   const difficult = useMemo(
     () => store.lessons.flatMap((lesson) => lesson.pairs.filter((pair) => pair.difficult).map((pair) => ({ lesson, pair }))),
     [store.lessons],
   );
 
-  async function exportBackup() {
-    setExporting(true);
-    try {
-      const { blob, filename } = await buildBackup(store, { recordings: withRecordings, voice: withVoice, voices });
-      downloadBlob(blob, filename);
-    } catch (error) {
-      console.error("Could not build the backup", error);
-      setNotice("Không tạo được file sao lưu.");
-    } finally {
-      setExporting(false);
-    }
-  }
-
-  async function importBackup(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    try {
-      const { store: merged, summary } = await readBackup(file, store);
-      setStore(() => merged);
-      // Take the other device's voice choice only where this device has none.
-      for (const [lang, voiceId] of Object.entries(summary.voices)) if (!voices[lang]) setVoice(lang, voiceId);
-      const audio = summary.recordings || summary.voice ? ` Kèm ${summary.recordings} bản ghi và ${summary.voice} câu giọng đám mây.` : "";
-      const skipped = summary.skippedRecordings ? ` Bỏ ${summary.skippedRecordings} bản ghi vì bộ nhớ âm thanh đã đầy.` : "";
-      setNotice(`Đã nhập ${summary.lessons} bài. Bài trùng tên hoặc ID được giữ riêng.${audio}${skipped}`);
-    } catch (error) {
-      console.error("Could not import lesson backup", error);
-      setNotice("File sao lưu không hợp lệ. Không có bài nào được nhập.");
-    } finally {
-      event.target.value = "";
-    }
-  }
-
   return (
     <>
       <h1 className="page-title">Thư viện</h1>
-      <FeedSection />
 
-      <div className="section-head"><h2>Bài đã lưu <span className="muted">{store.lessons.length}</span></h2></div>
-      <div className="card-actions" style={{ marginTop: 0, marginBottom: 14 }}>
-        <button className="btn" onClick={() => importRef.current?.click()}>Nhập bản sao lưu</button>
-        <button className="btn" disabled={!store.lessons.length || exporting} onClick={() => void exportBackup()}>Xuất bài và tiến độ</button>
-        <input ref={importRef} data-testid="import-file" className="visually-hidden" type="file" accept="application/json,.json,application/zip,.zip" onChange={importBackup} />
-      </div>
-
-      <div className="backup-options">
-        <label><input type="checkbox" checked={withRecordings} onChange={(event) => setWithRecordings(event.target.checked)} /> Kèm bản ghi âm của các bài</label>
-        <label><input type="checkbox" checked={withVoice} onChange={(event) => setWithVoice(event.target.checked)} /> Kèm giọng đám mây đã lưu</label>
-        <p className="hint">{withRecordings || withVoice ? "File sẽ là .zip và có thể rất nặng. Bản ghi có thể có bản quyền, chỉ dùng để sao lưu cho chính bạn." : "Chỉ xuất chữ và tiến độ (.json). Chọn ô trên để kèm âm thanh (.zip)."} Nhập được cả .json lẫn .zip.</p>
-      </div>
+      <div className="section-head"><h2>Bài <span className="muted">{store.lessons.length}</span></h2></div>
 
       {store.lessons.length === 0
-        ? <div className="card empty">Chưa có bài riêng. Vào tab Nhập để tạo bài đầu tiên.</div>
+        ? <div className="card empty">Chưa có bài nào. Bấm ＋ Thêm bài ở trên để tạo bài đầu tiên.</div>
         : store.lessons.map((lesson) => <LessonCard key={lesson.id} lesson={lesson} />)}
 
-      <div className="section-head">
-        <h2>Câu khó <span className="muted">{difficult.length}</span></h2>
-        {difficult.length > 0 && (playing?.kind === "difficult"
-          ? <button className="btn" onClick={stopPlayback}>Dừng</button>
-          : <button className="btn" onClick={playDifficult}>Phát câu khó</button>)}
-      </div>
-      {difficult.length === 0
-        ? <p className="section-sub">Đánh dấu câu bằng ☆ để gom chúng vào đây.</p>
-        : difficult.map(({ lesson, pair }) => (
-          <div className="hard-item" key={pair.id}>
-            <span aria-hidden="true">★</span>
-            <div style={{ flex: 1 }}><strong>{pair.english}</strong><p>{pair.vietnamese}</p><small>{lesson.title}</small></div>
-            <button className="btn" onClick={() => patchLesson(lesson.id, (item) => ({ ...item, pairs: item.pairs.map((value) => (value.id === pair.id ? withDifficult(value, false) : value)) }))}>Bỏ dấu</button>
+      {difficult.length > 0 && (
+        <>
+          <div className="section-head">
+            <h2>Câu khó <span className="muted">{difficult.length}</span></h2>
+            {playing?.kind === "difficult"
+              ? <button type="button" className="btn" onClick={stopPlayback}>Dừng</button>
+              : <button type="button" className="btn" onClick={playDifficult}>Phát câu khó</button>}
           </div>
-        ))}
+          {difficult.map(({ lesson, pair }) => {
+            const pairIndex = lesson.pairs.findIndex((value) => value.id === pair.id);
+            return (
+              <div className="hard-item" key={pair.id}>
+                <button type="button" className="btn" aria-label={`Luyện câu: ${pair.english}`} onClick={() => playOne(lesson, pairIndex)}>▶</button>
+                <div style={{ flex: 1 }}><strong>{pair.english}</strong><p>{pair.vietnamese.trim() || "Chưa có bản dịch"}</p><small>{lesson.title}</small></div>
+                <button type="button" className="btn" onClick={() => patchLesson(lesson.id, (item) => ({ ...item, pairs: item.pairs.map((value) => (value.id === pair.id ? withDifficult(value, false) : value)) }))}>Đã ổn</button>
+              </div>
+            );
+          })}
+        </>
+      )}
     </>
   );
 }

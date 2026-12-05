@@ -40,7 +40,7 @@ function Body({ text }: { text: string }) {
 }
 
 /** Floating help chat. Answers come from the bundled guide pages. The "Cài Cloudflare" flow can also save settings on this device, but only after the learner taps a button on its card. */
-export function GuideChat() {
+export function GuideChat({ inline = false }: { inline?: boolean } = {}) {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
@@ -227,9 +227,11 @@ export function GuideChat() {
 
   return (
     <>
-      {!open && <button className="guide-fab" aria-label="Mở trợ lý hướng dẫn" onClick={() => setOpen(true)}>?</button>}
+      {!open && (inline
+        ? <button type="button" className="btn" onClick={() => setOpen(true)}>Hỏi trợ lý</button>
+        : <button className="guide-fab" aria-label="Mở trợ lý hướng dẫn" onClick={() => setOpen(true)}>?</button>)}
       {open && (
-        <section className="guide-panel" role="dialog" aria-label="Trợ lý hướng dẫn">
+        <section className={inline ? "guide-panel guide-inline" : "guide-panel"} role="dialog" aria-label="Trợ lý hướng dẫn">
           <div className="guide-head">
             <strong>Trợ lý hướng dẫn</strong>
             <button className="icon-btn" aria-label="Đóng trợ lý" onClick={() => setOpen(false)}>⌄</button>

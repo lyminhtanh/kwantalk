@@ -2,6 +2,42 @@
 
 This context describes lessons that learners create and study in the app.
 
+## Core practice language
+
+**Bài**:
+An ordered set of Câu for practice. A Bài without Vietnamese translations is valid.
+_Avoid_: Bài nghe thử (for the built-in sample), Nhập bài
+
+**Câu**:
+One English sentence in a Bài, optionally with a Vietnamese translation.
+
+**Khoảng nói**:
+The silent interval after a Câu is read, in which the learner repeats it.
+_Avoid_: Hệ số nghỉ, Quãng nghỉ
+
+**Tự đánh giá**:
+The learner's own judgment, after repeating a Câu in its Khoảng nói, that the Câu was ổn or chưa ổn.
+_Avoid_: System score, speaking-check score
+
+**Câu khó**:
+A Câu the learner has self-graded as chưa ổn.
+_Avoid_: Starred sentence, manually marked sentence
+
+**Thêm bài**:
+The learner bringing their own English content into Kwankii.
+_Avoid_: Nhập bài
+
+**Thư viện**:
+Where every Bài lives, together with the list of Câu khó.
+
+**Bài mẫu**:
+A built-in Bài for a newcomer to learn the practice loop. It is an ordinary Bài in the Thư viện.
+_Avoid_: Bài nghe thử
+
+**Lượt luyện**:
+One full pass through a single Câu, from listening to Tự đánh giá. It runs in one of two orders: Vietnamese first (the default) or English first.
+_Avoid_: Practice session (a multi-sentence review run)
+
 ## Lessons
 
 **User-created lesson**:
@@ -12,9 +48,6 @@ An English sentence and its Vietnamese meaning, used together in practice.
 
 **Personal study data**:
 A learner's own lessons and progress, kept in their browser and optionally synced through their own Cloudflare Worker.
-
-**Difficult sentence**:
-A sentence the learner marks to practice again later.
 
 **Lesson draft**:
 A lesson being prepared that has not yet been saved to the learner's library.
@@ -98,8 +131,6 @@ When a sentence should next be reviewed, moved further away by correct answers a
 **Practice session**:
 A short run through up to ten sentences from the review queue, answering each one before hearing the model.
 
-**Self-grade**:
-The learner's own "remembered" or "not remembered" answer, used in a practice session when speaking mode is off.
 
 ## Feeds
 

@@ -216,3 +216,10 @@ label.btn { display: inline-grid; align-items: center; cursor: pointer; }
 .guide-ai p { margin: 0; }
 .guide-ai .guide-note { margin-top: 6px; color: inherit; opacity: 0.75; }
 .btn.quiet { padding: 0 10px; border-color: transparent; background: none; color: var(--soft); }
+.topbar { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-bottom: 4px; }
+.guide-inline { position: static; margin: 12px 0 0; max-height: 70vh; }
+details.advanced { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 4px; }
+details.advanced > summary { cursor: pointer; padding: 10px 2px; font-size: 18px; font-weight: 500; }
+details.advanced[open] > summary { margin-bottom: 6px; }
+details.more-ways { margin-top: 14px; }
+details.more-ways > summary, details.tips > summary { cursor: pointer; padding: 8px 2px; font-size: 14px; }

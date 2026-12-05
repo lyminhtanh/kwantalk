@@ -99,10 +99,24 @@ async function seed(page: Page, opts: { worker?: boolean; directory?: boolean; l
   }, { worker: opts.worker ?? true, directory: opts.directory ?? true, lessons: opts.lessons ?? true, ids: { cloud: CLOUD_KEY, key: APP_KEY, directory: DIRECTORY, lessons: LESSONS_KEY, lessonId: LESSON_ID } });
 }
 
+async function stubNoRecognition(page: Page) {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "SpeechRecognition", { value: undefined, configurable: true, writable: true });
+    Object.defineProperty(window, "webkitSpeechRecognition", { value: undefined, configurable: true, writable: true });
+  });
+}
+
+async function openAssistant(page: Page) {
+  const box = page.locator("details.advanced");
+  if (!(await box.evaluate((el) => (el as HTMLDetailsElement).open))) await box.locator("summary").click();
+  await page.getByRole("button", { name: "Hỏi trợ lý", exact: true }).click();
+}
+
 async function openChat(page: Page) {
-  await page.goto("/");
+  await stubNoRecognition(page);
+  await page.goto("/settings");
   await page.waitForLoadState("networkidle");
-  await page.getByRole("button", { name: "Mở trợ lý hướng dẫn" }).click();
+  await openAssistant(page);
 }
 
 const card = (page: Page) => page.getByTestId("community-card");
@@ -237,11 +251,11 @@ test("searching by typing finds lessons, imports one as an ordinary lesson after
     localStorage.setItem(key, JSON.stringify(store));
   }, { key: LESSONS_KEY, id: "lesson-0001" });
   await page.reload();
-  await page.getByRole("button", { name: "Mở trợ lý hướng dẫn" }).click();
+  await openAssistant(page);
   await page.getByRole("button", { name: "Tìm bài cộng đồng" }).click();
   await expect(page.getByTestId("community-entry").nth(0).getByRole("button", { name: "Đã có trong Thư viện" })).toBeDisabled();
   await page.goto("/my-lessons");
-  await expect(page.getByRole("textbox", { name: "Tên bài" }).nth(2)).toHaveValue("Lesson 2 nhà hàng");
+  await expect(page.getByRole("textbox", { name: "Tên bài" }).nth(3)).toHaveValue("Lesson 2 nhà hàng");
 });
 
 test("a report asks for a reason, shows the contact address, sends once and hides the lesson from this learner", async ({ page }) => {
@@ -296,7 +310,7 @@ test("typed commands work inside the community flows, and the place in a publish
   await card(page).getByRole("button", { name: "At the restaurant (3 câu)" }).click();
   await expect(card(page)).toHaveAttribute("data-step", "confirm");
   await page.reload();
-  await page.getByRole("button", { name: "Mở trợ lý hướng dẫn" }).click();
+  await openAssistant(page);
   await expect(card(page)).toHaveAttribute("data-step", "confirm");
   await say(page, "quay lại");
   await expect(card(page)).toHaveAttribute("data-step", "pick");

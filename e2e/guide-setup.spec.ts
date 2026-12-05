@@ -22,10 +22,24 @@ async function quickRetries(page: Page) {
   await page.addInitScript(() => { (window as unknown as { __GUIDE_HEALTH_RETRY__: object }).__GUIDE_HEALTH_RETRY__ = { attempts: 2, delayMs: 10, timeoutMs: 500 }; });
 }
 
+async function stubNoRecognition(page: Page) {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "SpeechRecognition", { value: undefined, configurable: true, writable: true });
+    Object.defineProperty(window, "webkitSpeechRecognition", { value: undefined, configurable: true, writable: true });
+  });
+}
+
+async function openAssistant(page: Page) {
+  const box = page.locator("details.advanced");
+  if (!(await box.evaluate((el) => (el as HTMLDetailsElement).open))) await box.locator("summary").click();
+  await page.getByRole("button", { name: "Hỏi trợ lý", exact: true }).click();
+}
+
 async function openChat(page: Page) {
-  await page.goto("/");
+  await stubNoRecognition(page);
+  await page.goto("/settings");
   await page.waitForLoadState("networkidle");
-  await page.getByRole("button", { name: "Mở trợ lý hướng dẫn" }).click();
+  await openAssistant(page);
 }
 
 const card = (page: Page) => page.getByTestId("setup-card");
@@ -177,13 +191,13 @@ test("the place in the flow survives a reload, and an unreadable saved place sta
   await toAddressStep(page, ["Giọng đám mây"]);
   const key = (await cloudConfig(page))?.key;
   await page.reload();
-  await page.getByRole("button", { name: "Mở trợ lý hướng dẫn" }).click();
+  await openAssistant(page);
   await expect(card(page)).toHaveAttribute("data-step", "url");
   expect((await cloudConfig(page))?.key).toBe(key);
 
   await page.evaluate((saved) => localStorage.setItem(saved, JSON.stringify({ v: 99, step: "url" })), SETUP_KEY);
   await page.reload();
-  await page.getByRole("button", { name: "Mở trợ lý hướng dẫn" }).click();
+  await openAssistant(page);
   await expect(card(page)).toHaveCount(0);
   await expect(page.getByText(/quay về đầu/)).toBeVisible();
   expect((await cloudConfig(page))?.key).toBe(key);

@@ -1,16 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { ChangeEvent, useEffect, useRef, useState } from "react";
 import { renderSVG } from "uqr";
 import { FeedSource, readFeedLink, readSources, sourceIdFor, writeSources } from "@/lib/feeds";
 import { makeCloudLink, readCloudLink } from "@/lib/cloud-link";
 import { CloudConfig, ENGINES, normalizeWorkerUrl, readCloudConfig, testCloudConnection, VoiceInfo, writeCloudConfig } from "@/lib/speech";
 import { Availability, TRANSCRIBERS } from "@/lib/transcribe";
 import { clearVoice, voiceStats } from "@/lib/voice-cache";
-import { GUIDE_EVENT } from "../guide-chat";
+import { GuideChat, GUIDE_EVENT } from "../guide-chat";
+import { PracticeSession } from "../practice";
 import { applyTheme, readThemePref, ThemePref } from "@/lib/theme";
-import { RATES, useLessons } from "./../providers";
+import { useLessons } from "./../providers";
+import { buildBackup, importBackup as readBackup } from "@/lib/backup";
 import { mergeImport } from "@/lib/lessons";
 import { deleteRemoteSyncData, readFirstSyncSnapshot, readSyncPreferences, SyncPreferences, writeSyncPreferences } from "@/lib/sync";
 
@@ -157,7 +159,7 @@ function FeedSettings() {
         const id = sourceIdFor(link.url);
         current = [...current.filter((source) => source.id !== id), { id, name: "JP Tutor", url: link.url, token: link.token, items: [] }];
         writeSources(current);
-        setNotice("Đã thêm nguồn bài học. Mở tab Thư viện để chọn bài.");
+        setNotice("Đã thêm nguồn bài học. Mở Thêm bài, mục Cách khác, để chọn bài.");
       } else if (!link) {
         setNotice("Link nguồn bài học không hợp lệ.");
       }
@@ -275,7 +277,7 @@ function CloudVoiceSettings({ onChange }: { onChange: (config: CloudConfig) => v
   return (
     <>
       <div className="section-head"><h2>Giọng đám mây (tùy chọn)</h2></div>
-      <p className="section-sub">Giọng tiếng Anh tự nhiên hơn, chạy trong tài khoản Cloudflare miễn phí của chính bạn. Khi bật, các câu tiếng Anh được gửi tới Worker của bạn để đọc. Tiếng Việt vẫn dùng giọng trình duyệt. Bật giọng đám mây cũng mở nút “Nhờ AI kiểm tra” ở tab Nhập, và khi bạn dùng nút đó, cả phần bạn dán (kể cả tiếng Việt) được gửi tới Worker của bạn.</p>
+      <p className="section-sub">Giọng tiếng Anh tự nhiên hơn, chạy trong tài khoản Cloudflare miễn phí của chính bạn. Khi bật, các câu tiếng Anh được gửi tới Worker của bạn để đọc. Tiếng Việt vẫn dùng giọng trình duyệt. Bật giọng đám mây cũng mở nút “Nhờ AI kiểm tra” ở màn Thêm bài, và khi bạn dùng nút đó, cả phần bạn dán (kể cả tiếng Việt) được gửi tới Worker của bạn.</p>
       <p className="section-sub">
         <Link href="/cloud-voice">Xem hướng dẫn cài (macOS)</Link>{" · "}
         <button className="link-btn" onClick={() => window.dispatchEvent(new CustomEvent(GUIDE_EVENT, { detail: { query: "cài giọng đám mây" } }))}>Hỏi trợ lý cách cài</button>
@@ -398,8 +400,74 @@ function SyncSettings({ config }: { config: CloudConfig }) {
   );
 }
 
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+function BackupSettings() {
+  const { store, setStore, setNotice, voices, setVoice } = useLessons();
+  const importRef = useRef<HTMLInputElement>(null);
+  const [withRecordings, setWithRecordings] = useState(false);
+  const [withVoice, setWithVoice] = useState(false);
+  const [exporting, setExporting] = useState(false);
+
+  async function exportBackup() {
+    setExporting(true);
+    try {
+      const { blob, filename } = await buildBackup(store, { recordings: withRecordings, voice: withVoice, voices });
+      downloadBlob(blob, filename);
+    } catch (error) {
+      console.error("Could not build the backup", error);
+      setNotice("Không tạo được file sao lưu.");
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  async function importBackup(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    try {
+      const { store: merged, summary } = await readBackup(file, store);
+      setStore(() => merged);
+      // Take the other device's voice choice only where this device has none.
+      for (const [lang, voiceId] of Object.entries(summary.voices)) if (!voices[lang]) setVoice(lang, voiceId);
+      const audio = summary.recordings || summary.voice ? ` Kèm ${summary.recordings} bản ghi và ${summary.voice} câu giọng đám mây.` : "";
+      const skipped = summary.skippedRecordings ? ` Bỏ ${summary.skippedRecordings} bản ghi vì bộ nhớ âm thanh đã đầy.` : "";
+      setNotice(`Đã nhập ${summary.lessons} bài. Bài trùng tên hoặc ID được giữ riêng.${audio}${skipped}`);
+    } catch (error) {
+      console.error("Could not import lesson backup", error);
+      setNotice("File sao lưu không hợp lệ. Không có bài nào được nhập.");
+    } finally {
+      event.target.value = "";
+    }
+  }
+
+  return (
+    <>
+      <div className="section-head"><h2>Sao lưu</h2></div>
+      <div className="card-actions">
+        <button type="button" className="btn" onClick={() => importRef.current?.click()}>Nhập bản sao lưu</button>
+        <button type="button" className="btn" disabled={!store.lessons.length || exporting} onClick={() => void exportBackup()}>Xuất bài và tiến độ</button>
+        <input ref={importRef} data-testid="import-file" className="visually-hidden" type="file" accept="application/json,.json,application/zip,.zip" onChange={importBackup} />
+      </div>
+      <div className="backup-options">
+        <label><input type="checkbox" checked={withRecordings} onChange={(event) => setWithRecordings(event.target.checked)} /> Kèm bản ghi âm của các bài</label>
+        <label><input type="checkbox" checked={withVoice} onChange={(event) => setWithVoice(event.target.checked)} /> Kèm giọng đám mây đã lưu</label>
+        <p className="hint">{withRecordings || withVoice ? "File sẽ là .zip và có thể rất nặng. Bản ghi có thể có bản quyền, chỉ dùng để sao lưu cho chính bạn." : "Chỉ xuất chữ và tiến độ (.json). Chọn ô trên để kèm âm thanh (.zip)."} Nhập được cả .json lẫn .zip.</p>
+      </div>
+    </>
+  );
+}
+
 export default function SettingsPage() {
-  const { pauseScale, setPauseScale, rate, setRate, speechSupported } = useLessons();
+  const { speakVi, setSpeakVi, speechSupported, stopPlayback } = useLessons();
+  const [practiceOpen, setPracticeOpen] = useState(false);
   const [cloudOn, setCloudOn] = useState(false);
   const [cloudConfig, setCloudConfig] = useState<CloudConfig>({ enabled: false, url: "", key: "", storeClips: true });
   const [pref, setPref] = useState<ThemePref>("system");
@@ -432,38 +500,45 @@ export default function SettingsPage() {
           <button key={option.value} role="radio" aria-checked={pref === option.value} className="chip" onClick={() => choose(option.value)}>{option.label}</button>
         ))}
       </div>
+      <p className="section-sub">Cài như ứng dụng: trên Chrome Android, menu ⋮ → “Cài đặt ứng dụng”. Trên iPhone: Chia sẻ → “Thêm vào Màn hình chính”.</p>
 
       <div className="section-head"><h2>Giọng đọc</h2></div>
-      <div className="setting-row">
-        <label htmlFor="pause-scale">Hệ số nghỉ</label>
-        <input id="pause-scale" type="number" min={0.1} max={3} step={0.1} value={pauseScale} onChange={(event) => setPauseScale(Math.min(3, Math.max(0.1, Number(event.target.value) || 1)))} />
-      </div>
       {VOICE_LANGS.map((item) => <VoicePicker key={item.lang} {...item} cloudOn={cloudOn} />)}
       <div className="setting-row">
-        <span>Tốc độ</span>
-        <div className="chips" role="radiogroup" aria-label="Tốc độ đọc">
-          {RATES.map((value) => (
-            <button key={value} role="radio" aria-checked={rate === value} className="chip" onClick={() => setRate(value)}>{value}x</button>
-          ))}
-        </div>
+        <label htmlFor="speak-vi">Đọc tiếng Việt</label>
+        <input id="speak-vi" type="checkbox" checked={speakVi} onChange={(event) => setSpeakVi(event.target.checked)} />
       </div>
+      <p className="section-sub">Chỉ áp dụng ở chế độ Anh trước: đọc tiếng Việt sau khi hiện chữ. Khoảng nói và tốc độ đổi ngay trên màn phát.</p>
 
-      <FeedSettings />
+      <BackupSettings />
 
-      <SpeakingSettings />
+      <details className="advanced">
+        <summary>Nâng cao</summary>
 
-      <CloudVoiceSettings onChange={(config) => {
-        setCloudOn(config.enabled);
-        setCloudConfig(config);
-      }} />
+        <SpeakingSettings />
 
-      <SyncSettings config={cloudConfig} />
+        <FeedSettings />
 
-      <div className="section-head"><h2>Màn hình</h2></div>
-      <KeepAwakeSetting />
+        <CloudVoiceSettings onChange={(config) => {
+          setCloudOn(config.enabled);
+          setCloudConfig(config);
+        }} />
 
-      <div className="section-head"><h2>Cài như ứng dụng</h2></div>
-      <p className="section-sub">Trên Chrome Android: menu ⋮ → “Cài đặt ứng dụng”. Trên iPhone: Chia sẻ → “Thêm vào Màn hình chính”.</p>
+        <SyncSettings config={cloudConfig} />
+
+        <div className="section-head"><h2>Màn hình</h2></div>
+        <KeepAwakeSetting />
+
+        <div className="section-head"><h2>Ôn tập hôm nay</h2></div>
+        <p className="section-sub">Phiên ôn theo lịch cũ: tối đa 10 câu đến hạn, câu khó và câu nói chưa đúng.</p>
+        <div className="setting-row">
+          <button type="button" className="btn" onClick={() => { stopPlayback(); setPracticeOpen(true); }}>Bắt đầu ôn tập</button>
+        </div>
+        {practiceOpen && <PracticeSession onClose={() => setPracticeOpen(false)} />}
+
+        <div className="section-head"><h2>Trợ lý</h2></div>
+        <GuideChat inline />
+      </details>
 
       <p className="limits-note" data-testid="limits-note">
         Giọng đọc và dịch trong trình duyệt phụ thuộc thiết bị: cần trình duyệt có đọc giọng nói; Translator API chỉ có trên một số trình duyệt và cần HTTPS hoặc localhost. Trình duyệt thường dừng giọng khi khóa màn hình.

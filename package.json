@@ -13,7 +13,7 @@
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "playwright test",
-    "test:unit": "node --experimental-strip-types --test src/lib/archive.test.mjs src/lib/score.test.mjs src/lib/review.test.mjs src/lib/clean.test.mjs src/lib/guide/retrieval.test.mjs src/lib/guide/flow/setup-flow.test.mjs src/lib/guide/flow/community-flow.test.mjs src/lib/community.test.mjs src/lib/guide/ai-guide.test.mjs src/lib/sync.test.mjs",
+    "test:unit": "node --experimental-strip-types --test src/lib/archive.test.mjs src/lib/score.test.mjs src/lib/review.test.mjs src/lib/clean.test.mjs src/lib/guide/retrieval.test.mjs src/lib/guide/flow/setup-flow.test.mjs src/lib/guide/flow/community-flow.test.mjs src/lib/community.test.mjs src/lib/guide/ai-guide.test.mjs src/lib/sync.test.mjs src/lib/lessons.test.mjs",
     "test:worker": "node --test cloud-voice/worker/index.test.mjs feed/worker/index.test.mjs directory/worker/index.test.mjs && node scripts/sync-cloud-voice.mjs --check && node scripts/build-feed-setup.mjs --check && node scripts/build-guide.mjs --check"
   },
   "dependencies": {
