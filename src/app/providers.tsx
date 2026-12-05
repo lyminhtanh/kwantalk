@@ -27,7 +27,7 @@ export type SpeakingMode = "off" | "local" | "network";
 export type AttemptView = { lessonId: string; pairIndex: number; result: Attempt };
 export type Summary = { correct: number; total: number };
 export type PlayPhase = "listen" | "speak" | "reveal";
-export type PlayEnded = { ok: number; no: number; kind: "lesson" | "difficult" | "pair"; lessonId: string; pairIndex: number };
+export type PlayEnded = { ok: number; no: number; skipped: number; kind: "lesson" | "difficult" | "pair"; lessonId: string; pairIndex: number };
 export type SyncStatus = { state: "off" | "idle" | "syncing" | "success" | "error"; message: string; summary?: SyncSummary };
 
 type Api = {
@@ -122,7 +122,8 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const gradeResolve = useRef<((ok: boolean | null) => void) | null>(null);
   const pauseResolve = useRef<(() => void) | null>(null);
   const skipFlag = useRef(false);
-  const gradeCounts = useRef({ ok: 0, no: 0 });
+  const gradeCounts = useRef({ ok: 0, no: 0, skipped: 0 });
+  const replayRequested = useRef(false);
   const currentItem = useRef<PlayItem | null>(null);
   const sheetOpenRef = useRef(sheetOpen);
   const tally = useRef<Summary>({ correct: 0, total: 0 });
@@ -351,6 +352,8 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     gradeResolve.current?.(ok);
   }, []);
 
+  const sleep = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+
   const waitPause = useCallback((ms: number) =>
     new Promise<void>((resolve) => {
       pauseResolve.current = resolve;
@@ -366,6 +369,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const replayCurrent = useCallback(() => {
     const item = currentItem.current;
     if (!item) return;
+    replayRequested.current = true;
     cancelSpeech();
     const run = runId.current;
     void speakWithFallback(ENGINES, item.pair.english, { lang: "en-US", rate: rateRef.current, voiceId: voicesRef.current[voiceKey("en-US")] }, () => runId.current === run, notifyFallback).catch(() => {});
@@ -374,6 +378,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const stopPlayback = useCallback(() => {
     runId.current += 1;
     skipFlag.current = false;
+    replayRequested.current = false;
     gradeResolve.current?.(null);
     gradeResolve.current = null;
     pauseResolve.current?.();
@@ -396,7 +401,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     cancelSpeech();
     listening.current?.cancel();
     if (kind === "lesson") tally.current = { correct: 0, total: 0 };
-    gradeCounts.current = { ok: 0, no: 0 };
+    gradeCounts.current = { ok: 0, no: 0, skipped: 0 };
     setPlayEnded(null);
     setSummary(null);
     setAttempt(null);
@@ -459,11 +464,25 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
           if (runId.current !== myRun) return;
         }
         if (sheetOpenRef.current && runId.current === myRun) {
-          const graded = await new Promise<boolean | null>((resolve) => {
-            gradeResolve.current = resolve;
-          });
-          gradeResolve.current = null;
-          if (runId.current !== myRun) return;
+          let graded: boolean | null = null;
+          let remaining = 4000;
+          while (graded === null) {
+            const outcome = await Promise.race([
+              new Promise<boolean | null>((resolve) => { gradeResolve.current = resolve; }),
+              sleep(remaining).then(() => "timeout" as const),
+            ]);
+            gradeResolve.current = null;
+            if (runId.current !== myRun) return;
+            if (outcome === "timeout") {
+              if (replayRequested.current) {
+                replayRequested.current = false;
+                remaining = 4000;
+                continue;
+              }
+              break;
+            }
+            graded = outcome;
+          }
           if (graded !== null) {
             if (graded) gradeCounts.current.ok += 1;
             else gradeCounts.current.no += 1;
@@ -471,6 +490,8 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
               ...lesson,
               pairs: lesson.pairs.map((pair) => (pair.id === item.pair.id ? withDifficult(pair, !graded) : pair)),
             }));
+          } else {
+            gradeCounts.current.skipped += 1;
           }
         }
       }
@@ -483,7 +504,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
           setNotice("Hoàn thành bài học.");
         }
       }
-      setPlayEnded({ ok: gradeCounts.current.ok, no: gradeCounts.current.no, kind, lessonId, pairIndex: items[items.length - 1]?.index ?? 0 });
+      setPlayEnded({ ok: gradeCounts.current.ok, no: gradeCounts.current.no, skipped: gradeCounts.current.skipped, kind, lessonId, pairIndex: items[items.length - 1]?.index ?? 0 });
       setPlaying(null);
       setRevealed(false);
       setPlayPhase(null);

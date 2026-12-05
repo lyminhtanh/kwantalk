@@ -30,14 +30,12 @@ async function stubNoRecognition(page: Page) {
 }
 
 async function openAssistant(page: Page) {
-  const box = page.locator("details.advanced");
-  if (!(await box.evaluate((el) => (el as HTMLDetailsElement).open))) await box.locator("summary").click();
-  await page.getByRole("button", { name: "Hỏi trợ lý", exact: true }).click();
+  await page.getByRole("button", { name: "Mở trợ lý hướng dẫn" }).click();
 }
 
 async function openChat(page: Page) {
   await stubNoRecognition(page);
-  await page.goto("/settings");
+  await page.goto("/");
   await page.waitForLoadState("networkidle");
   await openAssistant(page);
 }

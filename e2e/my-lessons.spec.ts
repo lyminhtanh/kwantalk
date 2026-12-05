@@ -423,10 +423,9 @@ test("cloud voice guide serves a download whose checksum matches the page", asyn
 
 test("guide chat answers from bundled pages, links to the feature, and admits unknown topics", async ({ page }) => {
   await stubBrowser(page);
-  await page.goto("/settings");
+  await page.goto("/");
   await page.waitForLoadState("networkidle");
-  await openAdvanced(page);
-  await page.getByRole("button", { name: "Hỏi trợ lý", exact: true }).click();
+  await page.getByRole("button", { name: "Mở trợ lý hướng dẫn" }).click();
   const ask = async (question: string) => {
     await page.getByLabel("Câu hỏi cho trợ lý").fill(question);
     await page.getByRole("button", { name: "Hỏi", exact: true }).click();

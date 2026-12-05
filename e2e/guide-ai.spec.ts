@@ -30,15 +30,13 @@ async function stubNoRecognition(page: Page) {
 }
 
 async function openAssistant(page: Page) {
-  const box = page.locator("details.advanced");
-  if (!(await box.evaluate((el) => (el as HTMLDetailsElement).open))) await box.locator("summary").click();
-  await page.getByRole("button", { name: "Hỏi trợ lý", exact: true }).click();
+  await page.getByRole("button", { name: "Mở trợ lý hướng dẫn" }).click();
 }
 
 async function open(page: Page, config: { enabled: boolean } | null = { enabled: true }) {
   if (config) await page.addInitScript(({ key, enabled, appKey }) => localStorage.setItem(key, JSON.stringify({ enabled, url: "https://me.workers.dev", key: appKey, storeClips: true })), { key: CLOUD_KEY, enabled: config.enabled, appKey: APP_KEY });
   await stubNoRecognition(page);
-  await page.goto("/settings");
+  await page.goto("/");
   await page.waitForLoadState("networkidle");
   await openAssistant(page);
 }
