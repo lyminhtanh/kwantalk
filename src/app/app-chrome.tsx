@@ -46,6 +46,7 @@ function PlayerStage() {
   const isPlaying = Boolean(playing && playing.lessonId === lesson.id);
   const index = isPlaying && playing ? playing.pairIndex : lesson.currentIndex;
   const pair = lesson.pairs[index];
+  const hasVietnamese = Boolean(pair?.vietnamese.trim());
   const ended = playEnded && playEnded.lessonId === lesson.id && !playing ? playEnded : null;
   const hardLeft = store.lessons.reduce((total, item) => total + item.pairs.filter((itemPair) => itemPair.difficult).length, 0);
 
@@ -130,8 +131,8 @@ function PlayerStage() {
       {!ended && (
         <>
           <div className="chips player-mode" role="radiogroup" aria-label="Thứ tự luyện">
-            <button type="button" role="radio" aria-checked={practiceOrder === "vi-first"} className="chip" onClick={() => setPracticeOrder("vi-first")}>Việt trước</button>
-            <button type="button" role="radio" aria-checked={practiceOrder === "en-first"} className="chip" onClick={() => setPracticeOrder("en-first")}>Anh trước</button>
+            <button type="button" role="radio" aria-checked={practiceOrder === "vi-first" && hasVietnamese} disabled={!hasVietnamese} className="chip" onClick={() => setPracticeOrder("vi-first")}>Việt trước</button>
+            <button type="button" role="radio" aria-checked={practiceOrder === "en-first" || !hasVietnamese} className="chip" onClick={() => setPracticeOrder("en-first")}>Anh trước</button>
           </div>
           <div className="player-ctl">
             <div className="chips" role="radiogroup" aria-label="Khoảng nói">

@@ -38,7 +38,7 @@ export default function Home() {
         </button>
       )}
 
-      {hydrated && sample && !sample.completed && (
+      {hydrated && sample && !sample.completed && !store.lessons.some((lesson) => !lesson.sample) && (
         <article className="card" aria-label="Bài mẫu" data-testid="sample-lesson">
           <div className="card-row">
             <span className="cover big" aria-hidden="true">01</span>
@@ -52,7 +52,6 @@ export default function Home() {
       )}
 
       <div className="section-head"><h2>Bài của bạn</h2><Link href="/my-lessons" className="muted">Xem tất cả</Link></div>
-      <p className="section-sub">Tiếp tục nơi bạn dừng</p>
       {hydrated && recent.length === 0 && (
         <div className="card empty">Chưa có bài riêng. <Link href="/import"><strong>Tạo bài đầu tiên</strong></Link></div>
       )}

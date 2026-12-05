@@ -466,7 +466,7 @@ function BackupSettings() {
 }
 
 export default function SettingsPage() {
-  const { speakVi, setSpeakVi, speechSupported, stopPlayback } = useLessons();
+  const { speechSupported, stopPlayback } = useLessons();
   const [practiceOpen, setPracticeOpen] = useState(false);
   const [cloudOn, setCloudOn] = useState(false);
   const [cloudConfig, setCloudConfig] = useState<CloudConfig>({ enabled: false, url: "", key: "", storeClips: true });
@@ -504,11 +504,7 @@ export default function SettingsPage() {
 
       <div className="section-head"><h2>Giọng đọc</h2></div>
       {VOICE_LANGS.map((item) => <VoicePicker key={item.lang} {...item} cloudOn={cloudOn} />)}
-      <div className="setting-row">
-        <label htmlFor="speak-vi">Đọc tiếng Việt</label>
-        <input id="speak-vi" type="checkbox" checked={speakVi} onChange={(event) => setSpeakVi(event.target.checked)} />
-      </div>
-      <p className="section-sub">Chỉ áp dụng ở chế độ Anh trước: đọc tiếng Việt sau khi hiện chữ. Khoảng nói và tốc độ đổi ngay trên màn phát.</p>
+      <p className="section-sub">Khoảng nói và tốc độ đổi ngay trên màn phát.</p>
 
       <BackupSettings />
 
