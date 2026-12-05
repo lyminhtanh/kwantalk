@@ -176,7 +176,7 @@ export default function LibraryPage() {
     <>
       <h1 className="page-title">Thư viện</h1>
 
-      <div className="section-head"><h2>Bài <span className="muted">{store.lessons.length}</span></h2></div>
+      {store.lessons.length > 0 && <div className="section-head"><h2>Bài <span className="muted">{store.lessons.length}</span></h2></div>}
 
       {store.lessons.length === 0
         ? <div className="card empty">Chưa có bài nào. Bấm ＋ Thêm bài ở trên để tạo bài đầu tiên.</div>

@@ -5,7 +5,7 @@ import { ChangeEvent, useEffect, useRef, useState } from "react";
 import { renderSVG } from "uqr";
 import { FeedSource, readFeedLink, readSources, sourceIdFor, writeSources } from "@/lib/feeds";
 import { makeCloudLink, readCloudLink } from "@/lib/cloud-link";
-import { CloudConfig, ENGINES, normalizeWorkerUrl, readCloudConfig, testCloudConnection, VoiceInfo, writeCloudConfig } from "@/lib/speech";
+import { CloudConfig, ENGINES, fetchCloudHealth, normalizeWorkerUrl, readCloudConfig, readCloudHealth, VoiceInfo, writeCloudConfig, writeCloudHealth } from "@/lib/speech";
 import { Availability, TRANSCRIBERS } from "@/lib/transcribe";
 import { clearVoice, voiceStats } from "@/lib/voice-cache";
 import { GUIDE_EVENT } from "../guide-chat";
@@ -224,14 +224,16 @@ function VoiceStoreStatus() {
   );
 }
 
-function CloudVoiceSettings({ onChange }: { onChange: (config: CloudConfig) => void }) {
+function CloudflareSettings({ onChange }: { onChange: (config: CloudConfig) => void }) {
   const [config, setConfig] = useState<CloudConfig>({ enabled: false, url: "", key: "", storeClips: true });
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
+  const [features, setFeatures] = useState<string[] | null>(null);
 
   const [qr, setQr] = useState("");
 
   useEffect(() => {
+    let alive = true;
     let saved = readCloudConfig();
     // A link from another device's QR code carries the Worker in the fragment. Ask, save, then erase it.
     const link = readCloudLink(window.location.hash);
@@ -245,6 +247,19 @@ function CloudVoiceSettings({ onChange }: { onChange: (config: CloudConfig) => v
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read saved settings once on the client
     setConfig(saved);
     onChange(saved);
+    const known = readCloudHealth();
+    if (known) {
+      setFeatures(known.features);
+    } else if (normalizeWorkerUrl(saved.url) && saved.key) {
+      void fetchCloudHealth(saved).then((result) => {
+        if (!alive || typeof result === "string") return;
+        writeCloudHealth(saved.url, result.features);
+        setFeatures(result.features);
+      });
+    }
+    return () => {
+      alive = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- run once on mount
   }, []);
 
@@ -261,6 +276,7 @@ function CloudVoiceSettings({ onChange }: { onChange: (config: CloudConfig) => v
   }
 
   function update(next: CloudConfig) {
+    if (normalizeWorkerUrl(next.url) !== normalizeWorkerUrl(config.url)) setFeatures(null);
     setConfig(next);
     writeCloudConfig(next);
     onChange(next);
@@ -269,23 +285,36 @@ function CloudVoiceSettings({ onChange }: { onChange: (config: CloudConfig) => v
   async function test() {
     setBusy(true);
     setStatus("");
-    const error = await testCloudConnection(config);
-    setStatus(error || "Kết nối được. Giọng đám mây sẵn sàng.");
+    const result = await fetchCloudHealth(config);
+    if (typeof result === "string") {
+      setStatus(result);
+    } else {
+      writeCloudHealth(config.url, result.features);
+      setFeatures(result.features);
+      setStatus("Kết nối được.");
+    }
     setBusy(false);
   }
 
+  const canConnect = Boolean(normalizeWorkerUrl(config.url) && config.key);
+  const voiceMissing = features !== null && !features.includes("tts");
+
   return (
     <>
-      <div className="section-head"><h2>Giọng đám mây (tùy chọn)</h2></div>
-      <p className="section-sub">Giọng tiếng Anh tự nhiên hơn, chạy trong tài khoản Cloudflare miễn phí của chính bạn. Khi bật, các câu tiếng Anh được gửi tới Worker của bạn để đọc. Tiếng Việt vẫn dùng giọng trình duyệt. Bật giọng đám mây cũng mở nút “Nhờ AI kiểm tra” ở màn Thêm bài, và khi bạn dùng nút đó, cả phần bạn dán (kể cả tiếng Việt) được gửi tới Worker của bạn.</p>
+      <div className="section-head"><h2>Cloudflare của bạn</h2></div>
+      <p className="section-sub">Một Worker trong tài khoản Cloudflare miễn phí của chính bạn, dùng chung cho giọng đám mây và đồng bộ thiết bị. Mỗi tính năng chỉ chạy khi Worker có phần đó. Bấm Thử kết nối để kiểm tra cả hai.</p>
       <p className="section-sub">
         <Link href="/cloud-voice">Xem hướng dẫn cài (macOS)</Link>{" · "}
         <button className="link-btn" onClick={() => window.dispatchEvent(new CustomEvent(GUIDE_EVENT, { detail: { query: "cài giọng đám mây" } }))}>Hỏi trợ lý cách cài</button>
       </p>
+      {!canConnect && <p className="hint">Nhập địa chỉ Worker và app key ở trên để bật giọng đám mây và đồng bộ thiết bị.</p>}
+      <h3>Giọng đám mây</h3>
+      <p className="section-sub">Giọng tiếng Anh tự nhiên hơn, chạy trong tài khoản Cloudflare miễn phí của chính bạn. Khi bật, các câu tiếng Anh được gửi tới Worker của bạn để đọc. Tiếng Việt vẫn dùng giọng trình duyệt. Bật giọng đám mây cũng mở nút “Nhờ AI kiểm tra” ở màn Thêm bài, và khi bạn dùng nút đó, cả phần bạn dán (kể cả tiếng Việt) được gửi tới Worker của bạn.</p>
       <div className="setting-row">
         <label htmlFor="cloud-enabled">Bật giọng đám mây</label>
-        <input id="cloud-enabled" type="checkbox" checked={config.enabled} onChange={(event) => update({ ...config, enabled: event.target.checked })} />
+        <input id="cloud-enabled" type="checkbox" checked={config.enabled} disabled={!canConnect || voiceMissing} onChange={(event) => update({ ...config, enabled: event.target.checked })} />
       </div>
+      {voiceMissing && <p className="hint">Worker chưa có giọng đám mây. Hãy chạy lại script cài đặt rồi bấm Thử kết nối. App đang dùng giọng trình duyệt.</p>}
       <div className="setting-row">
         <label htmlFor="cloud-url">Địa chỉ Worker</label>
         <input id="cloud-url" className="input" inputMode="url" autoComplete="off" placeholder="https://kwankii-cloud-voice.<tên>.workers.dev" value={config.url} onChange={(event) => update({ ...config, url: event.target.value })} />
@@ -298,6 +327,12 @@ function CloudVoiceSettings({ onChange }: { onChange: (config: CloudConfig) => v
         <button className="btn" disabled={busy} onClick={() => void test()}>Thử kết nối</button>
         {status && <span role="status">{status}</span>}
       </div>
+      {features && (
+        <>
+          <p className="section-sub">Giọng đám mây: {features.includes("tts") ? "sẵn sàng trên Worker." : "chưa có trên Worker. Hãy chạy lại script cài đặt."}</p>
+          <p className="section-sub">Đồng bộ thiết bị: {features.includes("sync") ? "sẵn sàng trên Worker." : "chưa có trên Worker. Hãy chạy lại script cài đặt."}</p>
+        </>
+      )}
       <div className="setting-row">
         {qr
           ? <button className="btn" onClick={() => setQr("")}>Ẩn mã QR</button>
@@ -315,16 +350,19 @@ function CloudVoiceSettings({ onChange }: { onChange: (config: CloudConfig) => v
       </div>
       <p className="section-sub">Câu đã đọc được lưu để lần sau phát lại không tốn hạn mức miễn phí. Tối đa 100 MB, câu lâu chưa nghe nhất bị xóa trước.</p>
       <VoiceStoreStatus />
+
+      <SyncSettings config={config} features={features} />
     </>
   );
 }
 
-function SyncSettings({ config }: { config: CloudConfig }) {
+function SyncSettings({ config, features }: { config: CloudConfig; features: string[] | null }) {
   const { setStore, setNotice, syncNow, syncStatus } = useLessons();
   const [prefs, setPrefs] = useState<SyncPreferences>({ enabled: false, audioEnabled: false });
   const [hasSnapshot, setHasSnapshot] = useState(false);
   const [busy, setBusy] = useState(false);
   const canSync = Boolean(normalizeWorkerUrl(config.url) && config.key);
+  const syncMissing = features !== null && !features.includes("sync");
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- browser preferences are read once on the client
@@ -373,12 +411,12 @@ function SyncSettings({ config }: { config: CloudConfig }) {
 
   return (
     <>
-      <div className="section-head"><h2>Đồng bộ thiết bị (tùy chọn)</h2></div>
+      <h3>Đồng bộ thiết bị</h3>
       <p className="section-sub">Dùng Worker Cloudflare của bạn để đồng bộ bài học và tiến độ giữa các thiết bị. Trình duyệt vẫn là bản làm việc chính; dữ liệu trên Worker không được mã hóa và người có app key có thể đọc. Trước lần đầu, ứng dụng lưu bản sao trên thiết bị này trong 7 ngày.</p>
-      {!canSync && <p className="hint">Hãy nhập địa chỉ Worker và app key ở mục “Giọng đám mây” trước khi bật đồng bộ.</p>}
+      {syncMissing && <p className="hint">Worker chưa có đồng bộ thiết bị. Hãy chạy lại script cài đặt rồi bấm Thử kết nối.</p>}
       <div className="setting-row">
         <label htmlFor="sync-enabled">Bật đồng bộ bài học và tiến độ</label>
-        <input id="sync-enabled" type="checkbox" checked={prefs.enabled} disabled={!canSync || busy} onChange={(event) => update({ ...prefs, enabled: event.target.checked, audioEnabled: event.target.checked && prefs.audioEnabled })} />
+        <input id="sync-enabled" type="checkbox" checked={prefs.enabled} disabled={!canSync || syncMissing || busy} onChange={(event) => update({ ...prefs, enabled: event.target.checked, audioEnabled: event.target.checked && prefs.audioEnabled })} />
       </div>
       <div className="setting-row">
         <label htmlFor="sync-audio">Đồng bộ bản ghi và câu giọng đám mây</label>
@@ -466,10 +504,9 @@ function BackupSettings() {
 }
 
 export default function SettingsPage() {
-  const { speakVi, setSpeakVi, speechSupported, stopPlayback } = useLessons();
+  const { speechSupported, stopPlayback } = useLessons();
   const [practiceOpen, setPracticeOpen] = useState(false);
   const [cloudOn, setCloudOn] = useState(false);
-  const [cloudConfig, setCloudConfig] = useState<CloudConfig>({ enabled: false, url: "", key: "", storeClips: true });
   const [pref, setPref] = useState<ThemePref>("system");
 
   useEffect(() => {
@@ -504,11 +541,7 @@ export default function SettingsPage() {
 
       <div className="section-head"><h2>Giọng đọc</h2></div>
       {VOICE_LANGS.map((item) => <VoicePicker key={item.lang} {...item} cloudOn={cloudOn} />)}
-      <div className="setting-row">
-        <label htmlFor="speak-vi">Đọc tiếng Việt</label>
-        <input id="speak-vi" type="checkbox" checked={speakVi} onChange={(event) => setSpeakVi(event.target.checked)} />
-      </div>
-      <p className="section-sub">Chỉ áp dụng ở chế độ Anh trước: đọc tiếng Việt sau khi hiện chữ. Khoảng nói và tốc độ đổi ngay trên màn phát.</p>
+      <p className="section-sub">Khoảng nói và tốc độ đổi ngay trên màn phát.</p>
 
       <BackupSettings />
 
@@ -519,12 +552,7 @@ export default function SettingsPage() {
 
         <FeedSettings />
 
-        <CloudVoiceSettings onChange={(config) => {
-          setCloudOn(config.enabled);
-          setCloudConfig(config);
-        }} />
-
-        <SyncSettings config={cloudConfig} />
+        <CloudflareSettings onChange={(config) => setCloudOn(config.enabled)} />
 
         <div className="section-head"><h2>Màn hình</h2></div>
         <KeepAwakeSetting />

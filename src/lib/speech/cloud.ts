@@ -45,7 +45,41 @@ export function normalizeWorkerUrl(value: string): string {
   }
 }
 
-const usable = (config: CloudConfig) => config.enabled && Boolean(normalizeWorkerUrl(config.url)) && config.key.length > 0;
+const HEALTH_KEY = "kwankii.cloudhealth.v1";
+export type CloudHealth = { features: string[] };
+
+function healthFor(url: string): CloudHealth | null {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(HEALTH_KEY) ?? "null") as { url?: unknown; features?: unknown } | null;
+    if (!parsed || typeof parsed.url !== "string" || !Array.isArray(parsed.features)) return null;
+    if (parsed.url !== normalizeWorkerUrl(url)) return null;
+    return { features: parsed.features.filter((item): item is string => typeof item === "string") };
+  } catch (error) {
+    console.error("Could not read the Worker health record", error);
+    return null;
+  }
+}
+
+/** The features the saved Worker last reported, or null when never checked for this address. */
+export function readCloudHealth(): CloudHealth | null {
+  return healthFor(readCloudConfig().url);
+}
+
+export function writeCloudHealth(url: string, features: string[]) {
+  try {
+    localStorage.setItem(HEALTH_KEY, JSON.stringify({ url: normalizeWorkerUrl(url), features, at: Date.now() }));
+  } catch (error) {
+    console.error("Could not save the Worker health record", error);
+  }
+}
+
+/** Voice needs the Worker's AI part ("tts"). Unknown health keeps the old config-only behavior. */
+const voiceOffered = (config: CloudConfig) => {
+  const health = healthFor(config.url);
+  return health === null || health.features.includes("tts");
+};
+
+const usable = (config: CloudConfig) => config.enabled && Boolean(normalizeWorkerUrl(config.url)) && config.key.length > 0 && voiceOffered(config);
 
 let controller: AbortController | null = null;
 let audio: HTMLAudioElement | null = null;
@@ -201,8 +235,8 @@ export const cloudEngine: SpeechEngine = {
   },
 };
 
-/** Checks the Worker with GET /health. Returns an error message, or "" when it works. */
-export async function testCloudConnection(config: CloudConfig): Promise<string> {
+/** Checks the Worker with GET /health. Returns the features it reports, or an error message. */
+export async function fetchCloudHealth(config: CloudConfig): Promise<CloudHealth | string> {
   const base = normalizeWorkerUrl(config.url);
   if (!base) return "Địa chỉ Worker phải bắt đầu bằng https://.";
   if (!config.key) return "Nhập app key.";
@@ -211,7 +245,9 @@ export async function testCloudConnection(config: CloudConfig): Promise<string> 
     if (response.status === 401) return "App key không đúng.";
     if (response.status === 403) return "Worker từ chối domain này. Thêm domain vào ALLOWED_ORIGINS.";
     if (!response.ok) return `Worker trả lỗi ${response.status}.`;
-    return "";
+    const body = (await response.json()) as { features?: unknown };
+    if (!Array.isArray(body.features)) return "Worker không báo tính năng. Hãy cập nhật Worker rồi thử lại.";
+    return { features: body.features.filter((item): item is string => typeof item === "string") };
   } catch (error) {
     console.error("Cloud voice health check failed", error);
     return "Không kết nối được Worker. Kiểm tra địa chỉ và mạng.";

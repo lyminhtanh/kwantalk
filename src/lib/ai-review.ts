@@ -84,7 +84,7 @@ export async function reviewLines(config: CloudConfig, lines: ReviewLine[], sign
 
 export const REVIEW_MESSAGES: Record<Exclude<ReviewStatus, "ok">, string> = {
   offline: "Đang ngoại tuyến nên chưa nhờ AI kiểm tra được.",
-  unauthorized: "App key không đúng. Kiểm tra lại trong Cài đặt, mục Giọng đám mây.",
+  unauthorized: "App key không đúng. Kiểm tra lại trong Cài đặt, mục Cloudflare của bạn.",
   outdated: "Worker của bạn cần cập nhật để dùng AI. Chạy lại script cài giọng đám mây một lần, địa chỉ và app key giữ nguyên.",
   quota: "Hết hạn mức AI miễn phí hôm nay. Thử lại sau 00:00 UTC.",
   error: "AI chưa kiểm tra được lúc này. Thử lại sau.",
