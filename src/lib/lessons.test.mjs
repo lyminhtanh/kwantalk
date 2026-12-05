@@ -36,13 +36,13 @@ test("a store holding an English-only pair is valid", () => {
 
 test("snapPauseScale maps old free-form scales to the nearest preset", () => {
   assert.equal(snapPauseScale(0.1), 0.7);
-  assert.equal(snapPauseScale(0.85), 0.7);
-  assert.equal(snapPauseScale(0.9), 1);
-  assert.equal(snapPauseScale(1), 1);
-  assert.equal(snapPauseScale(1.25), 1);
-  assert.equal(snapPauseScale(1.3), 1.5);
-  assert.equal(snapPauseScale(3), 1.5);
-  assert.equal(snapPauseScale(Number.NaN), 1);
+  assert.equal(snapPauseScale(0.9), 0.7);
+  assert.equal(snapPauseScale(1), 1.1);
+  assert.equal(snapPauseScale(1.25), 1.1);
+  assert.equal(snapPauseScale(1.45), 1.1);
+  assert.equal(snapPauseScale(1.5), 1.8);
+  assert.equal(snapPauseScale(3), 1.8);
+  assert.equal(snapPauseScale(Number.NaN), 1.1);
 });
 
 test("the sample lesson is an ordinary four-pair lesson with a stable id", () => {
@@ -61,7 +61,7 @@ const shape = (steps) => steps.map((step) => [step.kind, step.lang, step.pauseAf
 test("vi-first: Vietnamese prompt, long listening pause, English model twice, then reveal", () => {
   const steps = stepsForPair(pair("I would like a cup of coffee.", "Tôi muốn một tách cà phê."), 0, 1, "vi-first", false);
   assert.deepEqual(shape(steps), [
-    ["prompt", "vi-VN", 5000, true],
+    ["prompt", "vi-VN", 5300, true],
     ["model", "en-US", 600, false],
     ["model", "en-US", 600, false],
     ["reveal", "en-US", 0, false],
@@ -73,7 +73,7 @@ test("vi-first: Vietnamese prompt, long listening pause, English model twice, th
 test("en-first: English once, long listening pause, reveal, no Vietnamese audio when speakVi is off", () => {
   const steps = stepsForPair(pair("I would like a cup of coffee.", "Tôi muốn một tách cà phê."), 2, 1, "en-first", false);
   assert.deepEqual(shape(steps), [
-    ["prompt", "en-US", 5000, true],
+    ["prompt", "en-US", 5300, true],
     ["reveal", "en-US", 0, false],
   ]);
 });
@@ -81,7 +81,7 @@ test("en-first: English once, long listening pause, reveal, no Vietnamese audio 
 test("en-first with speakVi: Vietnamese is spoken right after the reveal", () => {
   const steps = stepsForPair(pair("I would like a cup of coffee.", "Tôi muốn một tách cà phê."), 0, 1, "en-first", true);
   assert.deepEqual(shape(steps), [
-    ["prompt", "en-US", 5000, true],
+    ["prompt", "en-US", 5300, true],
     ["reveal", "en-US", 0, false],
     ["model", "vi-VN", 600, false],
   ]);
@@ -91,7 +91,7 @@ test("en-first with speakVi: Vietnamese is spoken right after the reveal", () =>
 test("vi-first without Vietnamese: English twice, the long pause between them", () => {
   const steps = stepsForPair(pair("I would like a cup of coffee.", ""), 0, 1, "vi-first", false);
   assert.deepEqual(shape(steps), [
-    ["model", "en-US", 5000, true],
+    ["model", "en-US", 5300, true],
     ["model", "en-US", 600, false],
     ["reveal", "en-US", 0, false],
   ]);
@@ -100,7 +100,7 @@ test("vi-first without Vietnamese: English twice, the long pause between them", 
 test("en-first without Vietnamese never speaks Vietnamese even when speakVi is on", () => {
   const steps = stepsForPair(pair("I would like a cup of coffee.", ""), 0, 1, "en-first", true);
   assert.deepEqual(shape(steps), [
-    ["prompt", "en-US", 5000, true],
+    ["prompt", "en-US", 5300, true],
     ["reveal", "en-US", 0, false],
   ]);
 });

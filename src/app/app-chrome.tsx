@@ -38,85 +38,111 @@ function SpeakingFeedback({ lessonId, index }: { lessonId: string; index: number
   );
 }
 
-function PlayerSheet() {
-  const { store, activeId, playing, revealed, gradeCurrent, setSheetOpen, playLesson, stopPlayback, skip, goTo, rate, setRate, practiceOrder, setPracticeOrder, pauseScale, setPauseScale } = useLessons();
+function PlayerStage() {
+  const { store, activeId, playing, playPhase, pauseMsCurrent, playEnded, gradeCurrent, skipPause, replayCurrent, setSheetOpen, playLesson, stopPlayback, rate, setRate, practiceOrder, setPracticeOrder, pauseScale, setPauseScale } = useLessons();
   const lesson = store.lessons.find((item) => item.id === activeId);
   if (!lesson) return null;
-  const isPlaying = Boolean(playing && playing.lessonId === lesson.id && (playing.kind === "lesson" || playing.kind === "difficult"));
+  const isPlaying = Boolean(playing && playing.lessonId === lesson.id);
   const index = isPlaying && playing ? playing.pairIndex : lesson.currentIndex;
-  const percent = lesson.pairs.length ? ((index + 1) / lesson.pairs.length) * 100 : 0;
+  const pair = lesson.pairs[index];
+  const ended = playEnded && playEnded.lessonId === lesson.id && !playing ? playEnded : null;
+  const hardLeft = store.lessons.reduce((total, item) => total + item.pairs.filter((itemPair) => itemPair.difficult).length, 0);
+
+  function exit() {
+    stopPlayback();
+    setSheetOpen(false);
+  }
 
   function cycleRate() {
     const next = RATES[(RATES.indexOf(rate as (typeof RATES)[number]) + 1) % RATES.length];
     setRate(next);
   }
 
+  let body;
+  if (ended) {
+    body = (
+      <>
+        <h2 className="stage-done">Xong rồi</h2>
+        <p className="muted">{ended.ok} câu ổn, {ended.no} câu chưa ổn{ended.kind === "difficult" ? `. Còn ${hardLeft} câu khó.` : ""}</p>
+        <SpeakingFeedback lessonId={lesson.id} index={ended.pairIndex} />
+      </>
+    );
+  } else if (!pair) {
+    body = <p className="muted">Bài này chưa có câu nào.</p>;
+  } else if (isPlaying && playPhase === "listen") {
+    body = (
+      <>
+        <div className="wave" aria-hidden="true"><i /><i /><i /><i /><i /></div>
+        <p className="muted">Nghe…</p>
+      </>
+    );
+  } else if (isPlaying && playPhase === "speak") {
+    body = (
+      <>
+        <svg key={`${lesson.id}-${index}`} className="ring" viewBox="0 0 120 120" aria-hidden="true">
+          <circle className="trk" cx="60" cy="60" r="52" />
+          <circle className="prg" cx="60" cy="60" r="52" style={{ animationDuration: `${pauseMsCurrent}ms` }} />
+        </svg>
+        <p className="muted">Nói thành lời</p>
+        <button type="button" className="btn" style={{ width: "auto", padding: "10px 24px" }} onClick={skipPause}>Xong rồi</button>
+      </>
+    );
+  } else {
+    body = (
+      <>
+        <div className="stage-en">{pair.english}</div>
+        <div className="stage-vi">{pair.vietnamese.trim() ? pair.vietnamese : <small>Chưa có bản dịch</small>}</div>
+        <SpeakingFeedback lessonId={lesson.id} index={index} />
+        {isPlaying && playPhase === "reveal" ? (
+          <>
+            <button type="button" className="icon-btn" aria-label="Nghe lại" onClick={replayCurrent}>↻</button>
+            <div className="card-actions" data-testid="self-grade" style={{ width: "100%" }}>
+              <button type="button" className="btn" onClick={() => gradeCurrent(false)}>Chưa ổn</button>
+              <button type="button" className="btn primary" onClick={() => gradeCurrent(true)}>Ổn</button>
+            </div>
+          </>
+        ) : (
+          <button type="button" className="play-fab" aria-label={lesson.completed ? "Học lại" : "Phát"} onClick={() => playLesson(lesson)}>▶</button>
+        )}
+      </>
+    );
+  }
+
   return (
-    <section className="sheet" role="dialog" aria-label={`Trình phát: ${lesson.title}`}>
-      <div className="sheet-inner">
-        <div className="sheet-top">
-          <button className="icon-btn" aria-label="Đóng" onClick={() => setSheetOpen(false)}>⌄</button>
-          <div className="chips" role="radiogroup" aria-label="Thứ tự luyện">
+    <section className="player-stage" role="dialog" aria-label={`Trình phát: ${lesson.title}`}>
+      <div className="player-head">
+        <button type="button" className="icon-btn" aria-label="Thoát" onClick={exit}>✕</button>
+        <h2>{ended ? lesson.title : `${playing?.kind === "difficult" ? "Ôn câu khó, " : ""}câu ${index + 1}/${lesson.pairs.length}`}</h2>
+        <span style={{ width: 40 }} aria-hidden="true" />
+      </div>
+      <div className="player-body">{body}</div>
+      {ended && (
+        lesson.sample && ended.kind === "lesson" ? (
+          <>
+            <Link className="btn primary" href="/import" onClick={() => setSheetOpen(false)}>Dán đoạn tiếng Anh của bạn</Link>
+            <button type="button" className="btn" style={{ marginTop: 10 }} onClick={exit}>Để sau</button>
+          </>
+        ) : (
+          <button type="button" className="btn primary" onClick={exit}>Về trang Học</button>
+        )
+      )}
+      {!ended && (
+        <>
+          <div className="chips player-mode" role="radiogroup" aria-label="Thứ tự luyện">
             <button type="button" role="radio" aria-checked={practiceOrder === "vi-first"} className="chip" onClick={() => setPracticeOrder("vi-first")}>Việt trước</button>
             <button type="button" role="radio" aria-checked={practiceOrder === "en-first"} className="chip" onClick={() => setPracticeOrder("en-first")}>Anh trước</button>
           </div>
-        </div>
-        <h2>{lesson.title}</h2>
-        <p className="sheet-meta">{lesson.pairs.length} câu · {lesson.completed ? "đã hoàn thành" : `đang ở câu ${index + 1}`}</p>
-        <SpeakingFeedback lessonId={lesson.id} index={index} />
-        {lesson.sample && lesson.completed && !isPlaying && (
-          <div className="card-actions">
-            <Link className="btn primary" href="/import" onClick={() => setSheetOpen(false)}>Dán đoạn tiếng Anh của bạn</Link>
+          <div className="player-ctl">
+            <div className="chips" role="radiogroup" aria-label="Khoảng nói">
+              <span className="muted" aria-hidden="true">Khoảng nói</span>
+              {PAUSE_PRESETS.map((value, presetIndex) => (
+                <button key={value} type="button" role="radio" aria-checked={pauseScale === value} className="chip" onClick={() => setPauseScale(value)}>{["Ngắn", "Vừa", "Dài"][presetIndex]}</button>
+              ))}
+            </div>
+            <button type="button" className="chip" aria-label={`Tốc độ ${rate}x`} onClick={cycleRate}>{rate}×</button>
           </div>
-        )}
-
-        <div className="script" aria-label="Nội dung bài">
-          {lesson.pairs.map((value, position) => {
-            const isCurrent = position === index;
-            const hideAll = isPlaying && isCurrent && !revealed && practiceOrder === "en-first";
-            const hideEn = isPlaying && isCurrent && !revealed && practiceOrder === "vi-first";
-            return (
-              <div className={`pair ${isCurrent ? "current" : ""}`} key={value.id} aria-current={isCurrent ? "true" : undefined}>
-                {hideAll ? (
-                  <span className="line cue" aria-hidden="true">•••</span>
-                ) : (
-                  <>
-                    <button className="line vi" onClick={() => goTo(position)}>{value.vietnamese.trim() || "Chưa có bản dịch"}</button>
-                    <span className="line cue">Nghỉ để trả lời</span>
-                    {hideEn ? <span className="line" aria-hidden="true">•••</span> : <button className="line" onClick={() => goTo(position)}>{value.english}</button>}
-                  </>
-                )}
-              </div>
-            );
-          })}
-        </div>
-
-        <div className="seek" role="progressbar" aria-valuemin={1} aria-valuemax={lesson.pairs.length} aria-valuenow={index + 1}><span style={{ width: `${percent}%` }} /></div>
-        <div className="seek-meta"><span>Câu {index + 1}</span><span>{lesson.pairs.length} câu</span></div>
-
-        {isPlaying && revealed && (
-          <div className="card-actions" data-testid="self-grade">
-            <button type="button" className="btn primary" onClick={() => gradeCurrent(true)}>Ổn</button>
-            <button type="button" className="btn" onClick={() => gradeCurrent(false)}>Chưa ổn</button>
-          </div>
-        )}
-
-        <div className="chips" role="radiogroup" aria-label="Khoảng nói">
-          {PAUSE_PRESETS.map((value, presetIndex) => (
-            <button key={value} type="button" role="radio" aria-checked={pauseScale === value} className="chip" onClick={() => setPauseScale(value)}>{["Ngắn", "Vừa", "Dài"][presetIndex]}</button>
-          ))}
-        </div>
-
-        <div className="transport">
-          <button className="speed" aria-label={`Tốc độ ${rate}x`} onClick={cycleRate}>{rate}x</button>
-          <button className="icon-btn" aria-label="Câu trước" onClick={() => skip(-1)} disabled={index === 0}>⏮</button>
-          {isPlaying
-            ? <button className="play-fab" aria-label="Tạm dừng" onClick={stopPlayback}>❚❚</button>
-            : <button className="play-fab" aria-label={lesson.completed ? "Học lại" : "Phát"} onClick={() => playLesson(lesson)}>▶</button>}
-          <button className="icon-btn" aria-label="Câu sau" onClick={() => skip(1)} disabled={index >= lesson.pairs.length - 1}>⏭</button>
-          <span style={{ width: 52 }} />
-        </div>
-      </div>
+        </>
+      )}
     </section>
   );
 }
@@ -170,7 +196,7 @@ export function AppChrome({ children }: { children: ReactNode }) {
           </Link>
         ))}
       </nav>
-      {sheetOpen && activeId && <PlayerSheet />}
+      {sheetOpen && activeId && <PlayerStage />}
       {removed && <div className="toast second" role="status">Đã xóa một câu. <button onClick={undoRemove}>Hoàn tác</button></div>}
       {notice && <div className="toast" role="status">{notice}</div>}
     </>

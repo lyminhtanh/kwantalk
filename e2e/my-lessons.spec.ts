@@ -155,19 +155,18 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
   // mark the first pair difficult by self-grading Chưa ổn after its reveal
   await first.getByRole("button", { name: /Phát cả bài/ }).click();
   await sheet(page).getByTestId("self-grade").getByRole("button", { name: "Chưa ổn", exact: true }).click();
-  await sheet(page).getByRole("button", { name: "Tạm dừng" }).click();
-  await sheet(page).getByRole("button", { name: "Đóng" }).click();
+  await sheet(page).getByRole("button", { name: "Thoát" }).click();
   await expect(page.getByText("Câu khó 1")).toBeVisible();
 
   // whole-lesson playback order from the second pair: vi, then en twice
   await page.evaluate(() => ((window as unknown as { __spoken: string[] }).__spoken.length = 0));
   await first.getByRole("button", { name: /Tiếp tục/ }).click();
   await gradeOk(page, 2);
-  await expect(sheet(page).getByText("đã hoàn thành")).toBeVisible({ timeout: 15_000 });
+  await expect(sheet(page).getByText("Xong rồi")).toBeVisible({ timeout: 15_000 });
   const log = await spoken(page);
   expect(log.slice(0, 3)).toEqual(["vi-VN:VI(Hello there.)", "en-US:Hello there.", "en-US:Hello there."]);
   expect(log).toHaveLength(6);
-  await sheet(page).getByRole("button", { name: "Đóng" }).click();
+  await sheet(page).getByRole("button", { name: "Về trang Học" }).click();
   await expect(first.getByRole("button", { name: /Học lại/ })).toBeVisible();
 
   // difficult review: each marked pair once
@@ -180,9 +179,8 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
   await setPauseScale(page, "3");
   await gotoTab(page, "Thư viện");
   await first.getByRole("button", { name: /Học lại/ }).click();
-  await sheet(page).getByRole("button", { name: "Tạm dừng" }).click();
-  await expect(sheet(page).getByText(/đang ở câu 1/)).toBeVisible();
-  await sheet(page).getByRole("button", { name: "Đóng" }).click();
+  await sheet(page).getByRole("button", { name: "Thoát" }).click();
+  await expect(sheet(page)).toHaveCount(0);
   await expect(first.getByText("đã hoàn thành")).toHaveCount(0);
 
   // export (Sao lưu now lives in Settings)
@@ -643,7 +641,7 @@ test("media session shows the lesson, follows playback, and handles lock-screen 
   await press("play");
   await expect.poll(media).toMatchObject({ state: "playing" });
 
-  await page.getByRole("dialog").getByRole("button", { name: "Đóng" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Thoát" }).click();
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByTestId("lesson-Media").getByRole("button", { name: "Xóa bài" }).click();
   await expect.poll(media).toMatchObject({ title: null, state: "none" });
@@ -869,7 +867,7 @@ test("speaking mode counts only heard answers in the lesson summary", async ({ p
   await page.getByTestId("lesson-Trio").getByRole("button", { name: /Phát cả bài/ }).click();
   await gradeOk(page, 3);
   await expect(page.getByTestId("speaking-summary")).toContainText("Bạn nói đúng 2/2 câu", { timeout: 30_000 });
-  await expect(page.getByTestId("speaking-feedback")).toContainText("Tốt nhất 100% · 1 lần thử");
+  await expect(page.getByTestId("speaking-feedback")).toContainText("Không nghe thấy gì");
 });
 
 test("speaking mode needs consent without on-device recognition, asks for the microphone, and stays off when it is refused", async ({ page }) => {
@@ -923,7 +921,8 @@ test("offline: tabs still switch, lessons still load and play", async ({ page, c
   }
   await expect(page.getByTestId("lesson-Offline")).toBeVisible();
   await page.getByTestId("lesson-Offline").getByRole("button", { name: /Phát cả bài/ }).click();
-  await expect(page.getByRole("dialog").getByText("đã hoàn thành")).toBeVisible({ timeout: 15_000 });
+  await gradeOk(page, 1);
+  await expect(page.getByRole("dialog").getByText("Xong rồi")).toBeVisible({ timeout: 15_000 });
   await context.setOffline(false);
 });
 
@@ -1046,7 +1045,7 @@ test("a phone without a Worker plays stored voice from a zip, even offline, with
   await gotoTab(mobile, "Thư viện");
   await mobile.getByTestId("lesson-Trip").getByRole("button", { name: /Phát cả bài/ }).click();
   await gradeOk(mobile, 2);
-  await expect(mobile.getByRole("dialog").getByText("đã hoàn thành")).toBeVisible({ timeout: 15_000 });
+  await expect(mobile.getByRole("dialog").getByText("Xong rồi")).toBeVisible({ timeout: 15_000 });
   // 2 sentences x 2 English repeats, all from stored clips; the browser voice only spoke Vietnamese
   expect(await mobile.evaluate(() => (window as unknown as { __audioPlays: number }).__audioPlays)).toBe(4);
   expect((await spoken(mobile)).filter((line) => line.startsWith("en-US"))).toEqual([]);
@@ -1054,7 +1053,7 @@ test("a phone without a Worker plays stored voice from a zip, even offline, with
   await expect(mobile.getByText(/Giọng đám mây lỗi/)).toHaveCount(0);
 
   // a sentence that is not stored falls back to the browser voice without a warning
-  await mobile.getByRole("dialog").getByRole("button", { name: "Đóng" }).click();
+  await mobile.getByRole("dialog").getByRole("button", { name: "Về trang Học" }).click();
   await gotoTab(mobile, "Cài đặt");
   await mobile.getByRole("button", { name: "Nghe thử" }).first().click();
   await expect.poll(async () => (await spoken(mobile)).filter((line) => line.startsWith("en-US")).length).toBe(1);
@@ -1404,11 +1403,10 @@ test("the screen stays on while a lesson plays, is let go afterwards, comes back
   });
   await expect.poll(() => lockState(page)).toEqual(["released", "held"]);
 
-  await page.getByRole("dialog").getByRole("button", { name: "Tạm dừng" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Thoát" }).click();
   await expect.poll(() => lockState(page)).toEqual(["released", "released"]);
 
   // turned off in Settings: no new lock
-  await page.getByRole("dialog").getByRole("button", { name: "Đóng" }).click();
   await gotoTab(page, "Cài đặt");
   await openAdvanced(page);
   await page.getByLabel("Giữ màn hình sáng khi đang học").uncheck();
