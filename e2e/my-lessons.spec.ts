@@ -748,7 +748,7 @@ test("voice store: saves spoken sentences, prefetches a lesson, stops at the quo
   await expect(page.getByTestId("voice-store")).toContainText("Đã lưu 0 câu", { timeout: 10_000 });
   await gotoTab(page, "Thư viện");
   await page.getByTestId("import-file").setInputFiles(zipPath);
-  await expect(page.getByText(/câu giọng đám mây/)).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: /câu giọng đám mây/ })).toBeVisible();
   await gotoTab(page, "Cài đặt");
   await expect(page.getByTestId("voice-store")).toContainText(/Đã lưu [1-9]\d* câu/, { timeout: 10_000 });
 });
