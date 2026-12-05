@@ -2,11 +2,11 @@
 // It runs in the learner's own Cloudflare account and uses the AI binding, so no API token is needed.
 // It also reviews pasted lessons (ADR 0013) and writes short answers for the in-app guide (ADR 0017) with a Workers AI text model, and, when a KV namespace is bound,
 // serves the lessons the owner chose to publish to everyone (ADR 0014).
-// Bindings: AI (Workers AI), LESSONS (KV namespace, only for publishing).
+// Bindings: AI (Workers AI), LESSONS (KV namespace for publishing and private sync).
 // Secrets and vars: APP_KEY (required secret), ALLOWED_ORIGINS (optional, comma separated, adds to the default app address), AI_MODEL (optional).
 
 /** Changes whenever the Worker code changes in a way the app should tell the owner about. */
-const VERSION = 3;
+const VERSION = 4;
 const DEFAULT_ORIGIN = "https://pimsleur-webapp.vercel.app";
 
 const MODEL = "@cf/deepgram/aura-1";
@@ -19,10 +19,19 @@ const PUBLIC_MAX_SENTENCES = 200;
 const PUBLIC_ID_RE = /^[A-Za-z0-9_-]{6,64}$/;
 const PUBLIC_LEVELS = ["beginner", "intermediate", "advanced"];
 const FEED_VERSION = "https://jsonfeed.org/version/1.1";
+const SYNC_FORMAT_VERSION = 1;
+const SYNC_MAX_BYTES = 1024 * 1024;
+const SYNC_AUDIO_MAX_BYTES = 25 * 1024 * 1024;
+const SYNC_VOICE_MAX_BYTES = 8 * 1024 * 1024;
+const SYNC_AUDIO_BUDGET = 600 * 1024 * 1024;
+const SYNC_MAX_PAGE = 100;
+const SYNC_ID_RE = /^[A-Za-z0-9._:-]{1,240}$/;
+const SYNC_REVISION_PREFIX = "sync:revision:";
+const SYNC_AUDIO_PREFIX = "sync:audio:";
 
 /** What this Worker can do, from what is bound to it. The app reads this from /health. */
 function featuresOf(env) {
-  return [...(env.AI ? ["tts", "ai-review", "ai-guide"] : []), ...(env.LESSONS ? ["public"] : [])];
+  return [...(env.AI ? ["tts", "ai-review", "ai-guide"] : []), ...(env.LESSONS ? ["public", "sync"] : [])];
 }
 const REVIEW_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 const REVIEW_MAX_LINES = 30;
@@ -179,7 +188,7 @@ async function guideAnswer(request, env, cors) {
 }
 
 // ---- Public lessons (ADR 0014) ----
-// KV keys in LESSONS: "meta" -> { updated, items: [...] } newest first, without sentences; "lesson:<id>" -> the full item.
+// KV keys in LESSONS: public "meta"/"lesson:<id>", private sync "sync:revision:<id>" and "sync:audio:<id>".
 
 const PUBLIC_READ_CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -290,6 +299,211 @@ async function writePublic(request, env, cors, url) {
   return json({ ok: true, count: items.length, url: `${url.origin}/public/lessons/${id}` }, 200, cors);
 }
 
+function syncId(url) {
+  const match = /^\/sync\/([^/]+)$/.exec(url.pathname);
+  if (!match) return undefined;
+  try {
+    const id = decodeURIComponent(match[1]);
+    return SYNC_ID_RE.test(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+async function syncRevisions(request, env, cors, url) {
+  if (!env.LESSONS) return json({ error: "sync_not_set_up" }, 501, cors);
+  const cursor = url.searchParams.get("cursor") ?? undefined;
+  const limitValue = url.searchParams.get("limit");
+  const limit = limitValue === null ? SYNC_MAX_PAGE : Number(limitValue);
+  if (!Number.isInteger(limit) || limit < 1 || limit > SYNC_MAX_PAGE || (cursor !== undefined && cursor.length > 1024)) {
+    return json({ error: "invalid_sync_page" }, 400, cors);
+  }
+  const page = await env.LESSONS.list({ prefix: SYNC_REVISION_PREFIX, cursor, limit });
+  return json({
+    keys: page.keys.map((item) => item.name.slice(SYNC_REVISION_PREFIX.length)),
+    cursor: page.list_complete ? "" : page.cursor,
+    complete: page.list_complete,
+  }, 200, cors);
+}
+
+async function syncRevision(request, env, cors, id) {
+  if (!env.LESSONS) return json({ error: "sync_not_set_up" }, 501, cors);
+  if (!id) return json({ error: "invalid_sync_id" }, 400, cors);
+  const key = `${SYNC_REVISION_PREFIX}${id}`;
+
+  if (request.method === "GET") {
+    const raw = await env.LESSONS.get(key, "text");
+    if (raw === null) return json({ error: "not_found" }, 404, cors);
+    try {
+      return json(JSON.parse(raw), 200, cors);
+    } catch {
+      return json({ error: "invalid_stored_sync_record" }, 500, cors);
+    }
+  }
+
+  const raw = await readSyncBody(request);
+  if (raw === null) return json({ error: "sync_record_too_large", maxBytes: SYNC_MAX_BYTES }, 413, cors);
+  let record;
+  try {
+    record = JSON.parse(raw);
+  } catch {
+    return json({ error: "invalid_json" }, 400, cors);
+  }
+  if (!record || typeof record !== "object" || Array.isArray(record) || !Number.isInteger(record.formatVersion) || record.formatVersion < 1) {
+    return json({ error: "invalid_sync_record" }, 400, cors);
+  }
+  if (record.formatVersion > SYNC_FORMAT_VERSION) {
+    return json({ error: "unsupported_sync_format", supported: SYNC_FORMAT_VERSION }, 409, cors);
+  }
+  await env.LESSONS.put(key, raw);
+  return json({ ok: true }, 200, cors);
+}
+
+async function deleteSyncData(env, cors) {
+  if (!env.LESSONS) return json({ error: "sync_not_set_up" }, 501, cors);
+  const keys = [];
+  let cursor;
+  do {
+    const page = await env.LESSONS.list({ prefix: "sync:", cursor, limit: 1000 });
+    keys.push(...page.keys.map((item) => item.name));
+    cursor = page.list_complete ? undefined : page.cursor;
+  } while (cursor);
+  for (let index = 0; index < keys.length; index += 100) {
+    await Promise.all(keys.slice(index, index + 100).map((key) => env.LESSONS.delete(key)));
+  }
+  return json({ ok: true, deleted: keys.length }, 200, cors);
+}
+
+async function syncAudio(request, env, cors, url) {
+  if (!env.LESSONS) return json({ error: "sync_not_set_up" }, 501, cors);
+  const match = /^\/sync\/audio\/([^/]+)$/.exec(url.pathname);
+  let id;
+  if (match) {
+    try {
+      id = decodeURIComponent(match[1]);
+    } catch {
+      return json({ error: "invalid_sync_audio_id" }, 400, cors);
+    }
+    if (!SYNC_ID_RE.test(id)) return json({ error: "invalid_sync_audio_id" }, 400, cors);
+  }
+
+  if (url.pathname === "/sync/audio" && request.method === "GET") {
+    const cursor = url.searchParams.get("cursor") ?? undefined;
+    const limitValue = url.searchParams.get("limit");
+    const limit = limitValue === null ? SYNC_MAX_PAGE : Number(limitValue);
+    if (!Number.isInteger(limit) || limit < 1 || limit > SYNC_MAX_PAGE || (cursor !== undefined && cursor.length > 1024)) {
+      return json({ error: "invalid_sync_page" }, 400, cors);
+    }
+    const page = await env.LESSONS.list({ prefix: SYNC_AUDIO_PREFIX, cursor, limit });
+    return json({
+      keys: page.keys.map((item) => ({ id: item.name.slice(SYNC_AUDIO_PREFIX.length), ...(item.metadata ?? {}) })),
+      cursor: page.list_complete ? "" : page.cursor,
+      complete: page.list_complete,
+    }, 200, cors);
+  }
+  if (!id) return json({ error: "not_found" }, 404, cors);
+  const key = `${SYNC_AUDIO_PREFIX}${id}`;
+
+  if (request.method === "GET") {
+    const audio = await env.LESSONS.get(key, "arrayBuffer");
+    return audio === null
+      ? json({ error: "not_found" }, 404, cors)
+      : new Response(audio, { status: 200, headers: { ...cors, "Content-Type": "application/octet-stream" } });
+  }
+  if (request.method === "DELETE") {
+    await env.LESSONS.delete(key);
+    return json({ ok: true }, 200, cors);
+  }
+  if (request.method !== "PUT") return json({ error: "not_found" }, 404, cors);
+
+  const kind = url.searchParams.get("kind");
+  if (kind !== "recording" && kind !== "voice") return json({ error: "invalid_sync_audio_kind" }, 400, cors);
+  const updatedAt = url.searchParams.get("updatedAt") ?? new Date().toISOString();
+  const lessonId = url.searchParams.get("lessonId") ?? "";
+  const clipKey = url.searchParams.get("clipKey") ?? "";
+  const durationMs = url.searchParams.has("durationMs") ? Number(url.searchParams.get("durationMs")) : undefined;
+  if (!Number.isFinite(Date.parse(updatedAt)) || updatedAt.length > 40
+    || (kind === "recording" && (!lessonId || lessonId.length > 200 || !Number.isInteger(durationMs) || durationMs < 0 || durationMs > 24 * 60 * 60 * 1000))
+    || (kind === "voice" && (!clipKey || clipKey.length > 1000))) {
+    return json({ error: "invalid_sync_audio_metadata" }, 400, cors);
+  }
+  const body = await readSyncBodyLimited(request, kind === "voice" ? SYNC_VOICE_MAX_BYTES : SYNC_AUDIO_MAX_BYTES);
+  if (!body) return json({ error: "sync_audio_too_large", maxBytes: kind === "voice" ? SYNC_VOICE_MAX_BYTES : SYNC_AUDIO_MAX_BYTES }, 413, cors);
+  const previous = await env.LESSONS.get(key, "arrayBuffer");
+  const currentSize = previous?.byteLength ?? 0;
+  const keys = [];
+  let cursor;
+  do {
+    const page = await env.LESSONS.list({ prefix: SYNC_AUDIO_PREFIX, cursor, limit: 1000 });
+    keys.push(...page.keys);
+    cursor = page.list_complete ? undefined : page.cursor;
+  } while (cursor);
+  const used = keys.reduce((sum, item) => sum + (Number(item.metadata?.size) || 0), 0);
+  if (used - currentSize + body.byteLength > SYNC_AUDIO_BUDGET) return json({ error: "sync_audio_budget_exceeded", maxBytes: SYNC_AUDIO_BUDGET }, 413, cors);
+  await env.LESSONS.put(key, body, {
+    metadata: {
+      kind,
+      size: body.byteLength,
+      updatedAt,
+      ...(kind === "recording" ? { lessonId, durationMs } : { clipKey }),
+    },
+  });
+  return json({ ok: true, size: body.byteLength }, 200, cors);
+}
+
+async function readSyncBody(request) {
+  const contentLength = Number(request.headers.get("Content-Length"));
+  if (Number.isFinite(contentLength) && contentLength > SYNC_MAX_BYTES) return null;
+  if (!request.body) return "";
+
+  const reader = request.body.getReader();
+  const chunks = [];
+  let size = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > SYNC_MAX_BYTES) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
+}
+
+async function readSyncBodyLimited(request, maxBytes) {
+  const contentLength = Number(request.headers.get("Content-Length"));
+  if (Number.isFinite(contentLength) && contentLength > maxBytes) return null;
+  if (!request.body) return null;
+  const reader = request.body.getReader();
+  const chunks = [];
+  let size = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes.buffer;
+}
+
 const worker = {
   async fetch(request, env) {
     const origin = request.headers.get("Origin") ?? "";
@@ -311,6 +525,14 @@ const worker = {
 
     if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, model: MODEL, version: VERSION, features: featuresOf(env) }, 200, cors);
     if ((request.method === "PUT" || request.method === "DELETE") && url.pathname.startsWith("/public/")) return writePublic(request, env, cors, url);
+    if (url.pathname === "/sync" && request.method === "GET") return syncRevisions(request, env, cors, url);
+    if (url.pathname === "/sync" && request.method === "DELETE") return deleteSyncData(env, cors);
+    if (url.pathname === "/sync/audio" || url.pathname.startsWith("/sync/audio/")) {
+      return syncAudio(request, env, cors, url);
+    }
+    if (url.pathname.startsWith("/sync/") && (request.method === "GET" || request.method === "PUT")) {
+      return syncRevision(request, env, cors, syncId(url));
+    }
     if (request.method === "POST" && url.pathname === "/ai/review") return reviewLines(request, env, cors);
     if (request.method === "POST" && url.pathname === "/ai/guide") return guideAnswer(request, env, cors);
     if (request.method !== "POST" || url.pathname !== "/tts") return json({ error: "not_found" }, 404, cors);

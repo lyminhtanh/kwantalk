@@ -130,14 +130,36 @@ test("review limits the size and shape of what it accepts", async () => {
 /** A small stand-in for a KV namespace. */
 function fakeKv() {
   const data = new Map();
+  const metadata = new Map();
   return {
     data,
-    get: async (key, type) => (data.has(key) ? (type === "json" ? JSON.parse(data.get(key)) : data.get(key)) : null),
-    put: async (key, value) => { data.set(key, value); },
-    delete: async (key) => { data.delete(key); },
+    get: async (key, type) => {
+      if (!data.has(key)) return null;
+      const value = data.get(key);
+      if (type === "json") return JSON.parse(value);
+      if (type === "arrayBuffer") return value instanceof ArrayBuffer ? value.slice(0) : new TextEncoder().encode(value).buffer;
+      return value;
+    },
+    put: async (key, value, options = {}) => {
+      data.set(key, value);
+      if (options.metadata) metadata.set(key, options.metadata);
+    },
+    delete: async (key) => { data.delete(key); metadata.delete(key); },
+    list: async ({ prefix = "", cursor = "", limit = 1000 } = {}) => {
+      const names = [...data.keys()].filter((name) => name.startsWith(prefix)).sort();
+      const offset = Number(cursor || 0);
+      const page = names.slice(offset, offset + limit);
+      const next = offset + page.length;
+      return {
+        keys: page.map((name) => ({ name, metadata: metadata.get(name) })),
+        list_complete: next >= names.length,
+        cursor: next < names.length ? String(next) : "",
+      };
+    },
   };
 }
 const withKv = () => ({ ...base, LESSONS: fakeKv() });
+const sync = (path, init = {}, env = withKv()) => call(`/sync${path}`, init, env);
 const lesson = (extra = {}) => ({
   title: "At the restaurant",
   topic: "food",
@@ -163,12 +185,75 @@ test("the default app address works without any setting, other sites are refused
 
 test("health reports the version and only the features whose bindings exist", async () => {
   const plain = await (await call("/health")).json();
-  assert.equal(plain.version, 3);
+  assert.equal(plain.version, 4);
   assert.deepEqual(plain.features, ["tts", "ai-review", "ai-guide"]);
-  assert.deepEqual((await (await call("/health", {}, withKv())).json()).features, ["tts", "ai-review", "ai-guide", "public"]);
+  assert.deepEqual((await (await call("/health", {}, withKv())).json()).features, ["tts", "ai-review", "ai-guide", "public", "sync"]);
   const kvOnly = { APP_KEY: base.APP_KEY, ALLOWED_ORIGINS: base.ALLOWED_ORIGINS, LESSONS: fakeKv() };
-  assert.deepEqual((await (await call("/health", {}, kvOnly)).json()).features, ["public"]);
+  assert.deepEqual((await (await call("/health", {}, kvOnly)).json()).features, ["public", "sync"]);
   assert.deepEqual((await (await call("/health", {}, { APP_KEY: base.APP_KEY, ALLOWED_ORIGINS: base.ALLOWED_ORIGINS })).json()).features, []);
+});
+
+test("sync stores and reads a versioned revision in its private KV prefix", async () => {
+  const env = withKv();
+  const revision = { formatVersion: 1, changedAt: "2026-12-05T00:00:00.000Z", value: { title: "Hello" } };
+  const saved = await sync("/device-a%3Alesson-1", { method: "PUT", body: JSON.stringify(revision) }, env);
+  assert.equal(saved.status, 200);
+  assert.deepEqual(await saved.json(), { ok: true });
+  assert.equal(env.LESSONS.data.get("sync:revision:device-a:lesson-1"), JSON.stringify(revision));
+  assert.deepEqual(await (await sync("/device-a%3Alesson-1", {}, env)).json(), revision);
+});
+
+test("sync lists only sync keys and returns pages", async () => {
+  const env = withKv();
+  env.LESSONS.data.set("lesson:public-1", JSON.stringify({ title: "Public" }));
+  env.LESSONS.data.set("sync:revision:device-a:lesson-1", JSON.stringify({ formatVersion: 1 }));
+  env.LESSONS.data.set("sync:revision:device-b:lesson-1", JSON.stringify({ formatVersion: 1 }));
+
+  const first = await (await sync("?limit=1", {}, env)).json();
+  assert.deepEqual(first.keys, ["device-a:lesson-1"]);
+  assert.equal(first.complete, false);
+  const second = await (await sync(`?limit=1&cursor=${encodeURIComponent(first.cursor)}`, {}, env)).json();
+  assert.deepEqual(second.keys, ["device-b:lesson-1"]);
+  assert.equal(second.complete, true);
+});
+
+test("sync refuses missing KV, bad records, and unsupported formats", async () => {
+  const noKv = { APP_KEY: base.APP_KEY, ALLOWED_ORIGINS: base.ALLOWED_ORIGINS };
+  assert.equal((await sync("/device-a%3Alesson-1", { method: "PUT", body: "{}" }, noKv)).status, 501);
+  assert.equal((await sync("/device-a%3Alesson-1", { method: "PUT", body: "{" })).status, 400);
+  assert.equal((await sync("/device-a%3Alesson-1", { method: "PUT", body: JSON.stringify({ formatVersion: 2 }) })).status, 409);
+  assert.equal((await sync("/bad%2Fkey", { method: "PUT", body: JSON.stringify({ formatVersion: 1 }) })).status, 400);
+  assert.equal((await sync("/missing")).status, 404);
+  assert.equal((await sync("?limit=101")).status, 400);
+  assert.equal((await sync("/device-a%3Alesson-1", { method: "PUT", body: JSON.stringify({ formatVersion: 1, value: "x".repeat(1024 * 1024) }) })).status, 413);
+});
+
+test("deleting cloud sync data leaves public lessons untouched", async () => {
+  const env = withKv();
+  env.LESSONS.data.set("meta", JSON.stringify({ items: [] }));
+  env.LESSONS.data.set("lesson:public-1", JSON.stringify({ title: "Public" }));
+  env.LESSONS.data.set("sync:revision:device-a:lesson-1", JSON.stringify({ formatVersion: 1 }));
+  env.LESSONS.data.set("sync:audio:clip-1", "audio");
+
+  const response = await sync("", { method: "DELETE" }, env);
+  assert.deepEqual(await response.json(), { ok: true, deleted: 2 });
+  assert.equal(env.LESSONS.data.has("sync:revision:device-a:lesson-1"), false);
+  assert.equal(env.LESSONS.data.has("sync:audio:clip-1"), false);
+  assert.equal(env.LESSONS.data.has("lesson:public-1"), true);
+});
+
+test("sync audio is private, bounded, and listed separately from lesson revisions", async () => {
+  const env = withKv();
+  const audio = new Uint8Array([1, 2, 3, 4]);
+  const saved = await call("/sync/audio/recording-1?kind=recording&lessonId=lesson-1&durationMs=1200&updatedAt=2025-01-01T00%3A00%3A00.000Z", { method: "PUT", body: audio }, env);
+  assert.equal(saved.status, 200);
+  assert.deepEqual(await saved.json(), { ok: true, size: 4 });
+  assert.deepEqual([...new Uint8Array(await (await call("/sync/audio/recording-1", {}, env)).arrayBuffer())], [1, 2, 3, 4]);
+  const listing = await (await call("/sync/audio", {}, env)).json();
+  assert.deepEqual(listing.keys.map(({ id, kind, size, lessonId, durationMs }) => ({ id, kind, size, lessonId, durationMs })), [{ id: "recording-1", kind: "recording", size: 4, lessonId: "lesson-1", durationMs: 1200 }]);
+  assert.equal(listing.keys[0].updatedAt, "2025-01-01T00:00:00.000Z");
+  assert.deepEqual((await (await sync("?limit=100", {}, env)).json()).keys, []);
+  assert.equal((await call("/sync/audio/recording-1?kind=unknown", { method: "PUT", body: audio }, env)).status, 400);
 });
 
 test("a published lesson shows in an open feed without its sentences, and in full at its own address", async () => {

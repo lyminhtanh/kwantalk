@@ -114,7 +114,17 @@ function LessonCard({ lesson }: { lesson: Lesson }) {
   }
 
   function editPair(pairId: string, field: "english" | "vietnamese", value: string) {
-    patchLesson(lesson.id, (item) => ({ ...item, pairs: item.pairs.map((pair) => (pair.id === pairId ? { ...pair, [field]: value } : pair)) }));
+    patchLesson(lesson.id, (item) => ({
+      ...item,
+      pairs: item.pairs.map((pair) => {
+        if (pair.id !== pairId || pair[field] === value) return pair;
+        const edited = { ...pair, [field]: value };
+        delete edited.stats;
+        delete edited.review;
+        delete edited.attempts;
+        return edited;
+      }),
+    }));
   }
 
   function toggleDifficult(pairId: string) {

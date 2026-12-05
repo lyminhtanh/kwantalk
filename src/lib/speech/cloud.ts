@@ -1,4 +1,5 @@
 import { clipKey, findClip, hasAnyClip, hasClip, hasVoiceStorage, putClip, storedSpeakers } from "../voice-cache";
+import { downloadSyncedVoiceClip } from "../sync-audio";
 import { langBase, SpeakOptions, SpeechEngine, VoiceInfo } from "./engine";
 
 const PREFIX = "cloud:";
@@ -85,6 +86,14 @@ async function fetchAudio(config: CloudConfig, text: string, speaker: string, si
       if (hit) return hit;
     } catch (error) {
       console.error("Could not read the voice cache", error);
+    }
+  }
+  if (hasVoiceStorage()) {
+    try {
+      const synced = await downloadSyncedVoiceClip(config, key);
+      if (synced) return synced;
+    } catch (error) {
+      console.error("Could not download the synced voice clip", error);
     }
   }
   if (!usable(config) || !isOnline()) throw new ClipMissError();

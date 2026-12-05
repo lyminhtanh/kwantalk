@@ -31,6 +31,7 @@ export const hasAudioStorage = () => typeof indexedDB !== "undefined";
 export const getAudio = (lessonId: string) => run<StoredAudio | undefined>("readonly", (store) => store.get(lessonId));
 export const saveAudio = async (audio: StoredAudio) => void (await run("readwrite", (store) => store.put(audio)));
 export const deleteAudio = async (lessonId: string) => void (await run("readwrite", (store) => store.delete(lessonId)));
+export const listAudio = () => run<StoredAudio[]>("readonly", (store) => store.getAll());
 
 export async function totalAudioBytes(): Promise<number> {
   const all = await run<StoredAudio[]>("readonly", (store) => store.getAll());
