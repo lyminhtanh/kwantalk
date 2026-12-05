@@ -120,10 +120,7 @@ function PlayerStage() {
       <div className="player-body">{body}</div>
       {ended && (
         lesson.sample && ended.kind === "lesson" ? (
-          <>
-            <Link className="btn primary" href="/import" onClick={() => setSheetOpen(false)}>Dán đoạn tiếng Anh của bạn</Link>
-            <button type="button" className="btn" style={{ marginTop: 10 }} onClick={exit}>Để sau</button>
-          </>
+          <Link className="btn primary" href="/import" onClick={() => setSheetOpen(false)}>Dán đoạn tiếng Anh của bạn</Link>
         ) : (
           <button type="button" className="btn primary" onClick={exit}>Về trang Học</button>
         )

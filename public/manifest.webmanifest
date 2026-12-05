@@ -17,7 +17,7 @@
     { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
   ],
   "shortcuts": [
-    { "name": "Nhập bài mới", "url": "/import" },
+    { "name": "Thêm bài mới", "url": "/import" },
     { "name": "Thư viện", "url": "/my-lessons" }
   ]
 }
