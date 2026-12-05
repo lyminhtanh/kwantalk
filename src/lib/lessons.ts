@@ -141,14 +141,14 @@ export function mergeImport(current: LessonStore, imported: LessonStore, makeId:
   return mergeImportWithIds(current, imported, makeId).store;
 }
 
-export const PAUSE_PRESETS = [0.7, 1, 1.5] as const;
+export const PAUSE_PRESETS = [0.7, 1.1, 1.8] as const;
 export type PausePreset = (typeof PAUSE_PRESETS)[number];
 
 export function snapPauseScale(scale: number): PausePreset {
-  if (!Number.isFinite(scale)) return 1;
-  if (scale <= 0.85) return 0.7;
-  if (scale <= 1.25) return 1;
-  return 1.5;
+  if (!Number.isFinite(scale)) return 1.1;
+  if (scale <= 0.9) return 0.7;
+  if (scale <= 1.45) return 1.1;
+  return 1.8;
 }
 
 export const SAMPLE_LESSON_ID = "kwankii-sample-v1";
@@ -173,7 +173,7 @@ export function buildSampleLesson(makeId: () => string = () => crypto.randomUUID
 
 export function pauseMs(english: string, scale: number): number {
   const words = english.trim().split(/\s+/).filter(Boolean).length;
-  return Math.round((1500 + words * 500) * scale);
+  return Math.round((1800 + words * 500) * scale);
 }
 
 export type PracticeOrder = "vi-first" | "en-first";
