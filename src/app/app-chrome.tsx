@@ -97,7 +97,7 @@ function PlayerStage() {
         {isPlaying && playPhase === "reveal" ? (
           <>
             <button type="button" className="icon-btn" aria-label="Nghe lại" onClick={replayCurrent}>↻</button>
-            <div className="card-actions" data-testid="self-grade" style={{ width: "100%" }}>
+            <div className="card-actions self-grade-row" data-testid="self-grade">
               <button type="button" className="btn" onClick={() => gradeCurrent(false)}>Chưa ổn</button>
               <button type="button" className="btn primary" onClick={() => gradeCurrent(true)}>Ổn</button>
             </div>

@@ -23,7 +23,7 @@ export const viewport: Viewport = {
 };
 
 // Runs before first paint so the saved theme never flashes. Keep in sync with theme.ts.
-const themeInit = `(function(){try{var p=localStorage.getItem('kwankii.theme')||'system';var d=p==='dark'||(p==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light';}catch(e){}})();`;
+const themeInit = `(function(){try{var p=localStorage.getItem('kwankii.theme')||'system';var d=p==='dark'||(p==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light';var c=d?'#111111':'#fbfaf6';document.querySelectorAll('meta[name="theme-color"]').forEach(function(m){m.setAttribute('content',c);});}catch(e){}})();`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

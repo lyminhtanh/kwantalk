@@ -29,18 +29,13 @@ export default function Home() {
       <p className="page-sub">Nghe. Nghĩ. Nói thành lời.</p>
 
       {hydrated && difficultCount > 0 && (
-        <article className="card practice-card" aria-label="Ôn câu khó">
-          <div className="card-row">
-            <span className="cover big" aria-hidden="true">↻</span>
-            <div className="card-main">
-              <h3 data-testid="hard-count">{`Ôn ${difficultCount} câu khó`}</h3>
-              <p>Phát như một Bài tạm. Bấm Ổn một lần thì câu rời danh sách.</p>
-            </div>
-          </div>
-          <div className="card-actions">
-            <button type="button" className="btn primary" onClick={startDifficult}>Bắt đầu ôn</button>
-          </div>
-        </article>
+        <button type="button" className="card practice-card" aria-label="Ôn câu khó" onClick={startDifficult}>
+          <span className="cover big" aria-hidden="true">↻</span>
+          <span className="card-main">
+            <span className="practice-card-title" data-testid="hard-count">{`Ôn ${difficultCount} câu khó`}</span>
+            <span className="practice-card-sub">Bấm Ổn để câu rời danh sách</span>
+          </span>
+        </button>
       )}
 
       {hydrated && sample && !sample.completed && (
