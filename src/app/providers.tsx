@@ -11,7 +11,8 @@ import { readCloudConfig } from "@/lib/speech/cloud";
 import { readSyncPreferences, SYNC_PREFS_EVENT, syncLessonStore, SyncSummary } from "@/lib/sync";
 import { stopSourceAudio } from "@/lib/source-audio";
 import { ClipMissError, ENGINES, readVoicePrefs, speakWithFallback, voiceKey, VoicePrefs, writeVoicePrefs } from "@/lib/speech";
-import { withAttempt, withReviewResult } from "@/lib/lessons";
+import { lessonLangPair, ttsLang, withAttempt, withReviewResult, type LangPair } from "@/lib/lessons";
+import { tx, type UiLang } from "@/lib/i18n";
 import { withDifficult } from "@/lib/review";
 import { buildSampleLesson, emptyStore, isLessonStore, Lesson, LessonStore, type PracticeOrder, SAMPLE_LESSON_ID, SentencePair, snapPauseScale, STORAGE_KEY, stepsForPair } from "@/lib/lessons";
 
@@ -19,9 +20,10 @@ export type { PracticeOrder };
 
 export type Playing = { kind: "lesson" | "difficult" | "pair"; lessonId: string; pairIndex: number } | null;
 export type Removed = { lessonId: string; pair: SentencePair; index: number };
-type PlayItem = { pair: SentencePair; index: number; lessonId: string };
+type PlayItem = { pair: SentencePair; index: number; lessonId: string; langPair: LangPair };
 
 export const RATES = [0.75, 1, 1.25] as const;
+export const GRADE_WINDOW_MS = 4000;
 const SETTINGS_KEY = "kwankii.settings.v1";
 export type SpeakingMode = "off" | "local" | "network";
 export type AttemptView = { lessonId: string; pairIndex: number; result: Attempt };
@@ -47,6 +49,9 @@ type Api = {
   pauseMsCurrent: number;
   playEnded: PlayEnded | null;
   gradeCurrent: (ok: boolean) => void;
+  gradeHeld: boolean;
+  gradeCycle: number;
+  holdGrade: () => void;
   skipPause: () => void;
   replayCurrent: () => void;
   activeId: string | null;
@@ -58,6 +63,8 @@ type Api = {
   setPracticeOrder: (order: PracticeOrder) => void;
   speakVi: boolean;
   setSpeakVi: (value: boolean) => void;
+  uiLang: UiLang;
+  setUiLang: (lang: UiLang) => void;
   rate: number;
   setRate: (value: number) => void;
   speechSupported: boolean;
@@ -102,12 +109,15 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const [revealed, setRevealed] = useState(false);
   const [playPhase, setPlayPhase] = useState<PlayPhase | null>(null);
   const [pauseMsCurrent, setPauseMsCurrent] = useState(0);
+  const [gradeHeld, setGradeHeld] = useState(false);
+  const [gradeCycle, setGradeCycle] = useState(0);
   const [playEnded, setPlayEnded] = useState<PlayEnded | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [pauseScale, setPauseScale] = useState<number>(1.1);
   const [practiceOrder, setPracticeOrder] = useState<PracticeOrder>("vi-first");
   const [speakVi, setSpeakVi] = useState(false);
+  const [uiLang, setUiLang] = useState<UiLang>("vi");
   const [sampleSeeded, setSampleSeeded] = useState(false);
   const [rate, setRate] = useState<number>(1);
   const [speechSupported, setSpeechSupported] = useState(true);
@@ -118,8 +128,14 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>({ state: "off", message: "" });
   const speakingRef = useRef<SpeakingMode>("off");
+  const uiLangRef = useRef<UiLang>("vi");
+
+  useEffect(() => {
+    uiLangRef.current = uiLang;
+  }, [uiLang]);
   const listening = useRef<Listening | null>(null);
   const gradeResolve = useRef<((ok: boolean | null) => void) | null>(null);
+  const holdResolve = useRef<(() => void) | null>(null);
   const pauseResolve = useRef<(() => void) | null>(null);
   const skipFlag = useRef(false);
   const gradeCounts = useRef({ ok: 0, no: 0, skipped: 0 });
@@ -352,6 +368,10 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     gradeResolve.current?.(ok);
   }, []);
 
+  const holdGrade = useCallback(() => {
+    holdResolve.current?.();
+  }, []);
+
   const sleep = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 
   const waitPause = useCallback((ms: number) =>
@@ -381,6 +401,9 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     replayRequested.current = false;
     gradeResolve.current?.(null);
     gradeResolve.current = null;
+    holdResolve.current?.();
+    holdResolve.current = null;
+    setGradeHeld(false);
     pauseResolve.current?.();
     pauseResolve.current = null;
     cancelSpeech();
@@ -465,24 +488,59 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         }
         if (sheetOpenRef.current && runId.current === myRun) {
           let graded: boolean | null = null;
-          let remaining = 4000;
+          let remaining = GRADE_WINDOW_MS;
+          setGradeHeld(false);
+          setGradeCycle((value) => value + 1);
           while (graded === null) {
             const outcome = await Promise.race([
               new Promise<boolean | null>((resolve) => { gradeResolve.current = resolve; }),
               sleep(remaining).then(() => "timeout" as const),
+              new Promise<"hold">((resolve) => { holdResolve.current = () => resolve("hold"); }),
             ]);
             gradeResolve.current = null;
+            holdResolve.current = null;
             if (runId.current !== myRun) return;
+            if (outcome === "hold") {
+              // Held: no countdown until the learner grades. A replay request restarts the window.
+              setGradeHeld(true);
+              let heldOutcome: boolean | "replay" = "replay";
+              let settled = false;
+              while (!settled) {
+                const next = await Promise.race([
+                  new Promise<boolean | null>((resolve) => { gradeResolve.current = resolve; }),
+                  sleep(250).then(() => "tick" as const),
+                ]);
+                gradeResolve.current = null;
+                if (runId.current !== myRun) return;
+                if (next === "tick") {
+                  if (replayRequested.current) settled = true;
+                } else if (next !== null) {
+                  heldOutcome = next;
+                  settled = true;
+                }
+              }
+              if (heldOutcome === "replay") {
+                replayRequested.current = false;
+                setGradeHeld(false);
+                setGradeCycle((value) => value + 1);
+                remaining = GRADE_WINDOW_MS;
+                continue;
+              }
+              graded = heldOutcome;
+              break;
+            }
             if (outcome === "timeout") {
               if (replayRequested.current) {
                 replayRequested.current = false;
-                remaining = 4000;
+                remaining = GRADE_WINDOW_MS;
+                setGradeCycle((value) => value + 1);
                 continue;
               }
               break;
             }
             graded = outcome;
           }
+          setGradeHeld(false);
           if (graded !== null) {
             if (graded) gradeCounts.current.ok += 1;
             else gradeCounts.current.no += 1;
@@ -623,7 +681,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
 
   const value: Api = {
     store, hydrated, setStore, patchLesson, notice, setNotice, removed, removePair, undoRemove, deleteLesson,
-    playing, revealed, playPhase, pauseMsCurrent, playEnded, gradeCurrent, skipPause, replayCurrent, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, practiceOrder, setPracticeOrder, speakVi, setSpeakVi, rate, setRate, speechSupported, keepAwake, setKeepAwake, speaking, setSpeaking, attempt, summary, voices, setVoice, speakText,
+    playing, revealed, playPhase, pauseMsCurrent, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, practiceOrder, setPracticeOrder, speakVi, setSpeakVi, rate, setRate, speechSupported, keepAwake, setKeepAwake, speaking, setSpeaking, attempt, summary, voices, setVoice, speakText,
     playLesson, openLesson, stopPlayback, goTo, skip, playOne, playDifficult, syncStatus, syncNow,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

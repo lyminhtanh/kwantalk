@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ReactNode, useEffect } from "react";
+import { ReactNode, useEffect, useRef } from "react";
 import { useOnline } from "@/lib/online";
 import { PAUSE_PRESETS } from "@/lib/lessons";
 import { GuideChat } from "./guide-chat";
-import { RATES, useLessons } from "./providers";
+import { GRADE_WINDOW_MS, RATES, useLessons } from "./providers";
 
 const TABS = [
   { href: "/", label: "Học", icon: "⌂" },
@@ -40,7 +40,8 @@ function SpeakingFeedback({ lessonId, index }: { lessonId: string; index: number
 }
 
 function PlayerStage() {
-  const { store, activeId, playing, playPhase, pauseMsCurrent, playEnded, gradeCurrent, skipPause, replayCurrent, setSheetOpen, playLesson, stopPlayback, rate, setRate, practiceOrder, setPracticeOrder, pauseScale, setPauseScale } = useLessons();
+  const { store, activeId, playing, playPhase, pauseMsCurrent, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, setSheetOpen, playLesson, stopPlayback, rate, setRate, practiceOrder, setPracticeOrder, pauseScale, setPauseScale } = useLessons();
+  const holdTimer = useRef<number | null>(null);
   const lesson = store.lessons.find((item) => item.id === activeId);
   if (!lesson) return null;
   const isPlaying = Boolean(playing && playing.lessonId === lesson.id);
@@ -58,6 +59,20 @@ function PlayerStage() {
   function cycleRate() {
     const next = RATES[(RATES.indexOf(rate as (typeof RATES)[number]) + 1) % RATES.length];
     setRate(next);
+  }
+
+  function clearHoldTimer() {
+    if (holdTimer.current !== null) {
+      window.clearTimeout(holdTimer.current);
+      holdTimer.current = null;
+    }
+  }
+  function beginHold() {
+    clearHoldTimer();
+    holdTimer.current = window.setTimeout(() => {
+      holdTimer.current = null;
+      holdGrade();
+    }, 500);
   }
 
   let body;
@@ -92,16 +107,31 @@ function PlayerStage() {
   } else {
     body = (
       <>
-        <div className="stage-en">{pair.english}</div>
-        <div className="stage-vi">{pair.vietnamese.trim() ? pair.vietnamese : <small>Chưa có bản dịch</small>}</div>
+        <div
+          className="holdable"
+          data-testid="hold-to-read"
+          onPointerDown={beginHold}
+          onPointerUp={clearHoldTimer}
+          onPointerLeave={clearHoldTimer}
+          onPointerCancel={clearHoldTimer}
+          onContextMenu={(event) => event.preventDefault()}
+        >
+          <div className="stage-en">{pair.english}</div>
+          <div className="stage-vi">{pair.vietnamese.trim() ? pair.vietnamese : <small>Chưa có bản dịch</small>}</div>
+        </div>
         <SpeakingFeedback lessonId={lesson.id} index={index} />
         {isPlaying && playPhase === "reveal" ? (
           <>
+            <svg key={`${lesson.id}-${index}-${gradeCycle}`} className="ring grade-ring" viewBox="0 0 120 120" role="img" aria-label={gradeHeld ? "Đã giữ lâu, không đếm nữa" : "Đang đếm sang câu tiếp"}>
+              <circle className="trk" cx="60" cy="60" r="52" />
+              <circle className="prg" cx="60" cy="60" r="52" style={{ animationDuration: `${GRADE_WINDOW_MS}ms`, animationPlayState: gradeHeld ? "paused" : "running" }} />
+            </svg>
             <button type="button" className="icon-btn" aria-label="Nghe lại" onClick={replayCurrent}>↻</button>
             <div className="card-actions self-grade-row" data-testid="self-grade">
               <button type="button" className="btn" onClick={() => gradeCurrent(false)}>Chưa ổn</button>
               <button type="button" className="btn primary" onClick={() => gradeCurrent(true)}>Ổn</button>
             </div>
+            <p className="muted hold-hint">Giữ lâu lên câu Anh để dừng đếm</p>
           </>
         ) : (
           <button type="button" className="play-fab" aria-label={lesson.completed ? "Học lại" : "Phát"} onClick={() => playLesson(lesson)}>▶</button>
@@ -124,6 +154,9 @@ function PlayerStage() {
         ) : (
           <button type="button" className="btn primary" onClick={exit}>Về trang Học</button>
         )
+      )}
+      {ended && ended.kind === "lesson" && (
+        <button type="button" className="btn loop-cta" onClick={() => playLesson(lesson, 0)}>Nghe lại từ đầu</button>
       )}
       {!ended && (
         <>

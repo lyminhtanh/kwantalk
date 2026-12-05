@@ -38,6 +38,10 @@ _Avoid_: Bài nghe thử
 One full pass through a single Câu, from listening to Tự đánh giá. It runs in one of two orders: Vietnamese first (the default) or English first.
 _Avoid_: Practice session (a multi-sentence review run)
 
+**Nghe lại từ đầu**:
+Playing a whole Bài again, once, from its first Câu.
+_Avoid_: Lặp vô hạn
+
 ## Lessons
 
 **User-created lesson**:
