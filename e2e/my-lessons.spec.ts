@@ -312,6 +312,29 @@ test("sync settings use the configured Worker, expose progress, and keep audio s
   await expect(page.getByRole("status")).toContainText("Đã đồng bộ");
 });
 
+test("cloudflare section disables the toggle whose feature the Worker lacks", async ({ page }) => {
+  await stubBrowser(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("kwankii.cloudvoice.v1", JSON.stringify({ enabled: true, url: "https://sync-only.test", key: "secret-key", storeClips: true }));
+  });
+  const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
+  await page.route("https://sync-only.test/**", async (route) => {
+    const request = route.request();
+    if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    if (request.url().endsWith("/health")) return route.fulfill({ status: 200, headers: cors, body: JSON.stringify({ ok: true, features: ["sync"] }) });
+    return route.fulfill({ status: 404, headers: cors, body: "{}" });
+  });
+
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  await openAdvanced(page);
+  await expect(page.getByRole("heading", { name: "Cloudflare của bạn" })).toBeVisible();
+  await expect(page.getByText(/Giọng đám mây: chưa có trên Worker/)).toBeVisible();
+  await expect(page.getByText(/Đồng bộ thiết bị: sẵn sàng trên Worker/)).toBeVisible();
+  await expect(page.getByLabel("Bật giọng đám mây")).toBeDisabled();
+  await expect(page.getByLabel("Bật đồng bộ bài học và tiến độ")).toBeEnabled();
+});
+
 test("voice picker saves a voice per language and uses it for speech", async ({ page }) => {
   await stubBrowser(page);
   await page.goto("/settings");
@@ -350,7 +373,7 @@ test("cloud voice speaks English through the worker, caches audio, and falls bac
     const request = route.request();
     const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
     if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
-    if (request.url().endsWith("/health")) return route.fulfill({ status: 200, headers: cors, body: "{}" });
+    if (request.url().endsWith("/health")) return route.fulfill({ status: 200, headers: cors, body: JSON.stringify({ ok: true, features: ["tts", "ai-review", "ai-guide"] }) });
     calls += 1;
     auth.push(request.headers()["authorization"] ?? "");
     if (quota) return route.fulfill({ status: 429, headers: cors, body: "{}" });

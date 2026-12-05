@@ -159,11 +159,20 @@ export async function downloadSyncedRecording(config: CloudConfig, lessonId: str
   });
 }
 
+async function readAudioIfPresent(config: CloudConfig, id: string): Promise<Blob | null> {
+  const response = await fetch(`${workerOrigin(config)}/sync/audio/${encodeURIComponent(id)}`, {
+    headers: { Authorization: `Bearer ${config.key}` },
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`Worker trả lỗi ${response.status} khi đồng bộ âm thanh.`);
+  return response.blob();
+}
+
 export async function downloadSyncedVoiceClip(config: CloudConfig, key: string): Promise<Blob | undefined> {
   if (!audioSyncEnabled()) return undefined;
-  const item = (await listRemoteAudio(config)).find((candidate) => candidate.kind === "voice" && candidate.clipKey === key);
-  if (!item) return undefined;
-  const blob = await readAudio(config, item.id);
+  const blob = await readAudioIfPresent(config, `voice:${await sha256(key)}`);
+  if (!blob) return undefined;
   await putClip(key, blob, Date.now());
   return blob;
 }

@@ -63,8 +63,14 @@ A lesson whose full ordered practice has played to its end.
 **Speech engine**:
 A source of spoken audio for a sentence, such as the browser's built-in voices or a cloud voice.
 
+**Nghe nền**:
+Listening to a lesson while the screen is locked or another app is in front. Saved cloud voice clips played through audio elements can continue; browser voices may stop.
+
 **Voice fallback**:
 The ordered list of speech engines tried for a language, ending with the browser's built-in voices.
+
+**Cloudflare của bạn**:
+The learner's own Cloudflare connection, shared by Cloud voice and Cross-device sync. Each feature works only when the Worker offers it.
 
 **Cloud voice**:
 An optional English voice produced in the learner's own Cloudflare account, off until the learner turns it on.
