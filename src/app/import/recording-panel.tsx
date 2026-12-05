@@ -116,12 +116,13 @@ export function RecordingPanel({ onResult }: { onResult: (result: RecordingResul
     }
   }
 
+  if (!supported) return null;
+
   return (
     <section className="card" aria-label="Ghi âm hoặc tải file âm thanh">
       <h3>Tạo bài từ âm thanh</h3>
       <p className="hint">Mở video trong một tab Chrome khác, bấm “Ghi âm từ tab”, chọn tab đó và bật “Chia sẻ âm thanh tab”. Chữ hiện ra khi video phát. Tối đa 10 phút. Chỉ dùng để học cá nhân, hãy tôn trọng bản quyền video. Bản ghi chỉ lưu trên máy này.</p>
 
-      {!supported && <p className="error-box">Trình duyệt này chưa có nhận dạng giọng nói. Dùng Chrome trên máy tính, hoặc gõ câu tay.</p>}
       {supported && availability === "downloadable" && (
         <div className="setting-row">
           <span>Cần gói nhận dạng tiếng Anh để chạy trên máy.</span>

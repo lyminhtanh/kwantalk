@@ -1,15 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { hasAudioStorage, MAX_TOTAL_BYTES, requestPersistence, saveAudio, totalAudioBytes } from "@/lib/audio-store";
 import { aiAvailable, REVIEW_MESSAGES, reviewLines, Suggestion } from "@/lib/ai-review";
 import { cleanPaste } from "@/lib/clean";
 import { findNonEnglish } from "@/lib/language";
 import { parseLines, SentencePair, uniqueTitle } from "@/lib/lessons";
 import { TimedSentence } from "@/lib/sentences";
-import { readCloudConfig } from "@/lib/speech";
+import { ENGINES, readCloudConfig } from "@/lib/speech";
 import { RecordingPanel, RecordingResult } from "./recording-panel";
+import { FeedSection } from "../my-lessons/feed-section";
 import { useLessons } from "../providers";
 
 type TranslatorInstance = { translate(text: string): Promise<string>; destroy?: () => void };
@@ -24,7 +25,7 @@ declare global {
 }
 
 export default function ImportPage() {
-  const { store, setStore, setNotice } = useLessons();
+  const { store, setStore, setNotice, speakText, pauseScale } = useLessons();
   const [title, setTitle] = useState("");
   const [input, setInput] = useState("");
   const [previewPairs, setPreviewPairs] = useState<SentencePair[]>([]);
@@ -43,14 +44,40 @@ export default function ImportPage() {
     setAiOn(aiAvailable(readCloudConfig()));
   }, []);
   const [recording, setRecording] = useState<{ blob: Blob; durationMs: number; sentences: TimedSentence[] } | null>(null);
+  const [previewPlaying, setPreviewPlaying] = useState(false);
+  const previewRun = useRef(0);
+
+  function stopDraft() {
+    previewRun.current += 1;
+    ENGINES.forEach((engine) => engine.cancel());
+    setPreviewPlaying(false);
+  }
+
+  async function playDraft(list: SentencePair[]) {
+    const mine = ++previewRun.current;
+    setPreviewPlaying(true);
+    try {
+      for (const pair of list) {
+        if (previewRun.current !== mine) return;
+        await speakText(pair.english, "en-US");
+        if (previewRun.current !== mine) return;
+        await new Promise((resolve) => setTimeout(resolve, Math.round(600 * pauseScale)));
+      }
+    } catch (error) {
+      console.error("Could not play the draft preview", error);
+    } finally {
+      if (previewRun.current === mine) setPreviewPlaying(false);
+    }
+  }
 
   function acceptRecording(result: RecordingResult) {
+    stopDraft();
     setRecording({ blob: result.blob, durationMs: result.durationMs, sentences: result.sentences });
     setTitle((current) => current || result.title);
     setInput(result.sentences.map((sentence) => sentence.text).join("\n"));
     setPreviewPairs([]);
     setErrors([]);
-    setNotice("Đã nhận dạng xong. Bấm “Xem và kiểm tra câu” để sửa lại trước khi lưu.");
+    setNotice("Đã nhận dạng xong. Bấm “Nghe thử” để sửa lại trước khi lưu.");
   }
 
   function preparePreview(event: FormEvent<HTMLFormElement>) {
@@ -77,12 +104,19 @@ export default function ImportPage() {
       }
     }
     setPreviewPairs(pairs);
+    setTitle((current) => current.trim() || pairs[0]?.english.trim().slice(0, 48) || current);
     setErrors(result.errors);
     setNonEnglish([]);
     if (!result.pairs.length && !result.errors.length) setErrors(["Dán ít nhất một câu tiếng Anh."]);
-    if (!pairs.length) return;
+    if (!pairs.length) return pairs;
     void findNonEnglish(pairs.map((pair) => pair.english)).then(setNonEnglish);
     if (!result.errors.length && pairs.some((pair) => !pair.vietnamese.trim())) void translateMissing(pairs, true);
+    return pairs;
+  }
+
+  function submitPreview(event: FormEvent<HTMLFormElement>) {
+    const pairs = preparePreview(event);
+    if (pairs.length) void playDraft(pairs);
   }
 
   async function askAi() {
@@ -167,13 +201,7 @@ export default function ImportPage() {
     }
   }
 
-  const blocker = errors.length > 0
-    ? "Sửa các dòng lỗi trước khi lưu."
-    : !title.trim()
-      ? "Nhập tên bài."
-      : previewPairs.some((pair) => !pair.english.trim() || !pair.vietnamese.trim())
-        ? "Mỗi câu cần đủ tiếng Anh và tiếng Việt."
-        : "";
+  const blocker = errors.length > 0 ? "Sửa các dòng lỗi trước khi lưu." : "";
 
   async function keepRecording(lessonId: string, audio: { blob: Blob; durationMs: number }) {
     try {
@@ -191,11 +219,12 @@ export default function ImportPage() {
   }
 
   function saveLesson() {
+    stopDraft();
     if (blocker || !previewPairs.length) {
       setNotice(blocker || "Dán ít nhất một câu tiếng Anh.");
       return;
     }
-    const lessonTitle = uniqueTitle(title, store.lessons.map((lesson) => lesson.title));
+    const lessonTitle = uniqueTitle(title.trim() || previewPairs[0]?.english.trim().slice(0, 48) || "Bài mới", store.lessons.map((lesson) => lesson.title));
     const lessonId = crypto.randomUUID();
     setStore((current) => ({
       ...current,
@@ -219,19 +248,28 @@ export default function ImportPage() {
 
   return (
     <>
-      <h1 className="page-title">Nhập bài</h1>
+      <h1 className="page-title">Thêm bài</h1>
       <p className="page-sub">Mỗi dòng là một câu tiếng Anh.</p>
 
-      <RecordingPanel onResult={acceptRecording} />
-
-      <form onSubmit={preparePreview}>
-        <label className="field-label" htmlFor="lesson-title">Tên bài</label>
-        <input id="lesson-title" className="input" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Ví dụ: Gọi món ở nhà hàng" maxLength={100} />
+      <form onSubmit={submitPreview}>
         <label className="field-label" htmlFor="lesson-lines">Câu cần học</label>
-        <textarea id="lesson-lines" className="textarea" value={input} onChange={(event) => setInput(event.target.value)} placeholder={"I would like a cup of coffee.\nCould I see the menu?\n\nHoặc dán cả hai vế:\nI would like a cup of coffee. | Tôi muốn một tách cà phê."} />
-        <p className="hint">Không có <code>|</code>: app sẽ dịch trong trình duyệt. Có <code>|</code>: dùng câu Anh và Việt bạn đã nhập.</p>
-        <button className="btn primary" type="submit">Xem và kiểm tra câu</button>
+        <textarea id="lesson-lines" className="textarea" value={input} onChange={(event) => setInput(event.target.value)} placeholder={"I would like a cup of coffee.\nCould I see the menu?"} />
+        <div className="card-actions">
+          <button className="btn primary" type="submit" disabled={previewPlaying}>Nghe thử</button>
+          {previewPlaying && <button type="button" className="btn" onClick={stopDraft}>Dừng nghe thử</button>}
+        </div>
       </form>
+
+      <details className="more-ways tips">
+        <summary>Mẹo</summary>
+        <p className="hint">Mỗi dòng là một câu tiếng Anh. Muốn kèm nghĩa Việt, viết <code>câu Anh | nghĩa Việt</code> trên cùng dòng. Thiếu nghĩa Việt vẫn lưu được; màn phát sẽ hiện “Chưa có bản dịch”. Câu không có <code>|</code> có thể được app tự dịch trong trình duyệt ở bước kiểm tra.</p>
+      </details>
+
+      <details className="more-ways">
+        <summary>Cách khác</summary>
+        <RecordingPanel onResult={acceptRecording} />
+        <FeedSection />
+      </details>
 
       {(errors.length > 0 || previewPairs.length > 0) && (
         <section aria-label="Kiểm tra bản dịch">
@@ -239,7 +277,12 @@ export default function ImportPage() {
             <h2>Kiểm tra bản dịch</h2>
             {previewPairs.some((pair) => !pair.vietnamese.trim()) && <button className="btn" disabled={busy} onClick={() => void translateMissing()}>{busy ? "Đang dịch…" : "Dịch câu còn thiếu"}</button>}
             {aiOn && previewPairs.length > 0 && <button className="btn" disabled={reviewing || busy} onClick={() => void askAi()}>{reviewing ? "AI đang kiểm tra…" : "Nhờ AI kiểm tra"}</button>}
+            {previewPairs.length > 0 && (previewPlaying
+              ? <button type="button" className="btn" onClick={stopDraft}>Dừng nghe thử</button>
+              : <button type="button" className="btn" onClick={() => void playDraft(previewPairs)}>Nghe thử lại</button>)}
           </div>
+          <label className="field-label" htmlFor="lesson-title">Tên bài</label>
+          <input id="lesson-title" className="input" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Ví dụ: Gọi món ở nhà hàng" maxLength={100} />
           {cleanNote && <p className="progress-note" role="status" data-testid="clean-note">{cleanNote}</p>}
           {reviewNote && <p className="progress-note" role="status" data-testid="review-note">{reviewNote}</p>}
           {Object.keys(suggestions).length > 1 && (
@@ -258,7 +301,7 @@ export default function ImportPage() {
               <span className="pair-index">{index + 1}</span>
               <div className="pair-fields">
                 <input aria-label={`Câu tiếng Anh ${index + 1}`} value={pair.english} onChange={(event) => updatePair(index, { english: event.target.value })} />
-                <input aria-label={`Nghĩa tiếng Việt ${index + 1}`} value={pair.vietnamese} onChange={(event) => updatePair(index, { vietnamese: event.target.value })} placeholder="Bản dịch tiếng Việt" />
+                <input aria-label={`Nghĩa tiếng Việt ${index + 1}`} value={pair.vietnamese} onChange={(event) => updatePair(index, { vietnamese: event.target.value })} placeholder="Bản dịch (tuỳ chọn)" />
               </div>
               <span />
               {suggestions[pair.id] && (

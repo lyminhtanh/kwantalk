@@ -19,46 +19,8 @@ type Phase = "prompt" | "listening" | "heard" | "answer" | "done";
 const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 const cancelSpeech = () => ENGINES.forEach((engine) => engine.cancel());
 
-/** Today's review card on the Học tab. */
-export function PracticeCard() {
-  const { store, hydrated, stopPlayback } = useLessons();
-  const [now, setNow] = useState(0);
-  const [open, setOpen] = useState(false);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the clock is only read on the client
-    setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
-    return () => window.clearInterval(timer);
-  }, [store.lessons]);
-
-  if (!hydrated || !now) return null;
-  const count = reviewQueue(store.lessons, now).length;
-  return (
-    <>
-      <article className="card practice-card" aria-label="Ôn tập hôm nay">
-        <div className="card-row">
-          <span className="cover big" aria-hidden="true">↻</span>
-          <div className="card-main">
-            <h3 data-testid="review-count">{count ? `Hôm nay ôn ${count} câu` : "Không có câu nào cần ôn hôm nay"}</h3>
-            <p>{count ? `Mỗi lượt tối đa ${SESSION_SIZE} câu. Câu khó, câu nói chưa đúng và câu đến hạn.` : "Câu khó, câu nói chưa đúng và câu đến hạn sẽ hiện ở đây."}</p>
-          </div>
-        </div>
-        <div className="card-actions">
-          <button className="btn primary" disabled={!count} onClick={() => {
-            // Stop a playing lesson first: doing it once the session runs would cut off its first prompt.
-            stopPlayback();
-            setOpen(true);
-          }}>Bắt đầu ôn</button>
-        </div>
-      </article>
-      {open && <PracticeSession onClose={() => setOpen(false)} />}
-    </>
-  );
-}
-
 /** A practice session: answer each sentence before hearing the model (ADR 0011). */
-function PracticeSession({ onClose }: { onClose: () => void }) {
+export function PracticeSession({ onClose }: { onClose: () => void }) {
   const { store, patchLesson, speakText, speaking, setNotice } = useLessons();
   const [items] = useState<Item[]>(() => reviewQueue(store.lessons, Date.now()).slice(0, SESSION_SIZE).map((item) => ({ lessonId: item.lessonId, pairId: item.pair.id })));
   const [position, setPosition] = useState(0);
@@ -236,8 +198,8 @@ function PracticeSession({ onClose }: { onClose: () => void }) {
               <>
                 <p className="practice-answer">{current.pair.english}</p>
                 <div className="card-actions">
-                  <button className="btn primary" onClick={() => grade(true)}>Nhớ</button>
-                  <button className="btn" onClick={() => grade(false)}>Chưa nhớ</button>
+                  <button className="btn primary" onClick={() => grade(true)}>Ổn</button>
+                  <button className="btn" onClick={() => grade(false)}>Chưa ổn</button>
                 </div>
               </>
             )}

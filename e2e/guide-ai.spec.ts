@@ -22,11 +22,25 @@ async function fakeWorker(page: Page, reply: (ids: string[]) => { status: number
   return seen;
 }
 
+async function stubNoRecognition(page: Page) {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "SpeechRecognition", { value: undefined, configurable: true, writable: true });
+    Object.defineProperty(window, "webkitSpeechRecognition", { value: undefined, configurable: true, writable: true });
+  });
+}
+
+async function openAssistant(page: Page) {
+  const box = page.locator("details.advanced");
+  if (!(await box.evaluate((el) => (el as HTMLDetailsElement).open))) await box.locator("summary").click();
+  await page.getByRole("button", { name: "Hỏi trợ lý", exact: true }).click();
+}
+
 async function open(page: Page, config: { enabled: boolean } | null = { enabled: true }) {
   if (config) await page.addInitScript(({ key, enabled, appKey }) => localStorage.setItem(key, JSON.stringify({ enabled, url: "https://me.workers.dev", key: appKey, storeClips: true })), { key: CLOUD_KEY, enabled: config.enabled, appKey: APP_KEY });
-  await page.goto("/");
+  await stubNoRecognition(page);
+  await page.goto("/settings");
   await page.waitForLoadState("networkidle");
-  await page.getByRole("button", { name: "Mở trợ lý hướng dẫn" }).click();
+  await openAssistant(page);
 }
 const ask = async (page: Page, text: string) => {
   await page.getByLabel("Câu hỏi cho trợ lý").fill(text);
@@ -101,7 +115,7 @@ test("nothing is sent when no Worker is saved", async ({ page }) => {
 test("a question the guide cannot answer never reaches the model", async ({ page }) => {
   const seen = await fakeWorker(page, () => ({ status: 200, body: { answer: "x", used: [] } }));
   await open(page);
-  await ask(page, "giá bitcoin hôm nay");
+  await ask(page, "xyzzy plugh");
   await expect(page.getByText(/chưa có hướng dẫn cho câu này/)).toBeVisible();
   expect(seen).toEqual([]);
 });

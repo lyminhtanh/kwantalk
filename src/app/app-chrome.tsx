@@ -4,21 +4,18 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ReactNode, useEffect } from "react";
 import { useOnline } from "@/lib/online";
-import { withDifficult } from "@/lib/review";
-import { GuideChat } from "./guide-chat";
+import { PAUSE_PRESETS } from "@/lib/lessons";
 import { RATES, useLessons } from "./providers";
 
 const TABS = [
   { href: "/", label: "Học", icon: "⌂" },
-  { href: "/import", label: "Nhập", icon: "＋" },
   { href: "/my-lessons", label: "Thư viện", icon: "☰" },
-  { href: "/settings", label: "Cài đặt", icon: "⚙" },
 ];
 
 const LEVEL_LABEL = { correct: "✓ Máy nghe đúng", close: "≈ Gần đúng", wrong: "✗ Chưa đúng", silent: "Không nghe thấy gì" } as const;
 
 function SpeakingFeedback({ lessonId, index }: { lessonId: string; index: number }) {
-  const { store, attempt, summary, speaking, patchLesson } = useLessons();
+  const { store, attempt, summary, speaking } = useLessons();
   const lesson = store.lessons.find((item) => item.id === lessonId);
   const pair = lesson?.pairs[index];
   if (!lesson || !pair) return null;
@@ -34,9 +31,6 @@ function SpeakingFeedback({ lessonId, index }: { lessonId: string; index: number
           <p className="speaking-words" aria-label="Các từ của câu đúng">
             {shown.marks.map((mark, position) => <span key={position} className={mark.ok ? "ok" : "miss"}>{mark.word} </span>)}
           </p>
-          {(shown.level === "wrong" || shown.level === "close") && !pair.difficult && (
-            <button className="btn" onClick={() => patchLesson(lessonId, (item) => ({ ...item, pairs: item.pairs.map((value, position) => (position === index ? withDifficult(value, true) : value)) }))}>Đánh dấu khó</button>
-          )}
         </>
       )}
       {pair.stats && <p className="hint">Tốt nhất {Math.round(pair.stats.best * 100)}% · {pair.stats.attempts} lần thử</p>}
@@ -45,12 +39,11 @@ function SpeakingFeedback({ lessonId, index }: { lessonId: string; index: number
 }
 
 function PlayerSheet() {
-  const { store, activeId, playing, setSheetOpen, playLesson, stopPlayback, skip, goTo, rate, setRate, patchLesson } = useLessons();
+  const { store, activeId, playing, revealed, gradeCurrent, setSheetOpen, playLesson, stopPlayback, skip, goTo, rate, setRate, practiceOrder, setPracticeOrder, pauseScale, setPauseScale } = useLessons();
   const lesson = store.lessons.find((item) => item.id === activeId);
   if (!lesson) return null;
-  const isPlaying = playing?.kind === "lesson" && playing.lessonId === lesson.id;
-  const index = isPlaying ? playing.pairIndex : lesson.currentIndex;
-  const pair = lesson.pairs[index];
+  const isPlaying = Boolean(playing && playing.lessonId === lesson.id && (playing.kind === "lesson" || playing.kind === "difficult"));
+  const index = isPlaying && playing ? playing.pairIndex : lesson.currentIndex;
   const percent = lesson.pairs.length ? ((index + 1) / lesson.pairs.length) * 100 : 0;
 
   function cycleRate() {
@@ -63,34 +56,56 @@ function PlayerSheet() {
       <div className="sheet-inner">
         <div className="sheet-top">
           <button className="icon-btn" aria-label="Đóng" onClick={() => setSheetOpen(false)}>⌄</button>
-          {pair && (
-            <button
-              className="icon-btn"
-              aria-pressed={pair.difficult}
-              aria-label={pair.difficult ? "Bỏ đánh dấu câu hiện tại" : "Đánh dấu câu hiện tại là khó"}
-              onClick={() => patchLesson(lesson.id, (item) => ({
-                ...item,
-                pairs: item.pairs.map((value, position) => (position === index ? withDifficult(value, !value.difficult) : value)),
-              }))}
-            >{pair.difficult ? "★" : "☆"}</button>
-          )}
+          <div className="chips" role="radiogroup" aria-label="Thứ tự luyện">
+            <button type="button" role="radio" aria-checked={practiceOrder === "vi-first"} className="chip" onClick={() => setPracticeOrder("vi-first")}>Việt trước</button>
+            <button type="button" role="radio" aria-checked={practiceOrder === "en-first"} className="chip" onClick={() => setPracticeOrder("en-first")}>Anh trước</button>
+          </div>
         </div>
         <h2>{lesson.title}</h2>
         <p className="sheet-meta">{lesson.pairs.length} câu · {lesson.completed ? "đã hoàn thành" : `đang ở câu ${index + 1}`}</p>
         <SpeakingFeedback lessonId={lesson.id} index={index} />
+        {lesson.sample && lesson.completed && !isPlaying && (
+          <div className="card-actions">
+            <Link className="btn primary" href="/import" onClick={() => setSheetOpen(false)}>Dán đoạn tiếng Anh của bạn</Link>
+          </div>
+        )}
 
         <div className="script" aria-label="Nội dung bài">
-          {lesson.pairs.map((value, position) => (
-            <div className={`pair ${position === index ? "current" : ""}`} key={value.id} aria-current={position === index ? "true" : undefined}>
-              <button className="line vi" onClick={() => goTo(position)}>{value.vietnamese}</button>
-              <span className="line cue">Nghỉ để trả lời</span>
-              <button className="line" onClick={() => goTo(position)}>{value.english}</button>
-            </div>
-          ))}
+          {lesson.pairs.map((value, position) => {
+            const isCurrent = position === index;
+            const hideAll = isPlaying && isCurrent && !revealed && practiceOrder === "en-first";
+            const hideEn = isPlaying && isCurrent && !revealed && practiceOrder === "vi-first";
+            return (
+              <div className={`pair ${isCurrent ? "current" : ""}`} key={value.id} aria-current={isCurrent ? "true" : undefined}>
+                {hideAll ? (
+                  <span className="line cue" aria-hidden="true">•••</span>
+                ) : (
+                  <>
+                    <button className="line vi" onClick={() => goTo(position)}>{value.vietnamese.trim() || "Chưa có bản dịch"}</button>
+                    <span className="line cue">Nghỉ để trả lời</span>
+                    {hideEn ? <span className="line" aria-hidden="true">•••</span> : <button className="line" onClick={() => goTo(position)}>{value.english}</button>}
+                  </>
+                )}
+              </div>
+            );
+          })}
         </div>
 
         <div className="seek" role="progressbar" aria-valuemin={1} aria-valuemax={lesson.pairs.length} aria-valuenow={index + 1}><span style={{ width: `${percent}%` }} /></div>
         <div className="seek-meta"><span>Câu {index + 1}</span><span>{lesson.pairs.length} câu</span></div>
+
+        {isPlaying && revealed && (
+          <div className="card-actions" data-testid="self-grade">
+            <button type="button" className="btn primary" onClick={() => gradeCurrent(true)}>Ổn</button>
+            <button type="button" className="btn" onClick={() => gradeCurrent(false)}>Chưa ổn</button>
+          </div>
+        )}
+
+        <div className="chips" role="radiogroup" aria-label="Khoảng nói">
+          {PAUSE_PRESETS.map((value, presetIndex) => (
+            <button key={value} type="button" role="radio" aria-checked={pauseScale === value} className="chip" onClick={() => setPauseScale(value)}>{["Ngắn", "Vừa", "Dài"][presetIndex]}</button>
+          ))}
+        </div>
 
         <div className="transport">
           <button className="speed" aria-label={`Tốc độ ${rate}x`} onClick={cycleRate}>{rate}x</button>
@@ -137,9 +152,16 @@ export function AppChrome({ children }: { children: ReactNode }) {
   return (
     <>
       {!online && <div className="offline-bar" role="status">Đang ngoại tuyến. Bài học, giọng đã lưu và nhận dạng trên máy vẫn dùng được.</div>}
-      <main className="shell">{children}</main>
+      <main className="shell">
+        <div className="topbar">
+          {pathname !== "/import" && <Link className="btn" href="/import">＋ Thêm bài</Link>}
+          {pathname !== "/settings" && (
+            <Link className="icon-btn" href="/settings" aria-label="Cài đặt">⚙</Link>
+          )}
+        </div>
+        {children}
+      </main>
       <MiniPlayer />
-      <GuideChat />
       <nav className="tabbar" aria-label="Điều hướng chính">
         {TABS.map((tab) => (
           <Link key={tab.href} href={tab.href} className="tab" aria-current={pathname === tab.href ? "page" : undefined}>

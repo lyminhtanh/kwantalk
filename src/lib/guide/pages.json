@@ -26,7 +26,7 @@
     ],
     "actions": [
       {
-        "label": "Mở tab Nhập",
+        "label": "Mở màn Thêm bài",
         "href": "/import"
       },
       {
@@ -34,7 +34,7 @@
         "href": "/settings"
       }
     ],
-    "body": "Khi bạn dán nội dung có câu sai hoặc lạ, AI có thể xem lại và gợi ý sửa. Nút này chỉ hiện khi bạn đã bật giọng đám mây và cài Worker.\n1. Ở tab Nhập, dán nội dung và bấm Xem và kiểm tra câu. App tự tách câu Anh và câu Việt nằm chung một dòng, và bỏ dòng tiêu đề, không cần AI.\n2. Bấm Nhờ AI kiểm tra. AI xem từng câu: tiếng Anh có tự nhiên không, bản dịch có đúng nghĩa không, dòng nào không phải câu học.\n3. Với mỗi gợi ý, bấm Dùng gợi ý hoặc Giữ nguyên. Có nút Dùng tất cả gợi ý. AI không tự đổi gì.\nCâu bạn dán, kể cả tiếng Việt, được gửi tới Worker của chính bạn khi dùng AI. Mỗi lần kiểm tra khoảng 10 câu tốn dưới 1% hạn mức miễn phí mỗi ngày. Nếu app báo Worker cần cập nhật, hãy chạy lại script cài giọng đám mây một lần. Địa chỉ và app key giữ nguyên."
+    "body": "Khi bạn dán nội dung có câu sai hoặc lạ, AI có thể xem lại và gợi ý sửa. Nút này chỉ hiện khi bạn đã bật giọng đám mây và cài Worker.\n1. Ở màn Thêm bài, dán nội dung và bấm Nghe thử để tách câu và xem danh sách. App tự tách câu Anh và câu Việt nằm chung một dòng, và bỏ dòng tiêu đề, không cần AI.\n2. Bấm Nhờ AI kiểm tra. AI xem từng câu: tiếng Anh có tự nhiên không, bản dịch có đúng nghĩa không, dòng nào không phải câu học.\n3. Với mỗi gợi ý, bấm Dùng gợi ý hoặc Giữ nguyên. Có nút Dùng tất cả gợi ý. AI không tự đổi gì.\nCâu bạn dán, kể cả tiếng Việt, được gửi tới Worker của chính bạn khi dùng AI. Mỗi lần kiểm tra khoảng 10 câu tốn dưới 1% hạn mức miễn phí mỗi ngày. Nếu app báo Worker cần cập nhật, hãy chạy lại script cài giọng đám mây một lần. Địa chỉ và app key giữ nguyên."
   },
   {
     "id": "backup",
@@ -66,11 +66,11 @@
     ],
     "actions": [
       {
-        "label": "Mở Thư viện",
-        "href": "/my-lessons"
+        "label": "Mở Cài đặt sao lưu",
+        "href": "/settings"
       }
     ],
-    "body": "Bài và tiến độ chỉ lưu trong trình duyệt của thiết bị này. App chưa có đồng bộ tự động giữa các thiết bị.\n1. Trên máy cũ, vào Thư viện và bấm Xuất bài và tiến độ. Bạn nhận một file JSON.\n2. Gửi file đó sang máy mới.\n3. Trên máy mới, vào Thư viện, bấm Nhập bản sao lưu và chọn file.\nMuốn mang cả âm thanh đi, tick Kèm bản ghi âm của các bài và/hoặc Kèm giọng đám mây đã lưu trước khi xuất. File lúc đó là .zip và có thể rất nặng. Nút Nhập bản sao lưu nhận cả .json lẫn .zip. Bản ghi có thể có bản quyền, nên chỉ dùng để sao lưu cho chính bạn.\nFile sai dạng hoặc zip bị hỏng sẽ bị từ chối cả file. Bài trùng tên hoặc trùng ID được giữ riêng, không ghi đè. Nên xuất file sao lưu trước khi xóa dữ liệu trình duyệt."
+    "body": "Bài và tiến độ lưu trong trình duyệt của thiết bị này, và đồng bộ được qua Worker của chính bạn nếu bật ở Cài đặt → Nâng cao. File sao lưu là cách chuyển máy thủ công.\n1. Trên máy cũ, vào Cài đặt, mục Sao lưu, và bấm Xuất bài và tiến độ. Bạn nhận một file JSON.\n2. Gửi file đó sang máy mới.\n3. Trên máy mới, vào Cài đặt, mục Sao lưu, bấm Nhập bản sao lưu và chọn file.\nMuốn mang cả âm thanh đi, tick Kèm bản ghi âm của các bài và/hoặc Kèm giọng đám mây đã lưu trước khi xuất. File lúc đó là .zip và có thể rất nặng. Nút Nhập bản sao lưu nhận cả .json lẫn .zip. Bản ghi có thể có bản quyền, nên chỉ dùng để sao lưu cho chính bạn.\nFile sai dạng hoặc zip bị hỏng sẽ bị từ chối cả file. Bài trùng tên hoặc trùng ID được giữ riêng, không ghi đè. Nên xuất file sao lưu trước khi xóa dữ liệu trình duyệt."
   },
   {
     "id": "choose-voice",
@@ -83,7 +83,7 @@
       "tốc độ",
       "chậm",
       "nhanh",
-      "hệ số nghỉ",
+      "khoảng nói",
       "nghỉ giữa câu",
       "voice",
       "speed",
@@ -101,7 +101,7 @@
         "href": "/settings"
       }
     ],
-    "body": "Vào Cài đặt, mục Giọng đọc. Mỗi ngôn ngữ có ô chọn giọng riêng, tiếng Anh và tiếng Việt, và nút Nghe thử.\n1. Chọn giọng trong ô tiếng Anh hoặc tiếng Việt.\n2. Bấm Nghe thử để nghe ngay.\n3. Chỉnh Tốc độ 0.75x, 1x hoặc 1.25x, và Hệ số nghỉ để đổi thời gian chờ giữa các câu.\nDanh sách giọng phụ thuộc trình duyệt và thiết bị. Giọng Google hoặc giọng mạng thường tự nhiên hơn giọng cài sẵn trên máy."
+    "body": "Vào Cài đặt, mục Giọng đọc. Mỗi ngôn ngữ có ô chọn giọng riêng, tiếng Anh và tiếng Việt, và nút Nghe thử.\n1. Chọn giọng trong ô tiếng Anh hoặc tiếng Việt.\n2. Bấm Nghe thử để nghe ngay.\n3. Trên màn phát, bấm nút tốc độ để đổi vòng 0.75x, 1x hoặc 1.25x, và chọn mức Khoảng nói Ngắn, Vừa hoặc Dài để đổi thời gian chờ giữa các câu.\nDanh sách giọng phụ thuộc trình duyệt và thiết bị. Giọng Google hoặc giọng mạng thường tự nhiên hơn giọng cài sẵn trên máy."
   },
   {
     "id": "cloud-voice",
@@ -179,7 +179,7 @@
     "title": "Tạo bài học riêng từ các câu của bạn",
     "keywords": [
       "tạo bài",
-      "nhập bài",
+      "thêm bài",
       "dán câu",
       "bài mới",
       "dịch",
@@ -200,7 +200,7 @@
     ],
     "actions": [
       {
-        "label": "Mở tab Nhập",
+        "label": "Mở màn Thêm bài",
         "href": "/import"
       },
       {
@@ -208,7 +208,7 @@
         "href": "/my-lessons"
       }
     ],
-    "body": "1. Vào tab Nhập, đặt tên bài và dán mỗi câu tiếng Anh một dòng.\n2. Muốn tự nhập nghĩa, viết dạng English | Tiếng Việt trên cùng dòng.\n3. Bấm Xem và kiểm tra câu. Dòng sai được báo theo số dòng.\n4. Nếu Chrome đã có sẵn gói dịch, nghĩa tiếng Việt tự điền vào. Chưa có gói thì bấm Dịch câu còn thiếu để tải và dịch. Sửa nghĩa nếu cần, rồi bấm Lưu bài học. App cũng nhắc khi một câu có vẻ không phải tiếng Anh.\nDán cả đoạn lấy từ Discord (câu Anh và câu Việt nằm chung một dòng, có dòng tiêu đề) cũng được: app tự tách và bỏ dòng tiêu đề. Dịch tự động cần Chrome có Translator API và địa chỉ HTTPS. Nếu không có, hãy gõ nghĩa tiếng Việt bằng tay. Bài đã lưu nằm ở tab Thư viện, nơi bạn phát cả bài, sửa câu, đánh dấu câu khó hoặc xóa bài."
+    "body": "1. Bấm ＋ Thêm bài, dán mỗi câu tiếng Anh một dòng. Không có nghĩa tiếng Việt vẫn lưu được.\n2. Muốn kèm nghĩa, viết dạng English | Tiếng Việt trên cùng dòng.\n3. Bấm Nghe thử. App tách câu, phát câu Anh và hiện danh sách để sửa. Dòng sai được báo theo số dòng.\n4. Nếu Chrome đã có sẵn gói dịch, nghĩa tiếng Việt tự điền vào. Chưa có gói thì bấm Dịch câu còn thiếu để tải và dịch. Sửa nghĩa nếu cần, rồi bấm Lưu bài học. App cũng nhắc khi một câu có vẻ không phải tiếng Anh.\nDán cả đoạn lấy từ Discord (câu Anh và câu Việt nằm chung một dòng, có dòng tiêu đề) cũng được: app tự tách và bỏ dòng tiêu đề. Dịch tự động cần Chrome có Translator API và địa chỉ HTTPS. Nếu không có, hãy gõ nghĩa tiếng Việt bằng tay hoặc để trống. Bài đã lưu nằm ở Thư viện, nơi bạn phát cả bài và sửa câu. Câu tự đánh giá Chưa ổn khi phát sẽ nằm ở mục Câu khó trong Thư viện."
   },
   {
     "id": "install-pwa",
@@ -264,15 +264,15 @@
     ],
     "actions": [
       {
-        "label": "Mở Thư viện",
-        "href": "/my-lessons"
+        "label": "Mở màn Thêm bài",
+        "href": "/import"
       },
       {
         "label": "Mở Cài đặt",
         "href": "/settings"
       }
     ],
-    "body": "Bài do JP Tutor tạo từ video (qua Tamu trên Discord) có thể đưa vào Kwankii. Bạn chọn bài nào được thêm, app không tự thêm.\n1. Xin link nguồn từ người quản lý JP Tutor. Mở link trên thiết bị của bạn và bấm đồng ý khi app hỏi. Link chứa mã truy cập riêng của bạn.\n2. Vào tab Thư viện, mục Từ JP Tutor. Bấm Làm mới để lấy bài mới.\n3. Bấm Thêm vào thư viện cho từng bài, hoặc Thêm tất cả. Bài thêm vào là bài bình thường: sửa, phát, ôn và sao lưu được.\nChỉ bài tiếng Anh đã xong mới có trong danh sách. Bài đã thêm không hiện lại, kể cả khi bạn xóa nó. Mất mạng thì app hiện danh sách tải lần trước. Nếu app báo mã không còn dùng được, hãy xin link mới. Xóa nguồn ở Cài đặt, mục Nguồn bài học, không xóa các bài đã thêm."
+    "body": "Bài do JP Tutor tạo từ video (qua Tamu trên Discord) có thể đưa vào Kwankii. Bạn chọn bài nào được thêm, app không tự thêm.\n1. Xin link nguồn từ người quản lý JP Tutor. Mở link trên thiết bị của bạn và bấm đồng ý khi app hỏi. Link chứa mã truy cập riêng của bạn.\n2. Vào màn Thêm bài, mở mục Cách khác, mục Từ JP Tutor. Bấm Làm mới để lấy bài mới.\n3. Bấm Thêm vào thư viện cho từng bài, hoặc Thêm tất cả. Bài thêm vào là bài bình thường: sửa, phát, ôn và sao lưu được.\nChỉ bài tiếng Anh đã xong mới có trong danh sách. Bài đã thêm không hiện lại, kể cả khi bạn xóa nó. Mất mạng thì app hiện danh sách tải lần trước. Nếu app báo mã không còn dùng được, hãy xin link mới. Xóa nguồn ở Cài đặt → Nâng cao, mục Nguồn bài học, không xóa các bài đã thêm."
   },
   {
     "id": "record-audio",
@@ -302,7 +302,7 @@
     ],
     "actions": [
       {
-        "label": "Mở tab Nhập",
+        "label": "Mở màn Thêm bài",
         "href": "/import"
       },
       {
@@ -310,7 +310,7 @@
         "href": "/my-lessons"
       }
     ],
-    "body": "Kwankii ghi âm một tab Chrome, ví dụ video YouTube, rồi biến lời nói thành các câu để làm bài học. Việc này cần Chrome trên máy tính. Điện thoại chưa ghi được âm thanh từ tab, nhưng bạn vẫn tải file âm thanh lên được.\n1. Mở video trong một tab khác. Vào tab Nhập và bấm Ghi âm từ tab.\n2. Chọn tab có video và bật Chia sẻ âm thanh tab. Chữ hiện dần khi video phát, tối đa 10 phút.\n3. Bấm Dừng. Các câu được điền vào ô nhập. Bấm Xem và kiểm tra câu để sửa, thêm nghĩa tiếng Việt và lưu.\nNhận dạng chạy ngay trên máy nếu Chrome có gói tiếng Anh, và bạn bấm Cài gói nhận dạng nếu thiếu. Nếu không, Chrome có thể gửi âm thanh tới dịch vụ nhận dạng và app hỏi bạn đồng ý trước. Bản ghi được lưu trên máy này, gắn với bài. Ở Thư viện, bấm Nghe bản gốc hoặc nút tai nghe cạnh từng câu (xấp xỉ vài giây). Bản ghi không nằm trong file sao lưu. Chỉ dùng để học cá nhân và tôn trọng bản quyền video."
+    "body": "Kwankii ghi âm một tab Chrome, ví dụ video YouTube, rồi biến lời nói thành các câu để làm bài học. Việc này cần Chrome trên máy tính. Điện thoại chưa ghi được âm thanh từ tab, nhưng bạn vẫn tải file âm thanh lên được.\n1. Mở video trong một tab khác. Vào màn Thêm bài, mở mục Cách khác và bấm Ghi âm từ tab.\n2. Chọn tab có video và bật Chia sẻ âm thanh tab. Chữ hiện dần khi video phát, tối đa 10 phút.\n3. Bấm Dừng. Các câu được điền vào ô nhập. Bấm Nghe thử để sửa, thêm nghĩa tiếng Việt và lưu.\nNhận dạng chạy ngay trên máy nếu Chrome có gói tiếng Anh, và bạn bấm Cài gói nhận dạng nếu thiếu. Nếu không, Chrome có thể gửi âm thanh tới dịch vụ nhận dạng và app hỏi bạn đồng ý trước. Bản ghi được lưu trên máy này, gắn với bài. Ở Thư viện, bấm Nghe bản gốc hoặc nút tai nghe cạnh từng câu (xấp xỉ vài giây). Bản ghi chỉ nằm trong file sao lưu khi bạn tick Kèm bản ghi âm lúc xuất. Chỉ dùng để học cá nhân và tôn trọng bản quyền video."
   },
   {
     "id": "review",
@@ -328,8 +328,9 @@
       "câu sai",
       "nhớ",
       "chưa nhớ",
+      "ổn",
+      "chưa ổn",
       "hôm nay",
-      "practice",
       "how does review work",
       "review today",
       "hard sentences",
@@ -338,11 +339,11 @@
     ],
     "actions": [
       {
-        "label": "Mở tab Học để ôn",
-        "href": "/"
+        "label": "Mở Cài đặt để ôn tập",
+        "href": "/settings"
       }
     ],
-    "body": "Ở đầu tab Học có thẻ Hôm nay ôn N câu. Hàng ôn gồm câu khó, câu nói chưa đúng và câu đến hạn theo lịch.\n1. Bấm Bắt đầu ôn. Mỗi lượt tối đa 10 câu.\n2. App đọc câu tiếng Việt. Nếu đã bật Chế độ nói, bạn nói câu tiếng Anh, sai thì được thử lại tối đa 3 lần, rồi app đọc câu mẫu.\n3. Nếu chưa bật Chế độ nói, bạn nói thầm rồi bấm Xem đáp án, nghe câu mẫu và tự chấm bằng Nhớ hoặc Chưa nhớ.\nCâu đúng quay lại sau 1 ngày, rồi 3, 7 và 14 ngày. Câu sai quay lại sau 1 ngày. Đánh dấu một câu là khó thì nó vào hàng ôn ngay. Nói câu trong lúc phát bài bằng Chế độ nói cũng được tính là một lần ôn."
+    "body": "Phiên ôn tập nằm trong Cài đặt, mục Nâng cao. Hàng ôn gồm câu khó, câu nói chưa đúng và câu đến hạn theo lịch.\n1. Bấm Bắt đầu ôn tập. Mỗi lượt tối đa 10 câu.\n2. App đọc câu tiếng Việt. Nếu đã bật Chế độ nói, bạn nói câu tiếng Anh, sai thì được thử lại tối đa 3 lần, rồi app đọc câu mẫu.\n3. Nếu chưa bật Chế độ nói, bạn nói thầm rồi bấm Xem đáp án, nghe câu mẫu và tự chấm bằng Ổn hoặc Chưa ổn.\nCâu đúng quay lại sau 1 ngày, rồi 3, 7 và 14 ngày. Câu sai quay lại sau 1 ngày. Tự đánh giá Chưa ổn khi phát Bài thì câu vào Câu khó và hàng ôn ngay. Nói câu trong lúc phát bài bằng Chế độ nói cũng được tính là một lần ôn."
   },
   {
     "id": "screen-on",
@@ -371,7 +372,7 @@
         "href": "/settings"
       }
     ],
-    "body": "Khi phát bài, ôn tập hoặc ghi âm, app giữ màn hình sáng để giọng đọc và mic không bị ngắt khi màn hình tự tắt. Việc này tốn thêm pin.\n1. Vào Cài đặt, mục Màn hình.\n2. Tắt Giữ màn hình sáng khi đang học nếu bạn muốn màn hình tự tắt như bình thường.\nKhi bạn chuyển sang tab hoặc app khác rồi quay lại, app tự giữ lại màn hình sáng. Trình duyệt không hỗ trợ thì mục này bị khóa."
+    "body": "Khi phát bài, ôn tập hoặc ghi âm, app giữ màn hình sáng để giọng đọc và mic không bị ngắt khi màn hình tự tắt. Việc này tốn thêm pin.\n1. Vào Cài đặt, mở mục Nâng cao, rồi mục Màn hình.\n2. Tắt Giữ màn hình sáng khi đang học nếu bạn muốn màn hình tự tắt như bình thường.\nKhi bạn chuyển sang tab hoặc app khác rồi quay lại, app tự giữ lại màn hình sáng. Trình duyệt không hỗ trợ thì mục này bị khóa."
   },
   {
     "id": "speaking-mode",
@@ -404,7 +405,7 @@
         "href": "/settings"
       }
     ],
-    "body": "Chế độ nói cho mic nghe bạn trả lời trong lúc nghỉ, rồi so với câu tiếng Anh đúng. Kết quả chỉ cho biết máy có hiểu bạn không, không phải điểm phát âm.\n1. Vào Cài đặt, mục Chế độ nói, và bật Bật chế độ nói. Trình duyệt hỏi quyền micro lần đầu.\n2. Phát một bài. Sau câu tiếng Việt, hãy nói câu tiếng Anh. Giọng mẫu đọc ngay sau đó như bình thường.\n3. Màn phát hiện kết quả: Máy nghe đúng, Gần đúng, Chưa đúng hoặc Không nghe thấy gì, kèm các từ sai hoặc thiếu. Cuối bài có tổng kết số câu bạn nói đúng.\nChế độ này chỉ có trên Chrome. Nên dùng tai nghe để giọng đọc không lọt vào mic. Nếu chưa có gói nhận dạng trên máy, trình duyệt có thể gửi âm thanh tới dịch vụ nhận dạng và app hỏi bạn đồng ý trước. Giọng của bạn không được lưu, chỉ lưu điểm từng câu. Câu chưa đúng có nút Đánh dấu khó, app không tự đánh dấu."
+    "body": "Chế độ nói cho mic nghe bạn trả lời trong lúc nghỉ, rồi so với câu tiếng Anh đúng. Kết quả chỉ cho biết máy có hiểu bạn không, không phải điểm phát âm.\n1. Vào Cài đặt, mở mục Nâng cao, và bật Bật chế độ nói. Trình duyệt hỏi quyền micro lần đầu.\n2. Phát một bài. Hãy nói câu tiếng Anh trong lúc nghỉ: sau câu tiếng Việt ở chế độ Việt trước, hoặc trong Khoảng nói sau câu Anh ở chế độ Anh trước.\n3. Màn phát hiện kết quả: Máy nghe đúng, Gần đúng, Chưa đúng hoặc Không nghe thấy gì, kèm các từ sai hoặc thiếu. Cuối bài có tổng kết số câu bạn nói đúng.\nChế độ này chỉ có trên Chrome. Nên dùng tai nghe để giọng đọc không lọt vào mic. Nếu chưa có gói nhận dạng trên máy, trình duyệt có thể gửi âm thanh tới dịch vụ nhận dạng và app hỏi bạn đồng ý trước. Giọng của bạn không được lưu, chỉ lưu điểm từng câu. Điểm máy chỉ tham khảo: bạn tự bấm Ổn hoặc Chưa ổn để ghi Câu khó, app không tự đánh dấu."
   },
   {
     "id": "theme",
