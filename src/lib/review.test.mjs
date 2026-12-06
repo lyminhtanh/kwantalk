@@ -1,25 +1,24 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DAY_MS, needsReview, nextReview, reviewQueue, withDifficult } from "./review.ts";
+import { DAY_MS, needsReview, nextReview, reviewQueue } from "./review.ts";
 
 const now = Date.UTC(2026, 11, 4);
 
-test("correct answers walk 1, 3, 7, 14 days and stay at 14", () => {
+test("correct answers walk 1 hour, 5 hours, 1, 5, 25 days and stay at 25", () => {
   let review;
   const gaps = [];
-  for (let round = 0; round < 6; round += 1) {
+  for (let round = 0; round < 7; round += 1) {
     review = nextReview(review, true, now);
-    gaps.push((review.due - now) / DAY_MS);
+    gaps.push((review.due - now) / 60_000);
   }
-  assert.deepEqual(gaps, [1, 3, 7, 14, 14, 14]);
+  assert.deepEqual(gaps, [60, 300, 1440, 7200, 36000, 36000, 36000]);
 });
 
-test("a wrong answer goes back to one day from any step", () => {
-  const far = { step: 3, due: now + 14 * DAY_MS };
-  assert.deepEqual(nextReview(far, false, now), { step: 0, due: now + DAY_MS });
-  assert.deepEqual(nextReview(undefined, false, now), { step: 0, due: now + DAY_MS });
-  // and the next correct answer moves on to three days
-  assert.equal((nextReview(nextReview(far, false, now), true, now).due - now) / DAY_MS, 3);
+test("a wrong answer goes back to 10 minutes from any step", () => {
+  const far = { step: 5, due: now + 25 * DAY_MS };
+  assert.deepEqual(nextReview(far, false, now), { step: 0, due: now + 600_000 });
+  assert.deepEqual(nextReview(undefined, false, now), { step: 0, due: now + 600_000 });
+  assert.equal(nextReview(nextReview(far, false, now), true, now).due - now, 3_600_000);
 });
 
 test("the queue holds due sentences and flagged ones without a schedule", () => {
@@ -41,8 +40,3 @@ test("queue order: unscheduled in lesson order first, then the longest waiting",
   assert.deepEqual(reviewQueue(lessons, now).find((item) => item.pair.id === "b2"), { lessonId: "b", pair: lessons[1].pairs[1], index: 1 });
 });
 
-test("marking difficult clears the schedule, unmarking keeps it", () => {
-  const scheduled = { id: "x", difficult: false, review: { step: 2, due: now + 7 * DAY_MS } };
-  assert.equal(withDifficult(scheduled, true).review, undefined);
-  assert.deepEqual(withDifficult({ ...scheduled, difficult: true }, false).review, scheduled.review);
-});

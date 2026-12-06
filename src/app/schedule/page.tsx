@@ -1,0 +1,242 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { dayOffset, dueGroup, dueQueue, gradeHistory, readSchedulePrefs, SCHEDULE_PREFS_EVENT, scheduleItems, type ScheduleItem } from "@/lib/review-schedule";
+import { REVIEW_INTERVALS_MS } from "@/lib/review";
+import { t, tx, type TKey } from "@/lib/i18n";
+import { GUIDE_EVENT } from "../guide-chat";
+import { useLessons } from "../providers";
+
+const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
+const WD_VI = ["Chủ nhật", "Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy"];
+const WD_EN = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const WS_VI = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
+const WS_EN = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
+const GROUP_KEYS: TKey[] = ["schedule.groupDue", "schedule.groupToday", "schedule.groupTomorrow", "schedule.groupWeek", "schedule.groupLater"];
+const IV_KEYS: TKey[] = ["schedule.iv0", "schedule.iv1", "schedule.iv2", "schedule.iv3", "schedule.iv4", "schedule.iv5"];
+
+function dayLabel(atMs: number, lang: string): string {
+  const date = new Date(atMs);
+  const names = lang === "en" ? WD_EN : WD_VI;
+  return `${names[date.getDay()]}, ${date.getDate()}/${date.getMonth() + 1}`;
+}
+
+function timeLabel(atMs: number, lang: string): string {
+  return new Intl.DateTimeFormat(lang === "en" ? "en" : "vi", { hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(atMs));
+}
+
+export default function SchedulePage() {
+  const { store, uiLang, playReviewItems } = useLessons();
+  const [enabled, setEnabled] = useState(false);
+  const [now, setNow] = useState<Date | null>(null);
+  const [tab, setTab] = useState<"up" | "hi">("up");
+  const [selectedDay, setSelectedDay] = useState<number | null>(null);
+  const [openKey, setOpenKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    const read = () => setEnabled(readSchedulePrefs().enabled);
+    read();
+    window.addEventListener(SCHEDULE_PREFS_EVENT, read);
+    window.addEventListener("storage", read);
+    return () => {
+      window.removeEventListener(SCHEDULE_PREFS_EVENT, read);
+      window.removeEventListener("storage", read);
+    };
+  }, []);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- today is only known on the client
+    setNow(new Date());
+  }, []);
+
+  const items = useMemo(() => scheduleItems(store), [store]);
+  const history = useMemo(() => gradeHistory(store), [store]);
+
+  if (!now) return <p className="muted">{t(uiLang, "schedule.sub")}</p>;
+
+  if (!enabled) {
+    return (
+      <>
+        <h1 className="page-title">{t(uiLang, "schedule.title")}</h1>
+        <p className="section-sub">{t(uiLang, "schedule.enableFirst")}</p>
+        <button type="button" className="btn primary" onClick={() => window.dispatchEvent(new CustomEvent(GUIDE_EVENT, { detail: { query: "lịch ôn" } }))}>{t(uiLang, "schedule.openAssistant")}</button>
+      </>
+    );
+  }
+
+  const nowMs = now.getTime();
+  const queue = dueQueue(items, nowMs);
+  const todayCount = items.filter((item) => dueGroup(item.dueMs, nowMs) === 1).length;
+  const masteredCount = items.filter((item) => item.level === REVIEW_INTERVALS_MS.length - 1).length;
+  const nextItem = items.filter((item) => !item.unscheduled).sort((a, b) => a.dueMs - b.dueMs)[0];
+
+  function relText(diffMs: number, overdue: boolean): string {
+    if (diffMs < HOUR_MS) {
+      const n = Math.max(1, Math.round(diffMs / 60_000));
+      return overdue ? tx(uiLang, "schedule.overdueMin", { n }) : tx(uiLang, "schedule.inMin", { n });
+    }
+    if (diffMs < DAY_MS) {
+      const n = Math.round(diffMs / HOUR_MS);
+      return overdue ? tx(uiLang, "schedule.overdueHours", { n }) : tx(uiLang, "schedule.inHours", { n });
+    }
+    return tx(uiLang, "schedule.overdueDays", { n: Math.round(diffMs / DAY_MS) });
+  }
+
+  function dueText(item: ScheduleItem): string {
+    if (item.unscheduled) return t(uiLang, "schedule.dueNowShort");
+    const diff = item.dueMs - nowMs;
+    if (diff <= 0) return relText(-diff, true);
+    if (diff < DAY_MS) return relText(diff, false);
+    return `${dayLabel(item.dueMs, uiLang)}, ${timeLabel(item.dueMs, uiLang)}`;
+  }
+
+  function detail(item: ScheduleItem) {
+    const grades = [...(item.pair.grades ?? [])].sort((a, b) => a.at.localeCompare(b.at));
+    return (
+      <div className="dt">
+        <div>
+          <small>{t(uiLang, "schedule.ladderTitle")}</small>
+          <div className="lad">
+            {IV_KEYS.map((key, index) => (
+              <span key={key} className={index < item.level ? "on" : index === item.level ? "cur" : ""}>{t(uiLang, key)}</span>
+            ))}
+          </div>
+        </div>
+        <div>
+          <small>{t(uiLang, "schedule.lessonLabel")}: {item.lessonTitle}. {t(uiLang, "schedule.gradesTitle")}</small>
+          <div className="hs">
+            {grades.map((grade) => (
+              <i key={grade.id} className={grade.ok ? "ok" : ""} title={dayLabel(Date.parse(grade.at), uiLang)} />
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  function dots(item: ScheduleItem) {
+    return (
+      <span className="dots" aria-hidden="true">
+        {REVIEW_INTERVALS_MS.map((_, index) => <i key={index} className={index <= item.level ? "on" : ""} />)}
+      </span>
+    );
+  }
+
+  function upcomingCard(item: ScheduleItem) {
+    const key = `u:${item.lessonId}:${item.pair.id}`;
+    const open = openKey === key;
+    return (
+      <div className="it" key={key}>
+        <button type="button" className="hd" aria-expanded={open} onClick={() => setOpenKey(open ? null : key)}>
+          <span className="tx"><b>{item.pair.english}</b><small>{item.pair.vietnamese}</small></span>
+          <span className="mt">{dots(item)}<small>{dueText(item)}</small></span>
+        </button>
+        {open && detail(item)}
+      </div>
+    );
+  }
+
+  const filtered = (selectedDay === null ? items : items.filter((item) => dayOffset(item.dueMs, nowMs) === selectedDay))
+    .sort((a, b) => a.dueMs - b.dueMs);
+  const groups = GROUP_KEYS.map((_, group) => filtered.filter((item) => dueGroup(item.dueMs, nowMs) === group));
+
+  const todayHistory = history.filter((event) => {
+    const date = new Date(event.atMs);
+    return date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth() && date.getDate() === now.getDate();
+  });
+
+  return (
+    <>
+      <h1 className="page-title">{t(uiLang, "schedule.title")}</h1>
+      <p className="section-sub">{t(uiLang, "schedule.sub")}</p>
+      <div className="chips segmented" role="tablist" aria-label={t(uiLang, "schedule.title")} style={{ marginTop: 12 }}>
+        <button type="button" role="tab" aria-selected={tab === "up"} className="chip" onClick={() => { setTab("up"); setOpenKey(null); }}>{t(uiLang, "schedule.tabUpcoming")}</button>
+        <button type="button" role="tab" aria-selected={tab === "hi"} className="chip" onClick={() => { setTab("hi"); setOpenKey(null); }}>{t(uiLang, "schedule.tabHistory")}</button>
+      </div>
+
+      {tab === "up" ? (
+        <>
+          <div className={`sched-sum${queue.length ? " hot" : ""}`}>
+            <div>
+              <b>{queue.length ? tx(uiLang, "schedule.dueNowCount", { count: queue.length }) : t(uiLang, "schedule.dueNowNone")}</b>
+              <small>{queue.length ? tx(uiLang, "schedule.dueNowSub", { today: todayCount, mastered: masteredCount }) : nextItem ? tx(uiLang, "schedule.nextDue", { text: dueText(nextItem) }) : t(uiLang, "schedule.emptyDay")}</small>
+            </div>
+            {queue.length > 0 && (
+              <button type="button" className="btn" onClick={() => playReviewItems(queue.map((item) => ({ lessonId: item.lessonId, pairId: item.pair.id })))}>{t(uiLang, "schedule.reviewNow")}</button>
+            )}
+          </div>
+
+          <div className="wk">
+            {[0, 1, 2, 3, 4, 5, 6].map((offset) => {
+              const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+              const count = items.filter((item) => dayOffset(item.dueMs, nowMs) === offset).length;
+              const names = uiLang === "en" ? WS_EN : WS_VI;
+              return (
+                <button key={offset} type="button" className={selectedDay === offset ? "on" : ""} aria-label={`${dayLabel(date.getTime(), uiLang)}: ${count}`} onClick={() => setSelectedDay(selectedDay === offset ? null : offset)}>
+                  <small>{offset === 0 ? t(uiLang, "schedule.groupToday") : names[date.getDay()]}</small>
+                  <span className="bw"><span className="bar" style={{ height: count ? 6 + Math.min(count, 7) * 7 : 3, background: count ? "var(--green)" : undefined }} /></span>
+                  <b>{count}</b>
+                </button>
+              );
+            })}
+          </div>
+
+          {filtered.length === 0 && <p className="muted">{t(uiLang, "schedule.emptyDay")}</p>}
+          <div className="tl">
+            {groups.map((groupItems, group) => groupItems.length > 0 && (
+              <div key={group}>
+                <div className={`sh${group === 0 ? " hot" : ""}`}><span className="nd" /><b>{t(uiLang, GROUP_KEYS[group])}</b><small>{tx(uiLang, "schedule.countSentences", { count: groupItems.length })}</small></div>
+                {groupItems.map((item) => upcomingCard(item))}
+              </div>
+            ))}
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="sched-sum">
+            <div>
+              <b>{tx(uiLang, "schedule.todayHistory", { count: todayHistory.length })}</b>
+              <small>{tx(uiLang, "schedule.todayHistorySub", { ok: todayHistory.filter((event) => event.ok).length, no: todayHistory.filter((event) => !event.ok).length })}</small>
+            </div>
+          </div>
+          <div className="tl">
+            {history.length === 0 && <p className="muted">{t(uiLang, "schedule.emptyDay")}</p>}
+            {history.map((event, index) => {
+              const label = dayLabel(event.atMs, uiLang);
+              const previous = history[index - 1];
+              const showHead = !previous || dayLabel(previous.atMs, uiLang) !== label;
+              const key = `h:${event.atMs}:${event.pair.id}`;
+              const open = openKey === key;
+              const item: ScheduleItem = {
+                lessonId: event.lessonId,
+                lessonTitle: event.lessonTitle,
+                pair: event.pair,
+                pairIndex: event.pairIndex,
+                level: Math.min(Math.max(event.pair.review?.step ?? 0, 0), REVIEW_INTERVALS_MS.length - 1),
+                dueMs: event.pair.review?.due ?? 0,
+                unscheduled: event.pair.review === undefined,
+              };
+              return (
+                <div key={`${key}-${index}`}>
+                  {showHead && <div className="sh"><b>{label}</b></div>}
+                  <div className="it">
+                    <span className={`nd ${event.ok ? "ok" : "no"}`} />
+                    <button type="button" className="hd" aria-expanded={open} onClick={() => setOpenKey(open ? null : key)}>
+                      <span className="tx"><b>{event.pair.english}</b><small>{event.pair.vietnamese}</small></span>
+                      <span className="mt">
+                        <span className={`pill ${event.ok ? "ok" : "no"}`}>{event.ok ? t(uiLang, "player.ok") : t(uiLang, "player.notOk")}</span>
+                        <small>{timeLabel(event.atMs, uiLang)}</small>
+                      </span>
+                    </button>
+                    {open && detail(item)}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </>
+  );
+}

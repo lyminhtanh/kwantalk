@@ -11,14 +11,13 @@ import { readSyncPreferences, SYNC_PREFS_EVENT, syncBackendActive, syncLessonSto
 import { flushDirectoryPending } from "@/lib/community-api";
 import { stopSourceAudio } from "@/lib/source-audio";
 import { ClipMissError, ENGINES, readVoicePrefs, speakWithFallback, voiceKey, VoicePrefs, writeVoicePrefs } from "@/lib/speech";
-import { lessonLangPair, ttsLang, withAttempt, withReviewResult, type LangPair } from "@/lib/lessons";
+import { lessonLangPair, ttsLang, withAttempt, withGrade, type LangPair } from "@/lib/lessons";
 import { tx, type UiLang } from "@/lib/i18n";
-import { withDifficult } from "@/lib/review";
 import { buildSampleLesson, emptyStore, isLessonStore, Lesson, LessonStore, type PracticeOrder, promptTextForPair, SAMPLE_LESSON_ID, SentencePair, snapPauseScale, STORAGE_KEY, stepsForPair } from "@/lib/lessons";
 
 export type { PracticeOrder };
 
-export type Playing = { kind: "lesson" | "difficult" | "pair"; lessonId: string; pairIndex: number } | null;
+export type Playing = { kind: "lesson" | "difficult" | "pair" | "practice"; lessonId: string; pairIndex: number } | null;
 export type Removed = { lessonId: string; pair: SentencePair; index: number };
 type PlayItem = { pair: SentencePair; index: number; lessonId: string; langPair: LangPair };
 
@@ -29,7 +28,7 @@ export type SpeakingMode = "off" | "local" | "network";
 export type AttemptView = { lessonId: string; pairIndex: number; result: Attempt };
 export type Summary = { correct: number; total: number };
 export type PlayPhase = "listen" | "speak" | "reveal";
-export type PlayEnded = { ok: number; no: number; skipped: number; kind: "lesson" | "difficult" | "pair"; lessonId: string; pairIndex: number };
+export type PlayEnded = { ok: number; no: number; skipped: number; kind: "lesson" | "difficult" | "pair" | "practice"; lessonId: string; pairIndex: number };
 export type SyncStatus = { state: "off" | "idle" | "syncing" | "success" | "error"; message: string; summary?: SyncSummary };
 
 type Api = {
@@ -88,6 +87,7 @@ type Api = {
   skip: (direction: -1 | 1) => void;
   playOne: (lesson: Lesson, index: number) => void;
   playDifficult: () => void;
+  playReviewItems: (items: { lessonId: string; pairId: string }[]) => void;
   syncStatus: SyncStatus;
   syncNow: () => Promise<void>;
 };
@@ -438,7 +438,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     setPlayEnded(null);
   }, []);
 
-  const playPairs = useCallback(async (kind: "lesson" | "difficult" | "pair", lessonId: string, items: PlayItem[]) => {
+  const playPairs = useCallback(async (kind: "lesson" | "difficult" | "pair" | "practice", lessonId: string, items: PlayItem[]) => {
     if (!("speechSynthesis" in window)) {
       setNotice(tx(uiLangRef.current, "notice.speechUnsupported", {}));
       return;
@@ -496,11 +496,9 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
               if (result.level !== "silent") {
                 tally.current.total += 1;
                 if (result.level === "correct") tally.current.correct += 1;
-                // A spoken answer during playback also counts as a review (ADR 0011).
-                const now = Date.now();
                 patchLesson(item.lessonId, (lesson) => ({
                   ...lesson,
-                  pairs: lesson.pairs.map((pair) => (pair.id === item.pair.id ? withReviewResult(withAttempt(pair, result.score), result.level === "correct", now) : pair)),
+                  pairs: lesson.pairs.map((pair) => (pair.id === item.pair.id ? withAttempt(pair, result.score) : pair)),
                 }));
               }
             }
@@ -570,7 +568,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
             else gradeCounts.current.no += 1;
             patchLesson(item.lessonId, (lesson) => ({
               ...lesson,
-              pairs: lesson.pairs.map((pair) => (pair.id === item.pair.id ? withDifficult(pair, !graded) : pair)),
+              pairs: lesson.pairs.map((pair) => (pair.id === item.pair.id ? withGrade(pair, graded, Date.now()) : pair)),
             }));
           } else {
             gradeCounts.current.skipped += 1;
@@ -645,6 +643,19 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     if (items.length) void playPairs("difficult", items[0].lessonId, items);
   }, [playPairs]);
 
+  const playReviewItems = useCallback((refs: { lessonId: string; pairId: string }[]) => {
+    const items: PlayItem[] = [];
+    for (const ref of refs) {
+      const lesson = storeRef.current.lessons.find((item) => item.id === ref.lessonId);
+      const index = lesson?.pairs.findIndex((pair) => pair.id === ref.pairId) ?? -1;
+      if (lesson && index >= 0) items.push({ pair: lesson.pairs[index], index, lessonId: lesson.id, langPair: lessonLangPair(lesson) });
+    }
+    if (!items.length) return;
+    setActiveId(items[0].lessonId);
+    setSheetOpen(true);
+    void playPairs("practice", items[0].lessonId, items);
+  }, [playPairs]);
+
   const removePair = useCallback((lessonId: string, pairId: string) => {
     const lesson = storeRef.current.lessons.find((item) => item.id === lessonId);
     const index = lesson?.pairs.findIndex((pair) => pair.id === pairId) ?? -1;
@@ -707,7 +718,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const value: Api = {
     store, hydrated, setStore, patchLesson, notice, setNotice, removed, removePair, undoRemove, deleteLesson,
     playing, revealed, playPhase, pauseMsCurrent, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, speakVi, setSpeakVi, uiLang, setUiLang, rate, setRate, speechSupported, keepAwake, setKeepAwake, speaking, setSpeaking, attempt, summary, voices, setVoice, speakText,
-    playLesson, openLesson, stopPlayback, goTo, skip, playOne, playDifficult, syncStatus, syncNow,
+    playLesson, openLesson, stopPlayback, goTo, skip, playOne, playDifficult, playReviewItems, syncStatus, syncNow,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

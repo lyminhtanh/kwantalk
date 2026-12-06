@@ -89,10 +89,25 @@ export function mergeLessonRevisions(local: LessonStore, revisions: LessonRevisi
             : stats
               ? { stats: stats as typeof pair.stats }
               : {};
+      const grades = new Map((pair.grades ?? []).map((grade) => [grade.id, grade]));
+      let hasGradeEvents = false;
+      for (const [key, field] of fields) {
+        if (!key.startsWith(`${prefix}grade:`)) continue;
+        hasGradeEvents = true;
+        const gradeId = key.slice(`${prefix}grade:`.length);
+        if (field.value === null) {
+          grades.delete(gradeId);
+          continue;
+        }
+        const grade = field.value as NonNullable<typeof pair.grades>[number];
+        grades.set(grade.id, grade);
+      }
+      const gradeList = [...grades.values()].sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
       return {
         ...pair,
         ...(typeof difficult === "boolean" ? { difficult } : {}),
         ...mergedStats,
+        ...(hasGradeEvents ? { grades: gradeList } : {}),
         ...(review === null ? { review: undefined } : review ? { review: review as typeof pair.review } : {}),
       };
     });

@@ -1,5 +1,7 @@
 import { nextReview, type Review } from "./review.ts";
 
+export type GradeEvent = { id: string; at: string; ok: boolean };
+
 export type SentencePair = {
   id: string;
   english: string;
@@ -10,6 +12,7 @@ export type SentencePair = {
   /** Speaking check results: how many tries, the best and the latest match score (0 to 1). */
   stats?: { attempts: number; best: number; last: number };
   attempts?: { id: string; at: string; score: number; count?: number; best?: number }[];
+  grades?: GradeEvent[];
   /** Review schedule (ADR 0011). */
   review?: Review;
 };
@@ -122,6 +125,8 @@ function isPair(value: unknown): value is SentencePair {
       && Number.isFinite(Date.parse(attempt.at)) && Number.isFinite(attempt.score) && attempt.score >= 0 && attempt.score <= 1
       && (attempt.count === undefined || (Number.isInteger(attempt.count) && attempt.count > 0))
       && (attempt.best === undefined || (Number.isFinite(attempt.best) && attempt.best >= 0 && attempt.best <= 1))))) &&
+    (pair.grades === undefined || (Array.isArray(pair.grades) && pair.grades.every((grade) =>
+      typeof grade.id === "string" && grade.id !== "" && typeof grade.at === "string" && Number.isFinite(Date.parse(grade.at)) && typeof grade.ok === "boolean"))) &&
     (pair.review === undefined || (typeof pair.review === "object" && pair.review !== null && Number.isInteger(pair.review.step) && Number.isFinite(pair.review.due)))
   );
 }
@@ -276,6 +281,12 @@ export function withAttempt(pair: SentencePair, score: number): SentencePair {
   return { ...pair, attempts, stats: { attempts: before.attempts + 1, best: Math.max(before.best, score), last: score } };
 }
 
-export function withReviewResult(pair: SentencePair, correct: boolean, now: number): SentencePair {
-  return { ...pair, review: nextReview(pair.review, correct, now) };
+export function withGrade(pair: SentencePair, ok: boolean, now: number, id: string = crypto.randomUUID()): SentencePair {
+  if (pair.grades?.some((grade) => grade.id === id)) return pair;
+  return {
+    ...pair,
+    difficult: !ok,
+    review: nextReview(pair.review, ok, now),
+    grades: [...(pair.grades ?? []), { id, at: new Date(now).toISOString(), ok }],
+  };
 }

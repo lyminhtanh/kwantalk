@@ -12,6 +12,12 @@ export function matchCommunityIntent(text: string): CommunityIntent | null {
   return null;
 }
 
+/** True for a message about the review schedule, such as "lịch ôn" or "schedule". */
+export function matchScheduleIntent(text: string): boolean {
+  const words = new Set(tokenize(text));
+  return words.has("schedule") || (words.has("lich") && words.has("on"));
+}
+
 export type DriveSyncIntent = "drive" | "generic";
 
 /** Reads "đồng bộ google drive" as the Drive route and a bare "đồng bộ" as a route choice. */

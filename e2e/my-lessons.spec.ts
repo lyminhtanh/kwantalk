@@ -1182,22 +1182,25 @@ test("practice with speaking mode: retries, model answer, schedule, and the queu
   expect(english).toEqual(["en-US:Good morning.", "en-US:See you soon."]);
   const pairs = await storedPairs(page);
   const now = Date.now();
-  expect(pairs[0].review?.step).toBe(0);
+  expect(pairs[0].review?.step).toBe(1);
   expect(pairs[0].stats?.attempts).toBe(2);
   expect(pairs[1].stats?.attempts).toBe(3);
-  for (const pair of pairs.slice(0, 2)) expect(pair.review!.due).toBeGreaterThan(now + 23 * 3600_000);
+  expect(pairs[0].review!.due).toBeGreaterThan(now + 55 * 60_000);
+  expect(pairs[0].review!.due).toBeLessThan(now + 65 * 60_000);
+  expect(pairs[1].review!.due).toBeGreaterThan(now);
+  expect(pairs[1].review!.due).toBeLessThan(now + 11 * 60_000);
   expect(pairs[2].review).toBeUndefined();
 
   await session.getByRole("button", { name: "Xong" }).click();
   await gotoTab(page, "Học");
-  await expect(page.getByTestId("hard-count")).toHaveText("Ôn 2 câu khó");
+  await expect(page.getByTestId("hard-count")).toHaveText("Ôn 1 câu khó");
 
-  await page.clock.setFixedTime(now + 2 * 24 * 3600_000);
+  await page.clock.setFixedTime(now + 2 * 3600_000);
   await page.reload();
   await gotoTab(page, "Cài đặt");
   await openAdvanced(page);
   await page.getByRole("button", { name: "Bắt đầu ôn tập" }).click();
-  await expect(page.getByRole("dialog", { name: "Ôn tập" }).getByText("Chào buổi sáng.")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Ôn tập" }).getByText("Hẹn gặp lại.")).toBeVisible();
 });
 
 test("practice without speaking mode: reveal, hear the model, and grade yourself", async ({ page }) => {
@@ -1227,7 +1230,7 @@ test("practice without speaking mode: reveal, hear the model, and grade yourself
   await session.getByRole("button", { name: "Chưa ổn" }).click();
   await expect(session.getByTestId("practice-summary")).toHaveText("Đã ôn 2 câu · đúng 1");
   const pairs = await storedPairs(page);
-  expect(pairs.map((pair) => pair.review?.step)).toEqual([0, 0]);
+  expect(pairs.map((pair) => pair.review?.step)).toEqual([1, 0]);
   expect(pairs.every((pair) => pair.stats === undefined)).toBe(true);
 
   // marking a scheduled sentence difficult again puts it straight back in the queue
