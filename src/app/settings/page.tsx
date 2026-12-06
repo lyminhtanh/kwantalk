@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { ChangeEvent, useEffect, useRef, useState } from "react";
 import { renderSVG } from "uqr";
 import { FeedSource, readFeedLink, readSources, sourceIdFor, writeSources } from "@/lib/feeds";
@@ -301,7 +300,7 @@ function CloudflareSettings({ onChange }: { onChange: (config: CloudConfig) => v
       <div className="section-head"><h2>{t(uiLang, "cf.heading")}</h2></div>
       <p className="section-sub">{t(uiLang, "cf.intro")}</p>
       <p className="section-sub">
-        <Link href="/cloud-voice">{t(uiLang, "cf.guideLink")}</Link>{" · "}
+        <button className="link-btn" onClick={() => window.dispatchEvent(new CustomEvent(GUIDE_EVENT, { detail: { query: "cài cloudflare từng bước" } }))}>{t(uiLang, "cf.guideLink")}</button>{" · "}
         <button className="link-btn" onClick={() => window.dispatchEvent(new CustomEvent(GUIDE_EVENT, { detail: { query: "cài giọng đám mây" } }))}>{t(uiLang, "cf.askAssistant")}</button>
       </p>
       <div className="setting-row">
