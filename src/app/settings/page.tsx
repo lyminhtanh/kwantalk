@@ -24,29 +24,36 @@ const OPTIONS: { value: ThemePref; labelKey: TKey }[] = [
 
 function VoicePicker({ lang, label, sample, cloudOn }: { lang: string; label: string; sample: string; cloudOn: boolean }) {
   const { voices, setVoice, speakText, uiLang } = useLessons();
-  const [list, setList] = useState<VoiceInfo[]>([]);
+  const [groups, setGroups] = useState<{ engineId: string; voices: VoiceInfo[] }[]>([]);
   const key = lang.split("-")[0];
   const id = `voice-${key}`;
 
   useEffect(() => {
     let alive = true;
-    void Promise.all(ENGINES.filter((engine) => engine.supports(lang)).map((engine) => engine.listVoices(lang))).then((groups) => {
-      if (alive) setList(groups.flat());
+    void Promise.all(ENGINES.filter((engine) => engine.supports(lang)).map(async (engine) => ({ engineId: engine.id, voices: await engine.listVoices(lang) }))).then((result) => {
+      if (alive) setGroups(result.filter((group) => group.voices.length > 0));
     });
     return () => {
       alive = false;
     };
   }, [lang, cloudOn]);
 
+  const list = groups.flatMap((group) => group.voices);
   const saved = voices[key];
   const value = list.some((voice) => voice.id === saved) ? saved : "";
+  const badge = value.startsWith("cloud:") ? t(uiLang, "voice.sourceCloud") : t(uiLang, "voice.sourceBrowser");
 
   return (
     <div className="setting-row">
       <label htmlFor={id}>{label}</label>
+      {key === "en" && <span className="voice-badge">{badge}</span>}
       <select id={id} value={value} onChange={(event) => setVoice(lang, event.target.value || undefined)}>
         <option value="">{t(uiLang, "voice.defaultBrowser")}</option>
-        {list.map((voice) => <option key={voice.id} value={voice.id}>{voice.name} ({voice.lang})</option>)}
+        {groups.map((group) => (
+          <optgroup key={group.engineId} label={t(uiLang, group.engineId === "cloud" ? "voice.cloudGroup" : "voice.browserGroup")}>
+            {group.voices.map((voice) => <option key={voice.id} value={voice.id}>{voice.name} ({voice.lang})</option>)}
+          </optgroup>
+        ))}
       </select>
       <button className="btn" onClick={() => void speakText(sample, lang).catch((error: unknown) => console.error("Voice preview failed", error))}>{t(uiLang, "voice.preview")}</button>
     </div>
@@ -100,7 +107,6 @@ function SpeakingSettings() {
 
   return (
     <>
-      <div className="section-head"><h2>{t(uiLang, "speaking.heading")}</h2></div>
       <p className="section-sub">{t(uiLang, "speaking.sub")}</p>
       {availability === "downloadable" && (
         <div className="setting-row">
@@ -116,7 +122,7 @@ function SpeakingSettings() {
       )}
       <div className="setting-row">
         <label htmlFor="speaking-mode">{t(uiLang, "speaking.toggle")}</label>
-        <input id="speaking-mode" type="checkbox" checked={speaking !== "off"} disabled={blocked && speaking === "off"} onChange={(event) => void toggle(event.target.checked)} />
+        <input id="speaking-mode" className="switch-input" type="checkbox" checked={speaking !== "off"} disabled={blocked && speaking === "off"} onChange={(event) => void toggle(event.target.checked)} />
       </div>
     </>
   );
@@ -133,7 +139,7 @@ function KeepAwakeSetting() {
     <>
       <div className="setting-row">
         <label htmlFor="keep-awake">{t(uiLang, "awake.label")}</label>
-        <input id="keep-awake" type="checkbox" checked={keepAwake} disabled={!supported} onChange={(event) => setKeepAwake(event.target.checked)} />
+        <input id="keep-awake" className="switch-input" type="checkbox" checked={keepAwake} disabled={!supported} onChange={(event) => setKeepAwake(event.target.checked)} />
       </div>
       <p className="section-sub">{supported ? t(uiLang, "awake.subOn") : t(uiLang, "awake.subOff")}</p>
     </>
@@ -166,7 +172,6 @@ function FeedSettings() {
   if (!sources.length) return null;
   return (
     <>
-      <div className="section-head"><h2>{t(uiLang, "feed.heading")}</h2></div>
       {sources.map((source) => (
         <div className="setting-row" key={source.id} data-testid="feed-setting">
           <span>{source.name} · {new URL(source.url).host}</span>
@@ -182,9 +187,8 @@ function FeedSettings() {
   );
 }
 
-function VoiceStoreStatus() {
+function useVoiceStats() {
   const [stats, setStats] = useState<{ count: number; bytes: number } | null>(null);
-  const { setNotice, uiLang } = useLessons();
 
   useEffect(() => {
     let alive = true;
@@ -199,6 +203,24 @@ function VoiceStoreStatus() {
     };
   }, []);
 
+  return [stats, setStats] as const;
+}
+
+function VoiceStoreStatus() {
+  const [stats] = useVoiceStats();
+  const { uiLang } = useLessons();
+
+  return (
+    <div className="setting-row">
+      <span data-testid="voice-store">{stats ? tx(uiLang, "store.status", { count: stats.count, mb: megabytes(stats.bytes) }) : t(uiLang, "store.reading")}</span>
+    </div>
+  );
+}
+
+function ClearVoiceCacheDanger() {
+  const [stats, setStats] = useVoiceStats();
+  const { setNotice, uiLang } = useLessons();
+
   async function clear() {
     if (!window.confirm(t(uiLang, "store.clearConfirm"))) return;
     try {
@@ -206,27 +228,29 @@ function VoiceStoreStatus() {
       setStats({ count: 0, bytes: 0 });
       setNotice(t(uiLang, "store.cleared"));
     } catch (error) {
-      console.error("Could not clear the voice store", error);
+      console.error("Could not clear the voice cache", error);
       setNotice(t(uiLang, "store.clearFail"));
     }
   }
 
   return (
     <div className="setting-row">
-      <span data-testid="voice-store">{stats ? tx(uiLang, "store.status", { count: stats.count, mb: megabytes(stats.bytes) }) : t(uiLang, "store.reading")}</span>
+      <div className="label-group">
+        <span className="row-title">{t(uiLang, "danger.clearTitle")}</span>
+        <span className="row-desc">{t(uiLang, "danger.clearDesc")}</span>
+      </div>
       <button className="btn danger" disabled={!stats?.count} onClick={() => void clear()}>{t(uiLang, "store.clear")}</button>
     </div>
   );
 }
 
-function CloudflareSettings({ onChange }: { onChange: (config: CloudConfig) => void }) {
+function CloudflareSettings({ onChange }: { onChange: (config: CloudConfig, features: string[] | null) => void }) {
   const { uiLang } = useLessons();
   const [config, setConfig] = useState<CloudConfig>({ enabled: false, url: "", key: "", storeClips: true });
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const [features, setFeatures] = useState<string[] | null>(null);
-
-  const [qr, setQr] = useState("");
+  const [expanded, setExpanded] = useState(true);
 
   useEffect(() => {
     let alive = true;
@@ -242,8 +266,8 @@ function CloudflareSettings({ onChange }: { onChange: (config: CloudConfig) => v
     }
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read saved settings once on the client
     setConfig(saved);
-    onChange(saved);
     const known = readCloudHealth();
+    onChange(saved, known ? known.features : null);
     if (known) {
       setFeatures(known.features);
     } else if (normalizeWorkerUrl(saved.url) && saved.key) {
@@ -251,6 +275,7 @@ function CloudflareSettings({ onChange }: { onChange: (config: CloudConfig) => v
         if (!alive || typeof result === "string") return;
         writeCloudHealth(saved.url, result.features);
         setFeatures(result.features);
+        onChange(saved, result.features);
       });
     }
     return () => {
@@ -259,23 +284,21 @@ function CloudflareSettings({ onChange }: { onChange: (config: CloudConfig) => v
     // eslint-disable-next-line react-hooks/exhaustive-deps -- run once on mount
   }, []);
 
+  // Collapse the card once the Worker features are known; reopen it when they become unknown again.
+  const prevFeatures = useRef<string[] | null>(null);
   useEffect(() => {
-    if (!qr) return;
-    const timer = window.setTimeout(() => setQr(""), 60_000);
-    return () => window.clearTimeout(timer);
-  }, [qr]);
-
-  function showQr() {
-    const url = normalizeWorkerUrl(config.url);
-    if (!url || !config.key) return setStatus(t(uiLang, "cf.enterFirst"));
-    setQr(renderSVG(makeCloudLink(window.location.origin, url, config.key), { pixelSize: 6, whiteColor: "#ffffff", blackColor: "#000000" }));
-  }
+    const prev = prevFeatures.current;
+    prevFeatures.current = features;
+    if (prev === null && features !== null) setExpanded(false);
+    if (prev !== null && features === null) setExpanded(true);
+  }, [features]);
 
   function update(next: CloudConfig) {
-    if (normalizeWorkerUrl(next.url) !== normalizeWorkerUrl(config.url)) setFeatures(null);
+    const urlChanged = normalizeWorkerUrl(next.url) !== normalizeWorkerUrl(config.url);
+    if (urlChanged) setFeatures(null);
     setConfig(next);
     writeCloudConfig(next);
-    onChange(next);
+    onChange(next, urlChanged ? null : features);
   }
 
   async function test() {
@@ -287,6 +310,7 @@ function CloudflareSettings({ onChange }: { onChange: (config: CloudConfig) => v
     } else {
       writeCloudHealth(config.url, result.features);
       setFeatures(result.features);
+      onChange(config, result.features);
       setStatus(t(uiLang, "cf.connected"));
     }
     setBusy(false);
@@ -294,34 +318,112 @@ function CloudflareSettings({ onChange }: { onChange: (config: CloudConfig) => v
 
   const canConnect = Boolean(normalizeWorkerUrl(config.url) && config.key);
   const voiceMissing = features !== null && !features.includes("tts");
+  const host = normalizeWorkerUrl(config.url);
 
   return (
     <>
-      <div className="section-head"><h2>{t(uiLang, "cf.heading")}</h2></div>
-      <p className="section-sub">{t(uiLang, "cf.intro")}</p>
-      <p className="section-sub">
-        <button className="link-btn" onClick={() => window.dispatchEvent(new CustomEvent(GUIDE_EVENT, { detail: { query: "cài cloudflare từng bước" } }))}>{t(uiLang, "cf.guideLink")}</button>{" · "}
-        <button className="link-btn" onClick={() => window.dispatchEvent(new CustomEvent(GUIDE_EVENT, { detail: { query: "cài giọng đám mây" } }))}>{t(uiLang, "cf.askAssistant")}</button>
-      </p>
       <div className="setting-row">
-        <label htmlFor="cloud-url">{t(uiLang, "cf.workerUrl")}</label>
-        <input id="cloud-url" className="input" inputMode="url" autoComplete="off" placeholder="https://kwankii-cloud-voice.<tên>.workers.dev" value={config.url} onChange={(event) => update({ ...config, url: event.target.value })} />
-      </div>
-      <div className="setting-row">
-        <label htmlFor="cloud-key">{t(uiLang, "cf.appKey")}</label>
-        <input id="cloud-key" className="input" type="password" autoComplete="off" value={config.key} onChange={(event) => update({ ...config, key: event.target.value })} />
-      </div>
-      <div className="setting-row">
-        <button className="btn" disabled={busy} onClick={() => void test()}>{t(uiLang, "cf.test")}</button>
-        {status && <span role="status">{status}</span>}
+        <div className="label-group">
+          <span className="row-title">{t(uiLang, "cf.heading")}</span>
+          <span className="row-desc">{host || t(uiLang, "cf.notConnected")}</span>
+        </div>
+        <button className="btn" data-testid="cf-toggle" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? t(uiLang, "cf.collapse") : t(uiLang, "cf.edit")}</button>
       </div>
       {features && (
-        <>
+        <div className="cf-features">
           <p className="section-sub">{features.includes("tts") ? t(uiLang, "cf.featureVoiceReady") : t(uiLang, "cf.featureVoiceMissing")}</p>
           <p className="section-sub">{features.includes("sync") ? t(uiLang, "cf.featureSyncReady") : t(uiLang, "cf.featureSyncMissing")}</p>
-        </>
+        </div>
       )}
+      {expanded && (
+        <div className="cf-body">
+          <p className="section-sub">{t(uiLang, "cf.intro")}</p>
+          <p className="section-sub">
+            <button className="link-btn" onClick={() => window.dispatchEvent(new CustomEvent(GUIDE_EVENT, { detail: { query: "cài cloudflare từng bước" } }))}>{t(uiLang, "cf.guideLink")}</button>{" · "}
+            <button className="link-btn" onClick={() => window.dispatchEvent(new CustomEvent(GUIDE_EVENT, { detail: { query: "cài giọng đám mây" } }))}>{t(uiLang, "cf.askAssistant")}</button>
+          </p>
+          <div className="setting-row">
+            <label htmlFor="cloud-url">{t(uiLang, "cf.workerUrl")}</label>
+            <input id="cloud-url" className="input" inputMode="url" autoComplete="off" placeholder="https://kwankii-cloud-voice.<tên>.workers.dev" value={config.url} onChange={(event) => update({ ...config, url: event.target.value })} />
+          </div>
+          <div className="setting-row">
+            <label htmlFor="cloud-key">{t(uiLang, "cf.appKey")}</label>
+            <input id="cloud-key" className="input" type="password" autoComplete="off" value={config.key} onChange={(event) => update({ ...config, key: event.target.value })} />
+          </div>
+          <div className="setting-row">
+            <button className="btn" disabled={busy} onClick={() => void test()}>{t(uiLang, "cf.test")}</button>
+            {status && <span role="status">{status}</span>}
+          </div>
+          {!canConnect && <p className="hint">{t(uiLang, "cf.needConnection")}</p>}
+          <h3>{t(uiLang, "cf.voiceHeading")}</h3>
+          <p className="section-sub">{t(uiLang, "cf.voiceSub")}</p>
+          <div className="setting-row">
+            <label htmlFor="cloud-enabled">{t(uiLang, "cf.voiceToggle")}</label>
+            <input id="cloud-enabled" className="switch-input" type="checkbox" checked={config.enabled} disabled={!canConnect || voiceMissing} onChange={(event) => update({ ...config, enabled: event.target.checked })} />
+          </div>
+          {voiceMissing && <p className="hint">{t(uiLang, "cf.voiceMissing")}</p>}
+          <div className="setting-row">
+            <label htmlFor="cloud-store">{t(uiLang, "cf.storeClips")}</label>
+            <input id="cloud-store" className="switch-input" type="checkbox" checked={config.storeClips} onChange={(event) => update({ ...config, storeClips: event.target.checked })} />
+          </div>
+          <p className="section-sub">{t(uiLang, "cf.storeClipsSub")}</p>
+          <VoiceStoreStatus />
+        </div>
+      )}
+    </>
+  );
+}
+
+function SyncSettings({ config, features, prefs, onPrefsChange }: { config: CloudConfig; features: string[] | null; prefs: SyncPreferences; onPrefsChange: (next: SyncPreferences) => void }) {
+  const { syncNow, syncStatus, uiLang } = useLessons();
+  const canSync = Boolean(normalizeWorkerUrl(config.url) && config.key);
+  const syncMissing = features !== null && !features.includes("sync");
+  const counts = syncStatus.summary ? ` · ${tx(uiLang, "sync.counts", { up: syncStatus.summary.uploaded, down: syncStatus.summary.downloaded })}` : "";
+
+  return (
+    <>
+      <p className="section-sub">{t(uiLang, "sync.sub")}</p>
+      {syncMissing && <p className="hint">{t(uiLang, "sync.missing")}</p>}
       <div className="setting-row">
+        <label htmlFor="sync-enabled">{t(uiLang, "sync.toggle")}</label>
+        <input id="sync-enabled" className="switch-input" type="checkbox" checked={prefs.enabled} disabled={!canSync || syncMissing} onChange={(event) => onPrefsChange({ ...prefs, enabled: event.target.checked, audioEnabled: event.target.checked && prefs.audioEnabled })} />
+      </div>
+      <div className="setting-row">
+        <label htmlFor="sync-audio">{t(uiLang, "sync.audioToggle")}</label>
+        <input id="sync-audio" className="switch-input" type="checkbox" checked={prefs.audioEnabled} disabled={!prefs.enabled} onChange={(event) => onPrefsChange({ ...prefs, audioEnabled: event.target.checked })} />
+      </div>
+      <p className="section-sub">{t(uiLang, "sync.audioSub")}</p>
+      <div className="setting-row">
+        <span role="status">{syncStatus.message || (prefs.enabled ? t(uiLang, "sync.waiting") : t(uiLang, "sync.off"))}{counts}</span>
+        <button className="btn" disabled={!prefs.enabled || syncStatus.state === "syncing"} onClick={() => void syncNow()}>{t(uiLang, "sync.now")}</button>
+      </div>
+    </>
+  );
+}
+
+function QrSettings({ config }: { config: CloudConfig }) {
+  const { setNotice, uiLang } = useLessons();
+  const [qr, setQr] = useState("");
+
+  useEffect(() => {
+    if (!qr) return;
+    const timer = window.setTimeout(() => setQr(""), 60_000);
+    return () => window.clearTimeout(timer);
+  }, [qr]);
+
+  function showQr() {
+    const url = normalizeWorkerUrl(config.url);
+    if (!url || !config.key) return setNotice(t(uiLang, "cf.enterFirst"));
+    setQr(renderSVG(makeCloudLink(window.location.origin, url, config.key), { pixelSize: 6, whiteColor: "#ffffff", blackColor: "#000000" }));
+  }
+
+  return (
+    <>
+      <div className="setting-row">
+        <div className="label-group">
+          <span className="row-title">{t(uiLang, "cf.qrTitle")}</span>
+          <span className="row-desc">{t(uiLang, "cf.qrHint")}</span>
+        </div>
         {qr
           ? <button className="btn" onClick={() => setQr("")}>{t(uiLang, "cf.hideQr")}</button>
           : <button className="btn" onClick={showQr}>{t(uiLang, "cf.showQr")}</button>}
@@ -329,41 +431,17 @@ function CloudflareSettings({ onChange }: { onChange: (config: CloudConfig) => v
       {qr && (
         <div className="qr-box" data-testid="cloud-qr">
           <div className="qr-image" role="img" aria-label={t(uiLang, "cf.qrAria")} dangerouslySetInnerHTML={{ __html: qr }} />
-          <p className="hint">{t(uiLang, "cf.qrHint")}</p>
         </div>
       )}
-
-      {!canConnect && <p className="hint">{t(uiLang, "cf.needConnection")}</p>}
-      <h3>{t(uiLang, "cf.voiceHeading")}</h3>
-      <p className="section-sub">{t(uiLang, "cf.voiceSub")}</p>
-      <div className="setting-row">
-        <label htmlFor="cloud-enabled">{t(uiLang, "cf.voiceToggle")}</label>
-        <input id="cloud-enabled" type="checkbox" checked={config.enabled} disabled={!canConnect || voiceMissing} onChange={(event) => update({ ...config, enabled: event.target.checked })} />
-      </div>
-      {voiceMissing && <p className="hint">{t(uiLang, "cf.voiceMissing")}</p>}
-      <div className="setting-row">
-        <label htmlFor="cloud-store">{t(uiLang, "cf.storeClips")}</label>
-        <input id="cloud-store" type="checkbox" checked={config.storeClips} onChange={(event) => update({ ...config, storeClips: event.target.checked })} />
-      </div>
-      <p className="section-sub">{t(uiLang, "cf.storeClipsSub")}</p>
-      <VoiceStoreStatus />
-
-      <SyncSettings config={config} features={features} />
     </>
   );
 }
 
-function SyncSettings({ config, features }: { config: CloudConfig; features: string[] | null }) {
-  const { setStore, setNotice, syncNow, syncStatus, uiLang } = useLessons();
-  const [prefs, setPrefs] = useState<SyncPreferences>({ enabled: false, audioEnabled: false });
+function RestoreSnapshotSetting() {
+  const { setStore, setNotice, syncStatus, uiLang } = useLessons();
   const [hasSnapshot, setHasSnapshot] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const canSync = Boolean(normalizeWorkerUrl(config.url) && config.key);
-  const syncMissing = features !== null && !features.includes("sync");
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- browser preferences are read once on the client
-    setPrefs(readSyncPreferences());
     void readFirstSyncSnapshot().then((snapshot) => setHasSnapshot(Boolean(snapshot)))
       .catch((error: unknown) => console.error("Could not read the first-sync snapshot", error));
   }, []);
@@ -373,11 +451,6 @@ function SyncSettings({ config, features }: { config: CloudConfig; features: str
     void readFirstSyncSnapshot().then((snapshot) => setHasSnapshot(Boolean(snapshot)))
       .catch((error: unknown) => console.error("Could not refresh the first-sync snapshot", error));
   }, [syncStatus.state]);
-
-  function update(next: SyncPreferences) {
-    setPrefs(next);
-    writeSyncPreferences(next);
-  }
 
   async function restoreSnapshot() {
     const snapshot = await readFirstSyncSnapshot();
@@ -391,12 +464,26 @@ function SyncSettings({ config, features }: { config: CloudConfig; features: str
     setNotice(t(uiLang, "sync.restored"));
   }
 
+  if (!hasSnapshot) return null;
+  return (
+    <div className="setting-row">
+      <span className="row-title">{t(uiLang, "sync.snapshotNote")}</span>
+      <button className="btn" onClick={() => void restoreSnapshot()}>{t(uiLang, "sync.restore")}</button>
+    </div>
+  );
+}
+
+function DeleteRemoteSyncDanger({ config, onDeleted }: { config: CloudConfig; onDeleted: () => void }) {
+  const { setNotice, uiLang } = useLessons();
+  const [busy, setBusy] = useState(false);
+  const canSync = Boolean(normalizeWorkerUrl(config.url) && config.key);
+
   async function deleteCloudCopy() {
     if (!window.confirm(t(uiLang, "sync.deleteConfirm"))) return;
     setBusy(true);
     try {
       await deleteRemoteSyncData();
-      update({ enabled: false, audioEnabled: false });
+      onDeleted();
       setNotice(t(uiLang, "sync.deleted"));
     } catch (error) {
       console.error("Could not delete cloud sync data", error);
@@ -407,31 +494,10 @@ function SyncSettings({ config, features }: { config: CloudConfig; features: str
   }
 
   return (
-    <>
-      <h3>{t(uiLang, "sync.heading")}</h3>
-      <p className="section-sub">{t(uiLang, "sync.sub")}</p>
-      {syncMissing && <p className="hint">{t(uiLang, "sync.missing")}</p>}
-      <div className="setting-row">
-        <label htmlFor="sync-enabled">{t(uiLang, "sync.toggle")}</label>
-        <input id="sync-enabled" type="checkbox" checked={prefs.enabled} disabled={!canSync || syncMissing || busy} onChange={(event) => update({ ...prefs, enabled: event.target.checked, audioEnabled: event.target.checked && prefs.audioEnabled })} />
-      </div>
-      <div className="setting-row">
-        <label htmlFor="sync-audio">{t(uiLang, "sync.audioToggle")}</label>
-        <input id="sync-audio" type="checkbox" checked={prefs.audioEnabled} disabled={!prefs.enabled || busy} onChange={(event) => update({ ...prefs, audioEnabled: event.target.checked })} />
-      </div>
-      <p className="section-sub">{t(uiLang, "sync.audioSub")}</p>
-      <div className="setting-row">
-        <span role="status">{syncStatus.message || (prefs.enabled ? t(uiLang, "sync.waiting") : t(uiLang, "sync.off"))}</span>
-        <button className="btn" disabled={!prefs.enabled || busy || syncStatus.state === "syncing"} onClick={() => void syncNow()}>{t(uiLang, "sync.now")}</button>
-      </div>
-      {hasSnapshot && <div className="setting-row">
-        <span>{t(uiLang, "sync.snapshotNote")}</span>
-        <button className="btn" disabled={busy} onClick={() => void restoreSnapshot()}>{t(uiLang, "sync.restore")}</button>
-      </div>}
-      <div className="setting-row">
-        <button className="btn danger" disabled={!canSync || busy} onClick={() => void deleteCloudCopy()}>{t(uiLang, "sync.deleteRemote")}</button>
-      </div>
-    </>
+    <div className="setting-row">
+      <span className="row-title">{t(uiLang, "sync.deleteRemote")}</span>
+      <button className="btn danger" disabled={!canSync || busy} onClick={() => void deleteCloudCopy()}>{t(uiLang, "danger.deleteButton")}</button>
+    </div>
   );
 }
 
@@ -485,7 +551,9 @@ function BackupSettings() {
 
   return (
     <>
-      <div className="section-head"><h2>{t(uiLang, "backup.heading")}</h2></div>
+      <div className="setting-row">
+        <div className="label-group"><span className="row-title">{t(uiLang, "backup.heading")}</span></div>
+      </div>
       <div className="card-actions">
         <button type="button" className="btn" onClick={() => importRef.current?.click()}>{t(uiLang, "backup.import")}</button>
         <button type="button" className="btn" disabled={!store.lessons.length || exporting} onClick={() => void exportBackup()}>{t(uiLang, "backup.export")}</button>
@@ -503,7 +571,10 @@ function BackupSettings() {
 export default function SettingsPage() {
   const { speechSupported, stopPlayback, uiLang, setUiLang } = useLessons();
   const [practiceOpen, setPracticeOpen] = useState(false);
-  const [cloudOn, setCloudOn] = useState(false);
+  const [cloudConfig, setCloudConfig] = useState<CloudConfig>({ enabled: false, url: "", key: "", storeClips: true });
+  const [cloudFeatures, setCloudFeatures] = useState<string[] | null>(null);
+  const [syncPrefs, setSyncPrefs] = useState<SyncPreferences>({ enabled: false, audioEnabled: false });
+  const [pwaOpen, setPwaOpen] = useState(false);
   const [pref, setPref] = useState<ThemePref>("system");
 
   const VOICE_LANGS = [
@@ -514,6 +585,11 @@ export default function SettingsPage() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read the saved theme once on the client
     setPref(readThemePref());
+  }, []);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sync preferences live in the browser and are read once on the client
+    setSyncPrefs(readSyncPreferences());
   }, []);
 
   useEffect(() => {
@@ -529,48 +605,92 @@ export default function SettingsPage() {
     applyTheme(value);
   }
 
+  function updateSyncPrefs(next: SyncPreferences) {
+    setSyncPrefs(next);
+    writeSyncPreferences(next);
+  }
+
   return (
     <>
       <h1 className="page-title">{t(uiLang, "settings.title")}</h1>
 
-      <div className="section-head"><h2>{t(uiLang, "settings.appearance")}</h2></div>
-      <div className="chips" role="radiogroup" aria-label={t(uiLang, "settings.themeLabel")}>
-        {OPTIONS.map((option) => (
-          <button key={option.value} role="radio" aria-checked={pref === option.value} className="chip" onClick={() => choose(option.value)}>{t(uiLang, option.labelKey)}</button>
-        ))}
-      </div>
-      <div className="chips" role="radiogroup" aria-label={t(uiLang, "settings.languageLabel")}>
-        <button type="button" role="radio" aria-checked={uiLang === "vi"} className="chip" onClick={() => setUiLang("vi")}>Tiếng Việt</button>
-        <button type="button" role="radio" aria-checked={uiLang === "en"} className="chip" onClick={() => setUiLang("en")}>English</button>
-      </div>
-      <p className="section-sub">{t(uiLang, "settings.installHint")}</p>
-
-      <div className="section-head"><h2>{t(uiLang, "settings.voiceHeading")}</h2></div>
-      {VOICE_LANGS.map((item) => <VoicePicker key={item.lang} {...item} cloudOn={cloudOn} />)}
-      <p className="section-sub">{t(uiLang, "settings.voiceSub")}</p>
-
-      <BackupSettings />
-
-      <details className="advanced">
-        <summary>{t(uiLang, "settings.advanced")}</summary>
+      <div className="section-head"><h2>{t(uiLang, "settings.tierLearning")}</h2></div>
+      <div className="settings-card">
+        {VOICE_LANGS.map((item) => <VoicePicker key={item.lang} {...item} cloudOn={cloudConfig.enabled} />)}
+        <p className="section-sub">{t(uiLang, "settings.voiceSub")}</p>
 
         <SpeakingSettings />
 
-        <FeedSettings />
-
-        <CloudflareSettings onChange={(config) => setCloudOn(config.enabled)} />
-
-        <div className="section-head"><h2>{t(uiLang, "settings.screenHeading")}</h2></div>
         <KeepAwakeSetting />
 
-        <div className="section-head"><h2>{t(uiLang, "settings.reviewHeading")}</h2></div>
-        <p className="section-sub">{t(uiLang, "settings.reviewSub")}</p>
         <div className="setting-row">
+          <div className="label-group">
+            <span className="row-title">{t(uiLang, "settings.reviewHeading")}</span>
+            <span className="row-desc">{t(uiLang, "settings.reviewSub")}</span>
+          </div>
           <button type="button" className="btn" onClick={() => { stopPlayback(); setPracticeOpen(true); }}>{t(uiLang, "settings.startReview")}</button>
         </div>
         {practiceOpen && <PracticeSession onClose={() => setPracticeOpen(false)} />}
+      </div>
 
-      </details>
+      <div className="section-head"><h2>{t(uiLang, "settings.tierAppearance")}</h2></div>
+      <div className="settings-card">
+        <div className="setting-row">
+          <span className="row-title">{t(uiLang, "settings.themeLabel")}</span>
+          <div className="chips segmented" role="radiogroup" aria-label={t(uiLang, "settings.themeLabel")}>
+            {OPTIONS.map((option) => (
+              <button key={option.value} role="radio" aria-checked={pref === option.value} className="chip" onClick={() => choose(option.value)}>{t(uiLang, option.labelKey)}</button>
+            ))}
+          </div>
+        </div>
+        <div className="setting-row">
+          <span className="row-title">{t(uiLang, "settings.languageLabel")}</span>
+          <div className="chips segmented" role="radiogroup" aria-label={t(uiLang, "settings.languageLabel")}>
+            <button type="button" role="radio" aria-checked={uiLang === "vi"} className="chip" onClick={() => setUiLang("vi")}>Tiếng Việt</button>
+            <button type="button" role="radio" aria-checked={uiLang === "en"} className="chip" onClick={() => setUiLang("en")}>English</button>
+          </div>
+        </div>
+        <div className="setting-row">
+          <div className="label-group">
+            <span className="row-title">{t(uiLang, "settings.pwaTitle")}</span>
+            <span className="row-desc">{t(uiLang, "settings.installHint")}</span>
+          </div>
+          <button type="button" className="btn" onClick={() => setPwaOpen(true)}>{t(uiLang, "settings.pwaGuide")}</button>
+        </div>
+      </div>
+      {pwaOpen && (
+        <div className="modal-backdrop" data-testid="pwa-modal" onClick={() => setPwaOpen(false)}>
+          <div className="modal" role="dialog" aria-modal="true" aria-label={t(uiLang, "settings.pwaTitle")} onClick={(event) => event.stopPropagation()}>
+            <h3>{t(uiLang, "settings.pwaTitle")}</h3>
+            <p>{t(uiLang, "settings.pwaAndroid")}</p>
+            <p>{t(uiLang, "settings.pwaIos")}</p>
+            <button type="button" className="btn primary" onClick={() => setPwaOpen(false)}>{t(uiLang, "settings.closeModal")}</button>
+          </div>
+        </div>
+      )}
+
+      <div className="section-head"><h2>{t(uiLang, "settings.tierData")}</h2></div>
+      <div className="settings-card">
+        <FeedSettings />
+
+        <SyncSettings config={cloudConfig} features={cloudFeatures} prefs={syncPrefs} onPrefsChange={updateSyncPrefs} />
+
+        <QrSettings config={cloudConfig} />
+
+        <BackupSettings />
+      </div>
+
+      <div className="section-head"><h2>{t(uiLang, "settings.tierAdvanced")}</h2></div>
+      <div className="settings-card">
+        <CloudflareSettings onChange={(config, features) => { setCloudConfig(config); setCloudFeatures(features); }} />
+      </div>
+
+      <div className="section-head danger-head"><h2>{t(uiLang, "settings.dangerTitle")}</h2></div>
+      <div className="settings-card danger-card">
+        <ClearVoiceCacheDanger />
+        <RestoreSnapshotSetting />
+        <DeleteRemoteSyncDanger config={cloudConfig} onDeleted={() => updateSyncPrefs({ enabled: false, audioEnabled: false })} />
+      </div>
 
       <p className="limits-note" data-testid="limits-note">
         {t(uiLang, "settings.limitsNote")}

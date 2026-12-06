@@ -11,6 +11,9 @@ _Avoid_: Bài nghe thử (for the built-in sample), Nhập bài
 **Câu**:
 One sentence in a Bài's practice language, optionally with a translation in the Bài's meaning language.
 
+**Đoạn**:
+A short part of a long Câu, cut at a clause boundary. A long Câu is practiced Đoạn by Đoạn, building up to the whole Câu, still within one Lượt luyện.
+
 **Khoảng nói**:
 The silent interval after a Câu is read, in which the learner repeats it.
 _Avoid_: Hệ số nghỉ, Quãng nghỉ
@@ -186,3 +189,12 @@ The rule-based step that drops heading lines and splits a line into its English 
 
 **Suggestion**:
 A fix proposed by the AI for one line of a pasted lesson, with a short reason. The learner accepts or keeps each one.
+
+## Settings
+
+**Vùng nguy hiểm**:
+The Settings group holding irreversible actions on the learner's data: clearing the voice cache, restoring the first-sync snapshot, and deleting the learner's sync data from their Worker.
+
+**Sao lưu thủ công**:
+A backup file the learner exports from Settings: plain JSON, or a Backup archive when recordings or voice cache are included. It can be imported back on any device.
+_Avoid_: Backup archive (that is the zip form only)

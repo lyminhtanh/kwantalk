@@ -229,9 +229,6 @@ label.btn { display: inline-grid; align-items: center; cursor: pointer; }
 .guide-ai .guide-note { margin-top: 6px; color: inherit; opacity: 0.75; }
 .btn.quiet { padding: 0 10px; border-color: transparent; background: none; color: var(--soft); }
 .topbar { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-bottom: 4px; }
-details.advanced { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 4px; }
-details.advanced > summary { cursor: pointer; padding: 10px 2px; font-size: 18px; font-weight: 500; }
-details.advanced[open] > summary { margin-bottom: 6px; }
 details.more-ways { margin-top: 14px; }
 details.more-ways > summary, details.tips > summary { cursor: pointer; padding: 8px 2px; font-size: 14px; }
 .player-stage { position: fixed; inset: 0; z-index: 60; background: var(--bg); color: var(--ink); display: flex; flex-direction: column; max-width: 720px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 10px) 18px calc(env(safe-area-inset-bottom) + 18px); }
@@ -263,3 +260,33 @@ details.more-ways > summary, details.tips > summary { cursor: pointer; padding: 
 .player-ctl { display: flex; align-items: center; gap: 10px; padding-top: 12px; margin-top: 12px; border-top: 1px solid var(--line); }
 .player-ctl .chips { flex: 1; align-items: center; }
 @media (prefers-reduced-motion: reduce) { .wave i { animation: none; height: 34px; } .ring .prg { animation: none; stroke-dashoffset: 0; } }
+
+/* ---------- settings tiers ---------- */
+.settings-card { border: 1px solid var(--line); background: var(--surface); border-radius: 18px; padding: 0 16px; margin-bottom: 14px; }
+.settings-card .setting-row { flex-wrap: wrap; }
+.settings-card > .setting-row:first-child { border-top: 0; }
+.settings-card .section-sub { padding: 12px 0 0; margin: 0 0 2px; }
+.settings-card .consent { margin: 10px 0 4px; }
+.settings-card h3 { margin: 18px 0 6px; font-size: 16px; }
+.settings-card .qr-box { margin: 0 0 14px; border: 0; padding: 4px 0 12px; }
+.settings-card .backup-options { padding: 10px 0 14px; margin-bottom: 0; }
+.label-group { flex: 1; min-width: 0; }
+.row-title { display: block; font-weight: 600; font-size: 15px; }
+.row-desc { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
+.voice-badge { flex: none; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--hl-bg); color: var(--hl-ink); white-space: nowrap; }
+.chips.segmented { background: var(--chip); padding: 3px; border-radius: 12px; flex-wrap: nowrap; }
+.chips.segmented .chip { background: transparent; border-radius: 9px; }
+.chips.segmented .chip[aria-checked="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+.switch-input { appearance: none; -webkit-appearance: none; flex: none; width: 46px; height: 26px; margin: 0; border-radius: 999px; border: 1px solid var(--line); background: var(--chip); position: relative; cursor: pointer; transition: background 0.15s ease; }
+.switch-input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 3px rgb(0 0 0 / 0.25); transition: transform 0.15s ease; }
+.switch-input:checked { background: var(--green); }
+.switch-input:checked::after { transform: translateX(20px); }
+.switch-input:disabled { opacity: 0.45; cursor: not-allowed; }
+.danger-head h2 { color: var(--danger); }
+.danger-card { border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); }
+.cf-features { padding: 10px 0 0; }
+.cf-features .section-sub { margin: 0 0 6px; }
+.modal-backdrop { position: fixed; inset: 0; z-index: 70; background: rgb(0 0 0 / 0.55); display: grid; place-items: center; padding: 16px; }
+.modal { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 18px; max-width: 420px; width: 100%; padding: 20px; display: grid; gap: 12px; box-shadow: var(--shadow); }
+.modal h3 { margin: 0; font-size: 18px; }
+.modal p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
