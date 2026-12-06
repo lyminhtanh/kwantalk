@@ -15,7 +15,7 @@ import { ClipMissError, ENGINES, readVoicePrefs, speakWithFallback, voiceKey, Vo
 import { lessonLangPair, ttsLang, withAttempt, withReviewResult, type LangPair } from "@/lib/lessons";
 import { tx, type UiLang } from "@/lib/i18n";
 import { withDifficult } from "@/lib/review";
-import { buildSampleLesson, emptyStore, isLessonStore, Lesson, LessonStore, type PracticeOrder, SAMPLE_LESSON_ID, SentencePair, snapPauseScale, STORAGE_KEY, stepsForPair } from "@/lib/lessons";
+import { buildSampleLesson, emptyStore, isLessonStore, Lesson, LessonStore, type PracticeOrder, promptTextForPair, SAMPLE_LESSON_ID, SentencePair, snapPauseScale, STORAGE_KEY, stepsForPair } from "@/lib/lessons";
 
 export type { PracticeOrder };
 
@@ -62,6 +62,10 @@ type Api = {
   setPauseScale: (value: number) => void;
   practiceOrder: PracticeOrder;
   setPracticeOrder: (order: PracticeOrder) => void;
+  showPromptText: boolean;
+  setShowPromptText: (value: boolean) => void;
+  promptVisible: boolean;
+  promptText: string;
   speakVi: boolean;
   setSpeakVi: (value: boolean) => void;
   uiLang: UiLang;
@@ -117,6 +121,9 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [pauseScale, setPauseScale] = useState<number>(1.1);
   const [practiceOrder, setPracticeOrder] = useState<PracticeOrder>("vi-first");
+  const [showPromptText, setShowPromptText] = useState(true);
+  const [promptVisible, setPromptVisible] = useState(false);
+  const [promptText, setPromptText] = useState("");
   const [speakVi, setSpeakVi] = useState(false);
   const [uiLang, setUiLang] = useState<UiLang>("vi");
   const [sampleSeeded, setSampleSeeded] = useState(false);
@@ -156,6 +163,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const activeRef = useRef<string | null>(null);
   const scaleRef = useRef(pauseScale);
   const orderRef = useRef(practiceOrder);
+  const showPromptRef = useRef(showPromptText);
   const speakViRef = useRef(speakVi);
   const rateRef = useRef(rate);
   const voicesRef = useRef<VoicePrefs>({});
@@ -165,6 +173,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     activeRef.current = activeId;
     scaleRef.current = pauseScale;
     orderRef.current = practiceOrder;
+    showPromptRef.current = showPromptText;
     speakViRef.current = speakVi;
     rateRef.current = rate;
     voicesRef.current = voices;
@@ -184,7 +193,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     setSpeechSupported("speechSynthesis" in window);
     setVoices(readVoicePrefs());
     try {
-      const settings = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null") as { pauseScale?: number; rate?: number; speaking?: SpeakingMode; keepAwake?: boolean; practiceOrder?: PracticeOrder; speakVi?: boolean; uiLang?: UiLang; sampleSeeded?: boolean } | null;
+      const settings = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null") as { pauseScale?: number; rate?: number; speaking?: SpeakingMode; keepAwake?: boolean; practiceOrder?: PracticeOrder; speakVi?: boolean; uiLang?: UiLang; sampleSeeded?: boolean; showPromptText?: boolean } | null;
       let loaded: LessonStore = emptyStore;
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
@@ -201,6 +210,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
       if (settings?.keepAwake === false) setKeepAwake(false);
       if (settings?.speaking === "local" || settings?.speaking === "network") setSpeaking(settings.speaking);
       if (settings?.practiceOrder === "en-first") setPracticeOrder("en-first");
+      if (settings?.showPromptText === false) setShowPromptText(false);
       if (settings?.speakVi === true) setSpeakVi(true);
       if (settings?.uiLang === "en") {
         setUiLang("en");
@@ -230,11 +240,11 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!hydrated) return;
     try {
-      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ pauseScale, rate, speaking, keepAwake, practiceOrder, speakVi, uiLang, sampleSeeded }));
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ pauseScale, rate, speaking, keepAwake, practiceOrder, speakVi, uiLang, sampleSeeded, showPromptText }));
     } catch (error) {
       console.error("Could not save settings", error);
     }
-  }, [pauseScale, rate, speaking, keepAwake, practiceOrder, speakVi, uiLang, sampleSeeded, hydrated]);
+  }, [pauseScale, rate, speaking, keepAwake, practiceOrder, speakVi, uiLang, sampleSeeded, showPromptText, hydrated]);
 
   useEffect(() => {
     if (!notice) return;
@@ -451,6 +461,8 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         if (kind === "lesson") patchLesson(item.lessonId, (lesson) => ({ ...lesson, currentIndex: item.index, completed: false }));
         setRevealed(false);
         setPlayPhase("listen");
+        setPromptText(promptTextForPair(item.pair, orderRef.current));
+        setPromptVisible(showPromptRef.current);
         for (const step of stepsForPair(item.pair, item.index, scaleRef.current, orderRef.current, speakViRef.current, item.langPair)) {
           if (runId.current !== myRun) return;
           if (step.kind === "reveal") {
@@ -695,7 +707,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
 
   const value: Api = {
     store, hydrated, setStore, patchLesson, notice, setNotice, removed, removePair, undoRemove, deleteLesson,
-    playing, revealed, playPhase, pauseMsCurrent, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, practiceOrder, setPracticeOrder, speakVi, setSpeakVi, uiLang, setUiLang, rate, setRate, speechSupported, keepAwake, setKeepAwake, speaking, setSpeaking, attempt, summary, voices, setVoice, speakText,
+    playing, revealed, playPhase, pauseMsCurrent, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, speakVi, setSpeakVi, uiLang, setUiLang, rate, setRate, speechSupported, keepAwake, setKeepAwake, speaking, setSpeaking, attempt, summary, voices, setVoice, speakText,
     playLesson, openLesson, stopPlayback, goTo, skip, playOne, playDifficult, syncStatus, syncNow,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

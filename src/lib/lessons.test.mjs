@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildSampleLesson, isLessonStore, lessonLangPair, parseLines, pauseMs, SAMPLE_LESSON_ID, snapPauseScale, stepsForPair } from "./lessons.ts";
+import { buildSampleLesson, isLessonStore, lessonLangPair, parseLines, pauseMs, promptTextForPair, SAMPLE_LESSON_ID, snapPauseScale, stepsForPair } from "./lessons.ts";
 import { vaultPairsOf } from "./vaults.ts";
 
 const ids = () => {
@@ -144,4 +144,11 @@ test("en-first without Vietnamese never speaks Vietnamese even when speakVi is o
     ["prompt", "en-US", 5300, true],
     ["reveal", "en-US", 0, false],
   ]);
+});
+
+test("the prompt text is the line just heard in each order", () => {
+  const full = pair("I would like a cup of coffee.", "Tôi muốn một tách cà phê.");
+  assert.equal(promptTextForPair(full, "vi-first"), "Tôi muốn một tách cà phê.");
+  assert.equal(promptTextForPair(full, "en-first"), "I would like a cup of coffee.");
+  assert.equal(promptTextForPair(pair("I would like a cup of coffee.", ""), "vi-first"), "I would like a cup of coffee.");
 });

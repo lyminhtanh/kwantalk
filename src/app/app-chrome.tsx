@@ -36,7 +36,7 @@ function SpeakingFeedback({ lessonId, index }: { lessonId: string; index: number
 }
 
 function PlayerStage() {
-  const { store, activeId, playing, playPhase, pauseMsCurrent, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, setSheetOpen, playLesson, stopPlayback, rate, setRate, practiceOrder, setPracticeOrder, pauseScale, setPauseScale, uiLang } = useLessons();
+  const { store, activeId, playing, playPhase, pauseMsCurrent, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, setSheetOpen, playLesson, stopPlayback, rate, setRate, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, pauseScale, setPauseScale, uiLang } = useLessons();
   const holdTimer = useRef<number | null>(null);
   const lesson = store.lessons.find((item) => item.id === activeId);
   if (!lesson) return null;
@@ -98,6 +98,7 @@ function PlayerStage() {
           <circle className="trk" cx="60" cy="60" r="52" />
           <circle className="prg" cx="60" cy="60" r="52" style={{ animationDuration: `${pauseMsCurrent}ms` }} />
         </svg>
+        {promptVisible && promptText && <p className="stage-prompt" data-testid="prompt-text">{promptText}</p>}
         <p className="muted">{t(uiLang, "player.speakingNow")}</p>
         <button type="button" className="btn" style={{ width: "auto", padding: "10px 24px" }} onClick={skipPause}>{t(uiLang, "player.done")}</button>
       </>
@@ -169,6 +170,7 @@ function PlayerStage() {
                 <button key={value} type="button" role="radio" aria-checked={pauseScale === value} className="chip" onClick={() => setPauseScale(value)}>{t(uiLang, pauseLabels[presetIndex])}</button>
               ))}
             </div>
+            <button type="button" className="chip" aria-pressed={showPromptText} onClick={() => setShowPromptText(!showPromptText)}>{t(uiLang, "player.showText")}</button>
             <button type="button" className="chip" aria-label={tx(uiLang, "player.rateLabel", { rate })} onClick={cycleRate}>{rate}×</button>
           </div>
         </>
