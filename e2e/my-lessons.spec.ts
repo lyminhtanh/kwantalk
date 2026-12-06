@@ -81,8 +81,19 @@ async function gradeOk(page: Page, count: number) {
 }
 
 async function openAdvanced(page: Page) {
-  const box = page.locator("details.advanced");
-  if (!(await box.evaluate((el) => (el as HTMLDetailsElement).open))) await box.locator("summary").click();
+  // Settings tiers replaced the old disclosures; only the Cloudflare card still collapses.
+  const toggle = page.getByTestId("cf-toggle");
+  await toggle.waitFor({ state: "visible", timeout: 5000 }).catch(() => undefined);
+  if ((await toggle.getAttribute("aria-expanded").catch(() => null)) === "false") {
+    await toggle.click();
+    return;
+  }
+  try {
+    await expect.poll(() => toggle.getAttribute("aria-expanded"), { timeout: 1500, intervals: [100, 200, 400, 800] }).toBe("false");
+    await toggle.click();
+  } catch {
+    // The card is expanded and staying expanded (Worker features never became known).
+  }
 }
 
 async function openMoreWays(page: Page) {
@@ -328,7 +339,7 @@ test("cloudflare section disables the toggle whose feature the Worker lacks", as
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
   await openAdvanced(page);
-  await expect(page.getByRole("heading", { name: "Cloudflare của bạn" })).toBeVisible();
+  await expect(page.getByText("Cloudflare của bạn", { exact: true })).toBeVisible();
   await expect(page.getByText(/Giọng đám mây: chưa có trên Worker/)).toBeVisible();
   await expect(page.getByText(/Đồng bộ thiết bị: sẵn sàng trên Worker/)).toBeVisible();
   await expect(page.getByLabel("Bật giọng đám mây")).toBeDisabled();
@@ -386,6 +397,7 @@ test("cloud voice speaks English through the worker, caches audio, and falls bac
   await page.getByLabel("Địa chỉ Worker").fill("https://voice.test");
   await page.getByLabel("App key").fill("secret-key");
   await page.getByRole("button", { name: "Thử kết nối" }).click();
+  await openAdvanced(page);
   await expect(page.getByText(/Kết nối được/)).toBeVisible();
 
   // disabled until switched on: English still uses the browser voice
