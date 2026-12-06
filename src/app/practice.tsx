@@ -1,17 +1,18 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { SentencePair, withAttempt, withReviewResult } from "@/lib/lessons";
+import { lessonLangPair, SentencePair, ttsLang, withAttempt, withReviewResult } from "@/lib/lessons";
 import { listen, Listening } from "@/lib/listen";
 import { reviewQueue, SESSION_SIZE } from "@/lib/review";
 import { Attempt, scoreAttempt } from "@/lib/score";
 import { ENGINES } from "@/lib/speech";
+import { t, tx, type TKey } from "@/lib/i18n";
 import { useLessons } from "./providers";
 import { useKeepAwake } from "./use-keep-awake";
 
 const MAX_TRIES = 3;
 const LISTEN_MS = 6000;
-const LEVEL_LABEL = { correct: "✓ Máy nghe đúng", close: "≈ Gần đúng", wrong: "✗ Chưa đúng", silent: "Không nghe thấy gì" } as const;
+const LEVEL_LABEL: Record<string, TKey> = { correct: "level.correct", close: "level.close", wrong: "level.wrong", silent: "level.silent" };
 
 type Item = { lessonId: string; pairId: string };
 type Phase = "prompt" | "listening" | "heard" | "answer" | "done";
@@ -21,7 +22,7 @@ const cancelSpeech = () => ENGINES.forEach((engine) => engine.cancel());
 
 /** A practice session: answer each sentence before hearing the model (ADR 0011). */
 export function PracticeSession({ onClose }: { onClose: () => void }) {
-  const { store, patchLesson, speakText, speaking, setNotice } = useLessons();
+  const { store, patchLesson, speakText, speaking, setNotice, uiLang } = useLessons();
   const [items] = useState<Item[]>(() => reviewQueue(store.lessons, Date.now()).slice(0, SESSION_SIZE).map((item) => ({ lessonId: item.lessonId, pairId: item.pair.id })));
   const [position, setPosition] = useState(0);
   const [phase, setPhase] = useState<Phase>("prompt");
@@ -64,7 +65,7 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
     setPosition((value) => value + 1);
   }
 
-  // Each sentence: say the Vietnamese prompt, then either listen (speaking mode) or wait for "Xem đáp án".
+  // Each sentence: say the meaning-language prompt, then either listen (speaking mode, English pairs only) or wait for "Xem đáp án".
   useEffect(() => {
     const item = items[position];
     if (!item) {
@@ -80,14 +81,16 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
     run.current += 1;
     const mine = run.current;
     const alive = () => run.current === mine;
+    const langPair = lessonLangPair(found.lesson);
+    const listenMode = !selfGrade && langPair.practice === "en";
 
     void (async () => {
       try {
-        await speakText(found.pair.vietnamese, "vi-VN");
+        await speakText(found.pair.vietnamese, ttsLang(langPair.meaning));
       } catch (error) {
         console.error("Could not speak the prompt", error);
       }
-      if (!alive() || selfGrade) return;
+      if (!alive() || !listenMode) return;
       let correct = false;
       for (let attempt = 1; attempt <= MAX_TRIES && alive(); attempt += 1) {
         setTries(attempt);
@@ -98,7 +101,7 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
         ear.current = null;
         if (!alive() || outcome.cancelled) return;
         if (outcome.error) {
-          setNotice("Không nghe được qua micro. Lượt này chuyển sang tự chấm.");
+          setNotice(t(uiLang, "practice.micFailSwitch"));
           setSelfGrade(true);
           setPhase("prompt");
           return;
@@ -116,7 +119,7 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
       if (!alive()) return;
       finishItem(item, correct);
       try {
-        await speakText(found.pair.english, "en-US");
+        await speakText(found.pair.english, ttsLang(langPair.practice));
       } catch (error) {
         console.error("Could not speak the model answer", error);
       }
@@ -137,7 +140,7 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
     if (!current) return;
     setPhase("answer");
     try {
-      await speakText(current.pair.english, "en-US");
+      await speakText(current.pair.english, ttsLang(lessonLangPair(current.lesson).practice));
     } catch (error) {
       console.error("Could not speak the model answer", error);
     }
@@ -157,53 +160,55 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
     onClose();
   }
 
+  const effectiveSelfGrade = selfGrade || (current ? lessonLangPair(current.lesson).practice !== "en" : false);
+
   return (
-    <section className="sheet" role="dialog" aria-label="Ôn tập">
+    <section className="sheet" role="dialog" aria-label={t(uiLang, "practice.dialogLabel")}>
       <div className="sheet-inner">
         <div className="sheet-top">
-          <button className="icon-btn" aria-label="Đóng ôn tập" onClick={close}>⌄</button>
-          <span className="muted" data-testid="practice-progress">{phase === "done" ? "Xong" : `Câu ${Math.min(position + 1, items.length)}/${items.length}`}</span>
+          <button className="icon-btn" aria-label={t(uiLang, "practice.close")} onClick={close}>⌄</button>
+          <span className="muted" data-testid="practice-progress">{phase === "done" ? t(uiLang, "practice.doneShort") : tx(uiLang, "media.detail", { n: Math.min(position + 1, items.length), total: items.length })}</span>
         </div>
 
         {phase === "done" || !current ? (
           <div className="practice-done">
-            <h2>Đã ôn xong</h2>
-            <p data-testid="practice-summary">Đã ôn {tally.total} câu · đúng {tally.correct}</p>
-            <p className="hint">Câu đúng sẽ quay lại sau 1, 3, 7 rồi 14 ngày. Câu sai quay lại sau 1 ngày.</p>
-            <button className="btn primary" onClick={close}>Xong</button>
+            <h2>{t(uiLang, "practice.doneTitle")}</h2>
+            <p data-testid="practice-summary">{tx(uiLang, "practice.summary", { total: tally.total, correct: tally.correct })}</p>
+            <p className="hint">{t(uiLang, "practice.scheduleHint")}</p>
+            <button className="btn primary" onClick={close}>{t(uiLang, "practice.doneButton")}</button>
           </div>
         ) : (
           <div className="practice-body">
             <p className="hint">{current.lesson.title}</p>
             <h2 className="practice-prompt">{current.pair.vietnamese}</h2>
 
-            {!selfGrade && (
+            {!effectiveSelfGrade && (
               <div className="speaking" data-testid="practice-feedback">
-                {phase === "listening" && <p>🎙 Đang nghe… (lần {tries}/{MAX_TRIES})</p>}
+                {phase === "listening" && <p>{tx(uiLang, "practice.listeningTry", { tries, max: MAX_TRIES })}</p>}
                 {last && phase !== "listening" && (
                   <>
-                    <p className={`speaking-level ${last.level}`}>{LEVEL_LABEL[last.level]}</p>
-                    {last.level !== "silent" && <p>Máy nghe: “{last.heard}”</p>}
-                    {last.level !== "correct" && tries < MAX_TRIES && <p className="hint">Thử lại…</p>}
+                    <p className={`speaking-level ${last.level}`}>{t(uiLang, LEVEL_LABEL[last.level])}</p>
+                    {last.level !== "silent" && <p>{tx(uiLang, "player.machineHeard", { heard: last.heard })}</p>}
+                    {last.level !== "correct" && tries < MAX_TRIES && <p className="hint">{t(uiLang, "practice.tryAgain")}</p>}
                   </>
                 )}
                 {last && (last.level === "correct" || tries >= MAX_TRIES) && <p className="practice-answer">{current.pair.english}</p>}
               </div>
             )}
 
-            {selfGrade && phase === "prompt" && (
-              <button className="btn primary" onClick={() => void reveal()}>Xem đáp án</button>
+            {effectiveSelfGrade && phase === "prompt" && (
+              <button className="btn primary" onClick={() => void reveal()}>{t(uiLang, "practice.showAnswer")}</button>
             )}
-            {selfGrade && phase === "answer" && (
+            {effectiveSelfGrade && phase === "answer" && (
               <>
                 <p className="practice-answer">{current.pair.english}</p>
                 <div className="card-actions">
-                  <button className="btn primary" onClick={() => grade(true)}>Ổn</button>
-                  <button className="btn" onClick={() => grade(false)}>Chưa ổn</button>
+                  <button className="btn primary" onClick={() => grade(true)}>{t(uiLang, "player.ok")}</button>
+                  <button className="btn" onClick={() => grade(false)}>{t(uiLang, "player.notOk")}</button>
                 </div>
               </>
             )}
-            {!selfGrade && <p className="hint">Nói câu tiếng Anh sau khi nghe câu tiếng Việt. Nên dùng tai nghe.</p>}
+            {!effectiveSelfGrade && <p className="hint">{t(uiLang, "practice.sayHint")}</p>}
           </div>
         )}
       </div>

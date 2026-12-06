@@ -1612,3 +1612,129 @@ test("AI review sends long pastes in several calls of at most 30 lines", async (
   expect(state.calls.map((call) => call.lines.length)).toEqual([30, 30, 5]);
   expect(state.calls.flatMap((call) => call.lines.map((line) => line.id))).toEqual(Array.from({ length: 65 }, (_, index) => index));
 });
+
+async function seedTwoLessons(page: Page) {
+  await page.addInitScript(() => {
+    localStorage.setItem("pimsleur.custom-lessons.v1", JSON.stringify({
+      version: 1,
+      lessons: [
+        {
+          id: "coffee", title: "Cà phê sáng", createdAt: "2026-12-01T00:00:00.000Z", currentIndex: 0, completed: false,
+          pairs: [{ id: "coffee-1", english: "I would like a cup of coffee.", vietnamese: "Tôi muốn một tách cà phê.", difficult: false }],
+        },
+        {
+          id: "travel", title: "Du lịch", createdAt: "2026-12-01T00:00:00.000Z", currentIndex: 0, completed: false,
+          pairs: [{ id: "travel-1", english: "Where is the station?", vietnamese: "Nhà ga ở đâu?", difficult: false }],
+        },
+      ],
+    }));
+  });
+}
+
+test("library search finds lessons by title and content, without diacritics", async ({ page }) => {
+  await stubBrowser(page);
+  await seedTwoLessons(page);
+  await page.goto("/my-lessons");
+
+  await page.getByLabel("Tìm bài").fill("ca phe");
+  await expect(page.getByTestId("lesson-Cà phê sáng")).toBeVisible();
+  await expect(page.getByTestId("lesson-Du lịch")).toHaveCount(0);
+
+  await page.getByLabel("Tìm bài").fill("nha ga");
+  await expect(page.getByTestId("lesson-Du lịch")).toBeVisible();
+  await expect(page.getByTestId("lesson-Cà phê sáng")).toHaveCount(0);
+
+  await page.getByLabel("Tìm bài").fill("không có bài này");
+  await expect(page.getByText("Không tìm thấy bài nào khớp.")).toBeVisible();
+});
+
+test("a tag added on the card is searchable and removable", async ({ page }) => {
+  await stubBrowser(page);
+  await seedTwoLessons(page);
+  await page.goto("/my-lessons");
+
+  const card = page.getByTestId("lesson-Du lịch");
+  await card.getByRole("button", { name: "+ Nhãn" }).click();
+  await card.getByLabel("Nhãn mới").fill("đi tàu");
+  await card.getByLabel("Nhãn mới").press("Enter");
+  await expect(card.getByText("đi tàu")).toBeVisible();
+
+  await page.getByLabel("Tìm bài").fill("di tau");
+  await expect(page.getByTestId("lesson-Du lịch")).toBeVisible();
+  await expect(page.getByTestId("lesson-Cà phê sáng")).toHaveCount(0);
+
+  await page.getByLabel("Tìm bài").fill("");
+  await page.getByTestId("lesson-Du lịch").getByRole("button", { name: "Xóa nhãn đi tàu" }).click();
+  await expect(page.getByTestId("lesson-Du lịch").getByText("đi tàu")).toHaveCount(0);
+});
+
+test("vault chips filter the library by language pair when vaults are on", async ({ page }) => {
+  await stubBrowser(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("pimsleur.custom-lessons.v1", JSON.stringify({
+      version: 1,
+      lessons: [
+        {
+          id: "coffee", title: "Cà phê sáng", createdAt: "2026-12-01T00:00:00.000Z", currentIndex: 0, completed: false,
+          pairs: [{ id: "coffee-1", english: "I would like a cup of coffee.", vietnamese: "Tôi muốn một tách cà phê.", difficult: false }],
+        },
+        {
+          id: "travel", title: "Du lịch", createdAt: "2026-12-01T00:00:00.000Z", currentIndex: 0, completed: false, langPair: { practice: "ja", meaning: "vi" },
+          pairs: [{ id: "travel-1", english: "駅はどこですか。", vietnamese: "Nhà ga ở đâu?", difficult: false }],
+        },
+      ],
+    }));
+  });
+  await page.addInitScript(() => localStorage.setItem("kwankii.vaults.v1", JSON.stringify({ enabled: true })));
+  await page.goto("/my-lessons");
+
+  await expect(page.getByRole("radio", { name: "Việt–Anh" })).toBeVisible();
+  await page.getByRole("radio", { name: "Việt–Nhật" }).click();
+  await expect(page.getByTestId("lesson-Du lịch")).toBeVisible();
+  await expect(page.getByTestId("lesson-Cà phê sáng")).toHaveCount(0);
+
+  await page.getByRole("radio", { name: "Tất cả" }).click();
+  await expect(page.getByTestId("lesson-Cà phê sáng")).toBeVisible();
+});
+
+test("the assistant turns vaults on and the selector appears in the library", async ({ page }) => {
+  await stubBrowser(page);
+  await seedTwoLessons(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Mở trợ lý hướng dẫn" }).click();
+  await page.getByRole("button", { name: "Ngăn bài theo ngôn ngữ" }).click();
+  await expect(page.getByTestId("vault-card")).toBeVisible();
+  await page.getByTestId("vault-card").getByRole("button", { name: "Bật Ngăn bài" }).click();
+  await expect(page.getByTestId("vault-card")).toContainText("Đã bật Ngăn bài");
+  await page.getByTestId("vault-card").getByRole("button", { name: "Xong" }).click();
+  await page.getByRole("button", { name: "Đóng trợ lý" }).click();
+
+  await gotoTab(page, "Thư viện");
+  await expect(page.getByRole("radio", { name: "Tất cả" })).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Việt–Anh" })).toBeVisible();
+});
+
+test("adding a lesson into a new Japanese vault stores its language pair", async ({ page }) => {
+  await stubBrowser(page);
+  await page.addInitScript(() => localStorage.setItem("kwankii.vaults.v1", JSON.stringify({ enabled: true })));
+  await page.goto("/");
+  await gotoTab(page, "Nhập");
+
+  await page.getByRole("button", { name: "Ngăn mới…" }).click();
+  await page.getByLabel("Ngôn ngữ luyện").selectOption({ label: "Nhật" });
+  await page.getByLabel("Ngôn ngữ nghĩa").selectOption({ label: "Việt" });
+  await page.getByRole("button", { name: "Dùng Ngăn này" }).click();
+  await expect(page.getByRole("radio", { name: "Việt–Nhật" })).toHaveAttribute("aria-checked", "true");
+
+  await page.getByLabel("Câu cần học").fill("こんにちは。 | Xin chào.\nありがとうございます。 | Cảm ơn bạn rất nhiều.");
+  await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Lưu bài học" })).toBeVisible();
+  await page.getByRole("button", { name: "Lưu bài học" }).click();
+
+  const saved = await page.evaluate(() => {
+    const store = JSON.parse(localStorage.getItem("pimsleur.custom-lessons.v1") ?? "{}") as { lessons: { langPair?: { practice: string; meaning: string }; pairs: { english: string }[] }[] };
+    return store.lessons.find((lesson) => lesson.langPair?.practice === "ja");
+  });
+  expect(saved?.langPair).toEqual({ practice: "ja", meaning: "vi" });
+  expect(saved?.pairs[0].english).toContain("こんにちは");
+});

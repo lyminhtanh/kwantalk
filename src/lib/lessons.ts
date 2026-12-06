@@ -14,6 +14,42 @@ export type SentencePair = {
   review?: Review;
 };
 
+/** A Ngăn bài: the practice language a Câu is heard in, and the language its translation is in. */
+export type LangCode = "vi" | "en" | "ja" | "zh" | "ko";
+export type LangPair = { practice: LangCode; meaning: LangCode };
+
+export const LANGS: readonly { code: LangCode; tts: string; vi: string; en: string }[] = [
+  { code: "vi", tts: "vi-VN", vi: "Việt", en: "Vietnamese" },
+  { code: "en", tts: "en-US", vi: "Anh", en: "English" },
+  { code: "ja", tts: "ja-JP", vi: "Nhật", en: "Japanese" },
+  { code: "zh", tts: "zh-CN", vi: "Trung", en: "Chinese" },
+  { code: "ko", tts: "ko-KR", vi: "Hàn", en: "Korean" },
+] as const;
+
+export const DEFAULT_LANG_PAIR: LangPair = { practice: "en", meaning: "vi" };
+
+const LANG_CODES = new Set<string>(LANGS.map((lang) => lang.code));
+
+export function ttsLang(code: LangCode): string {
+  return LANGS.find((lang) => lang.code === code)?.tts ?? "en-US";
+}
+
+export function langLabel(code: LangCode, ui: "vi" | "en"): string {
+  const lang = LANGS.find((item) => item.code === code);
+  return lang ? (ui === "en" ? lang.en : lang.vi) : code;
+}
+
+export const pairKey = (pair: LangPair): string => `${pair.practice}|${pair.meaning}`;
+
+export const sameLangPair = (a: LangPair, b: LangPair): boolean => a.practice === b.practice && a.meaning === b.meaning;
+
+/** The Bài's pair, or the historical English–Vietnamese default when it has none. */
+export function lessonLangPair(lesson: Lesson): LangPair {
+  const pair = lesson.langPair;
+  if (pair && LANG_CODES.has(pair.practice) && LANG_CODES.has(pair.meaning)) return pair;
+  return DEFAULT_LANG_PAIR;
+}
+
 export type Lesson = {
   id: string;
   title: string;
@@ -21,6 +57,10 @@ export type Lesson = {
   pairs: SentencePair[];
   currentIndex: number;
   completed: boolean;
+  /** The Ngăn bài this Bài belongs to. Absent on older Bài, which are English–Vietnamese. */
+  langPair?: LangPair;
+  /** Free-form Nhãn on this Bài. Absent on older Bài. */
+  tags?: string[];
   /** Where an imported lesson came from, so it is not imported twice (ADR 0012). */
   source?: { feed: string; item: string };
   /** Set while the lesson is published to the learner's own Worker (ADR 0014). It is kept in backups. */
@@ -33,22 +73,23 @@ export type LessonStore = { version: 1; lessons: Lesson[] };
 export const STORAGE_KEY = "pimsleur.custom-lessons.v1";
 export const emptyStore: LessonStore = { version: 1, lessons: [] };
 
-export type ParseResult = { pairs: SentencePair[]; errors: string[] };
+export type ParseError = { line: number; kind: "multiPipe" | "missingPractice" | "needOne" };
+export type ParseResult = { pairs: SentencePair[]; errors: ParseError[] };
 
 export function parseLines(input: string, makeId: () => string = () => crypto.randomUUID()): ParseResult {
   const pairs: SentencePair[] = [];
-  const errors: string[] = [];
+  const errors: ParseError[] = [];
   input.split(/\r?\n/).forEach((line, index) => {
     const value = line.trim();
     if (!value) return;
     const separators = value.split("|").length - 1;
     if (separators > 1) {
-      errors.push(`Dòng ${index + 1}: chỉ dùng một dấu |.`);
+      errors.push({ line: index + 1, kind: "multiPipe" });
       return;
     }
     const [english, vietnamese] = separators === 1 ? value.split("|").map((part) => part.trim()) : [value, ""];
     if (!english) {
-      errors.push(`Dòng ${index + 1}: cần có câu tiếng Anh.`);
+      errors.push({ line: index + 1, kind: "missingPractice" });
       return;
     }
     pairs.push({ id: makeId(), english, vietnamese, difficult: false });
@@ -97,6 +138,8 @@ function isLesson(value: unknown): value is Lesson {
     Number.isInteger(lesson.currentIndex) &&
     (lesson.currentIndex as number) >= 0 &&
     (lesson.currentIndex as number) <= Math.max(0, lesson.pairs.length - 1) &&
+    (lesson.langPair === undefined || (typeof lesson.langPair === "object" && lesson.langPair !== null && LANG_CODES.has(lesson.langPair.practice) && LANG_CODES.has(lesson.langPair.meaning))) &&
+    (lesson.tags === undefined || (Array.isArray(lesson.tags) && lesson.tags.every((tag) => typeof tag === "string"))) &&
     (lesson.source === undefined || (typeof lesson.source === "object" && lesson.source !== null && typeof lesson.source.feed === "string" && typeof lesson.source.item === "string")) &&
     (lesson.published === undefined || (typeof lesson.published === "object" && lesson.published !== null && typeof lesson.published.at === "string")) &&
     (lesson.sample === undefined || typeof lesson.sample === "boolean")
@@ -171,39 +214,42 @@ export function buildSampleLesson(makeId: () => string = () => crypto.randomUUID
   };
 }
 
-export function pauseMs(english: string, scale: number): number {
-  const words = english.trim().split(/\s+/).filter(Boolean).length;
-  return Math.round((1800 + words * 500) * scale);
+export function pauseMs(text: string, scale: number): number {
+  const trimmed = text.trim();
+  const words = trimmed.split(/\s+/).filter(Boolean).length;
+  const units = Math.max(words, Math.ceil(trimmed.replace(/\s+/g, "").length / 6));
+  return Math.round((1800 + units * 500) * scale);
 }
 
 export type PracticeOrder = "vi-first" | "en-first";
 
-export type PlayStep = { text: string; lang: "vi-VN" | "en-US"; pairIndex: number; pauseAfterMs: number; kind: "prompt" | "model" | "reveal"; listen: boolean };
+export type PlayStep = { text: string; lang: string; pairIndex: number; pauseAfterMs: number; kind: "prompt" | "model" | "reveal"; listen: boolean };
 
-const revealStep = (pairIndex: number): PlayStep => ({ text: "", lang: "en-US", pairIndex, pauseAfterMs: 0, kind: "reveal", listen: false });
-
-export function stepsForPair(pair: SentencePair, pairIndex: number, scale: number, order: PracticeOrder, speakVi: boolean): PlayStep[] {
+export function stepsForPair(pair: SentencePair, pairIndex: number, scale: number, order: PracticeOrder, speakVi: boolean, langPair: LangPair = DEFAULT_LANG_PAIR): PlayStep[] {
+  const practiceLang = ttsLang(langPair.practice);
+  const meaningLang = ttsLang(langPair.meaning);
+  const revealStep = (): PlayStep => ({ text: "", lang: practiceLang, pairIndex, pauseAfterMs: 0, kind: "reveal", listen: false });
   const longPause = pauseMs(pair.english, scale);
   const shortPause = Math.round(600 * scale);
   if (order === "en-first") {
     const steps: PlayStep[] = [
-      { text: pair.english, lang: "en-US", pairIndex, pauseAfterMs: longPause, kind: "prompt", listen: true },
-      revealStep(pairIndex),
+      { text: pair.english, lang: practiceLang, pairIndex, pauseAfterMs: longPause, kind: "prompt", listen: true },
+      revealStep(),
     ];
     if (speakVi && pair.vietnamese.trim()) {
-      steps.push({ text: pair.vietnamese, lang: "vi-VN", pairIndex, pauseAfterMs: shortPause, kind: "model", listen: false });
+      steps.push({ text: pair.vietnamese, lang: meaningLang, pairIndex, pauseAfterMs: shortPause, kind: "model", listen: false });
     }
     return steps;
   }
   const steps: PlayStep[] = [];
   if (pair.vietnamese.trim()) {
-    steps.push({ text: pair.vietnamese, lang: "vi-VN", pairIndex, pauseAfterMs: longPause, kind: "prompt", listen: true });
-    steps.push({ text: pair.english, lang: "en-US", pairIndex, pauseAfterMs: shortPause, kind: "model", listen: false });
+    steps.push({ text: pair.vietnamese, lang: meaningLang, pairIndex, pauseAfterMs: longPause, kind: "prompt", listen: true });
+    steps.push({ text: pair.english, lang: practiceLang, pairIndex, pauseAfterMs: shortPause, kind: "model", listen: false });
   } else {
-    steps.push({ text: pair.english, lang: "en-US", pairIndex, pauseAfterMs: longPause, kind: "model", listen: true });
+    steps.push({ text: pair.english, lang: practiceLang, pairIndex, pauseAfterMs: longPause, kind: "model", listen: true });
   }
-  steps.push({ text: pair.english, lang: "en-US", pairIndex, pauseAfterMs: shortPause, kind: "model", listen: false });
-  steps.push(revealStep(pairIndex));
+  steps.push({ text: pair.english, lang: practiceLang, pairIndex, pauseAfterMs: shortPause, kind: "model", listen: false });
+  steps.push(revealStep());
   return steps;
 }
 

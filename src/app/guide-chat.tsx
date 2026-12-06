@@ -8,7 +8,10 @@ import type { Passage } from "@/lib/guide/passages";
 import { parseCommand } from "@/lib/guide/flow/commands";
 import { COMMUNITY_STORAGE_KEY, loadCommunity, saveCommunity } from "@/lib/guide/flow/community-storage";
 import { type CommunityEvent, type CommunityState, INITIAL_COMMUNITY } from "@/lib/guide/flow/community-types";
-import { matchCommunityIntent, wantsStepByStepSetup } from "@/lib/guide/flow/intents";
+import { matchCommunityIntent, matchVaultIntent, wantsStepByStepSetup } from "@/lib/guide/flow/intents";
+import { VAULT_STORAGE_KEY, loadVault, saveVault } from "@/lib/guide/flow/vault-storage";
+import { INITIAL_VAULT, type VaultEvent, type VaultState } from "@/lib/guide/flow/vault-flow";
+import { readVaultPrefs, writeVaultPrefs } from "@/lib/vaults";
 import { browserCommunityServices, browserSetupServices, readAppKey } from "@/lib/guide/flow/services";
 import { SETUP_STORAGE_KEY, loadSetup, saveSetup } from "@/lib/guide/flow/storage";
 import { INITIAL_SETUP, type SetupEvent, type SetupState, isWorkerAddress } from "@/lib/guide/flow/types";
@@ -16,6 +19,7 @@ import { parseSearchQuery } from "@/lib/community";
 import { publishReadiness } from "@/lib/community-api";
 import { readCloudConfig } from "@/lib/speech/cloud";
 import { CommunityCard } from "./guide-community-card";
+import { VaultCard } from "./guide-vault-card";
 import { SetupCard } from "./guide-setup-card";
 import { useLessons } from "./providers";
 
@@ -49,6 +53,7 @@ export function GuideChat() {
   const [appKey, setAppKey] = useState("");
   const [needsSetup, setNeedsSetup] = useState(false);
   const [community, setCommunity] = useState<CommunityState>(INITIAL_COMMUNITY);
+  const [vault, setVault] = useState<VaultState>(INITIAL_VAULT);
   const [canPublish, setCanPublish] = useState(false);
   const { store, setStore, patchLesson } = useLessons();
   const nextId = useRef(1);
@@ -56,6 +61,7 @@ export function GuideChat() {
   // The listener below is registered once, so it reads the live state through refs.
   const setupRef = useRef(setup);
   const communityRef = useRef(community);
+  const vaultRef = useRef(vault);
   const busyRef = useRef(false);
   const storeRef = useRef(store);
 
@@ -113,10 +119,43 @@ export function GuideChat() {
     }
   }
 
+  function updateVault(next: VaultState) {
+    vaultRef.current = next;
+    setVault(next);
+    window.localStorage.setItem(VAULT_STORAGE_KEY, saveVault(next));
+  }
+
+  /** Sends one event to the vault flow. Like the setup flow, its code loads only now, not when the chat opens. */
+  async function sendVault(event: VaultEvent) {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      const { runVault } = await import("@/lib/guide/flow/vault-flow");
+      const services = { isEnabled: () => readVaultPrefs().enabled, setEnabled: (on: boolean) => writeVaultPrefs({ enabled: on }) };
+      updateVault(await runVault(vaultRef.current, event, services));
+    } catch (error) {
+      console.error("Vault flow failed", error);
+      say({ from: "guide", text: "Có lỗi khi chạy bước này. Bạn thử lại, hoặc gõ “hủy” để dừng." });
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }
+
+  /** Starts the vault flow, first putting away the other cards so only one card is open. */
+  function startVault() {
+    setOpen(true);
+    if (setupRef.current.step !== "idle") update(INITIAL_SETUP);
+    if (communityRef.current.step !== "idle") updateCommunity(INITIAL_COMMUNITY);
+    void sendVault({ type: "START" });
+  }
+
   /** Starts a public lessons flow, first putting away the setup card so only one card is open. */
   function startCommunity(event: CommunityEvent) {
     setOpen(true);
     if (setupRef.current.step !== "idle") update(INITIAL_SETUP);
+    if (vaultRef.current.step !== "idle") updateVault(INITIAL_VAULT);
     void sendCommunity(event);
   }
 
@@ -126,17 +165,18 @@ export function GuideChat() {
     setInput("");
     const step = setupRef.current.step;
     const inCommunity = communityRef.current.step !== "idle";
-    const inFlow = step !== "idle" || inCommunity;
+    const inVault = vaultRef.current.step !== "idle";
+    const inFlow = step !== "idle" || inCommunity || inVault;
 
     const command = inFlow ? parseCommand(text) : null;
     if (command === "help") return say({ from: "user", text }, { from: "guide", text: HELP });
     if (command === "cancel") {
-      say({ from: "user", text }, { from: "guide", text: inCommunity ? "Đã dừng." : "Đã dừng việc cài Cloudflare." });
-      return void (inCommunity ? sendCommunity({ type: "CANCEL" }) : sendSetup({ type: "CANCEL" }));
+      say({ from: "user", text }, { from: "guide", text: inCommunity || inVault ? "Đã dừng." : "Đã dừng việc cài Cloudflare." });
+      return void (inVault ? sendVault({ type: "CANCEL" }) : inCommunity ? sendCommunity({ type: "CANCEL" }) : sendSetup({ type: "CANCEL" }));
     }
     if (command === "back") {
       say({ from: "user", text });
-      return void (inCommunity ? sendCommunity({ type: "BACK" }) : sendSetup({ type: "BACK" }));
+      return void (inVault ? sendVault({ type: "CANCEL" }) : inCommunity ? sendCommunity({ type: "BACK" }) : sendSetup({ type: "BACK" }));
     }
     if ((step === "url" || step === "failed") && isWorkerAddress(text)) {
       say({ from: "user", text });
@@ -145,6 +185,10 @@ export function GuideChat() {
     if (wantsStepByStepSetup(text)) {
       say({ from: "user", text });
       return startSetup();
+    }
+    if (matchVaultIntent(text)) {
+      say({ from: "user", text });
+      return startVault();
     }
     const intent = matchCommunityIntent(text);
     if (intent) {
@@ -176,6 +220,7 @@ export function GuideChat() {
   function startSetup() {
     setOpen(true);
     if (communityRef.current.step !== "idle") updateCommunity(INITIAL_COMMUNITY);
+    if (vaultRef.current.step !== "idle") updateVault(INITIAL_VAULT);
     const step = setupRef.current.step;
     if (step === "idle" || step === "done" || step === "failed") void sendSetup({ type: "START" });
   }
@@ -189,6 +234,9 @@ export function GuideChat() {
       const saved = loadCommunity(window.localStorage.getItem(COMMUNITY_STORAGE_KEY));
       communityRef.current = saved.state;
       setCommunity(saved.state);
+      const savedVault = loadVault(window.localStorage.getItem(VAULT_STORAGE_KEY));
+      vaultRef.current = savedVault.state;
+      setVault(savedVault.state);
     });
     const onGuide = (event: Event) => {
       const query = (event as CustomEvent<{ query?: string }>).detail?.query;
@@ -216,9 +264,9 @@ export function GuideChat() {
 
   useEffect(() => {
     // A fresh chat starts at the top so the greeting and the actions are seen; once something happens, follow the newest part.
-    const fresh = messages.length === 0 && setup.step === "idle" && community.step === "idle";
+    const fresh = messages.length === 0 && setup.step === "idle" && community.step === "idle" && vault.step === "idle";
     listRef.current?.scrollTo({ top: fresh ? 0 : listRef.current.scrollHeight });
-  }, [messages, open, setup, community]);
+  }, [messages, open, setup, community, vault]);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -241,7 +289,7 @@ export function GuideChat() {
           </div>
           <div className="guide-list" ref={listRef}>
             <p className="guide-bubble">{GREETING}</p>
-            {messages.length === 0 && setup.step === "idle" && community.step === "idle" && (
+            {messages.length === 0 && setup.step === "idle" && community.step === "idle" && vault.step === "idle" && (
               <>
                 <p className="guide-note">Gửi câu hỏi mẫu:</p>
                 <div className="guide-chips">
@@ -256,6 +304,7 @@ export function GuideChat() {
               <button className="chip action" onClick={() => startCommunity({ type: "START_SEARCH", query: "", level: "" })}>Tìm bài cộng đồng</button>
               {canPublish && <button className="chip action" onClick={() => startCommunity({ type: "START_PUBLISH" })}>Đăng bài</button>}
               {store.lessons.some((lesson) => lesson.published) && <button className="chip action" onClick={() => startCommunity({ type: "START_UNPUBLISH" })}>Gỡ bài đã đăng</button>}
+              <button className="chip action" onClick={startVault}>Ngăn bài theo ngôn ngữ</button>
             </div>
             <details className="guide-topics">
               <summary>Chủ đề hướng dẫn ({GUIDE_PAGES.length})</summary>
@@ -297,6 +346,11 @@ export function GuideChat() {
             {setup.step !== "idle" && (
               <div className="guide-bubble flow">
                 <SetupCard state={setup} busy={busy} appKey={appKey} onEvent={(event) => void sendSetup(event)} />
+              </div>
+            )}
+            {vault.step !== "idle" && (
+              <div className="guide-bubble flow">
+                <VaultCard state={vault} busy={busy} onEvent={(event) => void sendVault(event)} />
               </div>
             )}
           </div>

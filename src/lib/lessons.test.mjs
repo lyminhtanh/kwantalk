@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildSampleLesson, isLessonStore, parseLines, SAMPLE_LESSON_ID, snapPauseScale, stepsForPair } from "./lessons.ts";
+import { buildSampleLesson, isLessonStore, lessonLangPair, parseLines, pauseMs, SAMPLE_LESSON_ID, snapPauseScale, stepsForPair } from "./lessons.ts";
+import { vaultPairsOf } from "./vaults.ts";
 
 const ids = () => {
   let n = 0;
@@ -94,6 +95,46 @@ test("vi-first without Vietnamese: English twice, the long pause between them", 
     ["model", "en-US", 5300, true],
     ["model", "en-US", 600, false],
     ["reveal", "en-US", 0, false],
+  ]);
+});
+
+test("a Japanese pair plays with Japanese and Vietnamese voice languages", () => {
+  const steps = stepsForPair(pair("こんにちは、元気ですか。", "Xin chào, bạn có khỏe không?"), 0, 1, "vi-first", false, { practice: "ja", meaning: "vi" });
+  assert.deepEqual(shape(steps).map(([kind, lang]) => [kind, lang]), [
+    ["prompt", "vi-VN"],
+    ["model", "ja-JP"],
+    ["model", "ja-JP"],
+    ["reveal", "ja-JP"],
+  ]);
+  assert.equal(steps[1].text, "こんにちは、元気ですか。");
+});
+
+test("the listening pause grows with character count when a language has no word spaces", () => {
+  assert.ok(pauseMs("こんにちは、元気ですか。今日はよい天気ですね。", 1) > pauseMs("こんにちは。", 1));
+  assert.equal(pauseMs("I would like a cup of coffee.", 1), 5300);
+});
+
+test("a lesson with a language pair and tags is valid, an unknown language is not", () => {
+  const base = { id: "l1", title: "Bài Nhật", createdAt: "2026-12-05T00:00:00.000Z", currentIndex: 0, completed: false, pairs: [{ id: "p1", english: "こんにちは。", vietnamese: "Xin chào.", difficult: false }] };
+  assert.equal(isLessonStore({ version: 1, lessons: [{ ...base, langPair: { practice: "ja", meaning: "vi" }, tags: ["nhật", "chào hỏi"] }] }), true);
+  assert.equal(isLessonStore({ version: 1, lessons: [{ ...base, langPair: { practice: "xx", meaning: "vi" } }] }), false);
+  assert.equal(isLessonStore({ version: 1, lessons: [{ ...base, tags: "nhật" }] }), false);
+  assert.deepEqual(lessonLangPair(base), { practice: "en", meaning: "vi" });
+  assert.deepEqual(lessonLangPair({ ...base, langPair: { practice: "ja", meaning: "zh" } }), { practice: "ja", meaning: "zh" });
+});
+
+test("vaultPairsOf lists each pair once, English–Vietnamese first", () => {
+  const mk = (id, langPair) => ({ id, title: id, createdAt: "", currentIndex: 0, completed: false, pairs: [], ...(langPair ? { langPair } : {}) });
+  const pairs = vaultPairsOf([
+    mk("a", { practice: "ja", meaning: "vi" }),
+    mk("b"),
+    mk("c", { practice: "ja", meaning: "vi" }),
+    mk("d", { practice: "ja", meaning: "zh" }),
+  ]);
+  assert.deepEqual(pairs, [
+    { practice: "en", meaning: "vi" },
+    { practice: "ja", meaning: "vi" },
+    { practice: "ja", meaning: "zh" },
   ]);
 });
 
