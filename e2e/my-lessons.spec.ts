@@ -466,9 +466,12 @@ test("guide chat answers from bundled pages, links to the feature, and admits un
   await ask("xyzzy plugh");
   await expect(page.getByText(/chưa có hướng dẫn cho câu này/)).toBeVisible();
 
-  await cloud.getByRole("link", { name: /Mở hướng dẫn cài và tải script/ }).click();
-  await expect(page).toHaveURL(/\/cloud-voice$/);
-  await expect(page.getByRole("dialog", { name: "Trợ lý hướng dẫn" })).toHaveCount(0);
+  // The guide stays inside the bot: the script downloads in place, no navigation to /cloud-voice.
+  const download = cloud.getByRole("link", { name: /Tải script cài đặt/ });
+  await expect(download).toHaveAttribute("download", "");
+  await download.click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("dialog", { name: "Trợ lý hướng dẫn" })).toBeVisible();
 });
 
 test("settings opens the guide with the cloud voice answer", async ({ page }) => {
