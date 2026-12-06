@@ -51,6 +51,8 @@ const cloudConfig = (page: Page) => page.evaluate((key) => JSON.parse(localStora
 /** Walks from the first card to the address step with all three features. */
 async function toAddressStep(page: Page, features: string[] = ["Giọng đám mây", "AI kiểm tra câu", "Đăng bài cho người khác"]) {
   await page.getByRole("button", { name: "Cài Cloudflare từng bước" }).click();
+  await expect(card(page)).toHaveAttribute("data-step", "method");
+  await press(page, "Cài tay trên Cloudflare");
   await expect(card(page)).toHaveAttribute("data-step", "features");
   for (const label of ["Giọng đám mây", "AI kiểm tra câu", "Đăng bài cho người khác"]) {
     const box = card(page).getByLabel(label);
@@ -78,6 +80,8 @@ test("the Cloudflare flow makes a key on this device, checks the Worker and save
   expect(await cloudConfig(page)).toBeNull();
 
   await page.getByRole("button", { name: "Cài Cloudflare từng bước" }).click();
+  await expect(card(page)).toHaveAttribute("data-step", "method");
+  await press(page, "Cài tay trên Cloudflare");
   await expect(card(page)).toHaveAttribute("data-step", "features");
   expect(flowChunks.length).toBeGreaterThan(0);
   await card(page).getByLabel("Đăng bài cho người khác").check();
@@ -143,7 +147,7 @@ test("a Worker that refuses, lacks a feature or does not answer gets a message t
     await press(page, "Kiểm tra");
     await expect(card(page)).toHaveAttribute("data-step", "failed");
     await expect(card(page).getByRole("alert")).toContainText(expected);
-    expect((await cloudConfig(page))?.url).toBe("");
+  expect((await cloudConfig(page))?.url ?? "").toBe("");
   };
   await tryAddress("https://wrong-key.workers.dev", /APP_KEY/);
   await tryAddress("https://wrong-site.workers.dev", /ALLOWED_ORIGINS/);
@@ -158,6 +162,8 @@ test("typing works too: a step-by-step request starts the flow, an address is ch
   await openChat(page);
 
   await say(page, "cài giọng cloudflare từng bước");
+  await expect(card(page)).toHaveAttribute("data-step", "method");
+  await press(page, "Cài tay trên Cloudflare");
   await expect(card(page)).toHaveAttribute("data-step", "features");
   await press(page, "Tiếp tục");
   await expect(card(page)).toHaveAttribute("data-step", "key");
@@ -181,6 +187,8 @@ test("a plain question still gets the guide page, with an offer to do it step by
   await expect(page.getByTestId("guide-cloud-voice")).toBeVisible();
   await expect(card(page)).toHaveCount(0);
   await page.getByRole("button", { name: "Cài từng bước cùng mình" }).click();
+  await expect(card(page)).toHaveAttribute("data-step", "method");
+  await press(page, "Cài tay trên Cloudflare");
   await expect(card(page)).toHaveAttribute("data-step", "features");
 });
 
@@ -199,6 +207,65 @@ test("the place in the flow survives a reload, and an unreadable saved place sta
   await expect(card(page)).toHaveCount(0);
   await expect(page.getByText(/quay về đầu/)).toBeVisible();
   expect((await cloudConfig(page))?.key).toBe(key);
+});
+
+test("the script path walks device, download with SHA, run and paste back, then saves what the Worker really offers", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const calls: string[] = [];
+  await fakeWorker(page, "script-test.workers.dev", { features: ["tts"] }, calls);
+  await openChat(page);
+
+  await say(page, "cài bằng script");
+  await expect(card(page)).toHaveAttribute("data-step", "device");
+  await card(page).getByRole("button", { name: "Linux", exact: true }).click();
+  await expect(card(page)).toHaveAttribute("data-step", "download");
+  const sha = (await card(page).getByTestId("script-sha").textContent()) ?? "";
+  expect(sha.trim()).toHaveLength(64);
+  await expect(card(page).getByRole("link", { name: "Tải script", exact: true })).toHaveAttribute("download", "");
+  await press(page, "Sao chép lệnh");
+  await expect(card(page).getByText("Đã sao chép.")).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("sha256sum ~/Downloads/cloud-voice-macos.sh");
+
+  await press(page, "Mã khớp, tiếp tục");
+  await expect(card(page)).toHaveAttribute("data-step", "run");
+  expect((await card(page).getByTestId("setup-command").textContent())?.trim()).toBe("bash ~/Downloads/cloud-voice-macos.sh");
+
+  await press(page, "Script chạy xong, tiếp tục");
+  await expect(card(page)).toHaveAttribute("data-step", "paste");
+  await card(page).getByLabel("Địa chỉ Worker").fill("https://script-test.workers.dev");
+  await card(page).getByLabel("App key từ script").fill("script-key-123456");
+  await press(page, "Kiểm tra Worker");
+  await expect(card(page)).toHaveAttribute("data-step", "done");
+  await expect(card(page)).toContainText("Giọng đám mây đã được bật");
+  expect(calls).toEqual(["GET /health Bearer script-key-123456"]);
+  expect(await cloudConfig(page)).toMatchObject({ url: "https://script-test.workers.dev", key: "script-key-123456", enabled: true });
+  const savedState = await page.evaluate((key) => localStorage.getItem(key) ?? "", SETUP_KEY);
+  expect(savedState).not.toContain("script-key-123456");
+});
+
+test("the script path shows the WSL command first, a refused key can be fixed in place, and the place survives a reload", async ({ page }) => {
+  await quickRetries(page);
+  await fakeWorker(page, "bad-script.workers.dev", { status: 401 });
+  await openChat(page);
+
+  await say(page, "cài bằng script");
+  await card(page).getByRole("button", { name: "Windows qua WSL2" }).click();
+  await expect(card(page)).toHaveAttribute("data-step", "download");
+  await expect(card(page).getByTestId("setup-command").first()).toHaveText("wsl --install");
+
+  await press(page, "Mã khớp, tiếp tục");
+  await press(page, "Script chạy xong, tiếp tục");
+  await card(page).getByLabel("Địa chỉ Worker").fill("https://bad-script.workers.dev");
+  await card(page).getByLabel("App key từ script").fill("wrong-key-123456");
+  await press(page, "Kiểm tra Worker");
+  await expect(card(page)).toHaveAttribute("data-step", "failed");
+  await expect(card(page).getByRole("alert")).toContainText("Terminal");
+  await expect(card(page).getByTestId("setup-command")).toHaveText("grep APP_KEY ~/.kwankii-cloud-voice/.env");
+  expect((await cloudConfig(page))?.url ?? "").toBe("");
+
+  await page.reload();
+  await openAssistant(page);
+  await expect(card(page)).toHaveAttribute("data-step", "failed");
 });
 
 test("the setup chip is gone once a Worker is saved", async ({ page }) => {

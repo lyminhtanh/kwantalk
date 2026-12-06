@@ -19,6 +19,12 @@ export function matchVaultIntent(text: string): boolean {
     || (words.has("nhieu") && words.has("ngon") && words.has("ngu"));
 }
 
+/** True for a message that asks for the terminal script setup itself, such as "cài bằng script". It jumps straight to the script path, skipping the method choice. */
+export function wantsScriptSetup(text: string): boolean {
+  const words = new Set(tokenize(text));
+  return words.has("script") && (words.has("cai") || words.has("install") || words.has("setup") || words.has("dung") || words.has("use"));
+}
+
 /** True for a message that asks to be walked through the Cloudflare setup, such as "cài cloudflare từng bước". Plain questions go to the guide pages. */
 export function wantsStepByStepSetup(text: string): boolean {
   const words = new Set(tokenize(text));

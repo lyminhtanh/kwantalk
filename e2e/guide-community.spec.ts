@@ -186,7 +186,7 @@ test("publishing says what is missing and offers the Cloudflare setup instead of
   await expect(card(page).getByRole("alert")).toContainText("cài cloudflare từng bước");
   await card(page).getByRole("button", { name: "Cài Cloudflare từng bước" }).click();
   await expect(card(page)).toHaveCount(0);
-  await expect(page.getByTestId("setup-card")).toHaveAttribute("data-step", "features");
+  await expect(page.getByTestId("setup-card")).toHaveAttribute("data-step", "method");
 });
 
 test("a Worker without KV is told so, and nothing is sent", async ({ page }) => {

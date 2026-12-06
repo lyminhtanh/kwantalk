@@ -2,10 +2,18 @@
 
 import { useState } from "react";
 import checksums from "@/lib/cloud-voice-checksums.json";
-import { type Feature, type SetupEvent, type SetupState, neededBindings } from "@/lib/guide/flow/types";
+import { type Feature, type ScriptDevice, type SetupEvent, type SetupState, neededBindings } from "@/lib/guide/flow/types";
 
-const NUMBER: Partial<Record<SetupState["step"], number>> = { features: 1, key: 2, cloudflare: 3, secret: 4, bindings: 5, url: 6, failed: 6 };
-const TOTAL = 6;
+const NUMBER: Partial<Record<SetupState["step"], number>> = { features: 1, key: 2, cloudflare: 3, secret: 4, bindings: 5, url: 6, device: 1, download: 2, run: 3, paste: 4 };
+const SCRIPT_FILE = "cloud-voice-macos.sh";
+const SHA_COMMAND: Record<ScriptDevice, string> = {
+  mac: `shasum -a 256 ~/Downloads/${SCRIPT_FILE}`,
+  linux: `sha256sum ~/Downloads/${SCRIPT_FILE}`,
+  windows: `sha256sum ~/Downloads/${SCRIPT_FILE}`,
+};
+const RUN_COMMAND = `bash ~/Downloads/${SCRIPT_FILE}`;
+const KEY_COMMAND = "grep APP_KEY ~/.kwankii-cloud-voice/.env";
+const WSL_COMMAND = "wsl --install";
 const FEATURE_LABEL: Record<Feature, string> = { voice: "Giọng đám mây", ai: "AI kiểm tra câu", publish: "Đăng bài cho người khác" };
 const BINDING_STEP = {
   AI: "Trong Worker, mở Bindings, chọn Add, chọn Workers AI. Đặt tên biến là AI.",
@@ -47,8 +55,12 @@ type Props = { state: SetupState; busy: boolean; appKey: string; onEvent: (event
 export function SetupCard({ state, busy, appKey, onEvent }: Props) {
   const [picked, setPicked] = useState<Feature[]>(state.features.length ? state.features : ["voice"]);
   const [url, setUrl] = useState(state.url);
+  const [pastedKey, setPastedKey] = useState("");
   const [note, setNote] = useState("");
-  const number = NUMBER[state.step];
+  const script = state.path === "script";
+  const device: ScriptDevice = state.device ?? "linux";
+  const total = script ? 4 : 6;
+  const number = state.step === "failed" ? (script ? 4 : 6) : NUMBER[state.step];
   const nav = (next?: { label: string; disabled?: boolean }) => (
     <div className="card-actions">
       {next && <button className="btn primary" disabled={busy || next.disabled} onClick={() => onEvent({ type: "NEXT" })}>{next.label}</button>}
@@ -57,14 +69,104 @@ export function SetupCard({ state, busy, appKey, onEvent }: Props) {
     </div>
   );
   const run = async (task: () => Promise<string>) => setNote(await task());
+  const commandBlock = (command: string) => (
+    <>
+      <code className="guide-key" data-testid="setup-command">{command}</code>
+      <div className="card-actions"><button className="btn" onClick={() => run(() => copyText(command))}>Sao chép lệnh</button></div>
+    </>
+  );
+  const workerFields = (withKey: boolean) => (
+    <>
+      <input aria-label="Địa chỉ Worker" className="input" value={url} placeholder="https://tên-của-bạn.workers.dev" onChange={(event) => setUrl(event.target.value)} />
+      {withKey && <input aria-label="App key từ script" type="password" className="input" autoComplete="off" placeholder="App key script in ở cuối Terminal" value={pastedKey} onChange={(event) => setPastedKey(event.target.value)} />}
+    </>
+  );
 
   return (
     <article className="guide-card" data-testid="setup-card" data-step={state.step}>
-      <h4>Cài Cloudflare{number ? ` · Bước ${number}/${TOTAL}` : ""}</h4>
+      <h4>Cài Cloudflare{number ? ` · Bước ${number}/${total}` : ""}</h4>
       {number && (
-        <div className="guide-progress" role="progressbar" aria-label="Tiến độ cài Cloudflare" aria-valuemin={1} aria-valuemax={TOTAL} aria-valuenow={number}>
-          <span style={{ width: `${(number / TOTAL) * 100}%` }} />
+        <div className="guide-progress" role="progressbar" aria-label="Tiến độ cài Cloudflare" aria-valuemin={1} aria-valuemax={total} aria-valuenow={number}>
+          <span style={{ width: `${(number / total) * 100}%` }} />
         </div>
+      )}
+
+      {state.step === "method" && (
+        <>
+          <p>Bạn muốn cài cách nào?</p>
+          <div className="guide-choices">
+            <button className="btn primary" disabled={busy} onClick={() => onEvent({ type: "PICK_PATH", path: "script" })}>Cài bằng script trong Terminal</button>
+            <button className="btn" disabled={busy} onClick={() => onEvent({ type: "PICK_PATH", path: "manual" })}>Cài tay trên Cloudflare</button>
+          </div>
+          <p className="guide-note">Script chạy trên macOS, Linux hoặc Windows qua WSL2. Cài tay làm ngay trên trang Cloudflare bằng trình duyệt, hợp với điện thoại.</p>
+          <div className="card-actions">
+            <button className="btn quiet" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Hủy</button>
+          </div>
+        </>
+      )}
+
+      {state.step === "device" && (
+        <>
+          <p>Script sẽ chạy trên máy nào?</p>
+          <div className="guide-choices">
+            <button className="btn" disabled={busy} onClick={() => onEvent({ type: "PICK_DEVICE", device: "mac" })}>macOS</button>
+            <button className="btn" disabled={busy} onClick={() => onEvent({ type: "PICK_DEVICE", device: "linux" })}>Linux</button>
+            <button className="btn" disabled={busy} onClick={() => onEvent({ type: "PICK_DEVICE", device: "windows" })}>Windows qua WSL2</button>
+          </div>
+          <p className="guide-note">Trên Windows, script chạy trong WSL2 (Ubuntu), không chạy trực tiếp trên Windows.</p>
+          {nav()}
+        </>
+      )}
+
+      {state.step === "download" && (
+        <>
+          {device === "windows" && (
+            <>
+              <p>Trên Windows, cài WSL2 trước: mở PowerShell bằng quyền quản trị, chạy lệnh này, rồi mở Ubuntu:</p>
+              {commandBlock(WSL_COMMAND)}
+            </>
+          )}
+          <p>Tải script, rồi kiểm tra mã SHA-256 trước khi chạy:</p>
+          <div className="card-actions"><a className="btn primary" href="/setup/cloud-voice-macos.sh" download>Tải script</a></div>
+          <p className="guide-note">Mã SHA-256 đúng:</p>
+          <code className="guide-key" data-testid="script-sha">{checksums.script}</code>
+          {commandBlock(SHA_COMMAND[device])}
+          <p className="guide-note">Kết quả lệnh phải trùng mã trên. Sai thì tải lại, đừng chạy script.</p>
+          {note && <p role="status">{note}</p>}
+          <div className="card-actions">
+            <button className="btn primary" disabled={busy} onClick={() => onEvent({ type: "NEXT" })}>Mã khớp, tiếp tục</button>
+            <a className="btn" href="/setup/cloud-voice-macos.sh" download>Tải lại script</a>
+          </div>
+          {nav()}
+        </>
+      )}
+
+      {state.step === "run" && (
+        <>
+          <p>Chạy script trong Terminal{device === "windows" ? " trong Ubuntu (WSL2)" : ""}. Script dẫn bạn đăng nhập Cloudflare, tự tạo Worker và app key, gắn thêm kho KV nếu bạn chọn đăng bài, rồi thử phát một câu.</p>
+          {commandBlock(RUN_COMMAND)}
+          <p className="guide-note">Script lỗi giữa chừng? Chạy lại lệnh trên. Script dùng lại thư mục và kho KV cũ, không tạo trùng.</p>
+          {note && <p role="status">{note}</p>}
+          <div className="card-actions">
+            <button className="btn primary" disabled={busy} onClick={() => onEvent({ type: "NEXT" })}>Script chạy xong, tiếp tục</button>
+          </div>
+          {nav()}
+        </>
+      )}
+
+      {state.step === "paste" && (
+        <>
+          <p>Script chạy xong sẽ in địa chỉ Worker. Dán địa chỉ đó và app key script vào đây để trợ lý kiểm tra và lưu giúp.</p>
+          {workerFields(true)}
+          <p className="guide-note">Chưa thấy app key? Lệnh này in nó ra:</p>
+          {commandBlock(KEY_COMMAND)}
+          {state.error && <p role="alert" className="guide-error">{state.error}</p>}
+          {note && <p role="status">{note}</p>}
+          <div className="card-actions">
+            <button className="btn primary" disabled={busy} onClick={() => onEvent({ type: "SET_URL", url, key: pastedKey })}>Kiểm tra Worker</button>
+          </div>
+          {nav()}
+        </>
       )}
 
       {state.step === "features" && (
@@ -134,14 +236,41 @@ export function SetupCard({ state, busy, appKey, onEvent }: Props) {
         </>
       )}
 
-      {(state.step === "url" || state.step === "failed") && (
+      {state.step === "url" && (
         <>
           <p>Dán địa chỉ Worker của bạn. Nó có dạng https://tên-của-bạn.workers.dev và hiện ở trang của Worker.</p>
-          <input aria-label="Địa chỉ Worker" className="input" value={url} placeholder="https://tên-của-bạn.workers.dev" onChange={(event) => setUrl(event.target.value)} />
+          {workerFields(false)}
           {state.error && <p role="alert" className="guide-error">{state.error}</p>}
           <p className="guide-note">Worker mới có thể cần một hai phút mới trả lời. Nút Kiểm tra sẽ tự thử lại trong khoảng hai phút.</p>
           <div className="card-actions">
             <button className="btn primary" disabled={busy} onClick={() => onEvent({ type: "SET_URL", url })}>Kiểm tra</button>
+            <button className="btn quiet" disabled={busy} onClick={() => onEvent({ type: "BACK" })}>Quay lại</button>
+            <button className="btn quiet" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Hủy</button>
+          </div>
+        </>
+      )}
+
+      {state.step === "failed" && (
+        <>
+          {script ? (
+            <>
+              <p>Sửa lại rồi thử ngay trên bước này, không cần chạy lại script.</p>
+              {workerFields(true)}
+              <p className="guide-note">Lấy lại app key bằng lệnh này, dán đúng dòng sau dấu = :</p>
+              {commandBlock(KEY_COMMAND)}
+              <p className="guide-note">Script vẫn lỗi? Chạy lại lệnh <code>{RUN_COMMAND}</code> trong Terminal, script dùng lại kho cũ.</p>
+            </>
+          ) : (
+            <>
+              <p>Dán địa chỉ Worker của bạn. Nó có dạng https://tên-của-bạn.workers.dev và hiện ở trang của Worker.</p>
+              {workerFields(false)}
+            </>
+          )}
+          {state.error && <p role="alert" className="guide-error">{state.error}</p>}
+          {note && <p role="status">{note}</p>}
+          <p className="guide-note">Worker mới có thể cần một hai phút mới trả lời. Nút kiểm tra sẽ tự thử lại trong khoảng hai phút.</p>
+          <div className="card-actions">
+            <button className="btn primary" disabled={busy} onClick={() => onEvent({ type: "SET_URL", url, key: script ? pastedKey : undefined })}>{script ? "Kiểm tra lại" : "Kiểm tra"}</button>
             <button className="btn quiet" disabled={busy} onClick={() => onEvent({ type: "BACK" })}>Quay lại</button>
             <button className="btn quiet" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Hủy</button>
           </div>
@@ -154,6 +283,7 @@ export function SetupCard({ state, busy, appKey, onEvent }: Props) {
         <>
           <p role="status">Xong. Worker của bạn sẵn sàng cho: {state.features.map((feature) => FEATURE_LABEL[feature]).join(", ")}.</p>
           {state.features.includes("voice") && <p>Giọng đám mây đã được bật trong Cài đặt.</p>}
+          {script && <p>Đồng bộ chưa bật. Muốn đồng bộ, bật tay trong Cài đặt → Nâng cao → Cloudflare của bạn khi bạn muốn.</p>}
           <div className="card-actions">
             <button className="btn" onClick={() => onEvent({ type: "CANCEL" })}>Đóng</button>
           </div>

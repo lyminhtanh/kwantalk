@@ -65,9 +65,9 @@ export function browserSetupServices(): SetupServices {
       const config = readCloudConfig();
       if (!config.key) writeCloudConfig({ ...config, key: makeAppKey() });
     },
-    async health(url) {
+    async health(url, keyOverride) {
       const base = normalizeWorkerUrl(url);
-      const key = readCloudConfig().key;
+      const key = keyOverride?.trim() || readCloudConfig().key;
       if (!base || !key) return null;
       const { attempts, delayMs, timeoutMs } = { ...RETRY, ...window.__GUIDE_HEALTH_RETRY__ };
       for (let attempt = 0; attempt < attempts; attempt += 1) {
@@ -78,10 +78,10 @@ export function browserSetupServices(): SetupServices {
       }
       return null;
     },
-    async saveWorker(url, features) {
+    async saveWorker(url, features, key) {
       const config = readCloudConfig();
       // Cloud voice turns on only when the learner asked for it; publishing alone does not need it.
-      writeCloudConfig({ ...config, url: normalizeWorkerUrl(url), enabled: features.includes("voice") ? true : config.enabled });
+      writeCloudConfig({ ...config, url: normalizeWorkerUrl(url), key: key?.trim() || config.key, enabled: features.includes("voice") ? true : config.enabled });
     },
   };
 }
