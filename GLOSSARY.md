@@ -116,7 +116,7 @@ The approximate part of a recording that matches one sentence of the lesson.
 Cloud voice audio for sentences already spoken, kept on the device so that replaying them costs no quota. When sync is on, copies can move between the learner's devices.
 
 **Cross-device sync**:
-The learner's lessons, progress, recordings and saved cloud voice audio copied between their devices through their own Cloudflare account.
+The learner's lessons, progress, recordings and saved cloud voice audio copied between their devices through their own Cloudflare account or their own Google Drive.
 
 **Sync revision**:
 A device's latest saved version of one lesson or progress item, kept separately so changes from other devices can be merged.

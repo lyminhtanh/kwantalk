@@ -12,6 +12,17 @@ export function matchCommunityIntent(text: string): CommunityIntent | null {
   return null;
 }
 
+export type DriveSyncIntent = "drive" | "generic";
+
+/** Reads "đồng bộ google drive" as the Drive route and a bare "đồng bộ" as a route choice. */
+export function matchDriveSyncIntent(text: string): DriveSyncIntent | null {
+  const words = new Set(tokenize(text));
+  if (words.has("drive")) return "drive";
+  if (words.has("google") && (words.has("dong") || words.has("bo") || words.has("sync"))) return "drive";
+  if (((words.has("dong") && words.has("bo")) || words.has("sync")) && words.size <= 5) return "generic";
+  return null;
+}
+
 /** True for a message about turning language-pair vaults (Ngăn bài) on or off, such as "bật ngăn bài" or "nhiều ngôn ngữ". */
 export function matchVaultIntent(text: string): boolean {
   const words = new Set(tokenize(text));

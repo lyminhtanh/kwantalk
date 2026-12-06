@@ -14,7 +14,8 @@ import { t, tx, type TKey } from "@/lib/i18n";
 import { useLessons } from "./../providers";
 import { buildBackup, importBackup as readBackup } from "@/lib/backup";
 import { mergeImport } from "@/lib/lessons";
-import { deleteRemoteSyncData, readFirstSyncSnapshot, readSyncPreferences, SyncPreferences, writeSyncPreferences } from "@/lib/sync";
+import { deleteActiveSyncData, deleteRemoteSyncData, readFirstSyncSnapshot, readSyncPreferences, SyncPreferences, writeSyncPreferences } from "@/lib/sync";
+import { disconnectGoogle, signInWithGoogle } from "@/lib/drive/auth";
 
 const OPTIONS: { value: ThemePref; labelKey: TKey }[] = [
   { value: "light", labelKey: "theme.light" },
@@ -386,16 +387,94 @@ function SyncSettings({ config, features, prefs, onPrefsChange }: { config: Clou
       {syncMissing && <p className="hint">{t(uiLang, "sync.missing")}</p>}
       <div className="setting-row">
         <label htmlFor="sync-enabled">{t(uiLang, "sync.toggle")}</label>
-        <input id="sync-enabled" className="switch-input" type="checkbox" checked={prefs.enabled} disabled={!canSync || syncMissing} onChange={(event) => onPrefsChange({ ...prefs, enabled: event.target.checked, audioEnabled: event.target.checked && prefs.audioEnabled })} />
+        <input id="sync-enabled" className="switch-input" type="checkbox" checked={prefs.backend === "cloudflare"} disabled={!canSync || syncMissing} onChange={(event) => onPrefsChange({ ...prefs, backend: event.target.checked ? "cloudflare" : "off", audioEnabled: event.target.checked && prefs.audioEnabled })} />
       </div>
       <div className="setting-row">
         <label htmlFor="sync-audio">{t(uiLang, "sync.audioToggle")}</label>
-        <input id="sync-audio" className="switch-input" type="checkbox" checked={prefs.audioEnabled} disabled={!prefs.enabled} onChange={(event) => onPrefsChange({ ...prefs, audioEnabled: event.target.checked })} />
+        <input id="sync-audio" className="switch-input" type="checkbox" checked={prefs.audioEnabled} disabled={prefs.backend !== "cloudflare"} onChange={(event) => onPrefsChange({ ...prefs, audioEnabled: event.target.checked })} />
       </div>
       <p className="section-sub">{t(uiLang, "sync.audioSub")}</p>
       <div className="setting-row">
-        <span role="status">{syncStatus.message || (prefs.enabled ? t(uiLang, "sync.waiting") : t(uiLang, "sync.off"))}{counts}</span>
-        <button className="btn" disabled={!prefs.enabled || syncStatus.state === "syncing"} onClick={() => void syncNow()}>{t(uiLang, "sync.now")}</button>
+        <span role="status">{prefs.backend === "cloudflare" ? `${syncStatus.message || t(uiLang, "sync.waiting")}${counts}` : t(uiLang, "sync.off")}</span>
+        <button className="btn" disabled={prefs.backend !== "cloudflare" || syncStatus.state === "syncing"} onClick={() => void syncNow()}>{t(uiLang, "sync.now")}</button>
+      </div>
+    </>
+  );
+}
+
+function DriveSyncSettings({ prefs, onPrefsChange }: { prefs: SyncPreferences; onPrefsChange: (next: SyncPreferences) => void }) {
+  const { syncNow, syncStatus, setNotice, uiLang } = useLessons();
+  const [busy, setBusy] = useState(false);
+  const active = prefs.backend === "google-drive";
+  const counts = syncStatus.summary ? ` · ${tx(uiLang, "sync.counts", { up: syncStatus.summary.uploaded, down: syncStatus.summary.downloaded })}` : "";
+
+  async function relogin() {
+    setBusy(true);
+    try {
+      const { email } = await signInWithGoogle();
+      onPrefsChange({ ...prefs, backend: "google-drive", driveEmail: email || prefs.driveEmail });
+      void syncNow();
+    } catch (error) {
+      console.error("Could not sign in to Google again", error);
+      setNotice(error instanceof Error ? error.message : t(uiLang, "sync.driveReloginFail"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function disconnect() {
+    setBusy(true);
+    try {
+      await disconnectGoogle();
+      onPrefsChange({ ...prefs, backend: "off" });
+    } catch (error) {
+      console.error("Could not disconnect Google Drive", error);
+      setNotice(error instanceof Error ? error.message : t(uiLang, "sync.driveReloginFail"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!active) {
+    return (
+      <>
+        <div className="setting-row">
+          <span className="row-title">{t(uiLang, "sync.driveHeading")}</span>
+        </div>
+        <p className="section-sub">{t(uiLang, "sync.driveNotConnected")}</p>
+        <div className="setting-row">
+          <span />
+          <button type="button" className="btn primary" onClick={() => window.dispatchEvent(new CustomEvent(GUIDE_EVENT, { detail: { query: "đồng bộ google drive" } }))}>{t(uiLang, "sync.driveEnable")}</button>
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <div className="setting-row">
+        <span className="row-title">{t(uiLang, "sync.driveHeading")}</span>
+        <span className="voice-badge">{prefs.driveEmail || t(uiLang, "sync.driveAccount")}</span>
+      </div>
+      <p className="section-sub">{t(uiLang, "sync.driveSub")}</p>
+      <div className="setting-row">
+        <label htmlFor="sync-drive-audio">{t(uiLang, "sync.audioToggle")}</label>
+        <input id="sync-drive-audio" className="switch-input" type="checkbox" checked={prefs.audioEnabled} onChange={(event) => onPrefsChange({ ...prefs, audioEnabled: event.target.checked })} />
+      </div>
+      <p className="section-sub">{t(uiLang, "sync.driveAudioSub")}</p>
+      <div className="setting-row">
+        <span role="status">{syncStatus.message || t(uiLang, "sync.waiting")}{counts}</span>
+        <button className="btn" disabled={syncStatus.state === "syncing"} onClick={() => void syncNow()}>{t(uiLang, "sync.now")}</button>
+      </div>
+      {syncStatus.state === "error" && (
+        <div className="setting-row">
+          <span />
+          <button type="button" className="btn primary" disabled={busy} onClick={() => void relogin()}>{t(uiLang, "sync.driveRelogin")}</button>
+        </div>
+      )}
+      <div className="setting-row">
+        <span />
+        <button type="button" className="btn" disabled={busy} onClick={() => void disconnect()}>{t(uiLang, "sync.driveDisconnect")}</button>
       </div>
     </>
   );
@@ -440,20 +519,21 @@ function QrSettings({ config }: { config: CloudConfig }) {
 function RestoreSnapshotSetting() {
   const { setStore, setNotice, syncStatus, uiLang } = useLessons();
   const [hasSnapshot, setHasSnapshot] = useState(false);
+  const snapshotBackend = () => readSyncPreferences().backend === "google-drive" ? "google-drive" as const : "cloudflare" as const;
 
   useEffect(() => {
-    void readFirstSyncSnapshot().then((snapshot) => setHasSnapshot(Boolean(snapshot)))
+    void readFirstSyncSnapshot(snapshotBackend()).then((snapshot) => setHasSnapshot(Boolean(snapshot)))
       .catch((error: unknown) => console.error("Could not read the first-sync snapshot", error));
   }, []);
 
   useEffect(() => {
     if (syncStatus.state !== "success") return;
-    void readFirstSyncSnapshot().then((snapshot) => setHasSnapshot(Boolean(snapshot)))
+    void readFirstSyncSnapshot(snapshotBackend()).then((snapshot) => setHasSnapshot(Boolean(snapshot)))
       .catch((error: unknown) => console.error("Could not refresh the first-sync snapshot", error));
   }, [syncStatus.state]);
 
   async function restoreSnapshot() {
-    const snapshot = await readFirstSyncSnapshot();
+    const snapshot = await readFirstSyncSnapshot(snapshotBackend());
     if (!snapshot) {
       setHasSnapshot(false);
       setNotice(t(uiLang, "sync.snapshotGone"));
@@ -497,6 +577,35 @@ function DeleteRemoteSyncDanger({ config, onDeleted }: { config: CloudConfig; on
     <div className="setting-row">
       <span className="row-title">{t(uiLang, "sync.deleteRemote")}</span>
       <button className="btn danger" disabled={!canSync || busy} onClick={() => void deleteCloudCopy()}>{t(uiLang, "danger.deleteButton")}</button>
+    </div>
+  );
+}
+
+function DeleteDriveSyncDanger({ prefs, onDeleted }: { prefs: SyncPreferences; onDeleted: () => void }) {
+  const { setNotice, uiLang } = useLessons();
+  const [busy, setBusy] = useState(false);
+  if (prefs.backend !== "google-drive") return null;
+
+  async function deleteDriveCopy() {
+    if (!window.confirm(t(uiLang, "sync.driveDeleteConfirm"))) return;
+    setBusy(true);
+    try {
+      await deleteActiveSyncData();
+      await disconnectGoogle();
+      onDeleted();
+      setNotice(t(uiLang, "sync.driveDeleted"));
+    } catch (error) {
+      console.error("Could not delete Drive sync data", error);
+      setNotice(error instanceof Error ? tx(uiLang, "sync.driveDeleteFail", { message: error.message }) : t(uiLang, "sync.driveDeleteFailPlain"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="setting-row">
+      <span className="row-title">{t(uiLang, "sync.driveDelete")}</span>
+      <button className="btn danger" disabled={busy} onClick={() => void deleteDriveCopy()}>{t(uiLang, "danger.deleteButton")}</button>
     </div>
   );
 }
@@ -573,7 +682,7 @@ export default function SettingsPage() {
   const [practiceOpen, setPracticeOpen] = useState(false);
   const [cloudConfig, setCloudConfig] = useState<CloudConfig>({ enabled: false, url: "", key: "", storeClips: true });
   const [cloudFeatures, setCloudFeatures] = useState<string[] | null>(null);
-  const [syncPrefs, setSyncPrefs] = useState<SyncPreferences>({ enabled: false, audioEnabled: false });
+  const [syncPrefs, setSyncPrefs] = useState<SyncPreferences>({ backend: "off", audioEnabled: false });
   const [pwaOpen, setPwaOpen] = useState(false);
   const [pref, setPref] = useState<ThemePref>("system");
 
@@ -675,6 +784,8 @@ export default function SettingsPage() {
 
         <SyncSettings config={cloudConfig} features={cloudFeatures} prefs={syncPrefs} onPrefsChange={updateSyncPrefs} />
 
+        <DriveSyncSettings prefs={syncPrefs} onPrefsChange={updateSyncPrefs} />
+
         <QrSettings config={cloudConfig} />
 
         <BackupSettings />
@@ -689,7 +800,8 @@ export default function SettingsPage() {
       <div className="settings-card danger-card">
         <ClearVoiceCacheDanger />
         <RestoreSnapshotSetting />
-        <DeleteRemoteSyncDanger config={cloudConfig} onDeleted={() => updateSyncPrefs({ enabled: false, audioEnabled: false })} />
+        <DeleteRemoteSyncDanger config={cloudConfig} onDeleted={() => { if (syncPrefs.backend === "cloudflare") updateSyncPrefs({ backend: "off", audioEnabled: false }); }} />
+        <DeleteDriveSyncDanger prefs={syncPrefs} onDeleted={() => updateSyncPrefs({ backend: "off", audioEnabled: false })} />
       </div>
 
       <p className="limits-note" data-testid="limits-note">

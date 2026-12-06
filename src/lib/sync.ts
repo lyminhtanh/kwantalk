@@ -1,6 +1,8 @@
 import { isLessonStore, Lesson, LessonStore } from "./lessons";
 import { readCloudConfig, normalizeWorkerUrl } from "./speech/cloud";
 import { compareRevisions, LessonRevision, mergeLessonRevisions, ProgressField } from "./sync-core";
+import { getDriveToken } from "./drive/auth";
+import { deleteDriveFolderFiles, downloadDriveFile, ensureDriveFolders, listDriveFiles, resetDriveFoldersCache, revisionFileName, revisionKeyFromFileName, uploadDriveFile } from "./drive/drive";
 
 const DB_NAME = "kwankii-sync";
 const DB_VERSION = 1;
@@ -12,22 +14,32 @@ export const SYNC_PREFS_EVENT = "kwankii:sync-preferences";
 const MAX_DAILY_WRITES = 900;
 const PAGE_SIZE = 100;
 
-export type SyncPreferences = { enabled: boolean; audioEnabled: boolean };
+export type SyncBackend = "cloudflare" | "google-drive";
+export type SyncPreferences = { backend: SyncBackend | "off"; audioEnabled: boolean; driveEmail?: string };
 export type SyncSummary = { uploaded: number; downloaded: number; total: number };
 type AppliedFingerprint = { content: string; progress: string };
-type SyncMeta = { key: "state"; deviceId: string; initialized: boolean; lastApplied: Record<string, string | AppliedFingerprint>; writeDay: string; writesToday: number };
+type SyncMeta = { key: string; deviceId: string; initialized: boolean; lastApplied: Record<string, string | AppliedFingerprint>; writeDay: string; writesToday: number };
 type StoredRevision = { key: string; revision: LessonRevision };
-type Snapshot = { key: "first-sync"; expiresAt: number; store: LessonStore };
+type Snapshot = { key: string; expiresAt: number; store: LessonStore };
 
 export const readSyncPreferences = (): SyncPreferences => {
   try {
-    const value = JSON.parse(localStorage.getItem(PREFS_KEY) ?? "null") as Partial<SyncPreferences> | null;
-    return { enabled: value?.enabled === true, audioEnabled: value?.audioEnabled === true };
+    const value = JSON.parse(localStorage.getItem(PREFS_KEY) ?? "null") as (Partial<SyncPreferences> & { enabled?: unknown }) | null;
+    const backend: SyncPreferences["backend"] = value?.backend === "google-drive" || value?.backend === "cloudflare"
+      ? value.backend
+      : value?.enabled === true ? "cloudflare" : "off";
+    return {
+      backend,
+      audioEnabled: value?.audioEnabled === true,
+      ...(typeof value?.driveEmail === "string" && value.driveEmail ? { driveEmail: value.driveEmail } : {}),
+    };
   } catch (error) {
     console.error("Could not read sync settings", error);
-    return { enabled: false, audioEnabled: false };
+    return { backend: "off", audioEnabled: false };
   }
 };
+
+export const syncBackendActive = (): boolean => readSyncPreferences().backend !== "off";
 
 export function writeSyncPreferences(value: SyncPreferences): void {
   try {
@@ -318,27 +330,113 @@ async function listRemote(config: { url: string; key: string }): Promise<{ keys:
   return { keys, records };
 }
 
-function utcDay(now: number): string {
-  return new Date(now).toISOString().slice(0, 10);
+type RevisionRemote = {
+  list: () => Promise<{ keys: string[]; records: LessonRevision[] }>;
+  put: (key: string, record: LessonRevision) => Promise<void>;
+  deleteAll: () => Promise<void>;
+};
+
+async function readOrCreateDeviceId(): Promise<string> {
+  const saved = await readValue<{ key: string; deviceId: string }>(META, "device");
+  if (saved?.deviceId) return saved.deviceId;
+  const legacy = await readValue<SyncMeta>(META, "state");
+  const deviceId = legacy?.deviceId ?? crypto.randomUUID();
+  await writeValues(META, [{ key: "device", deviceId }]);
+  return deviceId;
 }
 
-export async function syncLessonStore(store: LessonStore, now = Date.now()): Promise<{ store: LessonStore; summary: SyncSummary; deviceId: string }> {
+async function makeRevisionRemote(backend: SyncBackend): Promise<RevisionRemote> {
+  if (backend === "google-drive") {
+    const token = await getDriveToken();
+    const folders = await ensureDriveFolders(token);
+    const fileIds = new Map<string, string>();
+    return {
+      list: async () => {
+        const files = await listDriveFiles(token, `'${folders.syncId}' in parents and trashed = false`);
+        const keys: string[] = [];
+        const records: LessonRevision[] = [];
+        for (const file of files) {
+          const key = revisionKeyFromFileName(file.name);
+          if (!key || file.mimeType === "application/vnd.google-apps.folder") continue;
+          fileIds.set(key, file.id);
+          const text = await downloadDriveFile(token, file.id).then((blob) => blob.text());
+          let parsed: unknown;
+          try {
+            parsed = JSON.parse(text);
+          } catch {
+            console.error("Drive revision file is not JSON, skipped", file.name);
+            continue;
+          }
+          const formatVersion = (parsed as { formatVersion?: unknown }).formatVersion;
+          if (typeof formatVersion === "number" && formatVersion > 1) throw new Error("Dữ liệu trên Drive có định dạng mới hơn. Hãy cập nhật app trước.");
+          if (!isRevision(parsed)) {
+            console.error("Drive revision file skipped", file.name);
+            continue;
+          }
+          keys.push(key);
+          records.push(parsed);
+        }
+        return { keys, records };
+      },
+      put: async (key, record) => {
+        const content = new Blob([JSON.stringify(record)], { type: "application/json" });
+        const saved = await uploadDriveFile(token, {
+          folderId: folders.syncId,
+          name: revisionFileName(key),
+          content,
+          mimeType: "application/json",
+          existingId: fileIds.get(key),
+        });
+        fileIds.set(key, saved.id);
+      },
+      deleteAll: async () => {
+        await deleteDriveFolderFiles(token, folders.syncId);
+        await deleteDriveFolderFiles(token, folders.audioId);
+        resetDriveFoldersCache();
+      },
+    };
+  }
   const cloud = readCloudConfig();
   const config = { url: cloud.url, key: cloud.key };
   const health = await (await workerFetch(config, "/health")).json() as { features?: unknown };
   if (!Array.isArray(health.features) || !health.features.includes("sync")) {
     throw new Error("Worker chưa hỗ trợ đồng bộ. Hãy cập nhật Worker từ trang Cài đặt.");
   }
-  let meta = await readValue<SyncMeta>(META, "state");
-  if (!meta) {
-    meta = { key: "state", deviceId: crypto.randomUUID(), initialized: false, lastApplied: {}, writeDay: utcDay(now), writesToday: 0 };
-  }
+  return {
+    list: () => listRemote(config),
+    put: async (key, record) => {
+      await workerFetch(config, `/sync/${encodeURIComponent(key)}`, { method: "PUT", body: JSON.stringify(record) });
+    },
+    deleteAll: async () => {
+      await workerFetch(config, "/sync", { method: "DELETE" });
+    },
+  };
+}
+
+function utcDay(now: number): string {
+  return new Date(now).toISOString().slice(0, 10);
+}
+
+export async function syncLessonStore(store: LessonStore, now = Date.now()): Promise<{ store: LessonStore; summary: SyncSummary; deviceId: string }> {
+  const prefs = readSyncPreferences();
+  if (prefs.backend === "off") throw new Error("Đồng bộ đang tắt.");
+  const backend = prefs.backend;
+  const backendRemote = await makeRevisionRemote(backend);
+  const metaKey = `state:${backend}`;
+  const deviceId = await readOrCreateDeviceId();
+  let loadedMeta = await readValue<SyncMeta>(META, metaKey);
+  if (!loadedMeta && backend === "cloudflare") loadedMeta = await readValue<SyncMeta>(META, "state");
+  let meta: SyncMeta = loadedMeta
+    ? { ...loadedMeta, key: metaKey, deviceId: loadedMeta.deviceId || deviceId }
+    : { key: metaKey, deviceId, initialized: false, lastApplied: {}, writeDay: utcDay(now), writesToday: 0 };
   if (meta.writeDay !== utcDay(now)) meta = { ...meta, writeDay: utcDay(now), writesToday: 0 };
 
   if (!meta.initialized) {
-    const savedSnapshot = await readValue<Snapshot>(SNAPSHOTS, "first-sync");
+    const snapshotKey = `first-sync:${backend}`;
+    let savedSnapshot = await readValue<Snapshot>(SNAPSHOTS, snapshotKey);
+    if (!savedSnapshot && backend === "cloudflare") savedSnapshot = await readValue<Snapshot>(SNAPSHOTS, "first-sync");
     if (!savedSnapshot || savedSnapshot.expiresAt < now) {
-      const snapshot: Snapshot = { key: "first-sync", expiresAt: now + 7 * 24 * 60 * 60 * 1000, store };
+      const snapshot: Snapshot = { key: snapshotKey, expiresAt: now + 7 * 24 * 60 * 60 * 1000, store };
       await writeValues(SNAPSHOTS, [snapshot]);
     }
   }
@@ -389,7 +487,7 @@ export async function syncLessonStore(store: LessonStore, now = Date.now()): Pro
   }
   await writeValues(REVISIONS, nextRevisions);
 
-  const remote = await listRemote(config);
+  const remote = await backendRemote.list();
   const remoteByKey = new Map(remote.keys.map((key, index) => [key, remote.records[index]]));
   let uploaded = 0;
   for (const item of localRecords.values()) {
@@ -411,7 +509,7 @@ export async function syncLessonStore(store: LessonStore, now = Date.now()): Pro
     }
     if (remoteRecord && stableJson(remoteRecord) === stableJson(item.revision)) continue;
     if (meta.writesToday >= MAX_DAILY_WRITES) throw new Error("Hôm nay đã dùng gần hết lượt ghi. Đồng bộ sẽ tiếp tục sau 00:00 UTC.");
-    await workerFetch(config, `/sync/${encodeURIComponent(key)}`, { method: "PUT", body: JSON.stringify(item.revision) });
+    await backendRemote.put(key, item.revision);
     uploaded += 1;
     meta = { ...meta, writesToday: meta.writesToday + 1 };
     await writeValues(META, [meta]);
@@ -439,14 +537,20 @@ export async function syncLessonStore(store: LessonStore, now = Date.now()): Pro
   return { store: merged, summary, deviceId: meta.deviceId };
 }
 
-export async function readFirstSyncSnapshot(now = Date.now()): Promise<LessonStore | null> {
-  const snapshot = await readValue<Snapshot>(SNAPSHOTS, "first-sync");
+export async function readFirstSyncSnapshot(backend: SyncBackend = "cloudflare", now = Date.now()): Promise<LessonStore | null> {
+  const snapshotKey = `first-sync:${backend}`;
+  let snapshot = await readValue<Snapshot>(SNAPSHOTS, snapshotKey);
+  let foundKey = snapshotKey;
+  if (!snapshot && backend === "cloudflare") {
+    snapshot = await readValue<Snapshot>(SNAPSHOTS, "first-sync");
+    foundKey = "first-sync";
+  }
   if (!snapshot) return null;
   if (snapshot.expiresAt < now) {
     const db = await openDb();
     try {
       const transaction = db.transaction(SNAPSHOTS, "readwrite");
-      transaction.objectStore(SNAPSHOTS).delete("first-sync");
+      transaction.objectStore(SNAPSHOTS).delete(foundKey);
     } finally {
       db.close();
     }
@@ -458,4 +562,13 @@ export async function readFirstSyncSnapshot(now = Date.now()): Promise<LessonSto
 export async function deleteRemoteSyncData(): Promise<void> {
   const cloud = readCloudConfig();
   await workerFetch({ url: cloud.url, key: cloud.key }, "/sync", { method: "DELETE" });
+}
+
+export async function deleteActiveSyncData(): Promise<void> {
+  if (readSyncPreferences().backend === "google-drive") {
+    const remote = await makeRevisionRemote("google-drive");
+    await remote.deleteAll();
+    return;
+  }
+  await deleteRemoteSyncData();
 }
