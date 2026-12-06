@@ -233,9 +233,9 @@ banner "Kwankii: free English cloud voice (Cloudflare)"
 stage "Check your Mac"
 say "This sets up a small Cloudflare Worker in YOUR free Cloudflare account."
 say "It reads English sentences and returns audio. Nothing is shared with us."
-[[ "$(uname -s)" == "Darwin" ]] || warn "This script is written for macOS. Other systems may work but are untested."
+[[ "$(uname -s)" == "Darwin" || "$(uname -s)" == "Linux" ]] || warn "This script is written for macOS and Linux (including WSL). Other systems may work but are untested."
 command -v curl >/dev/null 2>&1 || { warn "curl is missing"; exit 1; }
-command -v shasum >/dev/null 2>&1 || { warn "shasum is missing"; exit 1; }
+command -v shasum >/dev/null 2>&1 || command -v sha256sum >/dev/null 2>&1 || { warn "shasum or sha256sum is missing"; exit 1; }
 command -v openssl >/dev/null 2>&1 || { warn "openssl is missing"; exit 1; }
 if ! node_ok; then
   if command -v node >/dev/null 2>&1; then
@@ -280,7 +280,11 @@ confirm "Run 'wrangler login' now?" || { warn "stopped by you"; exit 1; }
 stage "Download and verify the Worker"
 say "Downloading the Worker source from $APP_ORIGIN and checking its SHA-256."
 curl -fsSL "$APP_ORIGIN/setup/cloud-voice-worker.js" -o "$WORK_DIR/index.js" || { warn "download failed"; exit 1; }
-ACTUAL_SHA256=$(shasum -a 256 "$WORK_DIR/index.js" | awk '{print $1}')
+if command -v shasum >/dev/null 2>&1; then
+  ACTUAL_SHA256=$(shasum -a 256 "$WORK_DIR/index.js" | awk '{print $1}')
+else
+  ACTUAL_SHA256=$(sha256sum "$WORK_DIR/index.js" | awk '{print $1}')
+fi
 if [[ "$ACTUAL_SHA256" != "$WORKER_SHA256" ]]; then
   warn "Checksum mismatch."
   say "expected $WORKER_SHA256"
@@ -420,9 +424,15 @@ stage "Put it in the app"
 say "Open the app, go to Settings, open Advanced, and fill in the 'Your Cloudflare' section:"
 step "Worker address: $WORKER_URL"
 step "App key: copied to your clipboard if you say yes below (also saved in $ENV_FILE)."
-step "Turn on 'Bật giọng đám mây', then press 'Thử kết nối'."
-if command -v pbcopy >/dev/null 2>&1 && confirm "Copy the app key to the clipboard now?"; then
-  printf '%s' "$APP_KEY" | pbcopy
+step "In Settings, open Advanced and 'Your Cloudflare', turn on cloud voice, then press 'Test connection'."
+copy_key() {
+  if command -v pbcopy >/dev/null 2>&1; then printf '%s' "$APP_KEY" | pbcopy;
+  elif command -v wl-copy >/dev/null 2>&1; then printf '%s' "$APP_KEY" | wl-copy;
+  elif command -v xclip >/dev/null 2>&1; then printf '%s' "$APP_KEY" | xclip -selection clipboard;
+  else return 1; fi
+}
+if { command -v pbcopy >/dev/null 2>&1 || command -v wl-copy >/dev/null 2>&1 || command -v xclip >/dev/null 2>&1; } && confirm "Copy the app key to the clipboard now?"; then
+  copy_key
   say "Copied. Paste it in the 'App key' field."
 fi
 open_url "$APP_ORIGIN/settings"
