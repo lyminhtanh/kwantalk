@@ -47,10 +47,6 @@ _Avoid_: Bài nghe thử
 One full pass through a single Câu, from listening to Tự đánh giá. It runs in one of two orders: Vietnamese first (the default) or English first.
 _Avoid_: Practice session (a multi-sentence review run)
 
-**Nhật ký**:
-The learning diary: a dated record of practice over time, past events and upcoming review appointments on one timeline. Shown only when the learner turns it on through the assistant.
-_Avoid_: Dòng thời gian, Timeline (as the Vietnamese tab name)
-
 **Nghe lại từ đầu**:
 Playing a whole Bài again, once, from its first Câu.
 _Avoid_: Lặp vô hạn

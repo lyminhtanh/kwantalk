@@ -12,14 +12,6 @@ export function matchCommunityIntent(text: string): CommunityIntent | null {
   return null;
 }
 
-/** True for a message about the learning diary, such as "nhật ký", "diary" or "dòng thời gian". */
-export function matchDiaryIntent(text: string): boolean {
-  const words = new Set(tokenize(text));
-  return words.has("diary") || words.has("timeline")
-    || (words.has("nhat") && words.has("ky"))
-    || (words.has("dong") && words.has("thoi") && words.has("gian"));
-}
-
 export type DriveSyncIntent = "drive" | "generic";
 
 /** Reads "đồng bộ google drive" as the Drive route and a bare "đồng bộ" as a route choice. */

@@ -11,7 +11,7 @@ import { readSyncPreferences, SYNC_PREFS_EVENT, syncBackendActive, syncLessonSto
 import { flushDirectoryPending } from "@/lib/community-api";
 import { stopSourceAudio } from "@/lib/source-audio";
 import { ClipMissError, ENGINES, readVoicePrefs, speakWithFallback, voiceKey, VoicePrefs, writeVoicePrefs } from "@/lib/speech";
-import { lessonLangPair, ttsLang, withAttempt, withCompletion, withDiaryEvent, withReviewResult, type LangPair } from "@/lib/lessons";
+import { lessonLangPair, ttsLang, withAttempt, withReviewResult, type LangPair } from "@/lib/lessons";
 import { tx, type UiLang } from "@/lib/i18n";
 import { withDifficult } from "@/lib/review";
 import { buildSampleLesson, emptyStore, isLessonStore, Lesson, LessonStore, type PracticeOrder, promptTextForPair, SAMPLE_LESSON_ID, SentencePair, snapPauseScale, STORAGE_KEY, stepsForPair } from "@/lib/lessons";
@@ -512,7 +512,6 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         }
         if (sheetOpenRef.current && runId.current === myRun) {
           let graded: boolean | null = null;
-          let gradeTimedOut = false;
           let remaining = GRADE_WINDOW_MS;
           setGradeHeld(false);
           setGradeCycle((value) => value + 1);
@@ -561,7 +560,6 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
                 setGradeCycle((value) => value + 1);
                 continue;
               }
-              gradeTimedOut = true;
               break;
             }
             graded = outcome;
@@ -572,21 +570,15 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
             else gradeCounts.current.no += 1;
             patchLesson(item.lessonId, (lesson) => ({
               ...lesson,
-              pairs: lesson.pairs.map((pair) => (pair.id === item.pair.id ? withDiaryEvent(withDifficult(pair, !graded), graded ? "ok" : "not-ok", new Date().toISOString()) : pair)),
+              pairs: lesson.pairs.map((pair) => (pair.id === item.pair.id ? withDifficult(pair, !graded) : pair)),
             }));
           } else {
             gradeCounts.current.skipped += 1;
-            if (gradeTimedOut) {
-              patchLesson(item.lessonId, (lesson) => ({
-                ...lesson,
-                pairs: lesson.pairs.map((pair) => (pair.id === item.pair.id ? withDiaryEvent(pair, "skipped", new Date().toISOString()) : pair)),
-              }));
-            }
           }
         }
       }
       if (kind === "lesson") {
-        patchLesson(lessonId, (lesson) => withCompletion({ ...lesson, currentIndex: 0, completed: true }, new Date().toISOString()));
+        patchLesson(lessonId, (lesson) => ({ ...lesson, currentIndex: 0, completed: true }));
         if (tally.current.total > 0) {
           setSummary({ ...tally.current });
           setNotice(tx(uiLangRef.current, "notice.lessonDoneSpeaking", { correct: tally.current.correct, total: tally.current.total }));
