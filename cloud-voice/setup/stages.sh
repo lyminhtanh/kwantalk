@@ -11,6 +11,16 @@ WORKER_NAME="kwankii-cloud-voice"
 
 MIN_NODE="22.12.0"
 
+# existing_kv_id prints the id of the KV namespace titled $1, or nothing when there is none.
+existing_kv_id() {
+  local out
+  out=$(cd "$WORK_DIR" && npx --yes wrangler@latest kv namespace list 2>/dev/null) || return 0
+  printf '%s\n' "$out" | awk -v title="\"$1\"" '
+    /"id"[[:space:]]*:/ && match($0, /[a-f0-9]{32}/) { id = substr($0, RSTART, RLENGTH) }
+    $0 ~ title { print id; exit }
+  '
+}
+
 # node_ok succeeds when node and npx exist and node is at least MIN_NODE.
 node_ok() {
   command -v node >/dev/null 2>&1 && command -v npx >/dev/null 2>&1 || return 1
@@ -94,11 +104,24 @@ LESSONS_KV_ID=$(_existing LESSONS_KV_ID || true)
 if [[ -z "$LESSONS_KV_ID" ]]; then
   say "Optional: let this Worker publish lessons that other learners can find. It needs a small KV store."
   if confirm "Create the KV store 'kwankii-lessons' and turn publishing on?"; then
-    KV_OUT=$(cd "$WORK_DIR" && npx --yes wrangler@latest kv namespace create kwankii-lessons 2>&1) || { printf '%s\n' "$KV_OUT"; warn "Could not create the store."; exit 1; }
-    LESSONS_KV_ID=$(printf '%s\n' "$KV_OUT" | grep -Eo '[a-f0-9]{32}' | head -n1 || true)
-    if [[ -z "$LESSONS_KV_ID" ]]; then
-      printf '%s\n' "$KV_OUT"
-      ask LESSONS_KV_ID "Paste the 32-character store id from the lines above:"
+    LESSONS_KV_ID=$(existing_kv_id kwankii-lessons || true)
+    if [[ -n "$LESSONS_KV_ID" ]]; then
+      say "A KV store named 'kwankii-lessons' already exists, so this run reuses it."
+    else
+      if ! KV_OUT=$(cd "$WORK_DIR" && npx --yes wrangler@latest kv namespace create kwankii-lessons 2>&1); then
+        LESSONS_KV_ID=$(existing_kv_id kwankii-lessons || true)
+        if [[ -z "$LESSONS_KV_ID" ]]; then
+          printf '%s\n' "$KV_OUT"
+          warn "Could not create the store."
+          ask LESSONS_KV_ID "Paste the 32-character store id from the lines above:"
+        fi
+      else
+        LESSONS_KV_ID=$(printf '%s\n' "$KV_OUT" | grep -Eo '[a-f0-9]{32}' | head -n1 || true)
+        if [[ -z "$LESSONS_KV_ID" ]]; then
+          printf '%s\n' "$KV_OUT"
+          ask LESSONS_KV_ID "Paste the 32-character store id from the lines above:"
+        fi
+      fi
     fi
     write_env LESSONS_KV_ID "$LESSONS_KV_ID"
   fi
@@ -200,7 +223,7 @@ else
 fi
 
 stage "Put it in the app"
-say "Open the app, go to Settings, and fill in the Cloud voice section:"
+say "Open the app, go to Settings, open Advanced, and fill in the 'Your Cloudflare' section:"
 step "Worker address: $WORKER_URL"
 step "App key: copied to your clipboard if you say yes below (also saved in $ENV_FILE)."
 step "Turn on 'Bật giọng đám mây', then press 'Thử kết nối'."
@@ -214,7 +237,7 @@ note "To remove everything later: cd $WORK_DIR && npx wrangler delete $WORKER_NA
 
 finish
 # finish clears the screen, so print the values to paste once more at the very end.
-printf '  Your cloud voice settings for the app (Settings > Giọng đám mây):\n'
+printf '  Your cloud voice settings for the app (Settings > Advanced > Your Cloudflare):\n'
 printf '    Worker address: %s\n' "$WORKER_URL"
 printf '    App key:        saved in %s (line APP_KEY=...)\n' "$ENV_FILE"
 printf '    Show the key:   grep APP_KEY %s\n\n' "$ENV_FILE"
