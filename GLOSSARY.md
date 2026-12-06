@@ -15,7 +15,7 @@ One sentence in a Bài's practice language, optionally with a translation in the
 A short part of a long Câu, cut at a clause boundary. A long Câu is practiced Đoạn by Đoạn, building up to the whole Câu, still within one Lượt luyện.
 
 **Khoảng nói**:
-The silent interval after a Câu is read, in which the learner repeats it.
+The silent interval after a Câu is read, in which the learner repeats it. When the show-text toggle is on (the default), the player stage also shows the text just read during this interval; the interval itself stays silent and the other line is not shown early.
 _Avoid_: Hệ số nghỉ, Quãng nghỉ
 
 **Tự đánh giá**:

@@ -86,7 +86,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .chips { display: flex; gap: 8px; flex-wrap: wrap; }
 .chip { min-height: 36px; padding: 0 16px; border-radius: 18px; border: 0; background: var(--chip); font-size: 14px; }
-.chip[aria-checked="true"] { background: var(--ink); color: var(--bg); }
+.chip[aria-checked="true"], .chip[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
 
 /* ---------- cards & lists ---------- */
 .card { border: 1px solid var(--line); background: var(--surface); border-radius: 18px; padding: 16px; margin-bottom: 14px; }
@@ -252,6 +252,7 @@ details.more-ways > summary, details.tips > summary { cursor: pointer; padding: 
 @keyframes ringfill { to { stroke-dashoffset: 0; } }
 .stage-en { font-size: 32px; font-weight: 700; line-height: 1.2; }
 .stage-vi { font-size: 18px; color: var(--muted); }
+.stage-prompt { font-size: 20px; font-weight: 600; line-height: 1.45; max-width: 34rem; margin: 0; }
 .stage-done { font-size: 30px; margin: 0; }
 .player-mode { align-self: center; margin-top: 6px; }
 .chip:disabled, .chip[aria-disabled="true"] { opacity: 0.4; }

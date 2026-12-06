@@ -253,6 +253,11 @@ export function stepsForPair(pair: SentencePair, pairIndex: number, scale: numbe
   return steps;
 }
 
+export function promptTextForPair(pair: SentencePair, order: PracticeOrder): string {
+  if (order === "en-first") return pair.english;
+  return pair.vietnamese.trim() ? pair.vietnamese : pair.english;
+}
+
 /** One heard answer: updates the speaking stats. */
 export function withAttempt(pair: SentencePair, score: number): SentencePair {
   const before = pair.stats ?? { attempts: 0, best: 0, last: 0 };
