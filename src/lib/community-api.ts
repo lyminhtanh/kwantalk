@@ -82,12 +82,83 @@ export async function directoryContact(): Promise<string> {
   }
 }
 
-/** Tells the Directory to read the publisher's feed again. It trusts nothing from us, so anyone may ask. */
-export async function registerFeed(workerUrl: string): Promise<void> {
+/** Tells the Directory to read one feed again. It trusts nothing from us, so anyone may ask. */
+async function registerFeedUrl(feedUrl: string): Promise<void> {
   const base = directoryUrl();
   if (!base) throw new ApiError(0, "no_directory");
-  const response = await call(`${base}/register`, jsonInit("POST", { feed: `${normalizeWorkerUrl(workerUrl)}/public/feed` }));
+  const response = await call(`${base}/register`, jsonInit("POST", { feed: feedUrl }));
   if (!response.ok) throw await failure(response);
+}
+
+/** Tells the Directory to read the publisher's feed again. */
+export async function registerFeed(workerUrl: string): Promise<void> {
+  await registerFeedUrl(`${normalizeWorkerUrl(workerUrl)}/public/feed`);
+}
+
+const PENDING_KEY = "kwankii.directory.pending.v1";
+const RETRY_DELAYS_MS = [1500, 4000];
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** The feed Directory still owes a resync, or null. Stored when a publish/unpublish could not report it right away. */
+export function readDirectoryPending(): string | null {
+  try {
+    const value = JSON.parse(localStorage.getItem(PENDING_KEY) ?? "null") as { feed?: unknown } | null;
+    return typeof value?.feed === "string" && value.feed ? value.feed : null;
+  } catch {
+    return null;
+  }
+}
+
+function markDirectoryPending(feedUrl: string): void {
+  try {
+    localStorage.setItem(PENDING_KEY, JSON.stringify({ feed: feedUrl, at: new Date().toISOString() }));
+  } catch {
+    // A pending sync that cannot be stored is lost; the daily resync is the backstop.
+  }
+}
+
+function clearDirectoryPending(): void {
+  try {
+    localStorage.removeItem(PENDING_KEY);
+  } catch {
+    // Nothing to do: the next successful resync clears it again.
+  }
+}
+
+/**
+ * Tells the Directory to resync, retrying a few times. When every try fails the feed is
+ * remembered and retried on the next app open (flushDirectoryPending), so an unpublish
+ * does not linger in Directory results until the daily resync.
+ */
+export async function registerFeedWithRetry(workerUrl: string): Promise<boolean> {
+  const origin = normalizeWorkerUrl(workerUrl);
+  if (!origin) return false;
+  const feedUrl = `${origin}/public/feed`;
+  for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt += 1) {
+    if (attempt > 0) await sleep(RETRY_DELAYS_MS[attempt - 1]);
+    try {
+      await registerFeedUrl(feedUrl);
+      clearDirectoryPending();
+      return true;
+    } catch (error) {
+      console.error("Could not tell the Directory", error);
+    }
+  }
+  markDirectoryPending(feedUrl);
+  return false;
+}
+
+/** Retries a remembered Directory resync. True when the Directory is in sync (nothing pending counts as in sync). */
+export async function flushDirectoryPending(): Promise<boolean> {
+  const feedUrl = readDirectoryPending();
+  if (!feedUrl) return true;
+  try {
+    await registerFeedUrl(feedUrl);
+    clearDirectoryPending();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 // ---- The learner's own Worker ----

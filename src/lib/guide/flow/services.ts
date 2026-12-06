@@ -10,7 +10,7 @@ import {
   publishReadiness,
   publishToWorker,
   readHiddenKeys,
-  registerFeed,
+  registerFeedWithRetry,
   reportEntry,
   savedWorkerUrl,
   searchDirectory,
@@ -102,11 +102,10 @@ export function browserCommunityServices(access: LessonAccess): CommunityService
     if (!lesson) throw new ApiError(404, "not_found");
     return lesson;
   };
-  /** The Directory reads the Worker's feed itself, so a failure here only delays the listing. */
+  /** The Directory reads the Worker's feed itself, so a failure here only delays the listing; retries and a stored pending sync cover it. */
   const tellDirectory = async () => {
     try {
-      await registerFeed(savedWorkerUrl());
-      return true;
+      return await registerFeedWithRetry(savedWorkerUrl());
     } catch (error) {
       console.error("Could not tell the Directory", error);
       return false;

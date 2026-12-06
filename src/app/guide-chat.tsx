@@ -327,9 +327,9 @@ export function GuideChat() {
                     <h4>{page.title}</h4>
                     <Body text={page.body} />
                     <div className="card-actions">
-                      {page.actions.map((action) => (
-                        <Link key={action.href + action.label} className="btn" href={action.href} onClick={() => setOpen(false)}>{action.label}</Link>
-                      ))}
+                      {page.actions.map((action) => action.href.startsWith("/setup/")
+                        ? <a key={action.href + action.label} className="btn" href={action.href} download>{action.label}</a>
+                        : <Link key={action.href + action.label} className="btn" href={action.href} onClick={() => setOpen(false)}>{action.label}</Link>)}
                     </div>
                   </article>
                 ))}

@@ -9,6 +9,7 @@ import { deleteAudio } from "@/lib/audio-store";
 import { downloadSyncedRecording, uploadSyncedAudio } from "@/lib/sync-audio";
 import { readCloudConfig } from "@/lib/speech/cloud";
 import { readSyncPreferences, SYNC_PREFS_EVENT, syncLessonStore, SyncSummary } from "@/lib/sync";
+import { flushDirectoryPending } from "@/lib/community-api";
 import { stopSourceAudio } from "@/lib/source-audio";
 import { ClipMissError, ENGINES, readVoicePrefs, speakWithFallback, voiceKey, VoicePrefs, writeVoicePrefs } from "@/lib/speech";
 import { lessonLangPair, ttsLang, withAttempt, withReviewResult, type LangPair } from "@/lib/lessons";
@@ -347,6 +348,16 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
       window.clearInterval(timer);
     };
   }, [hydrated, syncDisabled]);
+
+  useEffect(() => {
+    // A publish/unpublish that could not reach the Directory is remembered there and retried here.
+    const flush = () => {
+      void flushDirectoryPending().catch(() => undefined);
+    };
+    flush();
+    window.addEventListener("online", flush);
+    return () => window.removeEventListener("online", flush);
+  }, []);
 
   const downloadRecording = useCallback((lessonId: string) => {
     if (!readSyncPreferences().enabled || !readSyncPreferences().audioEnabled) return;
