@@ -1,14 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { hasAudioStorage, MAX_TOTAL_BYTES, requestPersistence, saveAudio, totalAudioBytes } from "@/lib/audio-store";
 import { aiAvailable, REVIEW_MESSAGES, reviewLines, Suggestion } from "@/lib/ai-review";
 import { cleanPaste } from "@/lib/clean";
 import { findNonEnglish } from "@/lib/language";
-import { parseLines, SentencePair, uniqueTitle } from "@/lib/lessons";
+import { DEFAULT_LANG_PAIR, langLabel, LANGS, parseLines, pairKey, sameLangPair, ttsLang, uniqueTitle, type LangCode, type LangPair, type ParseError, type SentencePair } from "@/lib/lessons";
 import { TimedSentence } from "@/lib/sentences";
 import { ENGINES, readCloudConfig } from "@/lib/speech";
+import { t, tx } from "@/lib/i18n";
+import { readVaultPrefs, readVaultSelected, vaultPairsOf, VAULTS_EVENT } from "@/lib/vaults";
 import { RecordingPanel, RecordingResult } from "./recording-panel";
 import { FeedSection } from "../my-lessons/feed-section";
 import { useLessons } from "../providers";
@@ -24,12 +26,18 @@ declare global {
   }
 }
 
+function parsePairKey(key: string): LangPair | null {
+  const [practice, meaning] = key.split("|") as [LangCode, LangCode];
+  if (!LANGS.some((lang) => lang.code === practice) || !LANGS.some((lang) => lang.code === meaning) || practice === meaning) return null;
+  return { practice, meaning };
+}
+
 export default function ImportPage() {
-  const { store, setStore, setNotice, speakText, pauseScale } = useLessons();
+  const { store, setStore, setNotice, speakText, pauseScale, uiLang } = useLessons();
   const [title, setTitle] = useState("");
   const [input, setInput] = useState("");
   const [previewPairs, setPreviewPairs] = useState<SentencePair[]>([]);
-  const [errors, setErrors] = useState<string[]>([]);
+  const [errors, setErrors] = useState<ParseError[]>([]);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState("");
   const [nonEnglish, setNonEnglish] = useState<number[]>([]);
@@ -38,14 +46,36 @@ export default function ImportPage() {
   const [suggestions, setSuggestions] = useState<Record<string, Suggestion>>({});
   const [reviewing, setReviewing] = useState(false);
   const [reviewNote, setReviewNote] = useState("");
+  const [vaultOn, setVaultOn] = useState(false);
+  const [chosenKey, setChosenKey] = useState(pairKey(DEFAULT_LANG_PAIR));
+  const [newVaultOpen, setNewVaultOpen] = useState(false);
+  const [newPractice, setNewPractice] = useState<LangCode>("ja");
+  const [newMeaning, setNewMeaning] = useState<LangCode>("vi");
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the cloud voice setting is only known on the client
     setAiOn(aiAvailable(readCloudConfig()));
+    const read = () => {
+      setVaultOn(readVaultPrefs().enabled);
+      const selected = readVaultSelected();
+      if (selected !== "all" && parsePairKey(selected)) setChosenKey(selected);
+    };
+    read();
+    window.addEventListener(VAULTS_EVENT, read);
+    return () => window.removeEventListener(VAULTS_EVENT, read);
   }, []);
   const [recording, setRecording] = useState<{ blob: Blob; durationMs: number; sentences: TimedSentence[] } | null>(null);
   const [previewPlaying, setPreviewPlaying] = useState(false);
   const previewRun = useRef(0);
+
+  const chosenPair = parsePairKey(chosenKey) ?? DEFAULT_LANG_PAIR;
+  const literalPair = sameLangPair(chosenPair, DEFAULT_LANG_PAIR);
+  const pairs = useMemo(() => {
+    const list = vaultPairsOf(store.lessons);
+    if (!list.some((pair) => sameLangPair(pair, chosenPair))) list.push(chosenPair);
+    return list;
+  }, [store.lessons, chosenPair]);
+  const pairLabel = (pair: LangPair): string => tx(uiLang, "vault.pairLabel", { meaning: langLabel(pair.meaning, uiLang), practice: langLabel(pair.practice, uiLang) });
 
   function stopDraft() {
     previewRun.current += 1;
@@ -59,7 +89,7 @@ export default function ImportPage() {
     try {
       for (const pair of list) {
         if (previewRun.current !== mine) return;
-        await speakText(pair.english, "en-US");
+        await speakText(pair.english, ttsLang(chosenPair.practice));
         if (previewRun.current !== mine) return;
         await new Promise((resolve) => setTimeout(resolve, Math.round(600 * pauseScale)));
       }
@@ -77,21 +107,22 @@ export default function ImportPage() {
     setInput(result.sentences.map((sentence) => sentence.text).join("\n"));
     setPreviewPairs([]);
     setErrors([]);
-    setNotice("Đã nhận dạng xong. Bấm “Nghe thử” để sửa lại trước khi lưu.");
+    setNotice(t(uiLang, "import.recordingAccepted"));
   }
 
   function preparePreview(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setNotice("");
     // Rule-based cleanup first: it drops headings and splits "English. Vietnamese." lines, with no model involved.
-    const cleaned = cleanPaste(input);
+    // It only understands the English–Vietnamese pair, so other vaults paste as written.
+    const cleaned = literalPair ? cleanPaste(input) : { text: input, summary: { split: 0, dropped: [] as string[], vietnameseOnly: 0 } };
     if (cleaned.text !== input) setInput(cleaned.text);
     const parts = [
-      cleaned.summary.split ? `tách ${cleaned.summary.split} dòng thành câu Anh và nghĩa Việt` : "",
-      cleaned.summary.dropped.length ? `bỏ ${cleaned.summary.dropped.length} dòng tiêu đề (${cleaned.summary.dropped.map((line) => `“${line}”`).join(", ")})` : "",
-      cleaned.summary.vietnameseOnly ? `${cleaned.summary.vietnameseOnly} dòng chỉ có tiếng Việt, hãy kiểm tra` : "",
+      cleaned.summary.split ? tx(uiLang, "import.cleanSplit", { count: cleaned.summary.split }) : "",
+      cleaned.summary.dropped.length ? tx(uiLang, "import.cleanDropped", { count: cleaned.summary.dropped.length, lines: cleaned.summary.dropped.map((line) => `“${line}”`).join(", ") }) : "",
+      cleaned.summary.vietnameseOnly ? tx(uiLang, "import.cleanMeaningOnly", { count: cleaned.summary.vietnameseOnly }) : "",
     ].filter(Boolean);
-    setCleanNote(parts.length ? `Đã tự ${parts.join("; ")}.` : "");
+    setCleanNote(parts.length ? tx(uiLang, "import.cleanDone", { parts: parts.join("; ") }) : "");
     setSuggestions({});
     setReviewNote("");
     const result = parseLines(cleaned.text);
@@ -100,17 +131,17 @@ export default function ImportPage() {
       if (pairs.length === recording.sentences.length) {
         pairs = pairs.map((pair, index) => ({ ...pair, clip: { startMs: recording.sentences[index].startMs, endMs: recording.sentences[index].endMs } }));
       } else {
-        setNotice("Số câu đã đổi, nên nút “Nghe câu gốc” bị bỏ. Bạn vẫn nghe được cả bản ghi.");
+        setNotice(t(uiLang, "import.clipsDropped"));
       }
     }
     setPreviewPairs(pairs);
     setTitle((current) => current.trim() || pairs[0]?.english.trim().slice(0, 48) || current);
     setErrors(result.errors);
     setNonEnglish([]);
-    if (!result.pairs.length && !result.errors.length) setErrors(["Dán ít nhất một câu tiếng Anh."]);
+    if (!result.pairs.length && !result.errors.length) setErrors([{ line: 0, kind: "needOne" }]);
     if (!pairs.length) return pairs;
-    void findNonEnglish(pairs.map((pair) => pair.english)).then(setNonEnglish);
-    if (!result.errors.length && pairs.some((pair) => !pair.vietnamese.trim())) void translateMissing(pairs, true);
+    if (literalPair) void findNonEnglish(pairs.map((pair) => pair.english)).then(setNonEnglish);
+    if (literalPair && !result.errors.length && pairs.some((pair) => !pair.vietnamese.trim())) void translateMissing(pairs, true);
     return pairs;
   }
 
@@ -120,6 +151,7 @@ export default function ImportPage() {
   }
 
   async function askAi() {
+    if (!literalPair) return;
     const config = readCloudConfig();
     if (!aiAvailable(config)) return setAiOn(false);
     setReviewing(true);
@@ -130,8 +162,8 @@ export default function ImportPage() {
     for (const suggestion of outcome.suggestions) found[sent[suggestion.id].id] = suggestion;
     setSuggestions(found);
     if (outcome.status !== "ok") setReviewNote(REVIEW_MESSAGES[outcome.status]);
-    else if (!outcome.suggestions.length) setReviewNote(`AI đã kiểm tra ${outcome.checked} câu và không thấy gì cần sửa.`);
-    else setReviewNote(`AI gợi ý sửa ${outcome.suggestions.length}/${outcome.checked} câu. Bạn quyết định từng câu.`);
+    else if (!outcome.suggestions.length) setReviewNote(tx(uiLang, "import.aiCheckedNone", { count: outcome.checked }));
+    else setReviewNote(tx(uiLang, "import.aiCheckedSome", { count: outcome.suggestions.length, total: outcome.checked }));
     setReviewing(false);
   }
 
@@ -157,11 +189,11 @@ export default function ImportPage() {
   async function translateMissing(source: SentencePair[] = previewPairs, auto = false) {
     if (auto && (!window.isSecureContext || !window.Translator)) return;
     if (!window.isSecureContext) {
-      setNotice("Dịch trong trình duyệt cần HTTPS hoặc localhost. Các câu có thể sửa tay.");
+      setNotice(t(uiLang, "import.translateNeedsSecure"));
       return;
     }
     if (!window.Translator) {
-      setNotice("Trình duyệt này chưa có Translator API. Hãy nhập câu Việt hoặc sửa tay.");
+      setNotice(t(uiLang, "import.translateNoApi"));
       return;
     }
     setBusy(true);
@@ -172,7 +204,7 @@ export default function ImportPage() {
       const availability = await window.Translator.availability(options);
       if (auto && availability !== "available") return;
       if (availability === "unavailable") {
-        setNotice("Bản dịch tiếng Anh–Việt chưa có trong trình duyệt này.");
+        setNotice(t(uiLang, "import.translateUnavailable"));
         return;
       }
       translator = await window.Translator.create({
@@ -180,20 +212,20 @@ export default function ImportPage() {
         monitor: (monitor) => {
           monitor.addEventListener("downloadprogress", (event) => {
             const info = event as Event & { loaded?: number; total?: number };
-            if (info.total) setProgress(`Đang tải gói dịch ${Math.round(((info.loaded ?? 0) / info.total) * 100)}%`);
+            if (info.total) setProgress(tx(uiLang, "import.downloadingPack", { pct: Math.round(((info.loaded ?? 0) / info.total) * 100) }));
           });
         },
       });
       const missing = source.map((pair, index) => ({ pair, index })).filter(({ pair }) => !pair.vietnamese.trim());
       for (let position = 0; position < missing.length; position += 1) {
         const { pair, index } = missing[position];
-        setProgress(`Đang dịch ${position + 1}/${missing.length}`);
+        setProgress(tx(uiLang, "import.translatingProgress", { n: position + 1, total: missing.length }));
         updatePair(index, { vietnamese: await translator.translate(pair.english) });
       }
-      setNotice("Đã dịch xong. Hãy xem lại câu rồi lưu bài.");
+      setNotice(t(uiLang, "import.translateDone"));
     } catch (error) {
       console.error("Browser translation failed", error);
-      setNotice("Dịch bị lỗi. Hãy nhập hoặc sửa bản dịch bằng tay.");
+      setNotice(t(uiLang, "import.translateFail"));
     } finally {
       translator?.destroy?.();
       setProgress("");
@@ -201,30 +233,30 @@ export default function ImportPage() {
     }
   }
 
-  const blocker = errors.length > 0 ? "Sửa các dòng lỗi trước khi lưu." : "";
+  const blocker = errors.length > 0 ? t(uiLang, "import.blocker") : "";
 
   async function keepRecording(lessonId: string, audio: { blob: Blob; durationMs: number }) {
     try {
       if (!hasAudioStorage()) throw new Error("no storage");
       if ((await totalAudioBytes()) + audio.blob.size > MAX_TOTAL_BYTES) {
-        setNotice("Bộ nhớ âm thanh đã đầy (200 MB). Bài đã lưu nhưng không kèm bản ghi. Hãy xóa âm thanh của bài cũ.");
+        setNotice(t(uiLang, "import.audioFull"));
         return;
       }
       await saveAudio({ lessonId, blob: audio.blob, durationMs: audio.durationMs, createdAt: new Date().toISOString() });
       void requestPersistence();
     } catch (error) {
       console.error("Could not store the recording", error);
-      setNotice("Bài đã lưu nhưng không lưu được bản ghi trên trình duyệt này.");
+      setNotice(t(uiLang, "import.audioFail"));
     }
   }
 
   function saveLesson() {
     stopDraft();
     if (blocker || !previewPairs.length) {
-      setNotice(blocker || "Dán ít nhất một câu tiếng Anh.");
+      setNotice(blocker || t(uiLang, "import.needOne"));
       return;
     }
-    const lessonTitle = uniqueTitle(title.trim() || previewPairs[0]?.english.trim().slice(0, 48) || "Bài mới", store.lessons.map((lesson) => lesson.title));
+    const lessonTitle = uniqueTitle(title.trim() || previewPairs[0]?.english.trim().slice(0, 48) || (uiLang === "en" ? "New lesson" : "Bài mới"), store.lessons.map((lesson) => lesson.title));
     const lessonId = crypto.randomUUID();
     setStore((current) => ({
       ...current,
@@ -235,6 +267,7 @@ export default function ImportPage() {
         pairs: previewPairs.map((pair) => ({ ...pair, english: pair.english.trim(), vietnamese: pair.vietnamese.trim() })),
         currentIndex: 0,
         completed: false,
+        ...(vaultOn ? { langPair: chosenPair } : {}),
       }],
     }));
     if (recording) void keepRecording(lessonId, recording);
@@ -243,70 +276,114 @@ export default function ImportPage() {
     setInput("");
     setPreviewPairs([]);
     setErrors([]);
-    setNotice(`Đã lưu bài “${lessonTitle}” trên thiết bị này.`);
+    setNotice(tx(uiLang, "import.saved", { title: lessonTitle }));
+  }
+
+  function useNewVault() {
+    if (newPractice === newMeaning) return;
+    setChosenKey(pairKey({ practice: newPractice, meaning: newMeaning }));
+    setNewVaultOpen(false);
   }
 
   return (
     <>
-      <h1 className="page-title">Thêm bài</h1>
-      <p className="page-sub">Mỗi dòng là một câu tiếng Anh.</p>
+      <h1 className="page-title">{t(uiLang, "import.title")}</h1>
+      <p className="page-sub">{literalPair ? t(uiLang, "import.sub") : tx(uiLang, "import.subPair", { practice: langLabel(chosenPair.practice, uiLang) })}</p>
+
+      {vaultOn && (
+        <div>
+          <span className="field-label" id="vault-label">{t(uiLang, "vault.groupLabel")}</span>
+          <div className="chips" role="radiogroup" aria-labelledby="vault-label">
+            {pairs.map((pair) => (
+              <button key={pairKey(pair)} type="button" role="radio" aria-checked={chosenKey === pairKey(pair)} className="chip" onClick={() => setChosenKey(pairKey(pair))}>{pairLabel(pair)}</button>
+            ))}
+            <button type="button" className="chip" aria-expanded={newVaultOpen} onClick={() => setNewVaultOpen((value) => !value)}>{t(uiLang, "import.newVault")}</button>
+          </div>
+          {newVaultOpen && (
+            <div>
+              <label className="field-label" htmlFor="vault-practice">{t(uiLang, "import.practiceLangLabel")}</label>
+              <select id="vault-practice" className="input" value={newPractice} onChange={(event) => setNewPractice(event.target.value as LangCode)}>
+                {LANGS.map((lang) => <option key={lang.code} value={lang.code}>{langLabel(lang.code, uiLang)}</option>)}
+              </select>
+              <label className="field-label" htmlFor="vault-meaning">{t(uiLang, "import.meaningLangLabel")}</label>
+              <select id="vault-meaning" className="input" value={newMeaning} onChange={(event) => setNewMeaning(event.target.value as LangCode)}>
+                {LANGS.map((lang) => <option key={lang.code} value={lang.code}>{langLabel(lang.code, uiLang)}</option>)}
+              </select>
+              {newPractice === newMeaning && <p className="hint">{t(uiLang, "import.sameLangError")}</p>}
+              <div className="card-actions">
+                <button type="button" className="btn primary" disabled={newPractice === newMeaning} onClick={useNewVault}>{t(uiLang, "import.useVault")}</button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       <form onSubmit={submitPreview}>
-        <label className="field-label" htmlFor="lesson-lines">Câu cần học</label>
+        <label className="field-label" htmlFor="lesson-lines">{t(uiLang, "import.linesLabel")}</label>
         <textarea id="lesson-lines" className="textarea" value={input} onChange={(event) => setInput(event.target.value)} placeholder={"I would like a cup of coffee.\nCould I see the menu?"} />
         <div className="card-actions">
-          <button className="btn primary" type="submit" disabled={previewPlaying}>Nghe thử</button>
-          {previewPlaying && <button type="button" className="btn" onClick={stopDraft}>Dừng nghe thử</button>}
+          <button className="btn primary" type="submit" disabled={previewPlaying}>{t(uiLang, "import.listen")}</button>
+          {previewPlaying && <button type="button" className="btn" onClick={stopDraft}>{t(uiLang, "import.stopListen")}</button>}
         </div>
       </form>
 
       <details className="more-ways tips">
-        <summary>Mẹo</summary>
-        <p className="hint">Mỗi dòng là một câu tiếng Anh. Muốn kèm nghĩa Việt, viết <code>câu Anh | nghĩa Việt</code> trên cùng dòng. Thiếu nghĩa Việt vẫn lưu được; màn phát sẽ hiện “Chưa có bản dịch”. Câu không có <code>|</code> có thể được app tự dịch trong trình duyệt ở bước kiểm tra.</p>
+        <summary>{t(uiLang, "import.tips")}</summary>
+        {uiLang === "en"
+          ? <p className="hint">Each line is one English sentence. To include the meaning, write <code>English sentence | Vietnamese meaning</code> on the same line. A missing meaning is fine; the player shows “No translation yet”. A line without <code>|</code> may be auto-translated in your browser at the check step.</p>
+          : <p className="hint">Mỗi dòng là một câu tiếng Anh. Muốn kèm nghĩa Việt, viết <code>câu Anh | nghĩa Việt</code> trên cùng dòng. Thiếu nghĩa Việt vẫn lưu được; màn phát sẽ hiện “Chưa có bản dịch”. Câu không có <code>|</code> có thể được app tự dịch trong trình duyệt ở bước kiểm tra.</p>}
       </details>
 
       <details className="more-ways">
-        <summary>Cách khác</summary>
+        <summary>{t(uiLang, "import.moreWays")}</summary>
         <RecordingPanel onResult={acceptRecording} />
         <FeedSection />
       </details>
 
       {(errors.length > 0 || previewPairs.length > 0) && (
-        <section aria-label="Kiểm tra bản dịch">
+        <section aria-label={t(uiLang, "import.check")}>
           <div className="section-head">
-            <h2>Kiểm tra bản dịch</h2>
-            {previewPairs.some((pair) => !pair.vietnamese.trim()) && <button className="btn" disabled={busy} onClick={() => void translateMissing()}>{busy ? "Đang dịch…" : "Dịch câu còn thiếu"}</button>}
-            {aiOn && previewPairs.length > 0 && <button className="btn" disabled={reviewing || busy} onClick={() => void askAi()}>{reviewing ? "AI đang kiểm tra…" : "Nhờ AI kiểm tra"}</button>}
+            <h2>{t(uiLang, "import.check")}</h2>
+            {literalPair && previewPairs.some((pair) => !pair.vietnamese.trim()) && <button className="btn" disabled={busy} onClick={() => void translateMissing()}>{busy ? t(uiLang, "import.translating") : t(uiLang, "import.translateMissing")}</button>}
+            {aiOn && literalPair && previewPairs.length > 0 && <button className="btn" disabled={reviewing || busy} onClick={() => void askAi()}>{reviewing ? t(uiLang, "import.aiChecking") : t(uiLang, "import.askAi")}</button>}
             {previewPairs.length > 0 && (previewPlaying
-              ? <button type="button" className="btn" onClick={stopDraft}>Dừng nghe thử</button>
-              : <button type="button" className="btn" onClick={() => void playDraft(previewPairs)}>Nghe thử lại</button>)}
+              ? <button type="button" className="btn" onClick={stopDraft}>{t(uiLang, "import.stopListen")}</button>
+              : <button type="button" className="btn" onClick={() => void playDraft(previewPairs)}>{t(uiLang, "import.listenAgain")}</button>)}
           </div>
-          <label className="field-label" htmlFor="lesson-title">Tên bài</label>
-          <input id="lesson-title" className="input" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Ví dụ: Gọi món ở nhà hàng" maxLength={100} />
+          <label className="field-label" htmlFor="lesson-title">{t(uiLang, "card.lessonName")}</label>
+          <input id="lesson-title" className="input" value={title} onChange={(event) => setTitle(event.target.value)} placeholder={t(uiLang, "import.titlePlaceholder")} maxLength={100} />
           {cleanNote && <p className="progress-note" role="status" data-testid="clean-note">{cleanNote}</p>}
           {reviewNote && <p className="progress-note" role="status" data-testid="review-note">{reviewNote}</p>}
           {Object.keys(suggestions).length > 1 && (
-            <button className="btn primary" onClick={() => applySuggestions(Object.keys(suggestions))}>Dùng tất cả gợi ý ({Object.keys(suggestions).length})</button>
+            <button className="btn primary" onClick={() => applySuggestions(Object.keys(suggestions))}>{tx(uiLang, "import.useAllSuggestions", { count: Object.keys(suggestions).length })}</button>
           )}
-          <p className="section-sub">{previewPairs.length} câu hợp lệ · sửa bản dịch trước khi lưu</p>
+          <p className="section-sub">{tx(uiLang, "import.validCount", { count: previewPairs.length })}</p>
           {progress && <p className="progress-note" role="status">{progress}</p>}
           {nonEnglish.length > 0 && (
             <p className="progress-note" role="status" data-testid="language-warning">
-              Câu {nonEnglish.map((index) => index + 1).join(", ")} có vẻ không phải tiếng Anh. Hãy kiểm tra lại, hoặc bỏ qua nếu đúng ý bạn.
+              {tx(uiLang, "import.nonEnglishWarning", { lines: nonEnglish.map((index) => index + 1).join(", ") })}
             </p>
           )}
-          {errors.length > 0 && <div className="error-box">{errors.map((error) => <p key={error}>{error}</p>)}</div>}
+          {errors.length > 0 && (
+            <div className="error-box">
+              {errors.map((error, index) => (
+                <p key={index}>
+                  {error.kind === "needOne" ? t(uiLang, "import.needOne") : tx(uiLang, error.kind === "multiPipe" ? "parse.multiPipe" : "parse.missingPractice", { line: error.line })}
+                </p>
+              ))}
+            </div>
+          )}
           {previewPairs.map((pair, index) => (
             <div className="pair-row" key={pair.id}>
               <span className="pair-index">{index + 1}</span>
               <div className="pair-fields">
-                <input aria-label={`Câu tiếng Anh ${index + 1}`} value={pair.english} onChange={(event) => updatePair(index, { english: event.target.value })} />
-                <input aria-label={`Nghĩa tiếng Việt ${index + 1}`} value={pair.vietnamese} onChange={(event) => updatePair(index, { vietnamese: event.target.value })} placeholder="Bản dịch (tuỳ chọn)" />
+                <input aria-label={literalPair ? tx(uiLang, "import.practiceLabel", { n: index + 1 }) : tx(uiLang, "import.sentenceLabel", { n: index + 1 })} value={pair.english} onChange={(event) => updatePair(index, { english: event.target.value })} />
+                <input aria-label={literalPair ? tx(uiLang, "import.meaningLabel", { n: index + 1 }) : tx(uiLang, "import.meaningGenericLabel", { n: index + 1 })} value={pair.vietnamese} onChange={(event) => updatePair(index, { vietnamese: event.target.value })} placeholder={t(uiLang, "import.translationPlaceholder")} />
               </div>
               <span />
               {suggestions[pair.id] && (
                 <div className="suggestion" data-testid={`suggestion-${index + 1}`}>
-                  <p><strong>AI gợi ý:</strong> {suggestions[pair.id].reason || "Nên sửa câu này."}</p>
+                  <p><strong>{t(uiLang, "import.suggestionTitle")}</strong> {suggestions[pair.id].reason || t(uiLang, "import.suggestionFallback")}</p>
                   {suggestions[pair.id].en || suggestions[pair.id].vi
                     ? (
                       <>
@@ -314,18 +391,18 @@ export default function ImportPage() {
                         {suggestions[pair.id].vi && suggestions[pair.id].vi !== pair.vietnamese && <p>VI: {suggestions[pair.id].vi}</p>}
                       </>
                     )
-                    : <p>Dòng này không phải một câu học.</p>}
+                    : <p>{t(uiLang, "import.notASentence")}</p>}
                   <div className="card-actions">
-                    <button className="btn primary" onClick={() => applySuggestions([pair.id])}>{suggestions[pair.id].en || suggestions[pair.id].vi ? "Dùng gợi ý" : "Bỏ dòng này"}</button>
-                    <button className="btn" onClick={() => keepAsIs(pair.id)}>Giữ nguyên</button>
+                    <button className="btn primary" onClick={() => applySuggestions([pair.id])}>{suggestions[pair.id].en || suggestions[pair.id].vi ? t(uiLang, "import.useSuggestion") : t(uiLang, "import.dropLine")}</button>
+                    <button className="btn" onClick={() => keepAsIs(pair.id)}>{t(uiLang, "import.keepAsIs")}</button>
                   </div>
                 </div>
               )}
             </div>
           ))}
           {blocker && <p className="progress-note">{blocker}</p>}
-          {previewPairs.length > 0 && <button className="btn primary" disabled={Boolean(blocker)} onClick={saveLesson}>Lưu bài học</button>}
-          {" "}<Link className="btn" style={{ display: "inline-grid", alignItems: "center" }} href="/my-lessons">Mở thư viện</Link>
+          {previewPairs.length > 0 && <button className="btn primary" disabled={Boolean(blocker)} onClick={saveLesson}>{t(uiLang, "import.saveLesson")}</button>}
+          {" "}<Link className="btn" style={{ display: "inline-grid", alignItems: "center" }} href="/my-lessons">{t(uiLang, "import.openLibrary")}</Link>
         </section>
       )}
     </>

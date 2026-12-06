@@ -5,11 +5,11 @@ This context describes lessons that learners create and study in the app.
 ## Core practice language
 
 **Bài**:
-An ordered set of Câu for practice. A Bài without Vietnamese translations is valid.
+An ordered set of Câu for practice, in one Ngăn bài. A Bài without translations is valid.
 _Avoid_: Bài nghe thử (for the built-in sample), Nhập bài
 
 **Câu**:
-One English sentence in a Bài, optionally with a Vietnamese translation.
+One sentence in a Bài's practice language, optionally with a translation in the Bài's meaning language.
 
 **Khoảng nói**:
 The silent interval after a Câu is read, in which the learner repeats it.
@@ -29,6 +29,12 @@ _Avoid_: Nhập bài
 
 **Thư viện**:
 Where every Bài lives, together with the list of Câu khó.
+
+**Ngăn bài**:
+A group of Bài sharing one language pair: a practice language and a meaning language.
+
+**Nhãn**:
+A free-form label on a Bài, used to find it again in search.
 
 **Bài mẫu**:
 A built-in Bài for a newcomer to learn the practice loop. It is an ordinary Bài in the Thư viện.

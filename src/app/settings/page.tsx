@@ -11,24 +11,20 @@ import { clearVoice, voiceStats } from "@/lib/voice-cache";
 import { GUIDE_EVENT } from "../guide-chat";
 import { PracticeSession } from "../practice";
 import { applyTheme, readThemePref, ThemePref } from "@/lib/theme";
+import { t, tx, type TKey } from "@/lib/i18n";
 import { useLessons } from "./../providers";
 import { buildBackup, importBackup as readBackup } from "@/lib/backup";
 import { mergeImport } from "@/lib/lessons";
 import { deleteRemoteSyncData, readFirstSyncSnapshot, readSyncPreferences, SyncPreferences, writeSyncPreferences } from "@/lib/sync";
 
-const OPTIONS: { value: ThemePref; label: string }[] = [
-  { value: "light", label: "Sáng" },
-  { value: "dark", label: "Tối" },
-  { value: "system", label: "Theo hệ thống" },
+const OPTIONS: { value: ThemePref; labelKey: TKey }[] = [
+  { value: "light", labelKey: "theme.light" },
+  { value: "dark", labelKey: "theme.dark" },
+  { value: "system", labelKey: "theme.system" },
 ];
 
-const VOICE_LANGS = [
-  { lang: "en-US", label: "Giọng tiếng Anh", sample: "Hello, this is how I sound." },
-  { lang: "vi-VN", label: "Giọng tiếng Việt", sample: "Xin chào, đây là giọng của tôi." },
-] as const;
-
 function VoicePicker({ lang, label, sample, cloudOn }: { lang: string; label: string; sample: string; cloudOn: boolean }) {
-  const { voices, setVoice, speakText } = useLessons();
+  const { voices, setVoice, speakText, uiLang } = useLessons();
   const [list, setList] = useState<VoiceInfo[]>([]);
   const key = lang.split("-")[0];
   const id = `voice-${key}`;
@@ -50,10 +46,10 @@ function VoicePicker({ lang, label, sample, cloudOn }: { lang: string; label: st
     <div className="setting-row">
       <label htmlFor={id}>{label}</label>
       <select id={id} value={value} onChange={(event) => setVoice(lang, event.target.value || undefined)}>
-        <option value="">Mặc định của trình duyệt</option>
+        <option value="">{t(uiLang, "voice.defaultBrowser")}</option>
         {list.map((voice) => <option key={voice.id} value={voice.id}>{voice.name} ({voice.lang})</option>)}
       </select>
-      <button className="btn" onClick={() => void speakText(sample, lang).catch((error: unknown) => console.error("Voice preview failed", error))}>Nghe thử</button>
+      <button className="btn" onClick={() => void speakText(sample, lang).catch((error: unknown) => console.error("Voice preview failed", error))}>{t(uiLang, "voice.preview")}</button>
     </div>
   );
 }
@@ -61,7 +57,7 @@ function VoicePicker({ lang, label, sample, cloudOn }: { lang: string; label: st
 const megabytes = (bytes: number) => (bytes / (1024 * 1024)).toFixed(1);
 
 function SpeakingSettings() {
-  const { speaking, setSpeaking, setNotice } = useLessons();
+  const { speaking, setSpeaking, setNotice, uiLang } = useLessons();
   const transcriber = TRANSCRIBERS[0];
   const [supported, setSupported] = useState(false);
   const [availability, setAvailability] = useState<Availability | "checking">("checking");
@@ -92,7 +88,7 @@ function SpeakingSettings() {
       setSpeaking(onDevice ? "local" : "network");
     } catch (error) {
       console.error("Microphone permission was not given", error);
-      setNotice("Chưa có quyền dùng micro. Hãy cho phép micro cho trang này rồi bật lại.");
+      setNotice(t(uiLang, "speaking.micFail"));
     }
   }
 
@@ -105,22 +101,22 @@ function SpeakingSettings() {
 
   return (
     <>
-      <div className="section-head"><h2>Chế độ nói</h2></div>
-      <p className="section-sub">Trong lúc nghỉ, mic nghe bạn nói câu tiếng Anh và app so với câu đúng. Kết quả chỉ cho biết máy có hiểu bạn không, không phải điểm phát âm. Nên dùng tai nghe để giọng đọc không lọt vào mic. Giọng của bạn không được lưu.</p>
+      <div className="section-head"><h2>{t(uiLang, "speaking.heading")}</h2></div>
+      <p className="section-sub">{t(uiLang, "speaking.sub")}</p>
       {availability === "downloadable" && (
         <div className="setting-row">
-          <span>Cần gói nhận dạng tiếng Anh để chạy trên máy.</span>
-          <button className="btn" disabled={installing} onClick={() => void install()}>{installing ? "Đang cài…" : "Cài gói nhận dạng"}</button>
+          <span>{t(uiLang, "speaking.installPackNeeded")}</span>
+          <button className="btn" disabled={installing} onClick={() => void install()}>{installing ? t(uiLang, "speaking.installing") : t(uiLang, "speaking.installPack")}</button>
         </div>
       )}
       {availability !== "checking" && !onDevice && (
         <label className="consent">
           <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
-          Tôi đồng ý để trình duyệt gửi âm thanh tới dịch vụ nhận dạng của nhà cung cấp trình duyệt (chưa có chế độ chạy trên máy).
+          {t(uiLang, "speaking.consent")}
         </label>
       )}
       <div className="setting-row">
-        <label htmlFor="speaking-mode">Bật chế độ nói</label>
+        <label htmlFor="speaking-mode">{t(uiLang, "speaking.toggle")}</label>
         <input id="speaking-mode" type="checkbox" checked={speaking !== "off"} disabled={blocked && speaking === "off"} onChange={(event) => void toggle(event.target.checked)} />
       </div>
     </>
@@ -128,7 +124,7 @@ function SpeakingSettings() {
 }
 
 function KeepAwakeSetting() {
-  const { keepAwake, setKeepAwake } = useLessons();
+  const { keepAwake, setKeepAwake, uiLang } = useLessons();
   const [supported, setSupported] = useState(true);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- browser capability is only known on the client
@@ -137,17 +133,17 @@ function KeepAwakeSetting() {
   return (
     <>
       <div className="setting-row">
-        <label htmlFor="keep-awake">Giữ màn hình sáng khi đang học</label>
+        <label htmlFor="keep-awake">{t(uiLang, "awake.label")}</label>
         <input id="keep-awake" type="checkbox" checked={keepAwake} disabled={!supported} onChange={(event) => setKeepAwake(event.target.checked)} />
       </div>
-      <p className="section-sub">{supported ? "Áp dụng khi phát bài, ôn tập hoặc ghi âm. Tốn thêm pin, tắt đi nếu bạn thấy hao." : "Trình duyệt này không hỗ trợ giữ màn hình sáng."}</p>
+      <p className="section-sub">{supported ? t(uiLang, "awake.subOn") : t(uiLang, "awake.subOff")}</p>
     </>
   );
 }
 
 function FeedSettings() {
   const [sources, setSources] = useState<FeedSource[]>([]);
-  const { setNotice } = useLessons();
+  const { setNotice, uiLang } = useLessons();
 
   useEffect(() => {
     let current = readSources();
@@ -155,32 +151,32 @@ function FeedSettings() {
     if (window.location.hash.startsWith("#feed=")) {
       const link = readFeedLink(window.location.hash);
       window.history.replaceState(null, "", window.location.pathname);
-      if (link && window.confirm(`Thêm nguồn bài học từ ${new URL(link.url).host}?`)) {
+      if (link && window.confirm(tx(uiLang, "feed.confirmAdd", { host: new URL(link.url).host }))) {
         const id = sourceIdFor(link.url);
         current = [...current.filter((source) => source.id !== id), { id, name: "JP Tutor", url: link.url, token: link.token, items: [] }];
         writeSources(current);
-        setNotice("Đã thêm nguồn bài học. Mở Thêm bài, mục Cách khác, để chọn bài.");
+        setNotice(t(uiLang, "feed.added"));
       } else if (!link) {
-        setNotice("Link nguồn bài học không hợp lệ.");
+        setNotice(t(uiLang, "feed.badLink"));
       }
     }
     // eslint-disable-next-line react-hooks/set-state-in-effect -- feed sources live in the browser and are read once on the client
     setSources(current);
-  }, [setNotice]);
+  }, [setNotice, uiLang]);
 
   if (!sources.length) return null;
   return (
     <>
-      <div className="section-head"><h2>Nguồn bài học</h2></div>
+      <div className="section-head"><h2>{t(uiLang, "feed.heading")}</h2></div>
       {sources.map((source) => (
         <div className="setting-row" key={source.id} data-testid="feed-setting">
           <span>{source.name} · {new URL(source.url).host}</span>
           <button className="btn danger" onClick={() => {
-            if (!window.confirm("Xóa nguồn này? Các bài đã thêm vào thư viện vẫn giữ nguyên.")) return;
+            if (!window.confirm(t(uiLang, "feed.removeConfirm"))) return;
             const next = sources.filter((value) => value.id !== source.id);
             writeSources(next);
             setSources(next);
-          }}>Xóa nguồn</button>
+          }}>{t(uiLang, "feed.remove")}</button>
         </div>
       ))}
     </>
@@ -189,7 +185,7 @@ function FeedSettings() {
 
 function VoiceStoreStatus() {
   const [stats, setStats] = useState<{ count: number; bytes: number } | null>(null);
-  const { setNotice } = useLessons();
+  const { setNotice, uiLang } = useLessons();
 
   useEffect(() => {
     let alive = true;
@@ -205,26 +201,27 @@ function VoiceStoreStatus() {
   }, []);
 
   async function clear() {
-    if (!window.confirm("Xóa mọi câu đã lưu? Lần phát sau sẽ tốn hạn mức để tạo lại.")) return;
+    if (!window.confirm(t(uiLang, "store.clearConfirm"))) return;
     try {
       await clearVoice();
       setStats({ count: 0, bytes: 0 });
-      setNotice("Đã xóa bộ nhớ giọng.");
+      setNotice(t(uiLang, "store.cleared"));
     } catch (error) {
       console.error("Could not clear the voice store", error);
-      setNotice("Không xóa được bộ nhớ giọng.");
+      setNotice(t(uiLang, "store.clearFail"));
     }
   }
 
   return (
     <div className="setting-row">
-      <span data-testid="voice-store">{stats ? `Đã lưu ${stats.count} câu · ${megabytes(stats.bytes)} MB` : "Đang đọc bộ nhớ…"}</span>
-      <button className="btn danger" disabled={!stats?.count} onClick={() => void clear()}>Xóa bộ nhớ giọng</button>
+      <span data-testid="voice-store">{stats ? tx(uiLang, "store.status", { count: stats.count, mb: megabytes(stats.bytes) }) : t(uiLang, "store.reading")}</span>
+      <button className="btn danger" disabled={!stats?.count} onClick={() => void clear()}>{t(uiLang, "store.clear")}</button>
     </div>
   );
 }
 
 function CloudflareSettings({ onChange }: { onChange: (config: CloudConfig) => void }) {
+  const { uiLang } = useLessons();
   const [config, setConfig] = useState<CloudConfig>({ enabled: false, url: "", key: "", storeClips: true });
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
@@ -239,7 +236,7 @@ function CloudflareSettings({ onChange }: { onChange: (config: CloudConfig) => v
     const link = readCloudLink(window.location.hash);
     if (window.location.hash.startsWith("#cloud=")) {
       window.history.replaceState(null, "", window.location.pathname);
-      if (link && window.confirm(`Dùng giọng đám mây từ ${link.url} trên máy này?`)) {
+      if (link && window.confirm(tx(uiLang, "cf.qrConfirm", { url: link.url }))) {
         saved = { ...saved, enabled: true, url: link.url, key: link.key };
         writeCloudConfig(saved);
       }
@@ -271,7 +268,7 @@ function CloudflareSettings({ onChange }: { onChange: (config: CloudConfig) => v
 
   function showQr() {
     const url = normalizeWorkerUrl(config.url);
-    if (!url || !config.key) return setStatus("Nhập địa chỉ Worker và app key trước.");
+    if (!url || !config.key) return setStatus(t(uiLang, "cf.enterFirst"));
     setQr(renderSVG(makeCloudLink(window.location.origin, url, config.key), { pixelSize: 6, whiteColor: "#ffffff", blackColor: "#000000" }));
   }
 
@@ -291,7 +288,7 @@ function CloudflareSettings({ onChange }: { onChange: (config: CloudConfig) => v
     } else {
       writeCloudHealth(config.url, result.features);
       setFeatures(result.features);
-      setStatus("Kết nối được.");
+      setStatus(t(uiLang, "cf.connected"));
     }
     setBusy(false);
   }
@@ -301,54 +298,55 @@ function CloudflareSettings({ onChange }: { onChange: (config: CloudConfig) => v
 
   return (
     <>
-      <div className="section-head"><h2>Cloudflare của bạn</h2></div>
-      <p className="section-sub">Một Worker trong tài khoản Cloudflare miễn phí của chính bạn, dùng chung cho giọng đám mây và đồng bộ thiết bị. Mỗi tính năng chỉ chạy khi Worker có phần đó. Bấm Thử kết nối để kiểm tra cả hai.</p>
+      <div className="section-head"><h2>{t(uiLang, "cf.heading")}</h2></div>
+      <p className="section-sub">{t(uiLang, "cf.intro")}</p>
       <p className="section-sub">
-        <Link href="/cloud-voice">Xem hướng dẫn cài (macOS)</Link>{" · "}
-        <button className="link-btn" onClick={() => window.dispatchEvent(new CustomEvent(GUIDE_EVENT, { detail: { query: "cài giọng đám mây" } }))}>Hỏi trợ lý cách cài</button>
+        <Link href="/cloud-voice">{t(uiLang, "cf.guideLink")}</Link>{" · "}
+        <button className="link-btn" onClick={() => window.dispatchEvent(new CustomEvent(GUIDE_EVENT, { detail: { query: "cài giọng đám mây" } }))}>{t(uiLang, "cf.askAssistant")}</button>
       </p>
-      {!canConnect && <p className="hint">Nhập địa chỉ Worker và app key ở trên để bật giọng đám mây và đồng bộ thiết bị.</p>}
-      <h3>Giọng đám mây</h3>
-      <p className="section-sub">Giọng tiếng Anh tự nhiên hơn, chạy trong tài khoản Cloudflare miễn phí của chính bạn. Khi bật, các câu tiếng Anh được gửi tới Worker của bạn để đọc. Tiếng Việt vẫn dùng giọng trình duyệt. Bật giọng đám mây cũng mở nút “Nhờ AI kiểm tra” ở màn Thêm bài, và khi bạn dùng nút đó, cả phần bạn dán (kể cả tiếng Việt) được gửi tới Worker của bạn.</p>
       <div className="setting-row">
-        <label htmlFor="cloud-enabled">Bật giọng đám mây</label>
-        <input id="cloud-enabled" type="checkbox" checked={config.enabled} disabled={!canConnect || voiceMissing} onChange={(event) => update({ ...config, enabled: event.target.checked })} />
-      </div>
-      {voiceMissing && <p className="hint">Worker chưa có giọng đám mây. Hãy chạy lại script cài đặt rồi bấm Thử kết nối. App đang dùng giọng trình duyệt.</p>}
-      <div className="setting-row">
-        <label htmlFor="cloud-url">Địa chỉ Worker</label>
+        <label htmlFor="cloud-url">{t(uiLang, "cf.workerUrl")}</label>
         <input id="cloud-url" className="input" inputMode="url" autoComplete="off" placeholder="https://kwankii-cloud-voice.<tên>.workers.dev" value={config.url} onChange={(event) => update({ ...config, url: event.target.value })} />
       </div>
       <div className="setting-row">
-        <label htmlFor="cloud-key">App key</label>
+        <label htmlFor="cloud-key">{t(uiLang, "cf.appKey")}</label>
         <input id="cloud-key" className="input" type="password" autoComplete="off" value={config.key} onChange={(event) => update({ ...config, key: event.target.value })} />
       </div>
       <div className="setting-row">
-        <button className="btn" disabled={busy} onClick={() => void test()}>Thử kết nối</button>
+        <button className="btn" disabled={busy} onClick={() => void test()}>{t(uiLang, "cf.test")}</button>
         {status && <span role="status">{status}</span>}
       </div>
       {features && (
         <>
-          <p className="section-sub">Giọng đám mây: {features.includes("tts") ? "sẵn sàng trên Worker." : "chưa có trên Worker. Hãy chạy lại script cài đặt."}</p>
-          <p className="section-sub">Đồng bộ thiết bị: {features.includes("sync") ? "sẵn sàng trên Worker." : "chưa có trên Worker. Hãy chạy lại script cài đặt."}</p>
+          <p className="section-sub">{features.includes("tts") ? t(uiLang, "cf.featureVoiceReady") : t(uiLang, "cf.featureVoiceMissing")}</p>
+          <p className="section-sub">{features.includes("sync") ? t(uiLang, "cf.featureSyncReady") : t(uiLang, "cf.featureSyncMissing")}</p>
         </>
       )}
       <div className="setting-row">
         {qr
-          ? <button className="btn" onClick={() => setQr("")}>Ẩn mã QR</button>
-          : <button className="btn" onClick={showQr}>Chuyển sang điện thoại bằng mã QR</button>}
+          ? <button className="btn" onClick={() => setQr("")}>{t(uiLang, "cf.hideQr")}</button>
+          : <button className="btn" onClick={showQr}>{t(uiLang, "cf.showQr")}</button>}
       </div>
       {qr && (
         <div className="qr-box" data-testid="cloud-qr">
-          <div className="qr-image" role="img" aria-label="Mã QR chứa địa chỉ Worker và app key" dangerouslySetInnerHTML={{ __html: qr }} />
-          <p className="hint">Quét bằng camera điện thoại để mở Kwankii với giọng đám mây của bạn. Mã chứa app key, đừng để người khác chụp. Mã tự ẩn sau 60 giây.</p>
+          <div className="qr-image" role="img" aria-label={t(uiLang, "cf.qrAria")} dangerouslySetInnerHTML={{ __html: qr }} />
+          <p className="hint">{t(uiLang, "cf.qrHint")}</p>
         </div>
       )}
+
+      {!canConnect && <p className="hint">{t(uiLang, "cf.needConnection")}</p>}
+      <h3>{t(uiLang, "cf.voiceHeading")}</h3>
+      <p className="section-sub">{t(uiLang, "cf.voiceSub")}</p>
       <div className="setting-row">
-        <label htmlFor="cloud-store">Lưu câu đã đọc trên máy</label>
+        <label htmlFor="cloud-enabled">{t(uiLang, "cf.voiceToggle")}</label>
+        <input id="cloud-enabled" type="checkbox" checked={config.enabled} disabled={!canConnect || voiceMissing} onChange={(event) => update({ ...config, enabled: event.target.checked })} />
+      </div>
+      {voiceMissing && <p className="hint">{t(uiLang, "cf.voiceMissing")}</p>}
+      <div className="setting-row">
+        <label htmlFor="cloud-store">{t(uiLang, "cf.storeClips")}</label>
         <input id="cloud-store" type="checkbox" checked={config.storeClips} onChange={(event) => update({ ...config, storeClips: event.target.checked })} />
       </div>
-      <p className="section-sub">Câu đã đọc được lưu để lần sau phát lại không tốn hạn mức miễn phí. Tối đa 100 MB, câu lâu chưa nghe nhất bị xóa trước.</p>
+      <p className="section-sub">{t(uiLang, "cf.storeClipsSub")}</p>
       <VoiceStoreStatus />
 
       <SyncSettings config={config} features={features} />
@@ -357,7 +355,7 @@ function CloudflareSettings({ onChange }: { onChange: (config: CloudConfig) => v
 }
 
 function SyncSettings({ config, features }: { config: CloudConfig; features: string[] | null }) {
-  const { setStore, setNotice, syncNow, syncStatus } = useLessons();
+  const { setStore, setNotice, syncNow, syncStatus, uiLang } = useLessons();
   const [prefs, setPrefs] = useState<SyncPreferences>({ enabled: false, audioEnabled: false });
   const [hasSnapshot, setHasSnapshot] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -386,24 +384,24 @@ function SyncSettings({ config, features }: { config: CloudConfig; features: str
     const snapshot = await readFirstSyncSnapshot();
     if (!snapshot) {
       setHasSnapshot(false);
-      setNotice("Bản sao trước lần đồng bộ đầu tiên đã hết hạn hoặc không còn trên máy.");
+      setNotice(t(uiLang, "sync.snapshotGone"));
       return;
     }
-    if (!window.confirm("Khôi phục bản sao sẽ thêm các bài cũ vào thư viện hiện tại, không xóa bài nào. Tiếp tục?")) return;
+    if (!window.confirm(t(uiLang, "sync.restoreConfirm"))) return;
     setStore((current) => mergeImport(current, snapshot));
-    setNotice("Đã thêm các bài trong bản sao vào thư viện.");
+    setNotice(t(uiLang, "sync.restored"));
   }
 
   async function deleteCloudCopy() {
-    if (!window.confirm("Xóa mọi bài học, tiến độ và âm thanh đồng bộ trên Worker? Hãy tắt đồng bộ trên mọi thiết bị khác trước; chúng có thể tải dữ liệu lên lại. Đồng bộ trên thiết bị này cũng sẽ tắt.")) return;
+    if (!window.confirm(t(uiLang, "sync.deleteConfirm"))) return;
     setBusy(true);
     try {
       await deleteRemoteSyncData();
       update({ enabled: false, audioEnabled: false });
-      setNotice("Đã xóa dữ liệu đồng bộ trên Worker và tắt đồng bộ trên thiết bị này.");
+      setNotice(t(uiLang, "sync.deleted"));
     } catch (error) {
       console.error("Could not delete cloud sync data", error);
-      setNotice(error instanceof Error ? `Không xóa được dữ liệu đồng bộ: ${error.message}` : "Không xóa được dữ liệu đồng bộ.");
+      setNotice(error instanceof Error ? tx(uiLang, "sync.deleteFail", { message: error.message }) : t(uiLang, "sync.deleteFailPlain"));
     } finally {
       setBusy(false);
     }
@@ -411,28 +409,28 @@ function SyncSettings({ config, features }: { config: CloudConfig; features: str
 
   return (
     <>
-      <h3>Đồng bộ thiết bị</h3>
-      <p className="section-sub">Dùng Worker Cloudflare của bạn để đồng bộ bài học và tiến độ giữa các thiết bị. Trình duyệt vẫn là bản làm việc chính; dữ liệu trên Worker không được mã hóa và người có app key có thể đọc. Trước lần đầu, ứng dụng lưu bản sao trên thiết bị này trong 7 ngày.</p>
-      {syncMissing && <p className="hint">Worker chưa có đồng bộ thiết bị. Hãy chạy lại script cài đặt rồi bấm Thử kết nối.</p>}
+      <h3>{t(uiLang, "sync.heading")}</h3>
+      <p className="section-sub">{t(uiLang, "sync.sub")}</p>
+      {syncMissing && <p className="hint">{t(uiLang, "sync.missing")}</p>}
       <div className="setting-row">
-        <label htmlFor="sync-enabled">Bật đồng bộ bài học và tiến độ</label>
+        <label htmlFor="sync-enabled">{t(uiLang, "sync.toggle")}</label>
         <input id="sync-enabled" type="checkbox" checked={prefs.enabled} disabled={!canSync || syncMissing || busy} onChange={(event) => update({ ...prefs, enabled: event.target.checked, audioEnabled: event.target.checked && prefs.audioEnabled })} />
       </div>
       <div className="setting-row">
-        <label htmlFor="sync-audio">Đồng bộ bản ghi và câu giọng đám mây</label>
+        <label htmlFor="sync-audio">{t(uiLang, "sync.audioToggle")}</label>
         <input id="sync-audio" type="checkbox" checked={prefs.audioEnabled} disabled={!prefs.enabled || busy} onChange={(event) => update({ ...prefs, audioEnabled: event.target.checked })} />
       </div>
-      <p className="section-sub">Âm thanh được tải khi mở bài hoặc phát câu; giới hạn lưu trên Worker là 600 MB. Tệp ghi âm riêng tư, câu giọng được chia sẻ theo nội dung.</p>
+      <p className="section-sub">{t(uiLang, "sync.audioSub")}</p>
       <div className="setting-row">
-        <span role="status">{syncStatus.message || (prefs.enabled ? "Đồng bộ đang chờ." : "Đồng bộ đang tắt.")}</span>
-        <button className="btn" disabled={!prefs.enabled || busy || syncStatus.state === "syncing"} onClick={() => void syncNow()}>Đồng bộ ngay</button>
+        <span role="status">{syncStatus.message || (prefs.enabled ? t(uiLang, "sync.waiting") : t(uiLang, "sync.off"))}</span>
+        <button className="btn" disabled={!prefs.enabled || busy || syncStatus.state === "syncing"} onClick={() => void syncNow()}>{t(uiLang, "sync.now")}</button>
       </div>
       {hasSnapshot && <div className="setting-row">
-        <span>Bản sao trước lần đồng bộ đầu tiên còn trên thiết bị này.</span>
-        <button className="btn" disabled={busy} onClick={() => void restoreSnapshot()}>Khôi phục bản sao</button>
+        <span>{t(uiLang, "sync.snapshotNote")}</span>
+        <button className="btn" disabled={busy} onClick={() => void restoreSnapshot()}>{t(uiLang, "sync.restore")}</button>
       </div>}
       <div className="setting-row">
-        <button className="btn danger" disabled={!canSync || busy} onClick={() => void deleteCloudCopy()}>Xóa dữ liệu đồng bộ trên Worker</button>
+        <button className="btn danger" disabled={!canSync || busy} onClick={() => void deleteCloudCopy()}>{t(uiLang, "sync.deleteRemote")}</button>
       </div>
     </>
   );
@@ -448,7 +446,7 @@ function downloadBlob(blob: Blob, filename: string) {
 }
 
 function BackupSettings() {
-  const { store, setStore, setNotice, voices, setVoice } = useLessons();
+  const { store, setStore, setNotice, voices, setVoice, uiLang } = useLessons();
   const importRef = useRef<HTMLInputElement>(null);
   const [withRecordings, setWithRecordings] = useState(false);
   const [withVoice, setWithVoice] = useState(false);
@@ -461,7 +459,7 @@ function BackupSettings() {
       downloadBlob(blob, filename);
     } catch (error) {
       console.error("Could not build the backup", error);
-      setNotice("Không tạo được file sao lưu.");
+      setNotice(t(uiLang, "backup.exportFail"));
     } finally {
       setExporting(false);
     }
@@ -475,12 +473,12 @@ function BackupSettings() {
       setStore(() => merged);
       // Take the other device's voice choice only where this device has none.
       for (const [lang, voiceId] of Object.entries(summary.voices)) if (!voices[lang]) setVoice(lang, voiceId);
-      const audio = summary.recordings || summary.voice ? ` Kèm ${summary.recordings} bản ghi và ${summary.voice} câu giọng đám mây.` : "";
-      const skipped = summary.skippedRecordings ? ` Bỏ ${summary.skippedRecordings} bản ghi vì bộ nhớ âm thanh đã đầy.` : "";
-      setNotice(`Đã nhập ${summary.lessons} bài. Bài trùng tên hoặc ID được giữ riêng.${audio}${skipped}`);
+      const audio = summary.recordings || summary.voice ? tx(uiLang, "backup.importedAudio", { recordings: summary.recordings, voice: summary.voice }) : "";
+      const skipped = summary.skippedRecordings ? tx(uiLang, "backup.importedSkipped", { count: summary.skippedRecordings }) : "";
+      setNotice(`${tx(uiLang, "backup.imported", { lessons: summary.lessons })}${audio}${skipped}`);
     } catch (error) {
       console.error("Could not import lesson backup", error);
-      setNotice("File sao lưu không hợp lệ. Không có bài nào được nhập.");
+      setNotice(t(uiLang, "backup.importFail"));
     } finally {
       event.target.value = "";
     }
@@ -488,26 +486,31 @@ function BackupSettings() {
 
   return (
     <>
-      <div className="section-head"><h2>Sao lưu</h2></div>
+      <div className="section-head"><h2>{t(uiLang, "backup.heading")}</h2></div>
       <div className="card-actions">
-        <button type="button" className="btn" onClick={() => importRef.current?.click()}>Nhập bản sao lưu</button>
-        <button type="button" className="btn" disabled={!store.lessons.length || exporting} onClick={() => void exportBackup()}>Xuất bài và tiến độ</button>
+        <button type="button" className="btn" onClick={() => importRef.current?.click()}>{t(uiLang, "backup.import")}</button>
+        <button type="button" className="btn" disabled={!store.lessons.length || exporting} onClick={() => void exportBackup()}>{t(uiLang, "backup.export")}</button>
         <input ref={importRef} data-testid="import-file" className="visually-hidden" type="file" accept="application/json,.json,application/zip,.zip" onChange={importBackup} />
       </div>
       <div className="backup-options">
-        <label><input type="checkbox" checked={withRecordings} onChange={(event) => setWithRecordings(event.target.checked)} /> Kèm bản ghi âm của các bài</label>
-        <label><input type="checkbox" checked={withVoice} onChange={(event) => setWithVoice(event.target.checked)} /> Kèm giọng đám mây đã lưu</label>
-        <p className="hint">{withRecordings || withVoice ? "File sẽ là .zip và có thể rất nặng. Bản ghi có thể có bản quyền, chỉ dùng để sao lưu cho chính bạn." : "Chỉ xuất chữ và tiến độ (.json). Chọn ô trên để kèm âm thanh (.zip)."} Nhập được cả .json lẫn .zip.</p>
+        <label><input type="checkbox" checked={withRecordings} onChange={(event) => setWithRecordings(event.target.checked)} /> {t(uiLang, "backup.withRecordings")}</label>
+        <label><input type="checkbox" checked={withVoice} onChange={(event) => setWithVoice(event.target.checked)} /> {t(uiLang, "backup.withVoice")}</label>
+        <p className="hint">{withRecordings || withVoice ? t(uiLang, "backup.hintZip") : t(uiLang, "backup.hintJson")} {t(uiLang, "backup.hintBoth")}</p>
       </div>
     </>
   );
 }
 
 export default function SettingsPage() {
-  const { speechSupported, stopPlayback } = useLessons();
+  const { speechSupported, stopPlayback, uiLang, setUiLang } = useLessons();
   const [practiceOpen, setPracticeOpen] = useState(false);
   const [cloudOn, setCloudOn] = useState(false);
   const [pref, setPref] = useState<ThemePref>("system");
+
+  const VOICE_LANGS = [
+    { lang: "en-US", label: t(uiLang, "voice.enLabel"), sample: t(uiLang, "voice.enSample") },
+    { lang: "vi-VN", label: t(uiLang, "voice.viLabel"), sample: t(uiLang, "voice.viSample") },
+  ] as const;
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read the saved theme once on the client
@@ -529,24 +532,28 @@ export default function SettingsPage() {
 
   return (
     <>
-      <h1 className="page-title">Cài đặt</h1>
+      <h1 className="page-title">{t(uiLang, "settings.title")}</h1>
 
-      <div className="section-head"><h2>Giao diện</h2></div>
-      <div className="chips" role="radiogroup" aria-label="Chế độ giao diện">
+      <div className="section-head"><h2>{t(uiLang, "settings.appearance")}</h2></div>
+      <div className="chips" role="radiogroup" aria-label={t(uiLang, "settings.themeLabel")}>
         {OPTIONS.map((option) => (
-          <button key={option.value} role="radio" aria-checked={pref === option.value} className="chip" onClick={() => choose(option.value)}>{option.label}</button>
+          <button key={option.value} role="radio" aria-checked={pref === option.value} className="chip" onClick={() => choose(option.value)}>{t(uiLang, option.labelKey)}</button>
         ))}
       </div>
-      <p className="section-sub">Cài như ứng dụng: trên Chrome Android, menu ⋮ → “Cài đặt ứng dụng”. Trên iPhone: Chia sẻ → “Thêm vào Màn hình chính”.</p>
+      <div className="chips" role="radiogroup" aria-label={t(uiLang, "settings.languageLabel")}>
+        <button type="button" role="radio" aria-checked={uiLang === "vi"} className="chip" onClick={() => setUiLang("vi")}>Tiếng Việt</button>
+        <button type="button" role="radio" aria-checked={uiLang === "en"} className="chip" onClick={() => setUiLang("en")}>English</button>
+      </div>
+      <p className="section-sub">{t(uiLang, "settings.installHint")}</p>
 
-      <div className="section-head"><h2>Giọng đọc</h2></div>
+      <div className="section-head"><h2>{t(uiLang, "settings.voiceHeading")}</h2></div>
       {VOICE_LANGS.map((item) => <VoicePicker key={item.lang} {...item} cloudOn={cloudOn} />)}
-      <p className="section-sub">Khoảng nói và tốc độ đổi ngay trên màn phát.</p>
+      <p className="section-sub">{t(uiLang, "settings.voiceSub")}</p>
 
       <BackupSettings />
 
       <details className="advanced">
-        <summary>Nâng cao</summary>
+        <summary>{t(uiLang, "settings.advanced")}</summary>
 
         <SpeakingSettings />
 
@@ -554,23 +561,23 @@ export default function SettingsPage() {
 
         <CloudflareSettings onChange={(config) => setCloudOn(config.enabled)} />
 
-        <div className="section-head"><h2>Màn hình</h2></div>
+        <div className="section-head"><h2>{t(uiLang, "settings.screenHeading")}</h2></div>
         <KeepAwakeSetting />
 
-        <div className="section-head"><h2>Ôn tập hôm nay</h2></div>
-        <p className="section-sub">Phiên ôn theo lịch cũ: tối đa 10 câu đến hạn, câu khó và câu nói chưa đúng.</p>
+        <div className="section-head"><h2>{t(uiLang, "settings.reviewHeading")}</h2></div>
+        <p className="section-sub">{t(uiLang, "settings.reviewSub")}</p>
         <div className="setting-row">
-          <button type="button" className="btn" onClick={() => { stopPlayback(); setPracticeOpen(true); }}>Bắt đầu ôn tập</button>
+          <button type="button" className="btn" onClick={() => { stopPlayback(); setPracticeOpen(true); }}>{t(uiLang, "settings.startReview")}</button>
         </div>
         {practiceOpen && <PracticeSession onClose={() => setPracticeOpen(false)} />}
 
       </details>
 
       <p className="limits-note" data-testid="limits-note">
-        Giọng đọc và dịch trong trình duyệt phụ thuộc thiết bị: cần trình duyệt có đọc giọng nói; Translator API chỉ có trên một số trình duyệt và cần HTTPS hoặc localhost. Trình duyệt thường dừng giọng khi khóa màn hình.
-        {!speechSupported && " Trình duyệt này không hỗ trợ đọc giọng nói."}
+        {t(uiLang, "settings.limitsNote")}
+        {!speechSupported && ` ${t(uiLang, "notice.speechUnsupported")}`}
       </p>
-      <p className="limits-note">Bài và tiến độ chỉ lưu trong trình duyệt này. Hãy xuất file sao lưu nếu đổi máy hoặc xóa dữ liệu trình duyệt.</p>
+      <p className="limits-note">{t(uiLang, "settings.localNote")}</p>
     </>
   );
 }

@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { t, tx } from "@/lib/i18n";
 import { useLessons } from "./providers";
 
 export default function Home() {
-  const { store, hydrated, openLesson, playLesson, playDifficult } = useLessons();
+  const { store, hydrated, openLesson, playLesson, playDifficult, uiLang } = useLessons();
   const difficultLessons = store.lessons.filter((lesson) => lesson.pairs.some((pair) => pair.difficult));
   const difficultCount = difficultLessons.reduce((total, lesson) => total + lesson.pairs.filter((pair) => pair.difficult).length, 0);
   const sample = store.lessons.find((lesson) => lesson.sample);
@@ -25,42 +26,42 @@ export default function Home() {
 
   return (
     <>
-      <h1 className="page-title">Học</h1>
-      <p className="page-sub">Nghe. Nghĩ. Nói thành lời.</p>
+      <h1 className="page-title">{t(uiLang, "nav.learn")}</h1>
+      <p className="page-sub">{t(uiLang, "home.sub")}</p>
 
       {hydrated && difficultCount > 0 && (
-        <button type="button" className="card practice-card" aria-label="Ôn câu khó" onClick={startDifficult}>
+        <button type="button" className="card practice-card" aria-label={t(uiLang, "home.reviewDifficultAria")} onClick={startDifficult}>
           <span className="cover big" aria-hidden="true">↻</span>
           <span className="card-main">
-            <span className="practice-card-title" data-testid="hard-count">{`Ôn ${difficultCount} câu khó`}</span>
-            <span className="practice-card-sub">Bấm Ổn để câu rời danh sách</span>
+            <span className="practice-card-title" data-testid="hard-count">{tx(uiLang, "home.reviewDifficult", { count: difficultCount })}</span>
+            <span className="practice-card-sub">{t(uiLang, "home.difficultHint")}</span>
           </span>
         </button>
       )}
 
       {hydrated && sample && !sample.completed && !store.lessons.some((lesson) => !lesson.sample) && (
-        <article className="card" aria-label="Bài mẫu" data-testid="sample-lesson">
+        <article className="card" aria-label={t(uiLang, "home.sample")} data-testid="sample-lesson">
           <div className="card-row">
             <span className="cover big" aria-hidden="true">01</span>
             <div className="card-main">
-              <h3>Bài mẫu</h3>
-              <p>{sample.pairs.length} câu · Nghe rồi nói lại thành lời.</p>
+              <h3>{t(uiLang, "home.sample")}</h3>
+              <p>{tx(uiLang, "home.sampleSub", { count: sample.pairs.length })}</p>
             </div>
-            <button type="button" className="play-fab" style={{ width: 56, height: 56, fontSize: 22 }} onClick={startSample} aria-label="Nghe thử">▶</button>
+            <button type="button" className="play-fab" style={{ width: 56, height: 56, fontSize: 22 }} onClick={startSample} aria-label={t(uiLang, "voice.preview")}>▶</button>
           </div>
         </article>
       )}
 
-      <div className="section-head"><h2>Bài của bạn</h2><Link href="/my-lessons" className="muted">Xem tất cả</Link></div>
+      <div className="section-head"><h2>{t(uiLang, "home.yourLessons")}</h2><Link href="/my-lessons" className="muted">{t(uiLang, "home.viewAll")}</Link></div>
       {hydrated && recent.length === 0 && (
-        <div className="card empty">Chưa có bài riêng. <Link href="/import"><strong>Tạo bài đầu tiên</strong></Link></div>
+        <div className="card empty">{t(uiLang, "home.noOwnLessons")} <Link href="/import"><strong>{t(uiLang, "home.createFirst")}</strong></Link></div>
       )}
       {recent.map((lesson) => (
         <button key={lesson.id} type="button" className="card card-row" style={{ width: "100%", textAlign: "left" }} onClick={() => openLesson(lesson)}>
           <span className="cover">{lesson.title.trim().charAt(0).toUpperCase() || "K"}</span>
           <span className="card-main">
             <h3>{lesson.title}</h3>
-            <p>{lesson.pairs.length} câu · {lesson.completed ? "đã hoàn thành" : `câu ${lesson.currentIndex + 1}`}</p>
+            <p>{tx(uiLang, "card.sentences", { count: lesson.pairs.length })} · {lesson.completed ? t(uiLang, "card.completed") : tx(uiLang, "home.atSentence", { n: lesson.currentIndex + 1 })}</p>
           </span>
           <span aria-hidden="true">›</span>
         </button>

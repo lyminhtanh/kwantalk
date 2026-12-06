@@ -12,6 +12,13 @@ export function matchCommunityIntent(text: string): CommunityIntent | null {
   return null;
 }
 
+/** True for a message about turning language-pair vaults (Ngăn bài) on or off, such as "bật ngăn bài" or "nhiều ngôn ngữ". */
+export function matchVaultIntent(text: string): boolean {
+  const words = new Set(tokenize(text));
+  return words.has("vault") || words.has("vaults") || words.has("ngan") || words.has("multi")
+    || (words.has("nhieu") && words.has("ngon") && words.has("ngu"));
+}
+
 /** True for a message that asks to be walked through the Cloudflare setup, such as "cài cloudflare từng bước". Plain questions go to the guide pages. */
 export function wantsStepByStepSetup(text: string): boolean {
   const words = new Set(tokenize(text));
