@@ -132,7 +132,7 @@ function isRevision(value: unknown): value is LessonRevision {
   if (item.kind === "lesson") return isLessonStore({ version: 1, lessons: [(item as Extract<LessonRevision, { kind: "lesson" }>).lesson] });
   if (item.kind !== "progress" || !item.fields || typeof item.fields !== "object" || Array.isArray(item.fields)) return false;
   return Object.entries(item.fields).every(([key, raw]) => {
-    if (!/^(lesson:(currentIndex|completed)|pair:.{1,200}:(difficult|stats|review)|pair:.{1,200}:attempt:.{1,200})$/.test(key) || !raw || typeof raw !== "object") return false;
+    if (!/^(lesson:(currentIndex|completed|completed:.{1,200})|pair:.{1,200}:(difficult|stats|review)|pair:.{1,200}:attempt:.{1,200}|pair:.{1,200}:diary:.{1,200})$/.test(key) || !raw || typeof raw !== "object") return false;
     const field = raw as Partial<ProgressField>;
     if (typeof field.changedAt !== "string" || !Number.isFinite(Date.parse(field.changedAt))
       || typeof field.deviceId !== "string" || typeof field.revisionId !== "string") return false;
@@ -147,6 +147,17 @@ function isRevision(value: unknown): value is LessonRevision {
     if (key.endsWith(":review")) {
       const review = field.value as { step?: unknown; due?: unknown } | null;
       return review === null || Boolean(review && Number.isInteger(review.step) && Number(review.step) >= 0 && Number.isFinite(review.due));
+    }
+    if (key.startsWith("lesson:completed:")) {
+      const completion = field.value as { id?: unknown; at?: unknown } | null;
+      if (completion === null) return true;
+      return Boolean(completion && typeof completion.id === "string" && completion.id !== "" && typeof completion.at === "string" && Number.isFinite(Date.parse(completion.at)));
+    }
+    if (key.includes(":diary:")) {
+      const event = field.value as { id?: unknown; at?: unknown; kind?: unknown } | null;
+      if (event === null) return true;
+      return Boolean(event && typeof event.id === "string" && event.id !== "" && typeof event.at === "string" && Number.isFinite(Date.parse(event.at))
+        && (event.kind === "ok" || event.kind === "not-ok" || event.kind === "skipped"));
     }
     if (key.includes(":attempt:")) {
       const attempt = field.value as { id?: unknown; at?: unknown; score?: unknown; count?: unknown; best?: unknown } | null;
@@ -167,6 +178,7 @@ function lessonContent(lesson: Lesson): Lesson {
     delete content.stats;
     delete content.review;
     delete content.attempts;
+    delete content.diary;
     return content;
   });
   const content = {
@@ -176,6 +188,7 @@ function lessonContent(lesson: Lesson): Lesson {
     pairs,
   };
   delete content.published;
+  delete content.completions;
   return content;
 }
 
@@ -200,7 +213,9 @@ function progressValues(lesson: Lesson, deviceId: string): Record<string, unknow
         }]
         : [];
     for (const attempt of attempts) fields[`pair:${pair.id}:attempt:${attempt.id}`] = attempt;
+    for (const event of pair.diary ?? []) fields[`pair:${pair.id}:diary:${event.id}`] = event;
   }
+  for (const event of lesson.completions ?? []) fields[`lesson:completed:${event.id}`] = event;
   return fields;
 }
 
@@ -237,7 +252,7 @@ function makeProgressRevision(
   const currentKeys = new Set(Object.keys(current));
   for (const item of known) {
     for (const [key, field] of Object.entries(item.fields)) {
-      if (key.includes(":attempt:") && field.value !== null && !currentKeys.has(key)) current[key] = null;
+      if ((key.includes(":attempt:") || key.includes(":diary:") || key.startsWith("lesson:completed:")) && field.value !== null && !currentKeys.has(key)) current[key] = null;
     }
   }
   for (const [key, value] of Object.entries(current)) {

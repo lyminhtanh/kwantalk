@@ -1,10 +1,15 @@
 import { nextReview, type Review } from "./review.ts";
 
+export type DiaryKind = "ok" | "not-ok" | "skipped";
+export type PairDiaryEvent = { id: string; at: string; kind: DiaryKind };
+export type CompletionEvent = { id: string; at: string };
+
 export type SentencePair = {
   id: string;
   english: string;
   vietnamese: string;
   difficult: boolean;
+  diary?: PairDiaryEvent[];
   /** Approximate part of the lesson's recording that matches this sentence. */
   clip?: { startMs: number; endMs: number };
   /** Speaking check results: how many tries, the best and the latest match score (0 to 1). */
@@ -57,6 +62,7 @@ export type Lesson = {
   pairs: SentencePair[];
   currentIndex: number;
   completed: boolean;
+  completions?: CompletionEvent[];
   /** The Ngăn bài this Bài belongs to. Absent on older Bài, which are English–Vietnamese. */
   langPair?: LangPair;
   /** Free-form Nhãn on this Bài. Absent on older Bài. */
@@ -122,6 +128,9 @@ function isPair(value: unknown): value is SentencePair {
       && Number.isFinite(Date.parse(attempt.at)) && Number.isFinite(attempt.score) && attempt.score >= 0 && attempt.score <= 1
       && (attempt.count === undefined || (Number.isInteger(attempt.count) && attempt.count > 0))
       && (attempt.best === undefined || (Number.isFinite(attempt.best) && attempt.best >= 0 && attempt.best <= 1))))) &&
+    (pair.diary === undefined || (Array.isArray(pair.diary) && pair.diary.every((event) =>
+      typeof event.id === "string" && event.id !== "" && typeof event.at === "string" && Number.isFinite(Date.parse(event.at))
+      && (event.kind === "ok" || event.kind === "not-ok" || event.kind === "skipped")))) &&
     (pair.review === undefined || (typeof pair.review === "object" && pair.review !== null && Number.isInteger(pair.review.step) && Number.isFinite(pair.review.due)))
   );
 }
@@ -142,6 +151,8 @@ function isLesson(value: unknown): value is Lesson {
     (lesson.tags === undefined || (Array.isArray(lesson.tags) && lesson.tags.every((tag) => typeof tag === "string"))) &&
     (lesson.source === undefined || (typeof lesson.source === "object" && lesson.source !== null && typeof lesson.source.feed === "string" && typeof lesson.source.item === "string")) &&
     (lesson.published === undefined || (typeof lesson.published === "object" && lesson.published !== null && typeof lesson.published.at === "string")) &&
+    (lesson.completions === undefined || (Array.isArray(lesson.completions) && lesson.completions.every((event) =>
+      typeof event.id === "string" && event.id !== "" && typeof event.at === "string" && Number.isFinite(Date.parse(event.at))))) &&
     (lesson.sample === undefined || typeof lesson.sample === "boolean")
   );
 }
@@ -278,4 +289,14 @@ export function withAttempt(pair: SentencePair, score: number): SentencePair {
 
 export function withReviewResult(pair: SentencePair, correct: boolean, now: number): SentencePair {
   return { ...pair, review: nextReview(pair.review, correct, now) };
+}
+
+export function withDiaryEvent(pair: SentencePair, kind: DiaryKind, at: string, id: string = crypto.randomUUID()): SentencePair {
+  if (pair.diary?.some((event) => event.id === id)) return pair;
+  return { ...pair, diary: [...(pair.diary ?? []), { id, at, kind }] };
+}
+
+export function withCompletion(lesson: Lesson, at: string, id: string = crypto.randomUUID()): Lesson {
+  if (lesson.completions?.some((event) => event.id === id)) return lesson;
+  return { ...lesson, completions: [...(lesson.completions ?? []), { id, at }] };
 }
