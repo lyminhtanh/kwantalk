@@ -89,18 +89,48 @@ export function mergeLessonRevisions(local: LessonStore, revisions: LessonRevisi
             : stats
               ? { stats: stats as typeof pair.stats }
               : {};
+      const diary = new Map((pair.diary ?? []).map((event) => [event.id, event]));
+      let hasDiaryEvents = false;
+      for (const [key, field] of fields) {
+        if (!key.startsWith(`${prefix}diary:`)) continue;
+        hasDiaryEvents = true;
+        const eventId = key.slice(`${prefix}diary:`.length);
+        if (field.value === null) {
+          diary.delete(eventId);
+          continue;
+        }
+        const event = field.value as NonNullable<typeof pair.diary>[number];
+        diary.set(event.id, event);
+      }
+      const diaryList = [...diary.values()].sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
       return {
         ...pair,
         ...(typeof difficult === "boolean" ? { difficult } : {}),
         ...mergedStats,
+        ...(hasDiaryEvents ? { diary: diaryList } : {}),
         ...(review === null ? { review: undefined } : review ? { review: review as typeof pair.review } : {}),
       };
     });
+    const completions = new Map((lesson.completions ?? []).map((event) => [event.id, event]));
+    let hasCompletionEvents = false;
+    for (const [key, field] of fields) {
+      if (!key.startsWith("lesson:completed:")) continue;
+      hasCompletionEvents = true;
+      const eventId = key.slice("lesson:completed:".length);
+      if (field.value === null) {
+        completions.delete(eventId);
+        continue;
+      }
+      const event = field.value as NonNullable<typeof lesson.completions>[number];
+      completions.set(event.id, event);
+    }
+    const completionList = [...completions.values()].sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
     lessons.set(lessonId, {
       ...lesson,
       pairs,
       ...(Number.isInteger(currentIndex) ? { currentIndex: Math.min(Number(currentIndex), Math.max(0, pairs.length - 1)) } : {}),
       ...(typeof completed === "boolean" ? { completed } : {}),
+      ...(hasCompletionEvents ? { completions: completionList } : {}),
     });
   }
   return { version: 1, lessons: [...lessons.values()] };

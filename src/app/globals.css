@@ -253,6 +253,13 @@ details.more-ways > summary, details.tips > summary { cursor: pointer; padding: 
 .stage-en { font-size: 32px; font-weight: 700; line-height: 1.2; }
 .stage-vi { font-size: 18px; color: var(--muted); }
 .stage-prompt { font-size: 20px; font-weight: 600; line-height: 1.45; max-width: 34rem; margin: 0; }
+.diary-bars { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; }
+.diary-bar { display: grid; grid-template-columns: 72px 1fr 44px; gap: 10px; align-items: center; width: 100%; padding: 7px 4px; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.diary-bar:hover { background: var(--chip); }
+.diary-track { display: block; height: 14px; background: var(--chip); border-radius: 7px; overflow: hidden; }
+.diary-fill { display: block; height: 100%; background: var(--green); }
+.diary-fill.future { background: var(--hl-bg); }
+.diary-count { text-align: right; color: var(--muted); font-size: 14px; }
 .stage-done { font-size: 30px; margin: 0; }
 .player-mode { align-self: center; margin-top: 6px; }
 .chip:disabled, .chip[aria-disabled="true"] { opacity: 0.4; }
