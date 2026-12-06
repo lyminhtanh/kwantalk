@@ -11,6 +11,7 @@ binding = "DB"
 database_name = "kwankii-directory"
 database_id = "REPLACE_WITH_ID_FROM_wrangler_d1_create"
 
-# Daily resync of every registered feed.
+# Hourly resync of every registered feed, so an unpublish the Directory was not told
+# about still leaves results within the hour instead of a day.
 [triggers]
-crons = ["17 3 * * *"]
+crons = ["17 * * * *"]

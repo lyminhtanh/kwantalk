@@ -37,9 +37,9 @@ const entry = (n: number) => ({
 });
 const ENTRIES = [1, 2, 3, 4, 5, 6].map(entry);
 
-/** The Directory: search with paging, register, report and about. */
-async function fakeDirectory(page: Page, opts: { down?: boolean } = {}) {
-  const seen = { searches: [] as string[], registered: [] as unknown[], reports: [] as unknown[] };
+/** The Directory: search with paging, register, report and about. `registerFailures` fails that many next /register calls with a 500. */
+async function fakeDirectory(page: Page, opts: { down?: boolean; registerFailures?: number } = {}) {
+  const seen = { searches: [] as string[], registered: [] as unknown[], reports: [] as unknown[], registerAttempts: 0 };
   await page.route(`${DIRECTORY}/**`, async (route) => {
     const request = route.request();
     if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS });
@@ -55,7 +55,12 @@ async function fakeDirectory(page: Page, opts: { down?: boolean } = {}) {
       const limit = Number(url.searchParams.get("limit") ?? 20);
       return json({ items: matching.slice(offset, offset + limit), total: matching.length });
     }
-    if (url.pathname === "/register") { seen.registered.push(JSON.parse(request.postData() ?? "{}").feed); return json({ ok: true, count: 1, dropped: 0 }); }
+    if (url.pathname === "/register") {
+      seen.registerAttempts += 1;
+      if ((opts.registerFailures ?? 0) > 0) { opts.registerFailures = (opts.registerFailures ?? 0) - 1; return json({ error: "internal" }, 500); }
+      seen.registered.push(JSON.parse(request.postData() ?? "{}").feed);
+      return json({ ok: true, count: 1, dropped: 0 });
+    }
     if (url.pathname === "/report") { seen.reports.push(JSON.parse(request.postData() ?? "{}")); return json({ ok: true, hidden: false }); }
     if (url.pathname === "/about") return json({ protocol: "v1", name: "Kwankii Directory", contact: "owner@example.com" });
     return json({ error: "not_found" }, 404);
@@ -297,6 +302,47 @@ test("with the Directory down, searching says so instead of breaking", async ({ 
   await say(page, "tìm bài");
   await expect(card(page)).toHaveAttribute("data-step", "failed");
   await expect(card(page).getByRole("alert")).toContainText("Không có mạng hoặc máy chủ không trả lời");
+});
+
+async function publishRestaurant(page: Page) {
+  await page.getByRole("button", { name: "Đăng bài", exact: true }).click();
+  await card(page).getByRole("button", { name: "At the restaurant (3 câu)" }).click();
+  await card(page).getByLabel("Cấp độ").selectOption("beginner");
+  await card(page).getByLabel("Chủ đề").fill("nhà hàng");
+  await card(page).getByLabel("Tên hiển thị").fill("Alice");
+  await card(page).getByLabel("Tôi có quyền chia sẻ nội dung này").check();
+  await card(page).getByRole("button", { name: "Đăng", exact: true }).click();
+}
+
+test("telling the Directory retries until it answers", async ({ page }) => {
+  await fakeOwnWorker(page);
+  const directory = await fakeDirectory(page, { registerFailures: 2 });
+  await seed(page);
+  await openChat(page);
+  await publishRestaurant(page);
+  await expect(card(page)).toContainText("Mọi người sẽ tìm thấy bài trong vài giây", { timeout: 30_000 });
+  expect(directory.registerAttempts).toBe(3);
+  expect(directory.registered).toEqual(["https://me.workers.dev/public/feed"]);
+  expect(await page.evaluate(() => localStorage.getItem("kwankii.directory.pending.v1"))).toBeNull();
+});
+
+test("a Directory report that keeps failing is retried when the app next opens", async ({ page }) => {
+  await fakeOwnWorker(page);
+  const opts = { registerFailures: 99 };
+  const directory = await fakeDirectory(page, opts);
+  await seed(page);
+  await openChat(page);
+  await publishRestaurant(page);
+  await expect(card(page)).toContainText("Chưa báo được Directory; app sẽ tự báo lại khi mở lần tới", { timeout: 30_000 });
+  expect(directory.registerAttempts).toBe(3);
+  expect(await page.evaluate(() => localStorage.getItem("kwankii.directory.pending.v1"))).toContain("me.workers.dev/public/feed");
+
+  opts.registerFailures = 0;
+  const before = directory.registerAttempts;
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  await expect.poll(() => directory.registerAttempts).toBeGreaterThan(before);
+  await expect.poll(async () => page.evaluate(() => localStorage.getItem("kwankii.directory.pending.v1"))).toBeNull();
 });
 
 test("typed commands work inside the community flows, and the place in a publish survives a reload", async ({ page }) => {

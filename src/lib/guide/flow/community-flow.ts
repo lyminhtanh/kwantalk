@@ -66,10 +66,10 @@ const graph = new StateGraph(Graph)
         // The tick is checked here as well as on the card, so the rule holds whatever sends the event.
         if (!event.rights) return { error: "Bạn cần xác nhận mình có quyền chia sẻ nội dung này." };
         const result = await services.publish(s.lessonId, event.meta);
-        return { ...clear, step: "done", message: result.registered ? `Đã đăng “${result.title}”. Mọi người sẽ tìm thấy bài trong vài giây.` : `Đã đăng “${result.title}” lên Worker của bạn. Chưa báo được Directory, nên bài sẽ hiện trong danh sách chậm hơn, tối đa một ngày.` };
+        return { ...clear, step: "done", message: result.registered ? `Đã đăng “${result.title}”. Mọi người sẽ tìm thấy bài trong vài giây.` : `Đã đăng “${result.title}” lên Worker của bạn. Chưa báo được Directory; app sẽ tự báo lại khi mở lần tới, nên bài có thể hiện chậm hơn một lúc.` };
       }
       const result = await services.unpublish(s.lessonId);
-      return { ...clear, step: "done", message: result.registered ? `Đã gỡ “${result.title}”. Bản đã có trên máy người khác vẫn còn.` : `Đã gỡ “${result.title}” khỏi Worker của bạn. Chưa báo được Directory, nên bài có thể còn hiện trong danh sách tối đa một ngày. Bản đã có trên máy người khác vẫn còn.` };
+      return { ...clear, step: "done", message: result.registered ? `Đã gỡ “${result.title}”. Bản đã có trên máy người khác vẫn còn.` : `Đã gỡ “${result.title}” khỏi Worker của bạn. Chưa báo được Directory; app sẽ tự báo lại khi mở lần tới. Bản đã có trên máy người khác vẫn còn.` };
     } catch (error) {
       return { step: "failed", error: describeFailure(error), message: "" };
     }
