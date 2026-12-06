@@ -124,7 +124,7 @@ async function fetchAudio(config: CloudConfig, text: string, speaker: string, si
   }
   if (hasVoiceStorage()) {
     try {
-      const synced = await downloadSyncedVoiceClip(config, key);
+      const synced = await downloadSyncedVoiceClip(key);
       if (synced) return synced;
     } catch (error) {
       console.error("Could not download the synced voice clip", error);

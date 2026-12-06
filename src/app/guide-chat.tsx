@@ -8,10 +8,15 @@ import type { Passage } from "@/lib/guide/passages";
 import { parseCommand } from "@/lib/guide/flow/commands";
 import { COMMUNITY_STORAGE_KEY, loadCommunity, saveCommunity } from "@/lib/guide/flow/community-storage";
 import { type CommunityEvent, type CommunityState, INITIAL_COMMUNITY } from "@/lib/guide/flow/community-types";
-import { matchCommunityIntent, matchVaultIntent, wantsScriptSetup, wantsStepByStepSetup } from "@/lib/guide/flow/intents";
+import { matchCommunityIntent, matchDriveSyncIntent, matchVaultIntent, wantsScriptSetup, wantsStepByStepSetup } from "@/lib/guide/flow/intents";
 import { VAULT_STORAGE_KEY, loadVault, saveVault } from "@/lib/guide/flow/vault-storage";
 import { INITIAL_VAULT, type VaultEvent, type VaultState } from "@/lib/guide/flow/vault-flow";
 import { readVaultPrefs, writeVaultPrefs } from "@/lib/vaults";
+import { DRIVE_STORAGE_KEY, loadDrive, saveDrive } from "@/lib/guide/flow/drive-storage";
+import { INITIAL_DRIVE, type DriveEvent, type DriveState } from "@/lib/guide/flow/drive-flow";
+import { readSyncPreferences, writeSyncPreferences } from "@/lib/sync";
+import { isDriveOriginSupported, isGoogleDriveConfigured, signInWithGoogle, getDriveToken } from "@/lib/drive/auth";
+import { ensureDriveFolders } from "@/lib/drive/drive";
 import { browserCommunityServices, browserSetupServices, readAppKey } from "@/lib/guide/flow/services";
 import { SETUP_STORAGE_KEY, loadSetup, saveSetup } from "@/lib/guide/flow/storage";
 import { INITIAL_SETUP, type SetupEvent, type SetupState, isWorkerAddress } from "@/lib/guide/flow/types";
@@ -20,6 +25,7 @@ import { publishReadiness } from "@/lib/community-api";
 import { readCloudConfig } from "@/lib/speech/cloud";
 import { CommunityCard } from "./guide-community-card";
 import { VaultCard } from "./guide-vault-card";
+import { DriveCard } from "./guide-drive-card";
 import { SetupCard } from "./guide-setup-card";
 import { useLessons } from "./providers";
 
@@ -54,14 +60,16 @@ export function GuideChat() {
   const [needsSetup, setNeedsSetup] = useState(false);
   const [community, setCommunity] = useState<CommunityState>(INITIAL_COMMUNITY);
   const [vault, setVault] = useState<VaultState>(INITIAL_VAULT);
+  const [drive, setDrive] = useState<DriveState>(INITIAL_DRIVE);
   const [canPublish, setCanPublish] = useState(false);
-  const { store, setStore, patchLesson } = useLessons();
+  const { store, setStore, patchLesson, syncNow } = useLessons();
   const nextId = useRef(1);
   const listRef = useRef<HTMLDivElement>(null);
   // The listener below is registered once, so it reads the live state through refs.
   const setupRef = useRef(setup);
   const communityRef = useRef(community);
   const vaultRef = useRef(vault);
+  const driveRef = useRef(drive);
   const busyRef = useRef(false);
   const storeRef = useRef(store);
 
@@ -148,7 +156,54 @@ export function GuideChat() {
     setOpen(true);
     if (setupRef.current.step !== "idle") update(INITIAL_SETUP);
     if (communityRef.current.step !== "idle") updateCommunity(INITIAL_COMMUNITY);
+    if (driveRef.current.step !== "idle") updateDrive(INITIAL_DRIVE);
     void sendVault({ type: "START" });
+  }
+
+  function updateDrive(next: DriveState) {
+    driveRef.current = next;
+    setDrive(next);
+    window.localStorage.setItem(DRIVE_STORAGE_KEY, saveDrive(next));
+  }
+
+  async function sendDrive(event: DriveEvent) {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      const { runDrive } = await import("@/lib/guide/flow/drive-flow");
+      const services = {
+        configured: () => isGoogleDriveConfigured(),
+        originSupported: () => isDriveOriginSupported(),
+        active: () => {
+          const prefs = readSyncPreferences();
+          return { enabled: prefs.backend === "google-drive", email: prefs.driveEmail ?? "" };
+        },
+        signIn: async () => (await signInWithGoogle()).email,
+        enable: async (email: string) => {
+          const token = await getDriveToken();
+          await ensureDriveFolders(token);
+          writeSyncPreferences({ backend: "google-drive", audioEnabled: true, driveEmail: email });
+        },
+        syncNow: async () => { await syncNow(); },
+      };
+      updateDrive(await runDrive(driveRef.current, event, services));
+    } catch (error) {
+      console.error("Drive sync flow failed", error);
+      say({ from: "guide", text: "Có lỗi khi chạy bước này. Bạn thử lại, hoặc gõ “hủy” để dừng." });
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }
+
+  function startDrive(direct: boolean) {
+    setOpen(true);
+    if (setupRef.current.step !== "idle") update(INITIAL_SETUP);
+    if (communityRef.current.step !== "idle") updateCommunity(INITIAL_COMMUNITY);
+    if (vaultRef.current.step !== "idle") updateVault(INITIAL_VAULT);
+    if (driveRef.current.step !== "idle") updateDrive(INITIAL_DRIVE);
+    void sendDrive(direct ? { type: "START_DRIVE" } : { type: "START" });
   }
 
   /** Starts a public lessons flow, first putting away the setup card so only one card is open. */
@@ -156,6 +211,7 @@ export function GuideChat() {
     setOpen(true);
     if (setupRef.current.step !== "idle") update(INITIAL_SETUP);
     if (vaultRef.current.step !== "idle") updateVault(INITIAL_VAULT);
+    if (driveRef.current.step !== "idle") updateDrive(INITIAL_DRIVE);
     void sendCommunity(event);
   }
 
@@ -166,17 +222,18 @@ export function GuideChat() {
     const step = setupRef.current.step;
     const inCommunity = communityRef.current.step !== "idle";
     const inVault = vaultRef.current.step !== "idle";
-    const inFlow = step !== "idle" || inCommunity || inVault;
+    const inDrive = driveRef.current.step !== "idle";
+    const inFlow = step !== "idle" || inCommunity || inVault || inDrive;
 
     const command = inFlow ? parseCommand(text) : null;
     if (command === "help") return say({ from: "user", text }, { from: "guide", text: HELP });
     if (command === "cancel") {
-      say({ from: "user", text }, { from: "guide", text: inCommunity || inVault ? "Đã dừng." : "Đã dừng việc cài Cloudflare." });
-      return void (inVault ? sendVault({ type: "CANCEL" }) : inCommunity ? sendCommunity({ type: "CANCEL" }) : sendSetup({ type: "CANCEL" }));
+      say({ from: "user", text }, { from: "guide", text: inCommunity || inVault || inDrive ? "Đã dừng." : "Đã dừng việc cài Cloudflare." });
+      return void (inVault ? sendVault({ type: "CANCEL" }) : inCommunity ? sendCommunity({ type: "CANCEL" }) : inDrive ? sendDrive({ type: "CANCEL" }) : sendSetup({ type: "CANCEL" }));
     }
     if (command === "back") {
       say({ from: "user", text });
-      return void (inVault ? sendVault({ type: "CANCEL" }) : inCommunity ? sendCommunity({ type: "BACK" }) : sendSetup({ type: "BACK" }));
+      return void (inVault ? sendVault({ type: "CANCEL" }) : inCommunity ? sendCommunity({ type: "BACK" }) : inDrive ? sendDrive({ type: "CANCEL" }) : sendSetup({ type: "BACK" }));
     }
     if ((step === "url" || (step === "failed" && setupRef.current.path !== "script")) && isWorkerAddress(text)) {
       say({ from: "user", text });
@@ -193,6 +250,11 @@ export function GuideChat() {
     if (matchVaultIntent(text)) {
       say({ from: "user", text });
       return startVault();
+    }
+    const driveIntent = matchDriveSyncIntent(text);
+    if (driveIntent) {
+      say({ from: "user", text });
+      return startDrive(driveIntent === "drive");
     }
     const intent = matchCommunityIntent(text);
     if (intent) {
@@ -225,6 +287,7 @@ export function GuideChat() {
     setOpen(true);
     if (communityRef.current.step !== "idle") updateCommunity(INITIAL_COMMUNITY);
     if (vaultRef.current.step !== "idle") updateVault(INITIAL_VAULT);
+    if (driveRef.current.step !== "idle") updateDrive(INITIAL_DRIVE);
     const step = setupRef.current.step;
     if (step === "idle" || step === "done" || step === "failed") void sendSetup({ type: "START" });
   }
@@ -234,6 +297,7 @@ export function GuideChat() {
     setOpen(true);
     if (communityRef.current.step !== "idle") updateCommunity(INITIAL_COMMUNITY);
     if (vaultRef.current.step !== "idle") updateVault(INITIAL_VAULT);
+    if (driveRef.current.step !== "idle") updateDrive(INITIAL_DRIVE);
     const step = setupRef.current.step;
     if (step === "idle" || step === "done" || step === "failed") void sendSetup({ type: "START_SCRIPT" });
   }
@@ -250,6 +314,9 @@ export function GuideChat() {
       const savedVault = loadVault(window.localStorage.getItem(VAULT_STORAGE_KEY));
       vaultRef.current = savedVault.state;
       setVault(savedVault.state);
+      const savedDrive = loadDrive(window.localStorage.getItem(DRIVE_STORAGE_KEY));
+      driveRef.current = savedDrive.state;
+      setDrive(savedDrive.state);
     });
     const onGuide = (event: Event) => {
       const query = (event as CustomEvent<{ query?: string }>).detail?.query;
@@ -277,9 +344,9 @@ export function GuideChat() {
 
   useEffect(() => {
     // A fresh chat starts at the top so the greeting and the actions are seen; once something happens, follow the newest part.
-    const fresh = messages.length === 0 && setup.step === "idle" && community.step === "idle" && vault.step === "idle";
+    const fresh = messages.length === 0 && setup.step === "idle" && community.step === "idle" && vault.step === "idle" && drive.step === "idle";
     listRef.current?.scrollTo({ top: fresh ? 0 : listRef.current.scrollHeight });
-  }, [messages, open, setup, community, vault]);
+  }, [messages, open, setup, community, vault, drive]);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -302,7 +369,7 @@ export function GuideChat() {
           </div>
           <div className="guide-list" ref={listRef}>
             <p className="guide-bubble">{GREETING}</p>
-            {messages.length === 0 && setup.step === "idle" && community.step === "idle" && vault.step === "idle" && (
+            {messages.length === 0 && setup.step === "idle" && community.step === "idle" && vault.step === "idle" && drive.step === "idle" && (
               <>
                 <p className="guide-note">Gửi câu hỏi mẫu:</p>
                 <div className="guide-chips">
@@ -318,6 +385,7 @@ export function GuideChat() {
               {canPublish && <button className="chip action" onClick={() => startCommunity({ type: "START_PUBLISH" })}>Đăng bài</button>}
               {store.lessons.some((lesson) => lesson.published) && <button className="chip action" onClick={() => startCommunity({ type: "START_UNPUBLISH" })}>Gỡ bài đã đăng</button>}
               <button className="chip action" onClick={startVault}>Ngăn bài theo ngôn ngữ</button>
+              <button className="chip action" onClick={() => startDrive(true)}>Đồng bộ Google Drive</button>
             </div>
             <details className="guide-topics">
               <summary>Chủ đề hướng dẫn ({GUIDE_PAGES.length})</summary>
@@ -364,6 +432,11 @@ export function GuideChat() {
             {vault.step !== "idle" && (
               <div className="guide-bubble flow">
                 <VaultCard state={vault} busy={busy} onEvent={(event) => void sendVault(event)} />
+              </div>
+            )}
+            {drive.step !== "idle" && (
+              <div className="guide-bubble flow">
+                <DriveCard state={drive} busy={busy} onEvent={(event) => void sendDrive(event)} />
               </div>
             )}
           </div>

@@ -7,8 +7,7 @@ import { useHoldAwake } from "@/lib/use-hold-awake";
 import { syncMediaSession } from "@/lib/media-session";
 import { deleteAudio } from "@/lib/audio-store";
 import { downloadSyncedRecording, uploadSyncedAudio } from "@/lib/sync-audio";
-import { readCloudConfig } from "@/lib/speech/cloud";
-import { readSyncPreferences, SYNC_PREFS_EVENT, syncLessonStore, SyncSummary } from "@/lib/sync";
+import { readSyncPreferences, SYNC_PREFS_EVENT, syncBackendActive, syncLessonStore, SyncSummary } from "@/lib/sync";
 import { flushDirectoryPending } from "@/lib/community-api";
 import { stopSourceAudio } from "@/lib/source-audio";
 import { ClipMissError, ENGINES, readVoicePrefs, speakWithFallback, voiceKey, VoicePrefs, writeVoicePrefs } from "@/lib/speech";
@@ -281,7 +280,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const setStore = useCallback((updater: (current: LessonStore) => LessonStore) => setStoreState(updater), []);
 
   const syncNow = useCallback(async () => {
-    if (!readSyncPreferences().enabled) {
+    if (!syncBackendActive()) {
       setSyncStatus({ state: "off", message: "" });
       return;
     }
@@ -294,7 +293,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     try {
       const syncInput = storeRef.current;
       const result = await syncLessonStore(syncInput);
-      await uploadSyncedAudio(readCloudConfig(), result.deviceId, new Set(result.store.lessons.map((lesson) => lesson.id)));
+      await uploadSyncedAudio(result.deviceId, new Set(result.store.lessons.map((lesson) => lesson.id)));
       if (storeRef.current !== syncInput) syncQueued.current = true;
       else if (JSON.stringify(syncInput) !== JSON.stringify(result.store)) setStoreState(result.store);
       lastSyncError.current = "";
@@ -325,7 +324,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const refresh = () => {
-      const enabled = readSyncPreferences().enabled;
+      const enabled = syncBackendActive();
       setSyncStatus((current) => enabled
         ? (current.state === "off" ? { state: "idle", message: "Đồng bộ đã bật." } : current)
         : { state: "off", message: "" });
@@ -337,13 +336,13 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   }, [hydrated]);
 
   useEffect(() => {
-    if (!hydrated || syncDisabled || !readSyncPreferences().enabled) return;
+    if (!hydrated || syncDisabled || !syncBackendActive()) return;
     const timer = window.setTimeout(() => void syncNowRef.current(), 20_000);
     return () => window.clearTimeout(timer);
   }, [store, hydrated, syncDisabled]);
 
   useEffect(() => {
-    if (!hydrated || !readSyncPreferences().enabled) return;
+    if (!hydrated || !syncBackendActive()) return;
     const onForeground = () => {
       if (document.visibilityState === "visible") void syncNowRef.current();
     };
@@ -370,8 +369,8 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const downloadRecording = useCallback((lessonId: string) => {
-    if (!readSyncPreferences().enabled || !readSyncPreferences().audioEnabled) return;
-    void downloadSyncedRecording(readCloudConfig(), lessonId).catch((error: unknown) => {
+    if (!syncBackendActive() || !readSyncPreferences().audioEnabled) return;
+    void downloadSyncedRecording(lessonId).catch((error: unknown) => {
       console.error("Could not download synced recording", error);
       const message = error instanceof Error ? error.message : "Lỗi không xác định.";
       if (lastSyncError.current !== message) {
