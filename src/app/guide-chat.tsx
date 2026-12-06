@@ -8,7 +8,7 @@ import type { Passage } from "@/lib/guide/passages";
 import { parseCommand } from "@/lib/guide/flow/commands";
 import { COMMUNITY_STORAGE_KEY, loadCommunity, saveCommunity } from "@/lib/guide/flow/community-storage";
 import { type CommunityEvent, type CommunityState, INITIAL_COMMUNITY } from "@/lib/guide/flow/community-types";
-import { matchCommunityIntent, matchVaultIntent, wantsStepByStepSetup } from "@/lib/guide/flow/intents";
+import { matchCommunityIntent, matchVaultIntent, wantsScriptSetup, wantsStepByStepSetup } from "@/lib/guide/flow/intents";
 import { VAULT_STORAGE_KEY, loadVault, saveVault } from "@/lib/guide/flow/vault-storage";
 import { INITIAL_VAULT, type VaultEvent, type VaultState } from "@/lib/guide/flow/vault-flow";
 import { readVaultPrefs, writeVaultPrefs } from "@/lib/vaults";
@@ -178,9 +178,13 @@ export function GuideChat() {
       say({ from: "user", text });
       return void (inVault ? sendVault({ type: "CANCEL" }) : inCommunity ? sendCommunity({ type: "BACK" }) : sendSetup({ type: "BACK" }));
     }
-    if ((step === "url" || step === "failed") && isWorkerAddress(text)) {
+    if ((step === "url" || (step === "failed" && setupRef.current.path !== "script")) && isWorkerAddress(text)) {
       say({ from: "user", text });
       return void sendSetup({ type: "SET_URL", url: text });
+    }
+    if (wantsScriptSetup(text)) {
+      say({ from: "user", text });
+      return startSetupScript();
     }
     if (wantsStepByStepSetup(text)) {
       say({ from: "user", text });
@@ -223,6 +227,15 @@ export function GuideChat() {
     if (vaultRef.current.step !== "idle") updateVault(INITIAL_VAULT);
     const step = setupRef.current.step;
     if (step === "idle" || step === "done" || step === "failed") void sendSetup({ type: "START" });
+  }
+
+  /** Starts the script path directly, skipping the method choice. */
+  function startSetupScript() {
+    setOpen(true);
+    if (communityRef.current.step !== "idle") updateCommunity(INITIAL_COMMUNITY);
+    if (vaultRef.current.step !== "idle") updateVault(INITIAL_VAULT);
+    const step = setupRef.current.step;
+    if (step === "idle" || step === "done" || step === "failed") void sendSetup({ type: "START_SCRIPT" });
   }
 
   useEffect(() => {

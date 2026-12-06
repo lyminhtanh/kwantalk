@@ -17,44 +17,24 @@ export default function CloudVoiceGuidePage() {
       <div className="section-head"><h2>Chọn máy của bạn</h2></div>
       <ol className="steps">
         <li>
-          <strong>macOS hoặc Linux:</strong> tải script ở mục bên dưới và chạy trong Terminal.
+          <strong>macOS, Linux hoặc Windows qua WSL:</strong> bấm nút dưới đây. Trợ lý trong app dẫn bạn tải script, kiểm tra mã SHA-256, chạy script trong Terminal và dán kết quả về app, mỗi bước một lệnh sẵn để chép.
+          <div className="card-actions"><OpenSetupAssistant label="Cài bằng script cùng trợ lý" query="cài bằng script" /></div>
         </li>
         <li>
-          <strong>Windows:</strong> cài WSL2 trước — mở PowerShell bằng quyền quản trị, gõ <code>wsl --install</code> rồi mở Ubuntu. Sau đó chạy script trong Ubuntu như Linux.
-        </li>
-        <li>
-          <strong>Điện thoại hoặc máy khác:</strong> không cần Terminal. Bấm nút dưới đây, trợ lý trong app sẽ dẫn bạn cài từng bước ngay trên trang Cloudflare bằng trình duyệt.
+          <strong>Điện thoại hoặc máy khác:</strong> không cần Terminal. Trợ lý trong app sẽ dẫn bạn cài từng bước ngay trên trang Cloudflare bằng trình duyệt.
           <div className="card-actions"><OpenSetupAssistant label="Cài từng bước cùng trợ lý" /></div>
           <p className="hint">Đường này chưa thử trên máy thật, nên nếu một nút trên trang Cloudflare khác chữ trong hướng dẫn, cứ làm theo ý của bước rồi quay lại trợ lý để kiểm tra.</p>
         </li>
       </ol>
 
-      <div className="section-head"><h2>Script cho macOS, Linux và Windows qua WSL</h2></div>
-      <ol className="steps">
-        <li>
-          Tải script:{" "}
+      <div className="section-head"><h2>Script</h2></div>
+      <div className="card">
+        <p>
           <a className="btn primary" href="/setup/cloud-voice-macos.sh" download>Tải cloud-voice-macos.sh</a>
-        </li>
-        <li>
-          Kiểm tra file bằng lệnh sau. Kết quả phải trùng mã dưới đây.
-          <p>macOS: <code>shasum -a 256 ~/Downloads/cloud-voice-macos.sh</code></p>
-          <p>Linux / WSL: <code>sha256sum ~/Downloads/cloud-voice-macos.sh</code></p>
-          <p className="hint">SHA-256: <code data-testid="script-sha">{checksums.script}</code></p>
-        </li>
-        <li>Chạy script và làm theo từng bước trên màn hình:
-          <pre><code>bash ~/Downloads/cloud-voice-macos.sh</code></pre>
-        </li>
-        <li>Dán địa chỉ Worker và app key vào Cài đặt → Nâng cao → Cloudflare của bạn, bật “Bật giọng đám mây”, rồi bấm “Thử kết nối”.</li>
-      </ol>
-
-      <div className="section-head"><h2>Script làm gì</h2></div>
-      <ul className="steps">
-        <li>Kiểm tra Node.js. Thiếu thì trên macOS script gợi ý cài Node 22 bằng Homebrew, trên Linux và WSL nó mở trang tải Node.js.</li>
-        <li>Mở trang đăng ký Cloudflare, rồi chạy <code>wrangler login</code> (không cần API token).</li>
-        <li>Tải mã Worker từ <a href="/setup/cloud-voice-worker.js">/setup/cloud-voice-worker.js</a> và kiểm tra SHA-256 <code>{checksums.worker.slice(0, 12)}…</code> trước khi triển khai. Bạn có thể đọc mã trước.</li>
-        <li>Triển khai Worker, tạo app key ngẫu nhiên và lưu làm secret của Worker.</li>
-        <li>Gọi thử một câu và phát âm thanh thử.</li>
-      </ul>
+        </p>
+        <p className="hint">SHA-256: <code data-testid="script-sha">{checksums.script}</code></p>
+        <p>Bạn có thể đọc mã Worker tại <a href="/setup/cloud-voice-worker.js">/setup/cloud-voice-worker.js</a> trước khi chạy. Các bước kiểm tra và chạy script nằm trong trợ lý, để bạn làm tiếp ngay tại đó.</p>
+      </div>
       <p className="limits-note">Gỡ bỏ: <code>cd ~/.kwankii-cloud-voice &amp;&amp; npx wrangler delete kwankii-cloud-voice</code></p>
     </>
   );
