@@ -80,6 +80,7 @@ export function GuideChat() {
   const [scheduleFlow, setScheduleFlow] = useState<ScheduleFlowState>(INITIAL_SCHEDULE_FLOW);
   const [canPublish, setCanPublish] = useState(false);
   const [soundOn, setSoundOn] = useState(true);
+  const [thinking, setThinking] = useState(false);
   const { store, setStore, patchLesson, syncNow } = useLessons();
   const nextId = useRef(1);
   const listRef = useRef<HTMLDivElement>(null);
@@ -92,6 +93,9 @@ export function GuideChat() {
   const busyRef = useRef(false);
   const storeRef = useRef(store);
   const soundRef = useRef(true);
+  const thinkingRef = useRef(false);
+  const lastScrolledRef = useRef(0);
+  const lastFlowRef = useRef("");
   const audioRef = useRef<AudioContext | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -307,10 +311,27 @@ export function GuideChat() {
     void sendCommunity(event);
   }
 
+  /** Every sent question first shows the thinking face for at least THINKING_MIN_MS (ADR 0026), whatever path answers it: guide, flow, or no match. The user's own bubble lands at once; the answer follows. */
   function ask(question: string) {
     const text = question.trim();
-    if (!text) return;
+    if (!text || thinkingRef.current) return;
     setInput("");
+    say({ from: "user", text });
+    thinkingRef.current = true;
+    setThinking(true);
+    void (async () => {
+      await delay(prefersReducedMotion() ? 0 : THINKING_MIN_MS);
+      runAsk(text, true);
+      thinkingRef.current = false;
+      setThinking(false);
+    })();
+  }
+
+  function runAsk(text: string, userAlreadySaid: boolean) {
+    const sayGuide = (message: Omit<Message, "id">) => (userAlreadySaid ? say(message) : say({ from: "user", text }, message));
+    const sayUserOnly = () => {
+      if (!userAlreadySaid) say({ from: "user", text });
+    };
     const step = setupRef.current.step;
     const inCommunity = communityRef.current.step !== "idle";
     const inVault = vaultRef.current.step !== "idle";
@@ -319,43 +340,43 @@ export function GuideChat() {
     const inFlow = step !== "idle" || inCommunity || inVault || inDrive || inScheduleFlow;
 
     const command = inFlow ? parseCommand(text) : null;
-    if (command === "help") return say({ from: "user", text }, { from: "guide", text: HELP });
+    if (command === "help") return sayGuide({ from: "guide", text: HELP });
     if (command === "cancel") {
-      say({ from: "user", text }, { from: "guide", text: inCommunity || inVault || inDrive || inScheduleFlow ? "Đã dừng." : "Đã dừng việc cài Cloudflare." });
+      sayGuide({ from: "guide", text: inCommunity || inVault || inDrive || inScheduleFlow ? "Đã dừng." : "Đã dừng việc cài Cloudflare." });
       return void (inVault ? sendVault({ type: "CANCEL" }) : inCommunity ? sendCommunity({ type: "CANCEL" }) : inDrive ? sendDrive({ type: "CANCEL" }) : inScheduleFlow ? sendScheduleFlow({ type: "CANCEL" }) : sendSetup({ type: "CANCEL" }));
     }
     if (command === "back") {
-      say({ from: "user", text });
+      sayUserOnly();
       return void (inVault ? sendVault({ type: "CANCEL" }) : inCommunity ? sendCommunity({ type: "BACK" }) : inDrive ? sendDrive({ type: "CANCEL" }) : inScheduleFlow ? sendScheduleFlow({ type: "CANCEL" }) : sendSetup({ type: "BACK" }));
     }
     if ((step === "url" || (step === "failed" && setupRef.current.path !== "script")) && isWorkerAddress(text)) {
-      say({ from: "user", text });
+      sayUserOnly();
       return void sendSetup({ type: "SET_URL", url: text });
     }
     if (wantsScriptSetup(text)) {
-      say({ from: "user", text });
+      sayUserOnly();
       return startSetupScript();
     }
     if (wantsStepByStepSetup(text)) {
-      say({ from: "user", text });
+      sayUserOnly();
       return startSetup();
     }
     if (matchVaultIntent(text)) {
-      say({ from: "user", text });
+      sayUserOnly();
       return startVault();
     }
     if (matchScheduleIntent(text)) {
-      say({ from: "user", text });
+      sayUserOnly();
       return startScheduleFlow();
     }
     const driveIntent = matchDriveSyncIntent(text);
     if (driveIntent) {
-      say({ from: "user", text });
+      sayUserOnly();
       return startDrive(driveIntent === "drive");
     }
     const intent = matchCommunityIntent(text);
     if (intent) {
-      say({ from: "user", text });
+      sayUserOnly();
       if (intent === "publish") return startCommunity({ type: "START_PUBLISH" });
       if (intent === "unpublish") return startCommunity({ type: "START_UNPUBLISH" });
       const { q, level } = parseSearchQuery(text);
@@ -368,8 +389,8 @@ export function GuideChat() {
     // The model sees only the passages behind the cards, and only when the learner's Worker has AI turned on (ADR 0017).
     const passages = found.length && aiGuideAvailable() ? answerPassages(text) : [];
     const suggestions = relatedGuide(text, found.map((page) => page.id));
-    const guideId = nextId.current + 1;
-    say({ from: "user", text }, found.length
+    const guideId = nextId.current + (userAlreadySaid ? 0 : 1);
+    sayGuide(found.length
       ? { from: "guide", text: found.length > 1 ? "Mình tìm thấy mấy hướng dẫn này. Bấm một tựa để xem:" : "Mình tìm thấy hướng dẫn này:", pages: found, suggestions, offerSetup: found.some((page) => page.id === "cloud-voice"), ai: passages.length ? { state: "pending" } : undefined }
       : { from: "guide", text: "Mình chưa có hướng dẫn cho câu này. Bạn thử chọn một chủ đề ở trên, hoặc hỏi bằng từ khác.", suggestions });
     if (found.length) playChime();
@@ -480,9 +501,41 @@ export function GuideChat() {
   }, [open]);
 
   useEffect(() => {
-    // A fresh chat starts at the top so the greeting and the actions are seen; once something happens, follow the newest part.
+    if (open) {
+      lastScrolledRef.current = 0;
+      lastFlowRef.current = "";
+    }
+  }, [open]);
+
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list || !open) return;
+    // A fresh chat starts at the top so the greeting and the actions are seen.
     const fresh = messages.length === 0 && setup.step === "idle" && community.step === "idle" && vault.step === "idle" && drive.step === "idle" && scheduleFlow.step === "idle";
-    listRef.current?.scrollTo({ top: fresh ? 0 : listRef.current.scrollHeight, behavior: fresh || prefersReducedMotion() ? "auto" : "smooth" });
+    if (fresh) {
+      lastScrolledRef.current = 0;
+      lastFlowRef.current = "";
+      list.scrollTo({ top: 0, behavior: "auto" });
+      return;
+    }
+    // Land on the TOP of the newest answer, so a long reply reads from its first line. Later updates to that same message (the AI answer appearing word by word) and flow step changes must not yank the scroll away again.
+    const scrollToEl = (el: HTMLElement) => {
+      const top = el.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop - 8;
+      list.scrollTo({ top: Math.max(0, top), behavior: prefersReducedMotion() ? "auto" : "smooth" });
+    };
+    const newest = messages[messages.length - 1];
+    const flowCard = list.querySelector<HTMLElement>(".guide-bubble.flow");
+    if (flowCard && lastFlowRef.current !== "flow") {
+      lastFlowRef.current = "flow";
+      if (newest) lastScrolledRef.current = newest.id;
+      scrollToEl(flowCard);
+      return;
+    }
+    if (!flowCard) lastFlowRef.current = "";
+    if (!newest || newest.id === lastScrolledRef.current) return;
+    lastScrolledRef.current = newest.id;
+    const el = list.querySelector<HTMLElement>(`[data-message-id="${newest.id}"]`);
+    if (el) scrollToEl(el);
   }, [messages, open, setup, community, vault, drive, scheduleFlow]);
 
   // The question box grows with its text, up to the CSS max height.
@@ -503,9 +556,8 @@ export function GuideChat() {
   return (
     <>
       {!open && (
-        <button type="button" className="guide-fab-row" aria-label="Mở trợ lý hướng dẫn" onClick={() => setOpen(true)}>
-          <span className="guide-pill-label">Trợ lý<i className="guide-dot" aria-hidden="true" /></span>
-          <span className="guide-fab" aria-hidden="true">?</span>
+        <button type="button" className="guide-fab" aria-label="Mở trợ lý hướng dẫn" onClick={() => setOpen(true)}>
+          <BrandMark size={38} />
         </button>
       )}
       {open && (
@@ -550,7 +602,7 @@ export function GuideChat() {
               </>
             )}
             {messages.map((message) => (
-              <div key={message.id} className={message.from === "user" ? "guide-bubble me" : "guide-bubble"}>
+              <div key={message.id} data-message-id={message.id} className={message.from === "user" ? "guide-bubble me" : "guide-bubble"}>
                 <p>{message.text}</p>
                 {message.ai?.state === "pending" && (
                   <p className="guide-thinking" role="status">
@@ -602,6 +654,13 @@ export function GuideChat() {
                 )}
               </div>
             ))}
+            {thinking && (
+              <div className="guide-bubble guide-thinking" role="status">
+                <BrandMark size={28} />
+                <span className="guide-dots" aria-hidden="true"><i /><i /><i /></span>
+                <span>Đang nghĩ…</span>
+              </div>
+            )}
             {community.step !== "idle" && (
               <div className="guide-bubble flow">
                 <CommunityCard state={community} busy={busy} lessons={store.lessons} onEvent={(event) => void sendCommunity(event)} onSetup={startSetup} />
