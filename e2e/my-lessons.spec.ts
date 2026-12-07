@@ -495,17 +495,23 @@ test("settings opens the guide with the cloud voice answer", async ({ page }) =>
   await expect(page.getByTestId("guide-cloud-voice")).toBeVisible();
 });
 
-/** Fake tab capture and speech recognition. Recognition "hears" two phrases shortly after start(track). */
-async function stubRecording(page: Page, opts: { recognition?: "available" | "unavailable" | "none" } = {}) {
-  await page.addInitScript((mode) => {
+/** Fake tab capture, microphone, and speech recognition. Recognition "hears" two phrases shortly after start(track). */
+async function stubRecording(page: Page, opts: { recognition?: "available" | "unavailable" | "none"; microphone?: "ok" | "denied" | "none" } = {}) {
+  await page.addInitScript(({ mode, microphone }) => {
     const w = window as unknown as Record<string, unknown>;
-    navigator.mediaDevices.getDisplayMedia = async () => {
+    const fakeStream = async () => {
       const context = new AudioContext();
       const oscillator = context.createOscillator();
       const destination = context.createMediaStreamDestination();
       oscillator.connect(destination);
       oscillator.start();
       return destination.stream;
+    };
+    navigator.mediaDevices.getDisplayMedia = fakeStream;
+    navigator.mediaDevices.getUserMedia = async () => {
+      if (microphone === "denied") throw new DOMException("denied", "NotAllowedError");
+      if (microphone === "none") return new MediaStream();
+      return fakeStream();
     };
     if (mode === "none") return;
     w.__recNetwork = [] as boolean[];
@@ -535,7 +541,7 @@ async function stubRecording(page: Page, opts: { recognition?: "available" | "un
       abort() { this.stop(); }
     }
     Object.defineProperty(window, "SpeechRecognition", { value: FakeRecognition, configurable: true, writable: true });
-  }, opts.recognition ?? "available");
+  }, { mode: opts.recognition ?? "available", microphone: opts.microphone ?? "ok" });
 }
 
 const audioRows = (page: Page) =>
@@ -587,6 +593,40 @@ test("record a tab, review sentences, keep the audio, play it back, and delete i
   await expect(card.getByRole("button", { name: "Nghe bản gốc" })).toHaveCount(0);
   expect(await audioRows(page)).toBe(0);
   await expect(card).toContainText("3 câu");
+});
+
+test("record with the device microphone, review sentences, and keep the audio", async ({ page }) => {
+  await stubBrowser(page);
+  await stubRecording(page);
+  await page.goto("/import");
+  await page.waitForLoadState("networkidle");
+  await openMoreWays(page);
+
+  await page.getByRole("button", { name: "Ghi âm bằng micro" }).click();
+  await expect(page.getByTestId("live-text")).toContainText("Hello there. How are you today?");
+  await page.waitForTimeout(700);
+  await page.getByRole("button", { name: /^Dừng/ }).click();
+
+  await expect(page.getByLabel("Câu cần học")).toHaveValue("Hello there.\nHow are you today?\nI am fine.");
+
+  await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
+  await expect(page.locator("#lesson-title")).toHaveValue(/^Ghi âm micro /);
+  for (const [index, text] of ["Xin chào.", "Bạn khỏe không?", "Tôi khỏe."].entries()) {
+    await page.getByLabel(`Nghĩa tiếng Việt ${index + 1}`).fill(text);
+  }
+  await save(page).click();
+  await expect.poll(() => audioRows(page)).toBe(1);
+});
+
+test("microphone recording explains when the microphone is refused", async ({ page }) => {
+  await stubBrowser(page);
+  await stubRecording(page, { microphone: "denied" });
+  await page.goto("/import");
+  await page.waitForLoadState("networkidle");
+  await openMoreWays(page);
+
+  await page.getByRole("button", { name: "Ghi âm bằng micro" }).click();
+  await expect(page.locator(".error-box")).toContainText("chưa cho phép micro");
 });
 
 test("deleting a lesson also deletes its recording", async ({ page }) => {

@@ -107,7 +107,7 @@ A fixed list of sample questions, each with the passage it should find, used to 
 ## Recordings
 
 **Recording**:
-Audio the learner captured from a browser tab or uploaded, linked to the lesson made from it, and kept on their device. When sync is on, a private copy can also be kept in the learner's own Cloudflare account.
+Audio the learner captured from a browser tab, uploaded, or recorded with the device microphone, linked to the lesson made from it, and kept on their device. When sync is on, a private copy can also be kept in the learner's own Cloudflare account.
 
 **Transcriber**:
 A source of text from speech audio, such as the browser's built-in speech recognition.

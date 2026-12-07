@@ -149,6 +149,10 @@
       "page": "record-audio"
     },
     {
+      "q": "ghi bài bằng micro điện thoại",
+      "page": "record-audio"
+    },
+    {
       "q": "tạo bài từ file mp3",
       "page": "record-audio"
     },
