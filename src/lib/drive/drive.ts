@@ -1,4 +1,4 @@
-import { DriveReloginError } from "./auth.ts";
+import { DriveReloginError, forgetDriveToken } from "./auth.ts";
 
 const API = "https://www.googleapis.com/drive/v3";
 const UPLOAD = "https://www.googleapis.com/upload/drive/v3";
@@ -13,7 +13,10 @@ async function driveFetch(token: string, url: string, init: RequestInit = {}): P
     headers: { Authorization: `Bearer ${token}`, ...init.headers },
     signal: init.signal ?? AbortSignal.timeout(30_000),
   });
-  if (response.status === 401) throw new DriveReloginError();
+  if (response.status === 401) {
+    forgetDriveToken();
+    throw new DriveReloginError();
+  }
   if (!response.ok) throw new Error(`Drive trả lỗi ${response.status}.`);
   return response;
 }

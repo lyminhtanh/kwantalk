@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isDriveOriginSupported, isGoogleDriveConfigured } from "./auth.ts";
+import { isDriveOriginSupported, isGoogleDriveConfigured, parseStoredDriveToken } from "./auth.ts";
 import { parseRecordingFileName, recordingFileName, revisionFileName, revisionKeyFromFileName, voiceFileName } from "./drive.ts";
 
 test("revision file names round-trip the sync key", () => {
@@ -25,4 +25,13 @@ test("only the production domain and local hosts may sign in with Google", () =>
   assert.equal(isDriveOriginSupported("127.0.0.1"), true);
   assert.equal(isDriveOriginSupported("preview-abc.vercel.app"), false);
   assert.equal(isDriveOriginSupported("example.com"), false);
+});
+
+test("stored drive token is reused with no expiry check", () => {
+  const value = JSON.stringify({ token: "tok", expiresAt: 1, email: "a@b.c" });
+  assert.deepEqual(parseStoredDriveToken(value), { token: "tok", expiresAt: 1, email: "a@b.c" });
+  assert.deepEqual(parseStoredDriveToken(JSON.stringify({ token: "tok" })), { token: "tok", expiresAt: 0, email: "" });
+  assert.equal(parseStoredDriveToken(null), null);
+  assert.equal(parseStoredDriveToken("nope"), null);
+  assert.equal(parseStoredDriveToken(JSON.stringify({ expiresAt: 1 })), null);
 });

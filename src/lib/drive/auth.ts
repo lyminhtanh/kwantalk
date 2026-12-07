@@ -33,6 +33,56 @@ let cached: { token: string; expiresAt: number } | null = null;
 let cachedEmail = "";
 let scriptPromise: Promise<GoogleIdentity> | null = null;
 
+const TOKEN_STORAGE_KEY = "kwankii.driveToken.v1";
+const TOKEN_EXPIRY_BUFFER_MS = 60_000;
+
+export type StoredDriveToken = { token: string; expiresAt: number; email: string };
+
+export function parseStoredDriveToken(value: string | null): StoredDriveToken | null {
+  if (!value) return null;
+  try {
+    const parsed = JSON.parse(value) as { token?: unknown; expiresAt?: unknown; email?: unknown };
+    if (typeof parsed.token !== "string" || !parsed.token) return null;
+    return {
+      token: parsed.token,
+      expiresAt: typeof parsed.expiresAt === "number" ? parsed.expiresAt : 0,
+      email: typeof parsed.email === "string" ? parsed.email : "",
+    };
+  } catch {
+    return null;
+  }
+}
+
+function readStoredToken(): StoredDriveToken | null {
+  try {
+    return parseStoredDriveToken(window.localStorage.getItem(TOKEN_STORAGE_KEY));
+  } catch {
+    return null;
+  }
+}
+
+function storeToken(): void {
+  if (!cached) return;
+  try {
+    window.localStorage.setItem(TOKEN_STORAGE_KEY, JSON.stringify({ token: cached.token, expiresAt: cached.expiresAt, email: cachedEmail }));
+  } catch {
+    // Storage can be unavailable (private mode); the memory cache still works.
+  }
+}
+
+function clearStoredToken(): void {
+  try {
+    window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+  } catch {
+    // Ignore unavailable storage.
+  }
+}
+
+export function forgetDriveToken(): void {
+  cached = null;
+  clearStoredToken();
+}
+
 export function googleClientId(): string {
   return process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim() ?? "";
 }
@@ -63,7 +113,13 @@ function loadGis(): Promise<GoogleIdentity> {
 }
 
 async function requestToken(interactive: boolean): Promise<string> {
-  if (cached && cached.expiresAt > Date.now() + 60_000) return cached.token;
+  if (cached && cached.expiresAt > Date.now() + TOKEN_EXPIRY_BUFFER_MS) return cached.token;
+  const stored = readStoredToken();
+  if (stored) {
+    cached = { token: stored.token, expiresAt: stored.expiresAt };
+    if (stored.email) cachedEmail = stored.email;
+    return stored.token;
+  }
   const clientId = googleClientId();
   if (!clientId) throw new Error("Bản này chưa được cấu hình Google Drive.");
   if (!isDriveOriginSupported()) throw new Error("Đăng nhập Google chỉ chạy trên domain chính của KwanTalk.");
@@ -74,13 +130,18 @@ async function requestToken(interactive: boolean): Promise<string> {
       scope: SCOPE,
       callback: (response) => {
         if (response.error || !response.access_token) {
+          clearStoredToken();
           reject(new DriveReloginError());
           return;
         }
         cached = { token: response.access_token, expiresAt: Date.now() + Number(response.expires_in || 3600) * 1000 };
+        storeToken();
         resolve(response.access_token);
       },
-      error_callback: () => reject(new DriveReloginError()),
+      error_callback: () => {
+        clearStoredToken();
+        reject(new DriveReloginError());
+      },
     });
     client.requestAccessToken({ prompt: interactive ? "consent" : "" });
   });
@@ -95,7 +156,10 @@ async function fetchEmail(token: string): Promise<string> {
     });
     if (!response.ok) return "";
     const value = await response.json() as { email?: unknown };
-    if (typeof value.email === "string") cachedEmail = value.email;
+    if (typeof value.email === "string") {
+      cachedEmail = value.email;
+      storeToken();
+    }
   } catch (error) {
     console.error("Could not read the Google account email", error);
   }
@@ -116,9 +180,10 @@ export function cachedDriveEmail(): string {
 }
 
 export async function disconnectGoogle(): Promise<void> {
-  const token = cached?.token;
+  const token = cached?.token ?? readStoredToken()?.token;
   cached = null;
   cachedEmail = "";
+  clearStoredToken();
   scriptPromise = null;
   if (!token) return;
   try {
