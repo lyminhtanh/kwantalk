@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { lessonLangPair, SentencePair, ttsLang, withAttempt, withReviewResult } from "@/lib/lessons";
+import { lessonLangPair, SentencePair, ttsLang, withAttempt, withGrade } from "@/lib/lessons";
 import { listen, Listening } from "@/lib/listen";
 import { reviewQueue, SESSION_SIZE } from "@/lib/review";
 import { Attempt, scoreAttempt } from "@/lib/score";
@@ -54,7 +54,7 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
 
   function finishItem(item: Item, correct: boolean) {
     const now = Date.now();
-    record(item, (pair) => withReviewResult(pair, correct, now));
+    record(item, (pair) => withGrade(pair, correct, now));
     setTally((value) => ({ correct: value.correct + (correct ? 1 : 0), total: value.total + 1 }));
   }
 

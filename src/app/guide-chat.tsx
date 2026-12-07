@@ -8,16 +8,16 @@ import type { Passage } from "@/lib/guide/passages";
 import { parseCommand } from "@/lib/guide/flow/commands";
 import { COMMUNITY_STORAGE_KEY, loadCommunity, saveCommunity } from "@/lib/guide/flow/community-storage";
 import { type CommunityEvent, type CommunityState, INITIAL_COMMUNITY } from "@/lib/guide/flow/community-types";
-import { matchCommunityIntent, matchDiaryIntent, matchDriveSyncIntent, matchVaultIntent, wantsScriptSetup, wantsStepByStepSetup } from "@/lib/guide/flow/intents";
+import { matchCommunityIntent, matchDriveSyncIntent, matchScheduleIntent, matchVaultIntent, wantsScriptSetup, wantsStepByStepSetup } from "@/lib/guide/flow/intents";
 import { VAULT_STORAGE_KEY, loadVault, saveVault } from "@/lib/guide/flow/vault-storage";
 import { INITIAL_VAULT, type VaultEvent, type VaultState } from "@/lib/guide/flow/vault-flow";
 import { readVaultPrefs, writeVaultPrefs } from "@/lib/vaults";
 import { DRIVE_STORAGE_KEY, loadDrive, saveDrive } from "@/lib/guide/flow/drive-storage";
 import { INITIAL_DRIVE, type DriveEvent, type DriveState } from "@/lib/guide/flow/drive-flow";
 import { readSyncPreferences, writeSyncPreferences } from "@/lib/sync";
-import { DIARY_FLOW_STORAGE_KEY, loadDiaryFlow, saveDiaryFlow } from "@/lib/guide/flow/diary-storage";
-import { INITIAL_DIARY_FLOW, type DiaryFlowEvent, type DiaryFlowState } from "@/lib/guide/flow/diary-flow";
-import { readDiaryPrefs, writeDiaryPrefs } from "@/lib/diary";
+import { SCHEDULE_FLOW_STORAGE_KEY, loadScheduleFlow, saveScheduleFlow } from "@/lib/guide/flow/schedule-storage";
+import { INITIAL_SCHEDULE_FLOW, type ScheduleFlowEvent, type ScheduleFlowState } from "@/lib/guide/flow/schedule-flow";
+import { readSchedulePrefs, writeSchedulePrefs } from "@/lib/review-schedule";
 import { isDriveOriginSupported, isGoogleDriveConfigured, signInWithGoogle, getDriveToken } from "@/lib/drive/auth";
 import { ensureDriveFolders } from "@/lib/drive/drive";
 import { browserCommunityServices, browserSetupServices, readAppKey } from "@/lib/guide/flow/services";
@@ -29,7 +29,7 @@ import { readCloudConfig } from "@/lib/speech/cloud";
 import { CommunityCard } from "./guide-community-card";
 import { VaultCard } from "./guide-vault-card";
 import { DriveCard } from "./guide-drive-card";
-import { DiaryCard } from "./guide-diary-card";
+import { ScheduleCard } from "./guide-schedule-card";
 import { SetupCard } from "./guide-setup-card";
 import { useLessons } from "./providers";
 
@@ -65,7 +65,7 @@ export function GuideChat() {
   const [community, setCommunity] = useState<CommunityState>(INITIAL_COMMUNITY);
   const [vault, setVault] = useState<VaultState>(INITIAL_VAULT);
   const [drive, setDrive] = useState<DriveState>(INITIAL_DRIVE);
-  const [diaryFlow, setDiaryFlow] = useState<DiaryFlowState>(INITIAL_DIARY_FLOW);
+  const [scheduleFlow, setScheduleFlow] = useState<ScheduleFlowState>(INITIAL_SCHEDULE_FLOW);
   const [canPublish, setCanPublish] = useState(false);
   const { store, setStore, patchLesson, syncNow } = useLessons();
   const nextId = useRef(1);
@@ -75,7 +75,7 @@ export function GuideChat() {
   const communityRef = useRef(community);
   const vaultRef = useRef(vault);
   const driveRef = useRef(drive);
-  const diaryFlowRef = useRef(diaryFlow);
+  const scheduleFlowRef = useRef(scheduleFlow);
   const busyRef = useRef(false);
   const storeRef = useRef(store);
 
@@ -163,7 +163,7 @@ export function GuideChat() {
     if (setupRef.current.step !== "idle") update(INITIAL_SETUP);
     if (communityRef.current.step !== "idle") updateCommunity(INITIAL_COMMUNITY);
     if (driveRef.current.step !== "idle") updateDrive(INITIAL_DRIVE);
-    if (diaryFlowRef.current.step !== "idle") updateDiaryFlow(INITIAL_DIARY_FLOW);
+    if (scheduleFlowRef.current.step !== "idle") updateScheduleFlow(INITIAL_SCHEDULE_FLOW);
     void sendVault({ type: "START" });
   }
 
@@ -210,26 +210,26 @@ export function GuideChat() {
     if (communityRef.current.step !== "idle") updateCommunity(INITIAL_COMMUNITY);
     if (vaultRef.current.step !== "idle") updateVault(INITIAL_VAULT);
     if (driveRef.current.step !== "idle") updateDrive(INITIAL_DRIVE);
-    if (diaryFlowRef.current.step !== "idle") updateDiaryFlow(INITIAL_DIARY_FLOW);
+    if (scheduleFlowRef.current.step !== "idle") updateScheduleFlow(INITIAL_SCHEDULE_FLOW);
     void sendDrive(direct ? { type: "START_DRIVE" } : { type: "START" });
   }
 
-  function updateDiaryFlow(next: DiaryFlowState) {
-    diaryFlowRef.current = next;
-    setDiaryFlow(next);
-    window.localStorage.setItem(DIARY_FLOW_STORAGE_KEY, saveDiaryFlow(next));
+  function updateScheduleFlow(next: ScheduleFlowState) {
+    scheduleFlowRef.current = next;
+    setScheduleFlow(next);
+    window.localStorage.setItem(SCHEDULE_FLOW_STORAGE_KEY, saveScheduleFlow(next));
   }
 
-  async function sendDiaryFlow(event: DiaryFlowEvent) {
+  async function sendScheduleFlow(event: ScheduleFlowEvent) {
     if (busyRef.current) return;
     busyRef.current = true;
     setBusy(true);
     try {
-      const { runDiaryFlow } = await import("@/lib/guide/flow/diary-flow");
-      const services = { isEnabled: () => readDiaryPrefs().enabled, setEnabled: (on: boolean) => writeDiaryPrefs({ enabled: on }) };
-      updateDiaryFlow(await runDiaryFlow(diaryFlowRef.current, event, services));
+      const { runScheduleFlow } = await import("@/lib/guide/flow/schedule-flow");
+      const services = { isEnabled: () => readSchedulePrefs().enabled, setEnabled: (on: boolean) => writeSchedulePrefs({ enabled: on }) };
+      updateScheduleFlow(await runScheduleFlow(scheduleFlowRef.current, event, services));
     } catch (error) {
-      console.error("Diary flow failed", error);
+      console.error("Schedule flow failed", error);
       say({ from: "guide", text: "Có lỗi khi chạy bước này. Bạn thử lại, hoặc gõ “hủy” để dừng." });
     } finally {
       busyRef.current = false;
@@ -237,14 +237,14 @@ export function GuideChat() {
     }
   }
 
-  function startDiaryFlow() {
+  function startScheduleFlow() {
     setOpen(true);
     if (setupRef.current.step !== "idle") update(INITIAL_SETUP);
     if (communityRef.current.step !== "idle") updateCommunity(INITIAL_COMMUNITY);
     if (vaultRef.current.step !== "idle") updateVault(INITIAL_VAULT);
     if (driveRef.current.step !== "idle") updateDrive(INITIAL_DRIVE);
-    if (diaryFlowRef.current.step !== "idle") updateDiaryFlow(INITIAL_DIARY_FLOW);
-    void sendDiaryFlow({ type: "START" });
+    if (scheduleFlowRef.current.step !== "idle") updateScheduleFlow(INITIAL_SCHEDULE_FLOW);
+    void sendScheduleFlow({ type: "START" });
   }
 
   /** Starts a public lessons flow, first putting away the setup card so only one card is open. */
@@ -253,7 +253,7 @@ export function GuideChat() {
     if (setupRef.current.step !== "idle") update(INITIAL_SETUP);
     if (vaultRef.current.step !== "idle") updateVault(INITIAL_VAULT);
     if (driveRef.current.step !== "idle") updateDrive(INITIAL_DRIVE);
-    if (diaryFlowRef.current.step !== "idle") updateDiaryFlow(INITIAL_DIARY_FLOW);
+    if (scheduleFlowRef.current.step !== "idle") updateScheduleFlow(INITIAL_SCHEDULE_FLOW);
     void sendCommunity(event);
   }
 
@@ -265,18 +265,18 @@ export function GuideChat() {
     const inCommunity = communityRef.current.step !== "idle";
     const inVault = vaultRef.current.step !== "idle";
     const inDrive = driveRef.current.step !== "idle";
-    const inDiaryFlow = diaryFlowRef.current.step !== "idle";
-    const inFlow = step !== "idle" || inCommunity || inVault || inDrive || inDiaryFlow;
+    const inScheduleFlow = scheduleFlowRef.current.step !== "idle";
+    const inFlow = step !== "idle" || inCommunity || inVault || inDrive || inScheduleFlow;
 
     const command = inFlow ? parseCommand(text) : null;
     if (command === "help") return say({ from: "user", text }, { from: "guide", text: HELP });
     if (command === "cancel") {
-      say({ from: "user", text }, { from: "guide", text: inCommunity || inVault || inDrive || inDiaryFlow ? "Đã dừng." : "Đã dừng việc cài Cloudflare." });
-      return void (inVault ? sendVault({ type: "CANCEL" }) : inCommunity ? sendCommunity({ type: "CANCEL" }) : inDrive ? sendDrive({ type: "CANCEL" }) : inDiaryFlow ? sendDiaryFlow({ type: "CANCEL" }) : sendSetup({ type: "CANCEL" }));
+      say({ from: "user", text }, { from: "guide", text: inCommunity || inVault || inDrive || inScheduleFlow ? "Đã dừng." : "Đã dừng việc cài Cloudflare." });
+      return void (inVault ? sendVault({ type: "CANCEL" }) : inCommunity ? sendCommunity({ type: "CANCEL" }) : inDrive ? sendDrive({ type: "CANCEL" }) : inScheduleFlow ? sendScheduleFlow({ type: "CANCEL" }) : sendSetup({ type: "CANCEL" }));
     }
     if (command === "back") {
       say({ from: "user", text });
-      return void (inVault ? sendVault({ type: "CANCEL" }) : inCommunity ? sendCommunity({ type: "BACK" }) : inDrive ? sendDrive({ type: "CANCEL" }) : inDiaryFlow ? sendDiaryFlow({ type: "CANCEL" }) : sendSetup({ type: "BACK" }));
+      return void (inVault ? sendVault({ type: "CANCEL" }) : inCommunity ? sendCommunity({ type: "BACK" }) : inDrive ? sendDrive({ type: "CANCEL" }) : inScheduleFlow ? sendScheduleFlow({ type: "CANCEL" }) : sendSetup({ type: "BACK" }));
     }
     if ((step === "url" || (step === "failed" && setupRef.current.path !== "script")) && isWorkerAddress(text)) {
       say({ from: "user", text });
@@ -294,9 +294,9 @@ export function GuideChat() {
       say({ from: "user", text });
       return startVault();
     }
-    if (matchDiaryIntent(text)) {
+    if (matchScheduleIntent(text)) {
       say({ from: "user", text });
-      return startDiaryFlow();
+      return startScheduleFlow();
     }
     const driveIntent = matchDriveSyncIntent(text);
     if (driveIntent) {
@@ -335,7 +335,7 @@ export function GuideChat() {
     if (communityRef.current.step !== "idle") updateCommunity(INITIAL_COMMUNITY);
     if (vaultRef.current.step !== "idle") updateVault(INITIAL_VAULT);
     if (driveRef.current.step !== "idle") updateDrive(INITIAL_DRIVE);
-    if (diaryFlowRef.current.step !== "idle") updateDiaryFlow(INITIAL_DIARY_FLOW);
+    if (scheduleFlowRef.current.step !== "idle") updateScheduleFlow(INITIAL_SCHEDULE_FLOW);
     const step = setupRef.current.step;
     if (step === "idle" || step === "done" || step === "failed") void sendSetup({ type: "START" });
   }
@@ -346,7 +346,7 @@ export function GuideChat() {
     if (communityRef.current.step !== "idle") updateCommunity(INITIAL_COMMUNITY);
     if (vaultRef.current.step !== "idle") updateVault(INITIAL_VAULT);
     if (driveRef.current.step !== "idle") updateDrive(INITIAL_DRIVE);
-    if (diaryFlowRef.current.step !== "idle") updateDiaryFlow(INITIAL_DIARY_FLOW);
+    if (scheduleFlowRef.current.step !== "idle") updateScheduleFlow(INITIAL_SCHEDULE_FLOW);
     const step = setupRef.current.step;
     if (step === "idle" || step === "done" || step === "failed") void sendSetup({ type: "START_SCRIPT" });
   }
@@ -366,9 +366,9 @@ export function GuideChat() {
       const savedDrive = loadDrive(window.localStorage.getItem(DRIVE_STORAGE_KEY));
       driveRef.current = savedDrive.state;
       setDrive(savedDrive.state);
-      const savedDiaryFlow = loadDiaryFlow(window.localStorage.getItem(DIARY_FLOW_STORAGE_KEY));
-      diaryFlowRef.current = savedDiaryFlow.state;
-      setDiaryFlow(savedDiaryFlow.state);
+      const savedScheduleFlow = loadScheduleFlow(window.localStorage.getItem(SCHEDULE_FLOW_STORAGE_KEY));
+      scheduleFlowRef.current = savedScheduleFlow.state;
+      setScheduleFlow(savedScheduleFlow.state);
     });
     const onGuide = (event: Event) => {
       const query = (event as CustomEvent<{ query?: string }>).detail?.query;
@@ -396,9 +396,9 @@ export function GuideChat() {
 
   useEffect(() => {
     // A fresh chat starts at the top so the greeting and the actions are seen; once something happens, follow the newest part.
-    const fresh = messages.length === 0 && setup.step === "idle" && community.step === "idle" && vault.step === "idle" && drive.step === "idle" && diaryFlow.step === "idle";
+    const fresh = messages.length === 0 && setup.step === "idle" && community.step === "idle" && vault.step === "idle" && drive.step === "idle" && scheduleFlow.step === "idle";
     listRef.current?.scrollTo({ top: fresh ? 0 : listRef.current.scrollHeight });
-  }, [messages, open, setup, community, vault, drive, diaryFlow]);
+  }, [messages, open, setup, community, vault, drive, scheduleFlow]);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -421,7 +421,7 @@ export function GuideChat() {
           </div>
           <div className="guide-list" ref={listRef}>
             <p className="guide-bubble">{GREETING}</p>
-            {messages.length === 0 && setup.step === "idle" && community.step === "idle" && vault.step === "idle" && drive.step === "idle" && diaryFlow.step === "idle" && (
+            {messages.length === 0 && setup.step === "idle" && community.step === "idle" && vault.step === "idle" && drive.step === "idle" && scheduleFlow.step === "idle" && (
               <>
                 <p className="guide-note">Gửi câu hỏi mẫu:</p>
                 <div className="guide-chips">
@@ -438,7 +438,7 @@ export function GuideChat() {
               {store.lessons.some((lesson) => lesson.published) && <button className="chip action" onClick={() => startCommunity({ type: "START_UNPUBLISH" })}>Gỡ bài đã đăng</button>}
               <button className="chip action" onClick={startVault}>Ngăn bài theo ngôn ngữ</button>
               <button className="chip action" onClick={() => startDrive(true)}>Đồng bộ Google Drive</button>
-              <button className="chip action" onClick={startDiaryFlow}>Nhật ký học tập</button>
+              <button className="chip action" onClick={startScheduleFlow}>Lịch ôn</button>
             </div>
             <details className="guide-topics">
               <summary>Chủ đề hướng dẫn ({GUIDE_PAGES.length})</summary>
@@ -492,9 +492,9 @@ export function GuideChat() {
                 <DriveCard state={drive} busy={busy} onEvent={(event) => void sendDrive(event)} />
               </div>
             )}
-            {diaryFlow.step !== "idle" && (
+            {scheduleFlow.step !== "idle" && (
               <div className="guide-bubble flow">
-                <DiaryCard state={diaryFlow} busy={busy} onEvent={(event) => void sendDiaryFlow(event)} />
+                <ScheduleCard state={scheduleFlow} busy={busy} onEvent={(event) => void sendScheduleFlow(event)} />
               </div>
             )}
           </div>

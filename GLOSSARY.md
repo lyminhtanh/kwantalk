@@ -47,9 +47,9 @@ _Avoid_: Bài nghe thử
 One full pass through a single Câu, from listening to Tự đánh giá. It runs in one of two orders: Vietnamese first (the default) or English first.
 _Avoid_: Practice session (a multi-sentence review run)
 
-**Nhật ký**:
-The learning diary: a dated record of practice over time, past events and upcoming review appointments on one timeline. Shown only when the learner turns it on through the assistant.
-_Avoid_: Dòng thời gian, Timeline (as the Vietnamese tab name)
+**Lịch ôn**:
+The per-Câu review appointments derived from Tự đánh giá history: each Ổn moves the next review one interval further (10 minutes, 1 hour, 5 hours, 1 day, 5 days, 25 days), each Chưa ổn brings it back to 10 minutes. Shown only when the learner turns it on through the assistant.
+_Avoid_: Nhật ký (the reverted diary design)
 
 **Nghe lại từ đầu**:
 Playing a whole Bài again, once, from its first Câu.

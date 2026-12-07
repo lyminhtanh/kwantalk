@@ -1,7 +1,0 @@
-# Learning diary with an append-only event log
-
-Kwankii gains an optional Nhật ký (Diary) tab, shown only when the learner turns it on through the assistant, like vaults and Drive sync. The diary draws one timeline: past learning events to the left of today, projected review appointments to the right, zooming year → month → day → hour. Overdue sentences surface on today rather than on their original due date.
-
-Existing data was not enough for an honest past: speaking attempts already carried append-only timestamps, but self-grades and lesson completions stored only current flags. The diary therefore adds an append-only event log from now on — one event per self-grade (Ổn, Chưa ổn, or skipped after the grading window times out), per lesson completion, kept on the Câu and Bài and synced through the active backend's existing per-field progress merge (ADR 0018/0023), retained at least ten years. Older grades simply have no true timestamp and are not drawn; the page says so instead of reconstructing dates from sync times.
-
-Future appointments are projections, not stored promises: the current Leitner schedule (1, 3, 7, 14 days, capped) is simulated forward up to ten years assuming each review is answered correctly at its due date. Changing the interval algorithm itself is a separate decision. Reminders are in-app for now (overdue counts on the diary itself); system notifications would need a delivery channel this app deliberately does not operate.

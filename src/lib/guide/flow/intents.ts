@@ -12,12 +12,10 @@ export function matchCommunityIntent(text: string): CommunityIntent | null {
   return null;
 }
 
-/** True for a message about the learning diary, such as "nhật ký", "diary" or "dòng thời gian". */
-export function matchDiaryIntent(text: string): boolean {
+/** True for a message about the review schedule, such as "lịch ôn" or "schedule". */
+export function matchScheduleIntent(text: string): boolean {
   const words = new Set(tokenize(text));
-  return words.has("diary") || words.has("timeline")
-    || (words.has("nhat") && words.has("ky"))
-    || (words.has("dong") && words.has("thoi") && words.has("gian"));
+  return words.has("schedule") || (words.has("lich") && words.has("on"));
 }
 
 export type DriveSyncIntent = "drive" | "generic";

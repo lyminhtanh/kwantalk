@@ -4,8 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { deleteAudio, getAudio } from "@/lib/audio-store";
 import { prefetchSentences, readCloudConfig } from "@/lib/speech";
 import { playSourceAudio, stopSourceAudio } from "@/lib/source-audio";
-import { langLabel, lessonLangPair, pairKey, withDiaryEvent, type LangPair, type Lesson } from "@/lib/lessons";
-import { withDifficult } from "@/lib/review";
+import { langLabel, lessonLangPair, pairKey, withGrade, type LangPair, type Lesson } from "@/lib/lessons";
 import { t, tx } from "@/lib/i18n";
 import { readVaultPrefs, readVaultSelected, vaultPairsOf, VAULTS_EVENT, writeVaultSelected } from "@/lib/vaults";
 import { useLessons } from "../providers";
@@ -297,7 +296,7 @@ export default function LibraryPage() {
               <div className="hard-item" key={pair.id}>
                 <button type="button" className="btn" aria-label={tx(uiLang, "library.practiceSentence", { text: pair.english })} onClick={() => playOne(lesson, pairIndex)}>▶</button>
                 <div style={{ flex: 1 }}><strong>{pair.english}</strong><p>{pair.vietnamese.trim() || t(uiLang, "library.noTranslation")}</p><small>{lesson.title}</small></div>
-                <button type="button" className="btn" onClick={() => patchLesson(lesson.id, (item) => ({ ...item, pairs: item.pairs.map((value) => (value.id === pair.id ? withDiaryEvent(withDifficult(value, false), "ok", new Date().toISOString()) : value)) }))}>{t(uiLang, "library.pairOk")}</button>
+                <button type="button" className="btn" onClick={() => patchLesson(lesson.id, (item) => ({ ...item, pairs: item.pairs.map((value) => (value.id === pair.id ? withGrade(value, true, Date.now()) : value)) }))}>{t(uiLang, "library.pairOk")}</button>
               </div>
             );
           })}

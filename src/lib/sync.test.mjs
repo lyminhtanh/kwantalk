@@ -113,7 +113,7 @@ test("a later attempt tombstone clears an edited sentence's earlier attempts and
   assert.deepEqual(result.attempts, []);
 });
 
-test("sync merges diary events and lesson completions from both devices", () => {
+test("sync merges grade history events from both devices", () => {
   const progress = (deviceId, changedAt, revisionId, fields) => ({
     formatVersion: 1,
     deviceId,
@@ -126,13 +126,12 @@ test("sync merges diary events and lesson completions from both devices", () => 
   const field = (deviceId, changedAt, revisionId, value) => ({ deviceId, changedAt, revisionId, value });
   const merged = mergeLessonRevisions({ version: 1, lessons: [lesson("lesson", "Study")] }, [
     progress("phone", "2026-12-01T00:00:00.000Z", "a", {
-      "pair:lesson-pair:diary:phone-1": field("phone", "2026-12-01T00:00:00.000Z", "a", { id: "phone-1", at: "2026-12-01T08:00:00.000Z", kind: "ok" }),
-      "lesson:completed:phone-c1": field("phone", "2026-12-01T00:00:00.000Z", "b", { id: "phone-c1", at: "2026-12-01T09:00:00.000Z" }),
+      "pair:lesson-pair:grade:phone-1": field("phone", "2026-12-01T00:00:00.000Z", "a", { id: "phone-1", at: "2026-12-01T08:00:00.000Z", ok: true }),
     }),
     progress("tablet", "2026-12-02T00:00:00.000Z", "c", {
-      "pair:lesson-pair:diary:tablet-1": field("tablet", "2026-12-02T00:00:00.000Z", "c", { id: "tablet-1", at: "2026-12-02T08:00:00.000Z", kind: "not-ok" }),
+      "pair:lesson-pair:grade:tablet-1": field("tablet", "2026-12-02T00:00:00.000Z", "c", { id: "tablet-1", at: "2026-12-02T08:00:00.000Z", ok: false }),
     }),
   ], Date.parse("2026-12-03T00:00:00.000Z")).lessons[0];
-  assert.deepEqual(merged.pairs[0].diary?.map((event) => event.id), ["phone-1", "tablet-1"]);
-  assert.deepEqual(merged.completions?.map((event) => event.id), ["phone-c1"]);
+  assert.deepEqual(merged.pairs[0].grades?.map((grade) => grade.id), ["phone-1", "tablet-1"]);
+  assert.deepEqual(merged.pairs[0].grades?.map((grade) => grade.ok), [true, false]);
 });
