@@ -1,4 +1,4 @@
--- Kwankii Directory (ADR 0014). Standard SQLite, applied to D1 with `wrangler d1 execute --file`.
+-- KwanTalk Directory (ADR 0014). Standard SQLite, applied to D1 with `wrangler d1 execute --file`.
 -- It stores pointers to lessons (title, topic, level, dates), never lesson text.
 
 CREATE TABLE IF NOT EXISTS feeds (

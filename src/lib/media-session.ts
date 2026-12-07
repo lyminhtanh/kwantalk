@@ -63,7 +63,7 @@ export function syncMediaSession(state: MediaState) {
   session.metadata = new MediaMetadata({
     title: state.title,
     artist: state.detail ?? "",
-    album: "Kwankii",
+    album: "KwanTalk",
     artwork: [
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
       { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },

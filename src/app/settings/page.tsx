@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { ChangeEvent, useEffect, useRef, useState } from "react";
 import { renderSVG } from "uqr";
 import { FeedSource, readFeedLink, readSources, sourceIdFor, writeSources } from "@/lib/feeds";
@@ -20,6 +21,7 @@ import { disconnectGoogle, signInWithGoogle } from "@/lib/drive/auth";
 const OPTIONS: { value: ThemePref; labelKey: TKey }[] = [
   { value: "light", labelKey: "theme.light" },
   { value: "dark", labelKey: "theme.dark" },
+  { value: "contrast", labelKey: "theme.contrast" },
   { value: "system", labelKey: "theme.system" },
 ];
 
@@ -765,6 +767,13 @@ export default function SettingsPage() {
             <span className="row-desc">{t(uiLang, "settings.installHint")}</span>
           </div>
           <button type="button" className="btn" onClick={() => setPwaOpen(true)}>{t(uiLang, "settings.pwaGuide")}</button>
+        </div>
+        <div className="setting-row">
+          <div className="label-group">
+            <span className="row-title">{t(uiLang, "about.title")}</span>
+            <span className="row-desc">{t(uiLang, "about.settingsDesc")}</span>
+          </div>
+          <Link className="btn" href="/about">{t(uiLang, "about.open")}</Link>
         </div>
       </div>
       {pwaOpen && (

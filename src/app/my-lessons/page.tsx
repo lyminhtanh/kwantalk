@@ -8,6 +8,7 @@ import { playSourceAudio, stopSourceAudio } from "@/lib/source-audio";
 import { langLabel, lessonLangPair, pairKey, withGrade, type LangPair, type Lesson } from "@/lib/lessons";
 import { t, tx } from "@/lib/i18n";
 import { readVaultPrefs, readVaultSelected, vaultPairsOf, VAULTS_EVENT, writeVaultSelected } from "@/lib/vaults";
+import { BrandMark } from "../brand-mark";
 import { useLessons } from "../providers";
 
 function IconMic() {
@@ -428,7 +429,7 @@ export default function LibraryPage() {
 
       <section className="lib-list">
         {store.lessons.length === 0
-          ? <div className="card lib-card lib-empty"><p>{t(uiLang, "library.empty")}</p></div>
+          ? <div className="card lib-card lib-empty"><BrandMark size={56} /><p>{t(uiLang, "library.empty")}</p></div>
           : visible.length === 0
             ? (
               <div className="card lib-card lib-empty">

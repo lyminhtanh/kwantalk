@@ -33,7 +33,7 @@ export const INITIAL_DRIVE: DriveState = { v: 1, step: "idle", enabled: false, e
 
 async function connect(state: DriveState, services: DriveServices): Promise<DriveState> {
   if (!services.configured()) return { ...state, step: "failed", error: "Bản này chưa được cấu hình Google Drive." };
-  if (!services.originSupported()) return { ...state, step: "failed", error: "Đăng nhập Google chỉ chạy trên domain chính của Kwankii." };
+  if (!services.originSupported()) return { ...state, step: "failed", error: "Đăng nhập Google chỉ chạy trên domain chính của KwanTalk." };
   const working: DriveState = { ...state, step: "working", error: "" };
   try {
     const email = await services.signIn();

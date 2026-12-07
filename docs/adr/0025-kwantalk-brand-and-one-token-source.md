@@ -1,0 +1,9 @@
+# Rename the app KwanTalk and drive branding from one token source
+
+The app formerly presented as Kwankii is renamed **KwanTalk** (a blend of kawaii and talk) on every living user-facing surface: page metadata, the PWA manifest and icons, the in-app guide and its source pages, the assistant's Worker prompt, setup scripts, and the new `/about` page. Historical records — earlier ADRs and research notes — keep the old name, because they record what was decided at the time. Internal identifiers deliberately do not follow the rename: `localStorage` keys (`kwankii.*`), the package name, the deployment domain and the Workers' default origin stay as they are, because changing them would orphan existing learners' data and already-installed Workers. The Google Drive sync folder keeps its established name for the same reason; only texts that merely mention the app by name changed. Brand values — name, tagline, palettes for light, dark and a new high-contrast theme, mascot colours and radii — live in one place, `src/lib/brand.ts`; `scripts/sync-brand.mjs` renders them into the CSS custom properties the app already uses, and the worker test suite fails when the generated file drifts. A future rebrand edits that one file and regenerates. The little unicorn from the brand mockup is the logo (SVG plus regenerated PWA icons) and appears only on the about page, the icons and empty states, never inside practice content.
+
+## Consequences
+
+- Existing learners keep their lessons, theme choice and Worker setup untouched; installed Workers are told through the usual version bump to rerun setup for the renamed prompt and feed title.
+- The lexicon's living definitions now say KwanTalk; stored `kwankii.*` keys remain invisible implementation detail, not a second brand.
+- Theming gains a third selectable theme, `contrast`, alongside light, dark and system; `system` still resolves only to light or dark.

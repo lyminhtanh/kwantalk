@@ -99,7 +99,7 @@ test("the Cloudflare flow makes a key on this device, checks the Worker and save
   await expect(card(page)).toHaveAttribute("data-step", "cloudflare");
   await press(page, "Sao chép mã Worker");
   await expect(card(page).getByText(/đã kiểm tra SHA-256/)).toBeVisible();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("const VERSION = 5;");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("const VERSION = 6;");
   await press(page, "Đã deploy, tiếp tục");
 
   await expect(card(page)).toHaveAttribute("data-step", "secret");

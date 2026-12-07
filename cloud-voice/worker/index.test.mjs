@@ -239,7 +239,7 @@ test("the default app address works without any setting, other sites are refused
 
 test("health reports the version and only the features whose bindings exist", async () => {
   const plain = await (await call("/health")).json();
-  assert.equal(plain.version, 5);
+  assert.equal(plain.version, 6);
   assert.deepEqual(plain.features, ["tts", "ai-review", "ai-guide", "ai-refine"]);
   assert.deepEqual((await (await call("/health", {}, withKv())).json()).features, ["tts", "ai-review", "ai-guide", "ai-refine", "public", "sync"]);
   const kvOnly = { APP_KEY: base.APP_KEY, ALLOWED_ORIGINS: base.ALLOWED_ORIGINS, LESSONS: fakeKv() };

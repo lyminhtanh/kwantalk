@@ -1,9 +1,9 @@
-// Kwankii offline support.
+// KwanTalk offline support.
 // Pages and the files they need are kept as one consistent set: whenever the app is online, the shell is
 // refreshed in the background (each page's HTML plus every /_next/static file it references), and files no
 // page needs any more are removed. So after a deploy the offline copy never mixes HTML with missing JS.
-const CACHE_NAME = "kwankii-shell-v3";
-const PAGES = ["/", "/import", "/my-lessons", "/settings", "/cloud-voice"];
+const CACHE_NAME = "kwantalk-shell-v1";
+const PAGES = ["/", "/import", "/my-lessons", "/settings", "/cloud-voice", "/about"];
 const EXTRA = ["/offline.html", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/icon.svg"];
 const REFRESH_EVERY_MS = 5 * 60 * 1000;
 let lastRefresh = 0;

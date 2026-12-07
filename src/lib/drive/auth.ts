@@ -65,7 +65,7 @@ async function requestToken(interactive: boolean): Promise<string> {
   if (cached && cached.expiresAt > Date.now() + 60_000) return cached.token;
   const clientId = googleClientId();
   if (!clientId) throw new Error("Bản này chưa được cấu hình Google Drive.");
-  if (!isDriveOriginSupported()) throw new Error("Đăng nhập Google chỉ chạy trên domain chính của Kwankii.");
+  if (!isDriveOriginSupported()) throw new Error("Đăng nhập Google chỉ chạy trên domain chính của KwanTalk.");
   const google = await loadGis();
   return new Promise<string>((resolve, reject) => {
     const client = google.accounts.oauth2.initTokenClient({

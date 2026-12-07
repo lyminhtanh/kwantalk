@@ -1,5 +1,5 @@
 # ──────────────────────────────────────────────────────────────────────────
-# STAGES: Kwankii cloud voice on the learner's own Cloudflare account.
+# STAGES: KwanTalk cloud voice on the learner's own Cloudflare account.
 # Keep every stage inside run_wizard and the last line as is: bash then parses
 # the whole file before the first prompt, so an edit mid-run can't break it.
 # ──────────────────────────────────────────────────────────────────────────
@@ -34,7 +34,7 @@ run_wizard() {
 
 TOTAL_STAGES=7
 
-banner "Kwankii: free English cloud voice (Cloudflare)"
+banner "KwanTalk: free English cloud voice (Cloudflare)"
 
 stage "Check your Mac"
 say "This sets up a small Cloudflare Worker in YOUR free Cloudflare account."
@@ -211,7 +211,7 @@ esac
 TEST_MP3="$WORK_DIR/test.mp3"
 TTS="000"
 for attempt in 1 2 3 4 5; do
-  TTS=$(probe "$WORKER_URL/tts" "$TEST_MP3" -X POST -H "Origin: $APP_ORIGIN" -H "Authorization: Bearer $APP_KEY" -H "Content-Type: application/json" -d '{"text":"Hello, your Kwankii cloud voice is working."}')
+  TTS=$(probe "$WORKER_URL/tts" "$TEST_MP3" -X POST -H "Origin: $APP_ORIGIN" -H "Authorization: Bearer $APP_KEY" -H "Content-Type: application/json" -d '{"text":"Hello, your KwanTalk cloud voice is working."}')
   [[ "$TTS" == "200" || "$TTS" == "429" ]] && break
   say "The voice is not ready yet (answer $TTS). Waiting 5 seconds... ($attempt/5)"
   sleep 5

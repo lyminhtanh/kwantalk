@@ -1,5 +1,5 @@
 # ──────────────────────────────────────────────────────────────────────────
-# STAGES: deploy the Kwankii feed Worker (ADR 0012) and connect JP Tutor v3 to it.
+# STAGES: deploy the KwanTalk feed Worker (ADR 0012) and connect JP Tutor v3 to it.
 # Keep every stage inside run_wizard and the last line as is.
 # ──────────────────────────────────────────────────────────────────────────
 
@@ -28,11 +28,11 @@ run_wizard() {
 
 TOTAL_STAGES=7
 
-banner "Kwankii feed: send JP Tutor lessons to Cloudflare"
+banner "KwanTalk feed: send JP Tutor lessons to Cloudflare"
 
 stage "Check this computer"
 say "This creates a small Cloudflare Worker with a KV store in YOUR Cloudflare account."
-say "JP Tutor v3 sends each finished English lesson to it, and the Kwankii app reads them."
+say "JP Tutor v3 sends each finished English lesson to it, and the KwanTalk app reads them."
 say "Nothing connects into your home lab."
 for tool in curl shasum openssl; do
   command -v "$tool" >/dev/null 2>&1 || { warn "$tool is missing"; exit 1; }

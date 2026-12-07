@@ -1,4 +1,4 @@
-# Kwankii Directory
+# KwanTalk Directory
 
 A Cloudflare Worker with a D1 database that lists public lessons (title, topic, level, link) published by other learners' Workers. It holds no lesson text. Design: `docs/adr/0014-public-lessons-discovered-through-a-directory.md`.
 

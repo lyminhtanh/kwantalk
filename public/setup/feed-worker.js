@@ -1,5 +1,5 @@
-// Kwankii lesson feed: a tiny Cloudflare Worker with a KV store (ADR 0012).
-// The home lab publishes finished lessons to it with a write key, and the Kwankii app reads one learner's
+// KwanTalk lesson feed: a tiny Cloudflare Worker with a KV store (ADR 0012).
+// The home lab publishes finished lessons to it with a write key, and the KwanTalk app reads one learner's
 // lessons as a JSON Feed 1.1 with that learner's feed token.
 //
 // Bindings and vars: FEED (KV namespace), PUBLISH_KEY (secret), ALLOWED_ORIGINS (comma separated).

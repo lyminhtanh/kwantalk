@@ -27,7 +27,7 @@ A Câu the learner has self-graded as chưa ổn.
 _Avoid_: Starred sentence, manually marked sentence
 
 **Thêm bài**:
-The learner bringing their own English content into Kwankii.
+The learner bringing their own English content into KwanTalk.
 _Avoid_: Nhập bài
 
 **Thư viện**:

@@ -1,7 +1,7 @@
 import checksums from "@/lib/cloud-voice-checksums.json";
 import { OpenSetupAssistant } from "./assistant-button";
 
-export const metadata = { title: "Cài giọng đám mây · Kwankii" };
+export const metadata = { title: "Cài giọng đám mây · KwanTalk" };
 
 export default function CloudVoiceGuidePage() {
   return (
@@ -11,7 +11,7 @@ export default function CloudVoiceGuidePage() {
 
       <div className="card">
         <h3>Trước khi cài</h3>
-        <p>Script gửi các câu tiếng Anh bạn học tới Worker trong tài khoản Cloudflare của bạn. Không có máy chủ nào của Kwankii nằm giữa. Gói miễn phí của Cloudflare cho khoảng 7.000 ký tự mỗi ngày. Đừng bật gói Workers Paid nếu muốn giữ miễn phí.</p>
+        <p>Script gửi các câu tiếng Anh bạn học tới Worker trong tài khoản Cloudflare của bạn. Không có máy chủ nào của KwanTalk nằm giữa. Gói miễn phí của Cloudflare cho khoảng 7.000 ký tự mỗi ngày. Đừng bật gói Workers Paid nếu muốn giữ miễn phí.</p>
       </div>
 
       <div className="section-head"><h2>Chọn máy của bạn</h2></div>
