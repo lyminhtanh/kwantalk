@@ -95,7 +95,7 @@ function PlayerStage() {
   } else if (isPlaying && playPhase === "speak") {
     body = (
       <>
-        <svg key={`${lesson.id}-${index}`} className="ring" viewBox="0 0 120 120" aria-hidden="true">
+        <svg key={`${lesson.id}-${index}`} className="countdown-ring" viewBox="0 0 120 120" aria-hidden="true">
           <circle className="trk" cx="60" cy="60" r="52" />
           <circle className="prg" cx="60" cy="60" r="52" style={{ animationDuration: `${pauseMsCurrent}ms` }} />
         </svg>
@@ -122,7 +122,7 @@ function PlayerStage() {
         <SpeakingFeedback lessonId={lesson.id} index={index} />
         {isPlaying && playPhase === "reveal" ? (
           <>
-            <svg key={`${lesson.id}-${index}-${gradeCycle}`} className="ring grade-ring" viewBox="0 0 120 120" role="img" aria-label={gradeHeld ? t(uiLang, "player.gradeHeld") : t(uiLang, "player.gradeCounting")}>
+            <svg key={`${lesson.id}-${index}-${gradeCycle}`} className="countdown-ring grade-ring" viewBox="0 0 120 120" role="img" aria-label={gradeHeld ? t(uiLang, "player.gradeHeld") : t(uiLang, "player.gradeCounting")}>
               <circle className="trk" cx="60" cy="60" r="52" />
               <circle className="prg" cx="60" cy="60" r="52" style={{ animationDuration: `${GRADE_WINDOW_MS}ms`, animationPlayState: gradeHeld ? "paused" : "running" }} />
             </svg>
