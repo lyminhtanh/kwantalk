@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { answerPageIds, buildPassages, searchPassages } from "./passages.ts";
+import { answerPageIds, buildPassages, pageIdByTitle, relatedPageIds, searchPassages } from "./passages.ts";
 
 const pages = JSON.parse(readFileSync(new URL("./pages.json", import.meta.url), "utf8"));
 const evalSet = JSON.parse(readFileSync(new URL("./retrieval.eval.json", import.meta.url), "utf8"));
@@ -37,6 +37,25 @@ test("the answer pages name the right page first for at least 80% of the sample 
   }
   const rate = first / evalSet.answerable.length;
   assert.ok(rate >= 0.8, `first-page rate ${(rate * 100).toFixed(0)}%\n${misses.join("\n")}`);
+});
+
+test("related pages are weaker matches that skip the pages already shown", () => {
+  for (const { q } of evalSet.answerable) {
+    const shown = answerPageIds(q, passages, 4);
+    const related = relatedPageIds(q, passages, shown);
+    assert.ok(related.length <= 3, `${q}: more than 3 related pages`);
+    assert.ok(related.every((id) => !shown.includes(id)), `${q}: related repeats a shown page`);
+    assert.ok(new Set(related).size === related.length, `${q}: related has a duplicate`);
+  }
+  assert.deepEqual(relatedPageIds("xyzzy plugh", passages), []);
+});
+
+test("a page is found by its exact title, case aside, and by nothing else", () => {
+  const page = pages[0];
+  assert.equal(pageIdByTitle(pages, page.title), page.id);
+  assert.equal(pageIdByTitle(pages, ` ${page.title.toUpperCase()} `), page.id);
+  assert.equal(pageIdByTitle(pages, page.title.slice(0, -1)), null);
+  assert.equal(pageIdByTitle(pages, "no such page"), null);
 });
 
 test("questions with no answer get no page", () => {

@@ -1,0 +1,11 @@
+# Guide chat shows match titles first and reveals checked AI answers word by word
+
+When a learner's question matches several guide pages, the assistant now shows the titles only (at most four, at the existing match bar) instead of several full pages stacked in the conversation. Tapping a title sends that exact title as the next question, and an exact-title question opens that one page in full, body and actions included; tapping a topic chip or a follow-up suggestion chip does the same. Pages that match only weakly — real overlap with the question, but below the answer bar — appear as at most three follow-up chips under the answer, excluding every page already shown. The greeting's sample questions, action chips and topic list now appear only before the first exchange, where follow-up chips take over the suggesting role.
+
+While the learner's Worker writes its short grounded summary (ADR 0017), the chat shows the unicorn with bouncing dots for at least 700 ms, however fast the Worker answers; a validated answer then appears word by word, because showing it whole reads as a jump and streaming the model's raw reply would display text that has not passed the grounding check yet. Learners who ask the browser to reduce motion get the checked answer all at once, with no thinking delay. If the summary fails for any reason — quota, network, an ungrounded or oversized reply — the bubble says so in one small line with a retry button, instead of silently leaving the guide cards to stand alone unexplained. Reply completion is marked by a soft two-note chime made with WebAudio (no sound file), on by default with a speaker toggle in the chat head that persists in `localStorage`, and never played while the tab is hidden or for the step-by-step flow cards, whose own state changes are not replies.
+
+## Consequences
+
+- A multi-match answer is a short list of titles; reading a page takes one tap, which also keeps the download and deep-link actions of a page reachable exactly as before.
+- The fixed action chips are gone once the conversation starts, so starting a flow mid-chat means typing its trigger phrase, which every chip already had as an equivalent intent.
+- Message and panel entrances, chip presses and the smooth scroll to the newest message are CSS motion only, and every part of it is off when the browser reports reduced motion.

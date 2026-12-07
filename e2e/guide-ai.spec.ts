@@ -62,7 +62,7 @@ test("with AI on, a short grounded answer appears above the guide cards, which s
   expect(seen[0].body.passages.every((passage) => /^[a-z0-9-]+#\d+$/.test(passage.id) && passage.text.length > 0)).toBe(true);
 });
 
-test("an answer that names a passage that was never sent is thrown away, with no error shown", async ({ page }) => {
+test("an answer that names a passage that was never sent is thrown away, and the failure names itself with a retry", async ({ page }) => {
   const seen = await fakeWorker(page, () => ({ status: 200, body: { answer: "Hãy tải app này về.", used: ["made-up#9"] } }));
   await open(page);
   await ask(page, "Làm sao chuyển bài sang máy khác?");
@@ -70,7 +70,8 @@ test("an answer that names a passage that was never sent is thrown away, with no
   await expect.poll(() => seen.length).toBe(1);
   await expect(answerBox(page)).toHaveCount(0);
   await expect(page.getByText("Đang nhờ AI")).toHaveCount(0);
-  await expect(page.getByText(/lỗi/i)).toHaveCount(0);
+  await expect(page.getByText(/AI tóm tắt lỗi/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Thử lại", exact: true })).toBeVisible();
 });
 
 test("a used-up quota, a Worker that is down, an empty answer and a too long answer all leave only the cards", async ({ page }) => {
@@ -108,6 +109,97 @@ test("nothing is sent when no Worker is saved", async ({ page }) => {
   await ask(page, "Làm sao chuyển bài sang máy khác?");
   await expect(page.getByTestId("guide-backup")).toBeVisible();
   expect(seen).toEqual([]);
+});
+
+/** Counts oscillator starts so a test can hear whether the reply chime played, without making noise. */
+async function stubAudio(page: Page) {
+  await page.addInitScript(() => {
+    const counts = { starts: 0 };
+    (window as unknown as Record<string, unknown>).__chimeStarts = counts;
+    class FakeAudioContext {
+      currentTime = 0;
+      destination = {};
+      resume() { return Promise.resolve(); }
+      createGain() { return { gain: { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect: () => ({ connect: () => {} }) }; }
+      createOscillator() { return { type: "", frequency: { value: 0 }, connect: () => ({ connect: () => {} }), start: () => { counts.starts += 1; }, stop: () => {} }; }
+    }
+    (window as unknown as Record<string, unknown>).AudioContext = FakeAudioContext;
+  });
+}
+const chimeStarts = (page: Page) => page.evaluate(() => (window as unknown as { __chimeStarts: { starts: number } }).__chimeStarts.starts);
+
+test("several matches show titles only, a title tap opens that page in full, and the fixed chips leave", async ({ page }) => {
+  await open(page, null);
+  await ask(page, "Làm sao chuyển bài sang máy khác?");
+  const backup = page.getByTestId("guide-backup");
+  await expect(backup).toHaveText("Sao lưu và chuyển bài sang máy khác");
+  await expect(page.getByText("Mình tìm thấy mấy hướng dẫn này. Bấm một tựa để xem:")).toBeVisible();
+  await expect(page.getByTestId("guide-cloud-voice")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Tìm bài cộng đồng" })).toHaveCount(0);
+  await expect(page.getByText(/Chủ đề hướng dẫn/)).toHaveCount(0);
+
+  await backup.click();
+  await expect(page.getByTestId("guide-backup").last()).toContainText("mục Sao lưu");
+});
+
+test("related pages appear as follow-up chips under a single-match answer", async ({ page }) => {
+  await open(page, null);
+  await ask(page, "Cài giọng đám mây miễn phí");
+  await expect(page.getByTestId("guide-cloud-voice")).toBeVisible();
+  const chip = page.getByRole("button", { name: "Nhờ AI kiểm tra và sửa câu đã dán", exact: true });
+  await expect(chip).toBeVisible();
+  await chip.click();
+  await expect(page.getByTestId("guide-ai-review")).toBeVisible();
+});
+
+test("the thinking face shows while AI writes, a failure offers a retry, and the retry can succeed", async ({ page }) => {
+  let good = false;
+  await fakeWorker(page, (ids) => good
+    ? { status: 200, body: { answer: "Trên máy cũ, bấm Xuất bài và tiến độ rồi nhập file ở máy mới.", used: [ids[0]] } }
+    : { status: 429, body: { error: "quota_exhausted" } });
+  await open(page);
+  await ask(page, "Làm sao chuyển bài sang máy khác?");
+  await expect(page.getByText("Đang nhờ AI viết gọn từ hướng dẫn…")).toBeVisible();
+  await expect(page.getByText(/AI tóm tắt lỗi/)).toBeVisible();
+
+  good = true;
+  await page.getByRole("button", { name: "Thử lại", exact: true }).click();
+  await expect(answerBox(page).last()).toContainText("bấm Xuất bài và tiến độ");
+  await expect(answerBox(page).last()).toContainText("AI tóm tắt từ:");
+});
+
+test("the reply chime plays by default, the speaker toggle persists, and off stays silent", async ({ page }) => {
+  await stubAudio(page);
+  await fakeWorker(page, (ids) => ({ status: 200, body: { answer: "Trên máy cũ, bấm Xuất bài và tiến độ rồi nhập file ở máy mới.", used: [ids[0]] } }));
+  await open(page);
+  await ask(page, "Làm sao chuyển bài sang máy khác?");
+  await expect(answerBox(page)).toContainText("AI tóm tắt từ:");
+  const heard = await chimeStarts(page);
+  expect(heard).toBeGreaterThan(0);
+
+  await page.getByRole("button", { name: "Tắt âm thanh trả lời" }).click();
+  await expect(page.getByRole("button", { name: "Bật âm thanh trả lời" })).toHaveAttribute("aria-pressed", "false");
+  expect(await page.evaluate(() => localStorage.getItem("kwankii.guide-sound.v1"))).toBe("0");
+
+  await ask(page, "Làm sao chuyển bài sang máy khác?");
+  await expect(page.getByText("Đang nhờ AI")).toHaveCount(0);
+  await expect.poll(() => chimeStarts(page)).toBe(heard);
+});
+
+test("the question box is a growing textarea: Enter sends, Shift+Enter makes a new line", async ({ page }) => {
+  await open(page, null);
+  const box = page.getByLabel("Câu hỏi cho trợ lý");
+  expect(await box.evaluate((element) => element.tagName)).toBe("TEXTAREA");
+  await expect(page.getByRole("button", { name: "Hỏi", exact: true })).toBeDisabled();
+
+  await box.fill("Làm sao chuyển bài sang máy khác?");
+  await box.press("Enter");
+  await expect(page.getByTestId("guide-backup").first()).toBeVisible();
+
+  await box.fill("dòng một");
+  await page.keyboard.press("Shift+Enter");
+  await page.keyboard.type("dòng hai");
+  expect(await box.inputValue()).toContain("\n");
 });
 
 test("a question the guide cannot answer never reaches the model", async ({ page }) => {

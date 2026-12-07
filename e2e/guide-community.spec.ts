@@ -221,7 +221,8 @@ test("searching by typing finds lessons, imports one as an ordinary lesson after
   await expect(entries).toHaveCount(1);
 
   await page.getByRole("button", { name: "Đóng", exact: true }).click();
-  await page.getByRole("button", { name: "Tìm bài cộng đồng" }).click();
+  // The fixed action chips hide once the chat has messages (ADR 0026); typing the trigger does the same job.
+  await say(page, "tìm bài");
   await expect(entries).toHaveCount(5);
   await expect(card(page).getByRole("button", { name: "Xem thêm" })).toBeVisible();
   expect(asked).toEqual([]);

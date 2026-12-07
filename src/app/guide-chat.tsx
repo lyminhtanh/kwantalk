@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { FormEvent, useEffect, useRef, useState } from "react";
-import { GUIDE_PAGES, GuidePage, answerGuide, answerPassages } from "@/lib/guide/search";
+import { GUIDE_PAGES, GuidePage, answerGuide, answerPassages, guidePageByTitle, relatedGuide } from "@/lib/guide/search";
 import { aiGuideAvailable, askGuideModel } from "@/lib/guide/ai-guide";
 import type { Passage } from "@/lib/guide/passages";
 import { parseCommand } from "@/lib/guide/flow/commands";
@@ -31,12 +31,24 @@ import { VaultCard } from "./guide-vault-card";
 import { DriveCard } from "./guide-drive-card";
 import { ScheduleCard } from "./guide-schedule-card";
 import { SetupCard } from "./guide-setup-card";
+import { BrandMark } from "./brand-mark";
 import { useLessons } from "./providers";
 
-type AiAnswer = { state: "pending" } | { state: "done"; text: string; sources: string[] };
-type Message = { id: number; from: "user" | "guide"; text: string; pages?: GuidePage[]; offerSetup?: boolean; ai?: AiAnswer };
+type AiAnswer =
+  | { state: "pending" }
+  | { state: "done"; text: string; sources: string[]; complete: boolean }
+  | { state: "error"; question: string; passages: Passage[] };
+type Message = { id: number; from: "user" | "guide"; text: string; pages?: GuidePage[]; suggestions?: GuidePage[]; offerSetup?: boolean; ai?: AiAnswer };
 
 export const GUIDE_EVENT = "kwankii:guide";
+const SOUND_STORAGE_KEY = "kwankii.guide-sound.v1";
+const THINKING_MIN_MS = 700;
+
+function prefersReducedMotion(): boolean {
+  return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const GREETING = "Chào bạn. Hỏi mình cách dùng các tính năng của app, ví dụ cài giọng đám mây, sao lưu bài hay cài app lên điện thoại.";
 const HELP = "Trong lúc cài Cloudflare, bạn có thể gõ: “hủy” để dừng, “quay lại” để lùi một bước. Bạn cũng có thể bấm các nút trên thẻ.";
 
@@ -67,6 +79,7 @@ export function GuideChat() {
   const [drive, setDrive] = useState<DriveState>(INITIAL_DRIVE);
   const [scheduleFlow, setScheduleFlow] = useState<ScheduleFlowState>(INITIAL_SCHEDULE_FLOW);
   const [canPublish, setCanPublish] = useState(false);
+  const [soundOn, setSoundOn] = useState(true);
   const { store, setStore, patchLesson, syncNow } = useLessons();
   const nextId = useRef(1);
   const listRef = useRef<HTMLDivElement>(null);
@@ -78,6 +91,43 @@ export function GuideChat() {
   const scheduleFlowRef = useRef(scheduleFlow);
   const busyRef = useRef(false);
   const storeRef = useRef(store);
+  const soundRef = useRef(true);
+  const audioRef = useRef<AudioContext | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  /** Soft two-note chime, made in the browser: no sound file, and never while the tab is hidden. */
+  function playChime() {
+    if (!soundRef.current || document.hidden) return;
+    try {
+      audioRef.current ??= new AudioContext();
+      const context = audioRef.current;
+      void context.resume();
+      const now = context.currentTime;
+      [740, 1108].forEach((frequency, index) => {
+        const oscillator = context.createOscillator();
+        const gain = context.createGain();
+        oscillator.type = "sine";
+        oscillator.frequency.value = frequency;
+        const start = now + index * 0.09;
+        gain.gain.setValueAtTime(0, start);
+        gain.gain.linearRampToValueAtTime(0.1, start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.35);
+        oscillator.connect(gain).connect(context.destination);
+        oscillator.start(start);
+        oscillator.stop(start + 0.4);
+      });
+    } catch {
+      // Sound is a nicety only; a browser that refuses it changes nothing else.
+    }
+  }
+
+  function toggleSound() {
+    const next = !soundRef.current;
+    soundRef.current = next;
+    setSoundOn(next);
+    window.localStorage.setItem(SOUND_STORAGE_KEY, next ? "1" : "0");
+    if (next) playChime();
+  }
 
   function say(...items: Omit<Message, "id">[]) {
     setMessages((current) => [...current, ...items.map((item) => ({ ...item, id: nextId.current++ }))]);
@@ -312,21 +362,53 @@ export function GuideChat() {
       return startCommunity({ type: "START_SEARCH", query: q, level });
     }
 
-    const found = answerGuide(text);
+    // A title click, a topic chip or a related chip sends the exact title: that one page then opens in full.
+    const titled = guidePageByTitle(text);
+    const found = titled ? [titled] : answerGuide(text, 4);
     // The model sees only the passages behind the cards, and only when the learner's Worker has AI turned on (ADR 0017).
     const passages = found.length && aiGuideAvailable() ? answerPassages(text) : [];
+    const suggestions = relatedGuide(text, found.map((page) => page.id));
     const guideId = nextId.current + 1;
     say({ from: "user", text }, found.length
-      ? { from: "guide", text: "Mình tìm thấy hướng dẫn này:", pages: found.slice(0, 2), offerSetup: found.some((page) => page.id === "cloud-voice"), ai: passages.length ? { state: "pending" } : undefined }
-      : { from: "guide", text: "Mình chưa có hướng dẫn cho câu này. Bạn thử chọn một chủ đề ở trên, hoặc hỏi bằng từ khác." });
+      ? { from: "guide", text: found.length > 1 ? "Mình tìm thấy mấy hướng dẫn này. Bấm một tựa để xem:" : "Mình tìm thấy hướng dẫn này:", pages: found, suggestions, offerSetup: found.some((page) => page.id === "cloud-voice"), ai: passages.length ? { state: "pending" } : undefined }
+      : { from: "guide", text: "Mình chưa có hướng dẫn cho câu này. Bạn thử chọn một chủ đề ở trên, hoặc hỏi bằng từ khác.", suggestions });
+    if (found.length) playChime();
     if (passages.length) void writeAiAnswer(guideId, text, passages);
   }
 
-  /** Adds the model's short answer above the cards when it is good. Otherwise the cards stand alone and nothing says why. */
+  /** Adds the model's short answer above the guide when it is good. The thinking face shows for at least THINKING_MIN_MS, and a checked answer then appears word by word (ADR 0026). Any failure names itself and offers a retry. */
   async function writeAiAnswer(messageId: number, question: string, passages: Passage[]) {
-    const result = await askGuideModel(question, passages);
-    const sources = result ? [...new Set(passages.filter((passage) => result.used.includes(passage.id)).map((passage) => passage.title))] : [];
-    setMessages((current) => current.map((message) => (message.id !== messageId ? message : { ...message, ai: result ? { state: "done", text: result.answer, sources } : undefined })));
+    const reduced = prefersReducedMotion();
+    // The thinking face stays at least THINKING_MIN_MS, however fast the Worker answers.
+    const [result] = await Promise.all([askGuideModel(question, passages), delay(reduced ? 0 : THINKING_MIN_MS)]);
+    const setAi = (ai: AiAnswer) => setMessages((current) => current.map((message) => (message.id !== messageId ? message : { ...message, ai })));
+    if (!result) {
+      setAi({ state: "error", question, passages });
+      return;
+    }
+    const sources = [...new Set(passages.filter((passage) => result.used.includes(passage.id)).map((passage) => passage.title))];
+    if (reduced) {
+      setAi({ state: "done", text: result.answer, sources, complete: true });
+      playChime();
+      return;
+    }
+    const words = result.answer.split(/\s+/).filter(Boolean);
+    const ticks = 25;
+    const step = Math.max(1, Math.ceil(words.length / ticks));
+    for (let shown = step; shown < words.length; shown += step) {
+      setAi({ state: "done", text: words.slice(0, shown).join(" "), sources, complete: false });
+      await delay(24);
+    }
+    setAi({ state: "done", text: result.answer, sources, complete: true });
+    playChime();
+  }
+
+  /** Tries the AI summary again for the same guide bubble. */
+  function retryAi(message: Message) {
+    if (message.ai?.state !== "error") return;
+    const { question, passages } = message.ai;
+    setMessages((current) => current.map((item) => (item.id !== message.id ? item : { ...item, ai: { state: "pending" } })));
+    void writeAiAnswer(message.id, question, passages);
   }
 
   /** Starts the Cloudflare flow, or shows the card again when the learner is already part-way through. */
@@ -369,6 +451,9 @@ export function GuideChat() {
       const savedScheduleFlow = loadScheduleFlow(window.localStorage.getItem(SCHEDULE_FLOW_STORAGE_KEY));
       scheduleFlowRef.current = savedScheduleFlow.state;
       setScheduleFlow(savedScheduleFlow.state);
+      const sound = window.localStorage.getItem(SOUND_STORAGE_KEY) !== "0";
+      soundRef.current = sound;
+      setSoundOn(sound);
     });
     const onGuide = (event: Event) => {
       const query = (event as CustomEvent<{ query?: string }>).detail?.query;
@@ -397,13 +482,23 @@ export function GuideChat() {
   useEffect(() => {
     // A fresh chat starts at the top so the greeting and the actions are seen; once something happens, follow the newest part.
     const fresh = messages.length === 0 && setup.step === "idle" && community.step === "idle" && vault.step === "idle" && drive.step === "idle" && scheduleFlow.step === "idle";
-    listRef.current?.scrollTo({ top: fresh ? 0 : listRef.current.scrollHeight });
+    listRef.current?.scrollTo({ top: fresh ? 0 : listRef.current.scrollHeight, behavior: fresh || prefersReducedMotion() ? "auto" : "smooth" });
   }, [messages, open, setup, community, vault, drive, scheduleFlow]);
+
+  // The question box grows with its text, up to the CSS max height.
+  useEffect(() => {
+    const box = inputRef.current;
+    if (!box) return;
+    box.style.height = "auto";
+    box.style.height = `${box.scrollHeight}px`;
+  }, [input, open]);
 
   function submit(event: FormEvent) {
     event.preventDefault();
     ask(input);
   }
+
+  const fresh = messages.length === 0 && setup.step === "idle" && community.step === "idle" && vault.step === "idle" && drive.step === "idle" && scheduleFlow.step === "idle";
 
   return (
     <>
@@ -417,11 +512,19 @@ export function GuideChat() {
         <section className="guide-panel" role="dialog" aria-label="Trợ lý hướng dẫn">
           <div className="guide-head">
             <strong>Trợ lý hướng dẫn</strong>
-            <button type="button" className="guide-close" aria-label="Đóng trợ lý" onClick={() => setOpen(false)}>✕</button>
+            <span className="guide-head-actions">
+              <button type="button" className="guide-sound" aria-label={soundOn ? "Tắt âm thanh trả lời" : "Bật âm thanh trả lời"} aria-pressed={soundOn} onClick={toggleSound}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor" stroke="none" />
+                  {soundOn ? <><path d="M15.5 8.5a5 5 0 0 1 0 7" /><path d="M18.4 5.6a9 9 0 0 1 0 12.8" /></> : <><path d="m16 9 5 6" /><path d="m21 9-5 6" /></>}
+                </svg>
+              </button>
+              <button type="button" className="guide-close" aria-label="Đóng trợ lý" onClick={() => setOpen(false)}>✕</button>
+            </span>
           </div>
           <div className="guide-list" ref={listRef}>
             <p className="guide-bubble">{GREETING}</p>
-            {messages.length === 0 && setup.step === "idle" && community.step === "idle" && vault.step === "idle" && drive.step === "idle" && scheduleFlow.step === "idle" && (
+            {fresh && (
               <>
                 <p className="guide-note">Gửi câu hỏi mẫu:</p>
                 <div className="guide-chips">
@@ -429,44 +532,71 @@ export function GuideChat() {
                     <button key={question} type="button" className="chip" onClick={() => ask(question)}>{question}</button>
                   ))}
                 </div>
+                <div className="guide-chips">
+                  {needsSetup && <button className="chip action" onClick={startSetup}>Cài Cloudflare từng bước</button>}
+                  <button className="chip action" onClick={() => startCommunity({ type: "START_SEARCH", query: "", level: "" })}>Tìm bài cộng đồng</button>
+                  {canPublish && <button className="chip action" onClick={() => startCommunity({ type: "START_PUBLISH" })}>Đăng bài</button>}
+                  {store.lessons.some((lesson) => lesson.published) && <button className="chip action" onClick={() => startCommunity({ type: "START_UNPUBLISH" })}>Gỡ bài đã đăng</button>}
+                  <button className="chip action" onClick={startVault}>Ngăn bài theo ngôn ngữ</button>
+                  <button className="chip action" onClick={() => startDrive(true)}>Đồng bộ Google Drive</button>
+                  <button className="chip action" onClick={startScheduleFlow}>Lịch ôn</button>
+                </div>
+                <details className="guide-topics">
+                  <summary>Chủ đề hướng dẫn ({GUIDE_PAGES.length})</summary>
+                  <div className="chips">
+                    {GUIDE_PAGES.map((page) => <button key={page.id} className="chip" onClick={() => ask(page.title)}>{page.title}</button>)}
+                  </div>
+                </details>
               </>
             )}
-            <div className="guide-chips">
-              {needsSetup && setup.step === "idle" && <button className="chip action" onClick={startSetup}>Cài Cloudflare từng bước</button>}
-              <button className="chip action" onClick={() => startCommunity({ type: "START_SEARCH", query: "", level: "" })}>Tìm bài cộng đồng</button>
-              {canPublish && <button className="chip action" onClick={() => startCommunity({ type: "START_PUBLISH" })}>Đăng bài</button>}
-              {store.lessons.some((lesson) => lesson.published) && <button className="chip action" onClick={() => startCommunity({ type: "START_UNPUBLISH" })}>Gỡ bài đã đăng</button>}
-              <button className="chip action" onClick={startVault}>Ngăn bài theo ngôn ngữ</button>
-              <button className="chip action" onClick={() => startDrive(true)}>Đồng bộ Google Drive</button>
-              <button className="chip action" onClick={startScheduleFlow}>Lịch ôn</button>
-            </div>
-            <details className="guide-topics">
-              <summary>Chủ đề hướng dẫn ({GUIDE_PAGES.length})</summary>
-              <div className="chips">
-                {GUIDE_PAGES.map((page) => <button key={page.id} className="chip" onClick={() => ask(page.title)}>{page.title}</button>)}
-              </div>
-            </details>
             {messages.map((message) => (
               <div key={message.id} className={message.from === "user" ? "guide-bubble me" : "guide-bubble"}>
                 <p>{message.text}</p>
-                {message.ai?.state === "pending" && <p className="guide-note" role="status">Đang nhờ AI viết gọn từ hướng dẫn…</p>}
+                {message.ai?.state === "pending" && (
+                  <p className="guide-thinking" role="status">
+                    <BrandMark size={28} />
+                    <span className="guide-dots" aria-hidden="true"><i /><i /><i /></span>
+                    <span>Đang nhờ AI viết gọn từ hướng dẫn…</span>
+                  </p>
+                )}
                 {message.ai?.state === "done" && (
                   <div className="guide-ai" data-testid="guide-ai-answer">
-                    <p>{message.ai.text}</p>
-                    <p className="guide-note">AI tóm tắt từ: {message.ai.sources.join(", ")}. AI có thể sai, hãy đối chiếu với hướng dẫn bên dưới.</p>
+                    <p>{message.ai.text}{message.ai.complete ? null : <span className="guide-caret" aria-hidden="true">▍</span>}</p>
+                    {message.ai.complete && <p className="guide-note">AI tóm tắt từ: {message.ai.sources.join(", ")}. AI có thể sai, hãy đối chiếu với hướng dẫn bên dưới.</p>}
                   </div>
                 )}
-                {message.pages?.map((page) => (
-                  <article className="guide-card" key={page.id} data-testid={`guide-${page.id}`}>
-                    <h4>{page.title}</h4>
-                    <Body text={page.body} />
-                    <div className="card-actions">
-                      {page.actions.map((action) => action.href.startsWith("/setup/")
-                        ? <a key={action.href + action.label} className="btn" href={action.href} download>{action.label}</a>
-                        : <Link key={action.href + action.label} className="btn" href={action.href} onClick={() => setOpen(false)}>{action.label}</Link>)}
+                {message.ai?.state === "error" && (
+                  <p className="guide-note guide-ai-error" role="status">
+                    AI tóm tắt lỗi, xem hướng dẫn bên dưới.{" "}
+                    <button type="button" className="link-btn" onClick={() => retryAi(message)}>Thử lại</button>
+                  </p>
+                )}
+                {message.pages && message.pages.length > 1
+                  ? (
+                    <div className="guide-titles">
+                      {message.pages.map((page) => (
+                        <button key={page.id} type="button" className="guide-title" data-testid={`guide-${page.id}`} onClick={() => ask(page.title)}>{page.title}</button>
+                      ))}
                     </div>
-                  </article>
-                ))}
+                  )
+                  : message.pages?.map((page) => (
+                    <article className="guide-card" key={page.id} data-testid={`guide-${page.id}`}>
+                      <h4>{page.title}</h4>
+                      <Body text={page.body} />
+                      <div className="card-actions">
+                        {page.actions.map((action) => action.href.startsWith("/setup/")
+                          ? <a key={action.href + action.label} className="btn" href={action.href} download>{action.label}</a>
+                          : <Link key={action.href + action.label} className="btn" href={action.href} onClick={() => setOpen(false)}>{action.label}</Link>)}
+                      </div>
+                    </article>
+                  ))}
+                {message.suggestions?.length ? (
+                  <div className="guide-chips guide-suggestions">
+                    {message.suggestions.map((page) => (
+                      <button key={page.id} type="button" className="chip" onClick={() => ask(page.title)}>{page.title}</button>
+                    ))}
+                  </div>
+                ) : null}
                 {message.offerSetup && setup.step === "idle" && (
                   <div className="card-actions"><button className="btn" onClick={startSetup}>Cài từng bước cùng mình</button></div>
                 )}
@@ -499,8 +629,22 @@ export function GuideChat() {
             )}
           </div>
           <form className="guide-form" onSubmit={submit}>
-            <input aria-label="Câu hỏi cho trợ lý" className="input" value={input} onChange={(event) => setInput(event.target.value)} placeholder="Ví dụ: làm sao chuyển bài sang máy khác?" />
-            <button className="guide-send" type="submit" aria-label="Hỏi">↑</button>
+            <textarea
+              ref={inputRef}
+              aria-label="Câu hỏi cho trợ lý"
+              className="input guide-input"
+              rows={1}
+              value={input}
+              onChange={(event) => setInput(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !event.shiftKey) {
+                  event.preventDefault();
+                  ask(inputRef.current?.value ?? input);
+                }
+              }}
+              placeholder="Ví dụ: làm sao chuyển bài sang máy khác?"
+            />
+            <button className="guide-send" type="submit" aria-label="Hỏi" disabled={!input.trim()}>↑</button>
           </form>
         </section>
       )}

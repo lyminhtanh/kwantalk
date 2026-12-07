@@ -84,6 +84,28 @@ export function answerPassageList(query: string, passages: readonly Passage[], l
     .map((hit) => hit.passage);
 }
 
+/** Weaker matches, used only as follow-up suggestions: some overlap with the question, but below the answer bar. */
+export const RELATED_MIN_SCORE = 1;
+export const RELATED_MIN_COVERAGE = 0.2;
+
+/** Pages related to the question but not already shown, best first, at most `limit`. */
+export function relatedPageIds(query: string, passages: readonly Passage[], excludeIds: readonly string[] = [], limit = 3): string[] {
+  const ids: string[] = [];
+  for (const hit of searchPassages(query, passages, 12)) {
+    if (hit.score < RELATED_MIN_SCORE || hit.coverage < RELATED_MIN_COVERAGE) continue;
+    if (excludeIds.includes(hit.passage.pageId) || ids.includes(hit.passage.pageId)) continue;
+    ids.push(hit.passage.pageId);
+    if (ids.length >= limit) break;
+  }
+  return ids;
+}
+
+/** The page whose title is exactly this text (what a title click or a topic chip sends), if any. */
+export function pageIdByTitle(pages: readonly PageLike[], title: string): string | null {
+  const wanted = title.trim().toLowerCase();
+  return pages.find((page) => page.title.trim().toLowerCase() === wanted)?.id ?? null;
+}
+
 /** Pages for the best passages, best first, at most `limit`. */
 export function answerPageIds(query: string, passages: readonly Passage[], limit = 2, minScore = MIN_SCORE, minCoverage = MIN_COVERAGE): string[] {
   const ids: string[] = [];
