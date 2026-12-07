@@ -147,7 +147,7 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
   await page.locator("#lesson-title").fill("Cafe");
   await save(page).click();
   await gotoTab(page, "Thư viện");
-  await expect(page.getByText("Bài 2")).toBeVisible();
+  await expect(page.getByText("2 bài học")).toBeVisible();
 
   // duplicate title gets suffix
   await createLesson(page, "Cafe", "One. | Một.");
@@ -158,7 +158,7 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
   // persists across reload
   await page.reload();
   await gotoTab(page, "Thư viện");
-  await expect(page.getByText("Bài 3")).toBeVisible();
+  await expect(page.getByText("3 bài học")).toBeVisible();
 
   // reorder, then mark difficult by self-grading Chưa ổn during playback
   const first = page.getByTestId("lesson-Cafe");
@@ -175,7 +175,7 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
   await first.getByRole("button", { name: "Xong" }).click();
 
   // mark the first pair difficult by self-grading Chưa ổn after its reveal
-  await first.getByRole("button", { name: /Phát cả bài/ }).click();
+  await first.getByRole("button", { name: "Học", exact: true }).click();
   await sheet(page).getByTestId("self-grade").getByRole("button", { name: "Chưa ổn", exact: true }).click();
   await sheet(page).getByRole("button", { name: "Thoát" }).click();
   await expect(page.getByText("Câu khó 1")).toBeVisible();
@@ -225,18 +225,18 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
   // valid import keeps colliding lessons separately
   await page.getByTestId("import-file").setInputFiles(backup);
   await gotoTab(page, "Thư viện");
-  await expect(page.getByText("Bài 6")).toBeVisible();
+  await expect(page.getByText("6 bài học")).toBeVisible();
   await expect(page.getByLabel("Tên bài", { exact: true }).nth(5)).toHaveValue(/Cafe.*\(/);
 
   // delete whole lesson asks confirmation
   page.once("dialog", (d) => d.dismiss());
   await openLessonMenu(first);
   await first.getByRole("button", { name: "Xóa bài" }).click();
-  await expect(page.getByText("Bài 6")).toBeVisible();
+  await expect(page.getByText("6 bài học")).toBeVisible();
   page.once("dialog", (d) => d.accept());
   await openLessonMenu(first);
   await first.getByRole("button", { name: "Xóa bài" }).click();
-  await expect(page.getByText("Bài 5")).toBeVisible();
+  await expect(page.getByText("5 bài học")).toBeVisible();
 });
 
 test("shows notice when Translator API is missing and keeps manual entry", async ({ page }) => {
@@ -251,7 +251,7 @@ test("shows notice when Translator API is missing and keeps manual entry", async
   await page.getByLabel("Nghĩa tiếng Việt 1").fill("Chào buổi sáng.");
   await save(page).click();
   await gotoTab(page, "Thư viện");
-  await expect(page.getByText("Bài 2")).toBeVisible();
+  await expect(page.getByText("2 bài học")).toBeVisible();
 });
 
 test("theme choice persists and sets data-theme", async ({ page }) => {
@@ -753,7 +753,7 @@ test("media session shows the lesson, follows playback, and handles lock-screen 
   await gotoTab(page, "Thư viện");
   expect((await media()).title).toBeNull();
 
-  await page.getByTestId("lesson-Media").getByRole("button", { name: /Phát cả bài/ }).click();
+  await page.getByTestId("lesson-Media").getByRole("button", { name: "Học", exact: true }).click();
   await expect.poll(media).toMatchObject({ title: "Media", artist: "Câu 1/3", state: "playing" });
   expect(await page.evaluate(() => (window as unknown as { __silentPlays: number }).__silentPlays)).toBeGreaterThan(0);
 
@@ -830,7 +830,7 @@ test("zip backup with recordings restores audio on new lesson ids, and a damaged
   await page.getByTestId("import-file").setInputFiles(zipPath);
   await expect(page.getByText(/Kèm 1 bản ghi/)).toBeVisible();
   await gotoTab(page, "Thư viện");
-  await expect(page.getByText("Bài 4")).toBeVisible();
+  await expect(page.getByText("4 bài học")).toBeVisible();
   await expect.poll(() => audioRows(page)).toBe(2);
   await openLessonMenu(page.getByTestId(/^lesson-Ghi âm/).first());
   await expect(page.getByTestId(/^lesson-Ghi âm/).first().getByRole("button", { name: "Nghe bản gốc" })).toBeVisible();
@@ -851,7 +851,7 @@ test("zip backup with recordings restores audio on new lesson ids, and a damaged
   await page.getByTestId("import-file").setInputFiles(badPath);
   await expect(page.getByText(/File sao lưu không hợp lệ/)).toBeVisible();
   await gotoTab(page, "Thư viện");
-  await expect(page.getByText("Bài 3")).toBeVisible();
+  await expect(page.getByText("3 bài học")).toBeVisible();
   expect(await audioRows(page)).toBe(1);
 });
 
@@ -971,7 +971,7 @@ test("speaking mode scores a wrong answer, shows what was heard, saves stats, an
   await createLesson(page, "Say", "See you soon. | Hẹn gặp lại.");
   await save(page).click();
   await gotoTab(page, "Thư viện");
-  await page.getByTestId("lesson-Say").getByRole("button", { name: /Phát cả bài/ }).click();
+  await page.getByTestId("lesson-Say").getByRole("button", { name: "Học", exact: true }).click();
 
   const feedback = page.getByTestId("speaking-feedback");
   await expect(feedback).toContainText("✗ Chưa đúng", { timeout: 15_000 });
@@ -998,7 +998,7 @@ test("speaking mode counts only heard answers in the lesson summary", async ({ p
   await createLesson(page, "Trio", "Good morning. | Chào buổi sáng.\nSee you soon. | Hẹn gặp lại.\nHave a nice day. | Chúc ngày tốt lành.");
   await save(page).click();
   await gotoTab(page, "Thư viện");
-  await page.getByTestId("lesson-Trio").getByRole("button", { name: /Phát cả bài/ }).click();
+  await page.getByTestId("lesson-Trio").getByRole("button", { name: "Học", exact: true }).click();
   await gradeOk(page, 3);
   await expect(page.getByTestId("speaking-summary")).toContainText("Bạn nói đúng 2/2 câu", { timeout: 30_000 });
   await expect(page.getByTestId("speaking-feedback")).toContainText("Không nghe thấy gì");
@@ -1054,7 +1054,7 @@ test("offline: tabs still switch, lessons still load and play", async ({ page, c
     await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
   }
   await expect(page.getByTestId("lesson-Offline")).toBeVisible();
-  await page.getByTestId("lesson-Offline").getByRole("button", { name: /Phát cả bài/ }).click();
+  await page.getByTestId("lesson-Offline").getByRole("button", { name: "Học", exact: true }).click();
   await gradeOk(page, 1);
   await expect(page.getByRole("dialog").getByText("Xong rồi")).toBeVisible({ timeout: 15_000 });
   await context.setOffline(false);
@@ -1159,7 +1159,7 @@ test("a phone without a Worker plays stored voice from a zip, even offline, with
   await download.saveAs(zipPath);
 
   // phone: a fresh browser with no Worker settings at all
-  const phone = await browser.newContext({ baseURL: "http://127.0.0.1:3100" });
+  const phone = await browser.newContext({ baseURL: new URL(page.url()).origin });
   const mobile = await phone.newPage();
   await stubBrowser(mobile);
   await stubAudioLog(mobile);
@@ -1178,7 +1178,7 @@ test("a phone without a Worker plays stored voice from a zip, even offline, with
 
   await phone.setOffline(true);
   await gotoTab(mobile, "Thư viện");
-  await mobile.getByTestId("lesson-Trip").getByRole("button", { name: /Phát cả bài/ }).click();
+  await mobile.getByTestId("lesson-Trip").getByRole("button", { name: "Học", exact: true }).click();
   await gradeOk(mobile, 2);
   await expect(mobile.getByRole("dialog").getByText("Xong rồi")).toBeVisible({ timeout: 15_000 });
   // 2 sentences x 2 English repeats, all from stored clips; the browser voice only spoke Vietnamese
@@ -1211,7 +1211,7 @@ test("the Worker moves to a phone through a QR link, after asking, and the secre
   await expect(page.getByTestId("cloud-qr")).toHaveCount(0);
 
   const fragment = Buffer.from(JSON.stringify({ u: "https://voice.test", k: "secret-key" })).toString("base64url");
-  const phone = await browser.newContext({ baseURL: "http://127.0.0.1:3100" });
+  const phone = await browser.newContext({ baseURL: new URL(page.url()).origin });
   const mobile = await phone.newPage();
   await stubBrowser(mobile);
 
@@ -1411,7 +1411,7 @@ test("feed: add a source from a link, import lessons by choice, never twice, and
   await page.getByTestId("feed-item-job-1").getByRole("button", { name: "Thêm vào thư viện" }).click();
   await expect(page.getByTestId("feed-item-job-1")).toHaveCount(0);
   await gotoTab(page, "Thư viện");
-  await expect(page.getByText("Bài 2")).toBeVisible();
+  await expect(page.getByText("2 bài học")).toBeVisible();
   const lesson = page.getByTestId("lesson-Meta launches an AI helper");
   await openLessonMenu(lesson);
   await lesson.getByRole("button", { name: "Sửa", exact: true }).click();
@@ -1440,7 +1440,7 @@ test("feed: add a source from a link, import lessons by choice, never twice, and
   await page.getByRole("button", { name: /Thêm tất cả \(2\)/ }).click();
   await expect(page.getByText(/Bạn đã thêm hết/)).toBeVisible();
   await gotoTab(page, "Thư viện");
-  await expect(page.getByText("Bài 3")).toBeVisible();
+  await expect(page.getByText("3 bài học")).toBeVisible();
   await gotoTab(page, "Nhập");
   await openMoreWays(page);
 
@@ -1531,7 +1531,7 @@ test("the screen stays on while a lesson plays, is let go afterwards, comes back
   expect(await lockState(page)).toEqual([]);
 
   await gotoTab(page, "Thư viện");
-  await page.getByTestId("lesson-Awake").getByRole("button", { name: /Phát cả bài/ }).click();
+  await page.getByTestId("lesson-Awake").getByRole("button", { name: "Học", exact: true }).click();
   await expect.poll(() => lockState(page)).toEqual(["held"]);
 
   // the browser drops the lock when the tab is hidden; coming back takes it again
@@ -1551,7 +1551,7 @@ test("the screen stays on while a lesson plays, is let go afterwards, comes back
   await openAdvanced(page);
   await page.getByLabel("Giữ màn hình sáng khi đang học").uncheck();
   await gotoTab(page, "Thư viện");
-  await page.getByTestId("lesson-Awake").getByRole("button", { name: /Tiếp tục|Phát cả bài|Học lại/ }).click();
+  await page.getByTestId("lesson-Awake").getByRole("button", { name: /Tiếp tục|Học|Học lại/ }).click();
   await page.waitForTimeout(500);
   expect((await lockState(page)).length).toBe(2);
 });
@@ -1796,14 +1796,15 @@ test("lesson cards keep the primaries on the card and the rest in the overflow m
 
   const card = page.getByTestId("lesson-Bài mẫu");
   await expect(card.getByText("Mẫu", { exact: true })).toBeVisible();
-  await expect(card.getByRole("button", { name: "Phát cả bài" })).toBeVisible();
-  await expect(card.getByRole("button", { name: "Mở trình phát" })).toBeVisible();
+  await expect(card.getByRole("button", { name: "Học", exact: true })).toBeVisible();
+  await expect(card.getByRole("button", { name: "Mở trình phát" })).toHaveCount(0);
   await expect(card.getByRole("button", { name: "Sửa", exact: true })).toHaveCount(0);
   await expect(card.getByRole("button", { name: "Xóa bài" })).toHaveCount(0);
 
   await openLessonMenu(card);
   await expect(card.getByRole("button", { name: "Sửa" })).toBeVisible();
   await expect(card.getByRole("button", { name: "Quản lý nhãn" })).toBeVisible();
+  await expect(card.getByRole("button", { name: "Mở trình phát" })).toBeVisible();
   await expect(card.getByRole("button", { name: "Xóa bài" })).toBeVisible();
   await expect(card.getByRole("button", { name: "Nghe bản gốc" })).toHaveCount(0);
 
@@ -1878,7 +1879,7 @@ test("the last card clears the tab bar and the mini-player at a narrow width", a
   await expect.poll(lastBottom).toBeLessThanOrEqual(tabTop + 1);
 
   // with the mini-player docked, the last card still ends above it
-  await page.locator("article.card").first().getByRole("button", { name: "Phát cả bài" }).click();
+  await page.locator("article.card").first().getByRole("button", { name: "Học", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Thoát" }).click();
   await expect(page.getByTestId("mini-player")).toBeVisible();
   await scrollToEnd();
@@ -1900,7 +1901,8 @@ test("library search finds lessons by title and content, without diacritics", as
   await expect(page.getByTestId("lesson-Cà phê sáng")).toHaveCount(0);
 
   await page.getByLabel("Tìm bài").fill("không có bài này");
-  await expect(page.getByText("Không tìm thấy bài nào khớp.")).toBeVisible();
+  await expect(page.getByText("Không tìm thấy bài học phù hợp.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Xóa bộ lọc" })).toBeVisible();
 });
 
 test("a tag added on the card is searchable and removable", async ({ page }) => {
