@@ -311,7 +311,7 @@ export function GuideChat() {
     void sendCommunity(event);
   }
 
-  /** Every sent question first shows the thinking face for at least THINKING_MIN_MS (ADR 0026), whatever path answers it: guide, flow, or no match. The user's own bubble lands at once; the answer follows. */
+  /** Every sent question first shows the thinking face for at least THINKING_MIN_MS (ADR 0026), whatever path answers it: guide, flow, or no match. The user's own bubble lands at once; the answer follows. The hold applies even with reduced motion: the bubble itself is static then (dots and entrances are already off via CSS), and seeing that the message landed is feedback, not decoration. */
   function ask(question: string) {
     const text = question.trim();
     if (!text || thinkingRef.current) return;
@@ -320,7 +320,7 @@ export function GuideChat() {
     thinkingRef.current = true;
     setThinking(true);
     void (async () => {
-      await delay(prefersReducedMotion() ? 0 : THINKING_MIN_MS);
+      await delay(THINKING_MIN_MS);
       runAsk(text, true);
       thinkingRef.current = false;
       setThinking(false);
