@@ -3,8 +3,10 @@ import { TRANSCRIBERS } from "./transcribe";
 export type ListenOutcome = { heard: string; error?: string; cancelled: boolean };
 export type Listening = { done: Promise<ListenOutcome>; cancel: () => void };
 
-/** How long to wait for more words after a result, and how long past the window a person may still be speaking. */
-const SETTLE_MS = 800;
+/** How long to wait for more words after a result, and how long past the window a person may still be speaking.
+ * The settle gap must outlast a natural mid-sentence pause (a breath, a phrase break): the microphone
+ * stays on until the learner falls silent for this long, not for a fixed 800ms after the first phrase. */
+const SETTLE_MS = 2000;
 const OVERRUN_MS = 3000;
 
 /**
@@ -35,6 +37,16 @@ export function listen(options: { lang: string; allowNetwork: boolean; windowMs:
     void stopped.then(() => resolve({ heard: parts.join(" ").trim(), error, cancelled }));
   };
 
+  /** (Re)arms the settle timer. Resuming speech cancels it (see onInterim), and firing while speech is
+   * still coming in re-arms instead of finishing — the mic must not die mid-sentence. */
+  const armSettle = () => {
+    window.clearTimeout(settle);
+    settle = window.setTimeout(() => {
+      if (speaking && !finished) armSettle();
+      else finish();
+    }, SETTLE_MS);
+  };
+
   try {
     session = transcriber.start(null, {
       lang: options.lang,
@@ -42,11 +54,12 @@ export function listen(options: { lang: string; allowNetwork: boolean; windowMs:
       onSegment: (segment) => {
         parts.push(segment.text);
         speaking = false;
-        window.clearTimeout(settle);
-        settle = window.setTimeout(finish, SETTLE_MS);
+        armSettle();
       },
       onInterim: (text) => {
         speaking = text.length > 0;
+        // Speech resumed inside the settle gap: the answer is not over yet, keep the mic on.
+        if (text) window.clearTimeout(settle);
       },
       onError: (code) => {
         error = code;

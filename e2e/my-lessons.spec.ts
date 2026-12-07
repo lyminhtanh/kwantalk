@@ -962,6 +962,53 @@ async function speakingSetup(page: Page, heard: string[], recognition: "availabl
   }, heard);
 }
 
+/** Like speakingSetup, but the fake recognition plays a scripted timeline (final phrase, pause, more speech) instead of one phrase per start. */
+async function speakingSetupScripted(page: Page, script: { atMs: number; index: number; final: boolean; text: string }[]) {
+  await stubBrowser(page);
+  await page.addInitScript((events) => {
+    navigator.mediaDevices.getUserMedia = async () => new MediaStream();
+    class FakeRecognition {
+      lang = ""; continuous = false; interimResults = false; processLocally?: boolean;
+      onresult: ((event: unknown) => void) | null = null; onerror: unknown = null; onend: (() => void) | null = null;
+      static available = async () => "available";
+      static install = async () => true;
+      private timers: number[] = [];
+      private results: { isFinal: boolean; 0: { transcript: string } }[] = [];
+      start() {
+        for (const ev of events) {
+          this.timers.push(window.setTimeout(() => {
+            this.results[ev.index] = { isFinal: ev.final, 0: { transcript: ev.text } };
+            this.onresult?.({ resultIndex: ev.index, results: this.results });
+          }, ev.atMs));
+        }
+      }
+      stop() { this.timers.forEach(clearTimeout); window.setTimeout(() => this.onend?.(), 10); }
+      abort() { this.stop(); }
+    }
+    Object.defineProperty(window, "SpeechRecognition", { value: FakeRecognition, configurable: true, writable: true });
+  }, script);
+}
+
+test("speaking mode keeps the microphone on through a mid-sentence pause and hears the rest", async ({ page }) => {
+  await speakingSetupScripted(page, [
+    { atMs: 200, index: 0, final: true, text: "See you" },
+    { atMs: 1100, index: 1, final: false, text: "soon" },
+    { atMs: 1500, index: 1, final: true, text: "soon" },
+  ]);
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  await openAdvanced(page);
+  await page.getByLabel("Bật chế độ nói").check();
+  await createLesson(page, "Pause", "See you soon. | Hẹn gặp lại.");
+  await save(page).click();
+  await gotoTab(page, "Thư viện");
+  await page.getByTestId("lesson-Pause").getByRole("button", { name: "Học", exact: true }).click();
+
+  const feedback = page.getByTestId("speaking-feedback");
+  await expect(feedback).toContainText("✓ Máy nghe đúng", { timeout: 15_000 });
+  await expect(feedback).toContainText("Máy nghe: “See you soon”");
+});
+
 test("speaking mode scores a wrong answer, shows what was heard, saves stats, and can mark the sentence difficult", async ({ page }) => {
   await speakingSetup(page, ["see yo"]);
   await page.goto("/settings");

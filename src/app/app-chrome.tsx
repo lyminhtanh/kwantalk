@@ -90,6 +90,8 @@ function PlayerStage() {
       <>
         <div className="wave" aria-hidden="true"><i /><i /><i /><i /><i /></div>
         <p className="muted">{t(uiLang, "player.listening")}</p>
+        {/* The model sentence playing here is the "hear the result" moment, so the speaking grade belongs on this screen too, as soon as the attempt has been scored. */}
+        <SpeakingFeedback lessonId={lesson.id} index={index} />
       </>
     );
   } else if (isPlaying && playPhase === "speak") {
