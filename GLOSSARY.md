@@ -107,7 +107,7 @@ A fixed list of sample questions, each with the passage it should find, used to 
 ## Recordings
 
 **Recording**:
-Audio the learner captured from a browser tab, uploaded, or recorded with the device microphone, linked to the lesson made from it, and kept on their device. When sync is on, a private copy can also be kept in the learner's own Cloudflare account.
+Audio the learner captured from a browser tab, uploaded, or recorded with the device microphone, linked to the lesson made from it, and kept on their device. While recording, learners may read live translations of finished segments in the meaning language, whether or not they save a lesson. When sync is on, a private copy can also be kept in the learner's own Cloudflare account.
 
 **Transcriber**:
 A source of text from speech audio, such as the browser's built-in speech recognition.
@@ -192,7 +192,7 @@ Text the learner pastes to make a lesson, which may hold headings, English and V
 The rule-based step that drops heading lines and splits a line into its English and Vietnamese parts. It needs no model.
 
 **Suggestion**:
-A fix proposed by the AI for one line of a pasted lesson, with a short reason. The learner accepts or keeps each one.
+A fix proposed by the AI for one line of a lesson being prepared, pasted or recorded, with a short reason. The learner accepts or keeps each one.
 
 ## Settings
 

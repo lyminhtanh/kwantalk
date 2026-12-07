@@ -82,6 +82,23 @@ test("review accepts text, fenced text, objects and chat-style answers, and an e
   assert.equal(used, "@cf/other/model");
 });
 
+test("review prompt follows the pair languages sent, and defaults to English-Vietnamese", async () => {
+  const seen = [];
+  const env = { ...base, AI: { run: async (model, input) => (seen.push(input), { response: '{"results":[{"id":1,"ok":true}]}' }) } };
+  await call("/ai/review", { method: "POST", body: JSON.stringify({ lines: [pair(1, "こんにちは。", "Xin chào.")], langs: { practice: "ja", meaning: "vi", reason: "en" } }) }, env);
+  assert.match(seen[0].messages[0].content, /Japanese-Vietnamese/);
+  assert.match(seen[0].messages[0].content, /reason in English/);
+  assert.match(seen[0].messages[0].content, /Missing translation\./);
+  seen.length = 0;
+  await review([pair(1)], env);
+  assert.match(seen[0].messages[0].content, /English-Vietnamese/);
+  assert.match(seen[0].messages[0].content, /reason in Vietnamese/);
+  assert.match(seen[0].messages[0].content, /Thiếu bản dịch/);
+  seen.length = 0;
+  await call("/ai/review", { method: "POST", body: JSON.stringify({ lines: [pair(1)], langs: { practice: 42, meaning: "x".repeat(30), reason: null } }) }, env);
+  assert.match(seen[0].messages[0].content, /English-Vietnamese/);
+});
+
 test("review drops anything the model adds that was not asked for", async () => {
   const answer = {
     results: [
