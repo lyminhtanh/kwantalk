@@ -482,7 +482,9 @@ test("guide chat answers from bundled pages, links to the feature, and admits un
   await ask("Làm sao đồng bộ bài sang máy khác?");
   const backup = page.getByTestId("guide-backup");
   await expect(backup).toBeVisible();
-  await expect(backup).toContainText("mục Sao lưu");
+  // Several matches show titles only (ADR 0026); tapping the title asks again and opens that page in full.
+  await backup.click();
+  await expect(page.getByTestId("guide-backup").last()).toContainText("mục Sao lưu");
 
   await ask("muốn dùng giọng cloudflare miễn phí");
   const cloud = page.getByTestId("guide-cloud-voice").last();

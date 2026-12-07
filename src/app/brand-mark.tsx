@@ -1,6 +1,6 @@
 import { BRAND_BLUSH, BRAND_HORN, BRAND_MINT } from "@/lib/brand";
 
-/** The little unicorn (ADR 0025): brand mark for the about page, app icons and empty states only — never inside practice content. */
+/** The little unicorn (ADR 0025): brand mark for the about page, app icons, empty states and the guide chat's thinking state — never inside practice content. */
 export function BrandMark({ size = 28 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
