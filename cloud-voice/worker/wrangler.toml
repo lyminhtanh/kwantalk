@@ -5,7 +5,7 @@ compatibility_date = "2026-01-01"
 [ai]
 binding = "AI"
 
-# Set by the setup script, for example: "https://pimsleur-webapp.vercel.app"
+# Set by the setup script, for example: "https://kwantalk.vercel.app"
 [vars]
 ALLOWED_ORIGINS = ""
 

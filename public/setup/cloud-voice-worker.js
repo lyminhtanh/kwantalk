@@ -7,7 +7,9 @@
 
 /** Changes whenever the Worker code changes in a way the app should tell the owner about. */
 const VERSION = 6;
-const DEFAULT_ORIGIN = "https://pimsleur-webapp.vercel.app";
+const DEFAULT_ORIGIN = "https://kwantalk.vercel.app";
+/** The pre-rename stable address. Always accepted alongside the new one while installed apps and Workers migrate (ADR 0027). */
+const LEGACY_ORIGIN = "https://pimsleur-webapp.vercel.app";
 
 const MODEL = "@cf/deepgram/aura-1";
 const SPEAKERS = ["angus", "asteria", "arcas", "orion", "orpheus", "athena", "luna", "zeus", "perseus", "helios", "hera", "stella"];
@@ -597,7 +599,7 @@ const worker = {
     if (open && request.method === "GET") return readPublic(request, env, open);
     if (open && request.method === "OPTIONS" && request.headers.get("Access-Control-Request-Method") === "GET") return new Response(null, { status: 204, headers: PUBLIC_READ_CORS });
 
-    const allowed = [DEFAULT_ORIGIN, ...(env.ALLOWED_ORIGINS ?? "").split(",").map((item) => item.trim()).filter(Boolean)];
+    const allowed = [DEFAULT_ORIGIN, LEGACY_ORIGIN, ...(env.ALLOWED_ORIGINS ?? "").split(",").map((item) => item.trim()).filter(Boolean)];
     if (!origin || !allowed.includes(origin)) return json({ error: "origin_not_allowed" }, 403, {});
     const cors = corsHeaders(origin);
 

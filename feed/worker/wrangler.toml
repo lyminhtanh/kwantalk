@@ -8,6 +8,6 @@ binding = "FEED"
 id = "REPLACE_WITH_NAMESPACE_ID"
 
 [vars]
-ALLOWED_ORIGINS = "https://pimsleur-webapp.vercel.app"
+ALLOWED_ORIGINS = "https://kwantalk.vercel.app,https://pimsleur-webapp.vercel.app"
 
 # PUBLISH_KEY is a secret: `npx wrangler secret put PUBLISH_KEY`

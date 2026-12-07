@@ -230,6 +230,7 @@ const stranger = (path, env, init = {}) => worker.fetch(new Request(`https://w.t
 
 test("the default app address works without any setting, other sites are refused, and ALLOWED_ORIGINS adds more", async () => {
   const bare = { APP_KEY: base.APP_KEY, AI: base.AI };
+  assert.equal((await call("/health", {}, bare, "https://kwantalk.vercel.app")).status, 200);
   assert.equal((await call("/health", {}, bare, "https://pimsleur-webapp.vercel.app")).status, 200);
   assert.equal((await call("/health", {}, bare, "https://evil.example")).status, 403);
   const more = { ...bare, ALLOWED_ORIGINS: "https://my.example" };

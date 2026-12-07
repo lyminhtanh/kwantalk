@@ -19,6 +19,7 @@ test("recording file names carry the lesson, time and duration", () => {
 test("only the production domain and local hosts may sign in with Google", () => {
   assert.equal(isGoogleDriveConfigured(""), false);
   assert.equal(isGoogleDriveConfigured("client-123"), true);
+  assert.equal(isDriveOriginSupported("kwantalk.vercel.app"), true);
   assert.equal(isDriveOriginSupported("pimsleur-webapp.vercel.app"), true);
   assert.equal(isDriveOriginSupported("localhost"), true);
   assert.equal(isDriveOriginSupported("127.0.0.1"), true);

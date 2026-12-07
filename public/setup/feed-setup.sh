@@ -197,7 +197,7 @@ finish() {
 # Keep every stage inside run_wizard and the last line as is.
 # ──────────────────────────────────────────────────────────────────────────
 
-APP_ORIGIN="${KWANKII_APP_ORIGIN:-https://pimsleur-webapp.vercel.app}"
+APP_ORIGIN="${KWANKII_APP_ORIGIN:-https://kwantalk.vercel.app}"
 WORKER_SHA256="fe9cc646840b983f61c50e322c9cf930c17a3fae6892de4d65967053f668119e"
 WORK_DIR="${KWANKII_FEED_DIR:-$HOME/.kwankii-feed}"
 JP_ENV="${JP_TUTOR_ENV:-$HOME/home-lab/jp-tutor-v3/.env}"

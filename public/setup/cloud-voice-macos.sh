@@ -198,8 +198,8 @@ finish() {
 # the whole file before the first prompt, so an edit mid-run can't break it.
 # ──────────────────────────────────────────────────────────────────────────
 
-APP_ORIGIN="${KWANKII_APP_ORIGIN:-https://pimsleur-webapp.vercel.app}"
-WORKER_SHA256="352b05e841fa88887d203f2b28f44d5682881776229ff35063885b92b975290f"
+APP_ORIGIN="${KWANKII_APP_ORIGIN:-https://kwantalk.vercel.app}"
+WORKER_SHA256="5f658b52cbcdc874b50c3dcd7a450d55907ce886a2caa048cde3451bdbe47ec3"
 WORK_DIR="${KWANKII_DIR:-$HOME/.kwankii-cloud-voice}"
 WORKER_NAME="kwankii-cloud-voice"
 
