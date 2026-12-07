@@ -66,6 +66,16 @@ test("every sent question shows the thinking face first, even with no AI worker"
   await expect(page.getByTestId("guide-backup")).toBeVisible();
 });
 
+test("the thinking face still shows under reduced motion, static but held", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page, null);
+  const box = page.getByLabel("Câu hỏi cho trợ lý");
+  await box.fill("Làm sao chuyển bài sang máy khác?");
+  await box.press("Enter");
+  await expect(page.getByText("Đang nghĩ…")).toBeVisible();
+  await expect(page.getByTestId("guide-backup")).toBeVisible();
+});
+
 test("a long guide answer lands with its top at the top of the chat, not its bottom", async ({ page }) => {
   await open(page, null);
   const box = page.getByLabel("Câu hỏi cho trợ lý");
