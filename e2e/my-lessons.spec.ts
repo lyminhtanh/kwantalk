@@ -1,4 +1,4 @@
-import { expect, Page, test } from "@playwright/test";
+import { expect, Locator, Page, test } from "@playwright/test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -113,6 +113,11 @@ async function createLesson(page: Page, title: string, lines: string) {
 }
 
 const save = (page: Page) => page.getByRole("button", { name: /Lưu bài học/ });
+
+/** Secondary card actions (edit, tags, original audio, delete) live in the ⋮ overflow menu. */
+async function openLessonMenu(card: Locator) {
+  await card.getByRole("button", { name: "Tùy chọn khác" }).click();
+}
 const sheet = (page: Page) => page.getByRole("dialog");
 
 test("create, translate, save, edit, play, pause/resume, complete, export, import", async ({ page }, testInfo) => {
@@ -157,6 +162,7 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
 
   // reorder, then mark difficult by self-grading Chưa ổn during playback
   const first = page.getByTestId("lesson-Cafe");
+  await openLessonMenu(first);
   await first.getByRole("button", { name: "Sửa", exact: true }).click();
   await first.getByLabel("Chuyển xuống").first().click();
   await expect(first.getByLabel("Sửa câu Anh 1")).toHaveValue("Hello there.");
@@ -165,6 +171,7 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
   await first.getByLabel("Xóa câu").first().click();
   await page.getByRole("button", { name: "Hoàn tác" }).click();
   await expect(first.getByLabel("Sửa câu Anh 1")).toHaveValue("Hello there.");
+  await openLessonMenu(first);
   await first.getByRole("button", { name: "Xong" }).click();
 
   // mark the first pair difficult by self-grading Chưa ổn after its reveal
@@ -223,9 +230,11 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
 
   // delete whole lesson asks confirmation
   page.once("dialog", (d) => d.dismiss());
+  await openLessonMenu(first);
   await first.getByRole("button", { name: "Xóa bài" }).click();
   await expect(page.getByText("Bài 6")).toBeVisible();
   page.once("dialog", (d) => d.accept());
+  await openLessonMenu(first);
   await first.getByRole("button", { name: "Xóa bài" }).click();
   await expect(page.getByText("Bài 5")).toBeVisible();
 });
@@ -585,14 +594,18 @@ test("record a tab, review sentences, keep the audio, play it back, and delete i
   await expect(page).toHaveURL(/\/my-lessons$/);
   await page.reload();
   const card = page.getByTestId(/^lesson-Ghi âm/);
+  await openLessonMenu(card);
   await expect(card.getByRole("button", { name: "Nghe bản gốc" })).toBeVisible();
   await card.getByRole("button", { name: "Sửa", exact: true }).click();
   await expect(card.getByLabel("Nghe câu gốc 2 (xấp xỉ)")).toBeVisible();
+  await openLessonMenu(card);
   await card.getByRole("button", { name: "Nghe bản gốc" }).click();
+  await openLessonMenu(card);
   await expect(card.getByRole("button", { name: "Dừng bản gốc" })).toBeVisible();
   await card.getByRole("button", { name: "Dừng bản gốc" }).click();
 
   page.once("dialog", (dialog) => dialog.accept());
+  await openLessonMenu(card);
   await card.getByRole("button", { name: "Xóa âm thanh" }).click();
   await expect(card.getByRole("button", { name: "Nghe bản gốc" })).toHaveCount(0);
   expect(await audioRows(page)).toBe(0);
@@ -682,6 +695,7 @@ test("deleting a lesson also deletes its recording", async ({ page }) => {
   await expect.poll(() => audioRows(page)).toBe(1);
   await gotoTab(page, "Thư viện");
   page.once("dialog", (dialog) => dialog.accept());
+  await openLessonMenu(page.getByTestId(/^lesson-Ghi âm/));
   await page.getByTestId(/^lesson-Ghi âm/).getByRole("button", { name: "Xóa bài" }).click();
   await expect.poll(() => audioRows(page)).toBe(0);
 });
@@ -757,6 +771,7 @@ test("media session shows the lesson, follows playback, and handles lock-screen 
 
   await page.getByRole("dialog").getByRole("button", { name: "Thoát" }).click();
   page.once("dialog", (dialog) => dialog.accept());
+  await openLessonMenu(page.getByTestId("lesson-Media"));
   await page.getByTestId("lesson-Media").getByRole("button", { name: "Xóa bài" }).click();
   await expect.poll(media).toMatchObject({ title: null, state: "none" });
 });
@@ -817,13 +832,15 @@ test("zip backup with recordings restores audio on new lesson ids, and a damaged
   await gotoTab(page, "Thư viện");
   await expect(page.getByText("Bài 4")).toBeVisible();
   await expect.poll(() => audioRows(page)).toBe(2);
-  await expect(page.getByRole("button", { name: "Nghe bản gốc" })).toHaveCount(2);
+  await openLessonMenu(page.getByTestId(/^lesson-Ghi âm/).first());
+  await expect(page.getByTestId(/^lesson-Ghi âm/).first().getByRole("button", { name: "Nghe bản gốc" })).toBeVisible();
 
   // deleting the original leaves the imported copy playable
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByTestId(/^lesson-Ghi âm/).first().getByRole("button", { name: "Xóa bài" }).click();
   await expect.poll(() => audioRows(page)).toBe(1);
-  await expect(page.getByRole("button", { name: "Nghe bản gốc" })).toHaveCount(1);
+  await openLessonMenu(page.getByTestId(/^lesson-Ghi âm/).first());
+  await expect(page.getByTestId(/^lesson-Ghi âm/).first().getByRole("button", { name: "Nghe bản gốc" })).toBeVisible();
 
   // a damaged zip is rejected as a whole
   const damaged = Buffer.from(bytes);
@@ -902,14 +919,17 @@ test("voice store: saves spoken sentences, prefetches a lesson, stops at the quo
   await gotoTab(page, "Thư viện");
   const card = page.getByTestId("lesson-Fetch");
   quota = true;
+  await openLessonMenu(card);
   await card.getByRole("button", { name: "Tải giọng cho cả bài" }).click();
   await expect(page.getByText(/Hết hạn mức miễn phí hôm nay/)).toBeVisible();
   const afterQuota = requested.length;
   expect(afterQuota).toBe(1); // stopped at the first 429
   quota = false;
+  await openLessonMenu(card);
   await card.getByRole("button", { name: "Tải giọng cho cả bài" }).click();
   await expect(page.getByText(/Đã tải 4 câu/)).toBeVisible();
   expect(requested.length - afterQuota).toBe(4); // four distinct sentences, the duplicate is not fetched twice
+  await openLessonMenu(card);
   await card.getByRole("button", { name: "Tải giọng cho cả bài" }).click();
   await expect(page.getByText(/đã được lưu sẵn/)).toBeVisible();
 
@@ -1128,6 +1148,7 @@ test("a phone without a Worker plays stored voice from a zip, even offline, with
   }
   desktopCalls.length = 0;
   await gotoTab(page, "Thư viện");
+  await openLessonMenu(page.getByTestId("lesson-Trip"));
   await page.getByTestId("lesson-Trip").getByRole("button", { name: "Tải giọng cho cả bài" }).click();
   await expect(page.getByText(/Đã tải 2 câu/)).toBeVisible();
   expect(desktopCalls).toEqual(["luna", "luna"]);
@@ -1392,12 +1413,14 @@ test("feed: add a source from a link, import lessons by choice, never twice, and
   await gotoTab(page, "Thư viện");
   await expect(page.getByText("Bài 2")).toBeVisible();
   const lesson = page.getByTestId("lesson-Meta launches an AI helper");
+  await openLessonMenu(lesson);
   await lesson.getByRole("button", { name: "Sửa", exact: true }).click();
   await expect(lesson.getByLabel("Sửa câu Việt 2")).toHaveValue("Nó có thể quản lý email.");
   await expect(page.getByTestId("feed-item-job-1")).toHaveCount(0);
 
   // deleting the lesson does not bring the feed item back, even after a refresh
   page.once("dialog", (dialog) => dialog.accept());
+  await openLessonMenu(lesson);
   await lesson.getByRole("button", { name: "Xóa bài" }).click();
   await gotoTab(page, "Nhập");
   await openMoreWays(page);
@@ -1765,6 +1788,103 @@ async function seedTwoLessons(page: Page) {
     }));
   });
 }
+
+test("lesson cards keep the primaries on the card and the rest in the overflow menu, with a source badge", async ({ page }) => {
+  await stubBrowser(page, { translator: false });
+  await page.goto("/my-lessons");
+  await page.waitForLoadState("networkidle");
+
+  const card = page.getByTestId("lesson-Bài mẫu");
+  await expect(card.getByText("Mẫu", { exact: true })).toBeVisible();
+  await expect(card.getByRole("button", { name: "Phát cả bài" })).toBeVisible();
+  await expect(card.getByRole("button", { name: "Mở trình phát" })).toBeVisible();
+  await expect(card.getByRole("button", { name: "Sửa", exact: true })).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "Xóa bài" })).toHaveCount(0);
+
+  await openLessonMenu(card);
+  await expect(card.getByRole("button", { name: "Sửa" })).toBeVisible();
+  await expect(card.getByRole("button", { name: "Quản lý nhãn" })).toBeVisible();
+  await expect(card.getByRole("button", { name: "Xóa bài" })).toBeVisible();
+  await expect(card.getByRole("button", { name: "Nghe bản gốc" })).toHaveCount(0);
+
+  // Escape closes the menu and returns focus to its button
+  await page.keyboard.press("Escape");
+  await expect(card.getByRole("button", { name: "Sửa" })).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "Tùy chọn khác" })).toBeFocused();
+
+  await openLessonMenu(card);
+  await card.getByRole("button", { name: "Sửa" }).click();
+  await expect(card.getByLabel("Sửa câu Anh 1")).toBeVisible();
+});
+
+test("source filters, sorting and tag chips narrow the library", async ({ page }) => {
+  await stubBrowser(page, { translator: false });
+  const pair = (id: string, en: string, vi: string) => ({ id, english: en, vietnamese: vi, difficult: false });
+  await page.addInitScript((lessons) => {
+    localStorage.setItem("pimsleur.custom-lessons.v1", JSON.stringify({ version: 1, lessons }));
+  }, [
+    { id: "done1", title: "Done lesson", createdAt: "2026-12-01T00:00:00.000Z", currentIndex: 1, completed: true, tags: ["UAT"], pairs: [pair("done1-1", "One.", "Một."), pair("done1-2", "Two.", "Hai.")] },
+    { id: "alpha1", title: "Alpha lesson", createdAt: "2026-12-03T00:00:00.000Z", currentIndex: 1, completed: false, tags: ["Agile"], pairs: [pair("alpha1-1", "Three.", "Ba."), pair("alpha1-2", "Four.", "Bốn.")] },
+    { id: "beta1", title: "Beta lesson", createdAt: "2026-12-02T00:00:00.000Z", currentIndex: 0, completed: false, tags: ["Agile"], pairs: [pair("beta1-1", "Five.", "Năm.")] },
+  ]);
+  await page.goto("/my-lessons");
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByTestId("lesson-Done lesson")).toBeVisible();
+
+  await page.getByRole("radio", { name: "Đang học dở" }).click();
+  await expect(page.getByTestId("lesson-Alpha lesson")).toBeVisible();
+  await expect(page.getByTestId("lesson-Beta lesson")).toHaveCount(0);
+  await expect(page.getByTestId("lesson-Done lesson")).toHaveCount(0);
+
+  await page.getByRole("radio", { name: "Mọi nguồn" }).click();
+  await expect(page.getByTestId("lesson-Done lesson")).toBeVisible();
+
+  await page.getByLabel("Sắp xếp bài").selectOption("title");
+  expect(await page.locator("article.card").evaluateAll((els) => els.map((el) => el.getAttribute("data-testid"))))
+    .toEqual(["lesson-Alpha lesson", "lesson-Bài mẫu", "lesson-Beta lesson", "lesson-Done lesson"]);
+  await page.getByLabel("Sắp xếp bài").selectOption("saved");
+
+  // a tag chip searches its tag; clicking it again clears the search
+  await page.getByTestId("lesson-Alpha lesson").getByRole("button", { name: "Agile", exact: true }).click();
+  await expect(page.getByLabel("Tìm bài")).toHaveValue("Agile");
+  await expect(page.getByTestId("lesson-Beta lesson")).toBeVisible();
+  await expect(page.getByTestId("lesson-Done lesson")).toHaveCount(0);
+  await page.getByTestId("lesson-Alpha lesson").getByRole("button", { name: "Agile", exact: true }).click();
+  await expect(page.getByLabel("Tìm bài")).toHaveValue("");
+  await expect(page.getByTestId("lesson-Done lesson")).toBeVisible();
+});
+
+test("the last card clears the tab bar and the mini-player at a narrow width", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await stubBrowser(page, { translator: false });
+  const lessons = Array.from({ length: 8 }, (_, i) => ({
+    id: `l${i + 1}`, title: `Lesson 0${i + 1}`, createdAt: `2026-12-0${i + 1}T00:00:00.000Z`, currentIndex: 0, completed: false,
+    pairs: [{ id: `l${i + 1}-1`, english: `Sentence ${i + 1}.`, vietnamese: `Câu ${i + 1}.`, difficult: false }],
+  }));
+  await page.addInitScript((items) => {
+    localStorage.setItem("pimsleur.custom-lessons.v1", JSON.stringify({ version: 1, lessons: items }));
+  }, lessons);
+  await page.goto("/my-lessons");
+  await page.waitForLoadState("networkidle");
+
+  const lastBottom = async () => {
+    const boxes = await page.locator("article.card").last().boundingBox();
+    return boxes ? boxes.y + boxes.height : Number.NaN;
+  };
+  const scrollToEnd = () => page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+
+  await scrollToEnd();
+  const tabTop = (await page.locator(".tabbar").boundingBox())?.y ?? 0;
+  await expect.poll(lastBottom).toBeLessThanOrEqual(tabTop + 1);
+
+  // with the mini-player docked, the last card still ends above it
+  await page.locator("article.card").first().getByRole("button", { name: "Phát cả bài" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Thoát" }).click();
+  await expect(page.getByTestId("mini-player")).toBeVisible();
+  await scrollToEnd();
+  const miniTop = (await page.getByTestId("mini-player").boundingBox())?.y ?? 0;
+  await expect.poll(lastBottom).toBeLessThanOrEqual(miniTop + 1);
+});
 
 test("library search finds lessons by title and content, without diacritics", async ({ page }) => {
   await stubBrowser(page);

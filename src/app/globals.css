@@ -89,7 +89,19 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .chip[aria-checked="true"], .chip[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
 
 /* ---------- cards & lists ---------- */
-.card { border: 1px solid var(--line); background: var(--surface); border-radius: 18px; padding: 16px; margin-bottom: 14px; }
+.card { position: relative; border: 1px solid var(--line); background: var(--surface); border-radius: 18px; padding: 16px; margin-bottom: 14px; }
+.source-badge { display: inline-block; padding: 1px 8px; margin-right: 6px; border-radius: 999px; background: var(--chip); color: var(--green); font-size: 11px; font-weight: 600; vertical-align: 1px; }
+.source-badge.sample { background: var(--hl-bg); color: var(--hl-ink); }
+.tag-filter-btn { border: 0; background: none; cursor: pointer; padding: 0; font: inherit; color: inherit; }
+.card-menu { position: relative; flex: 0 0 auto; align-self: flex-start; }
+.card-menu-btn { font-size: 22px; }
+.overflow-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 40; min-width: 210px; padding: 6px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow); display: grid; gap: 2px; }
+.menu-item { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 9px 10px; border-radius: 9px; font-size: 14px; color: var(--ink); cursor: pointer; }
+.menu-item:hover:not(:disabled) { background: var(--chip); }
+.menu-item:disabled { opacity: 0.45; cursor: default; }
+.menu-item.danger { color: var(--danger); }
+.menu-divider { height: 1px; background: var(--line); margin: 4px 2px; }
+.sort-select { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); padding: 7px 10px; font-size: 13px; max-width: 45%; }
 .card-row { display: flex; align-items: center; gap: 14px; }
 .card-main { flex: 1; min-width: 0; }
 .card-main h3 { margin: 0 0 2px; font-size: 17px; font-weight: 600; }
