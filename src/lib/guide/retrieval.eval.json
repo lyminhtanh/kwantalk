@@ -153,6 +153,14 @@
       "page": "record-audio"
     },
     {
+      "q": "dịch trực tiếp khi ghi âm buổi họp",
+      "page": "record-audio"
+    },
+    {
+      "q": "xóa câu không muốn và sửa câu ghi âm bằng AI",
+      "page": "record-audio"
+    },
+    {
       "q": "tạo bài từ file mp3",
       "page": "record-audio"
     },

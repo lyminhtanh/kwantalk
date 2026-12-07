@@ -3,28 +3,18 @@
 import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { hasAudioStorage, MAX_TOTAL_BYTES, requestPersistence, saveAudio, totalAudioBytes } from "@/lib/audio-store";
-import { aiAvailable, REVIEW_MESSAGES, reviewLines, Suggestion } from "@/lib/ai-review";
+import { aiReviewAvailable, REVIEW_MESSAGES, reviewLines, Suggestion } from "@/lib/ai-review";
+import { createBrowserTranslator, TranslatorInstance, translatorApiPresent, translatorAvailability, translatorSecure } from "@/lib/browser-translate";
 import { cleanPaste } from "@/lib/clean";
 import { findNonEnglish } from "@/lib/language";
 import { DEFAULT_LANG_PAIR, langLabel, LANGS, parseLines, pairKey, sameLangPair, ttsLang, uniqueTitle, type LangCode, type LangPair, type ParseError, type SentencePair } from "@/lib/lessons";
 import { TimedSentence } from "@/lib/sentences";
-import { ENGINES, readCloudConfig } from "@/lib/speech";
+import { ENGINES, fetchCloudHealth, readCloudConfig, writeCloudHealth } from "@/lib/speech";
 import { t, tx } from "@/lib/i18n";
 import { readVaultPrefs, readVaultSelected, vaultPairsOf, VAULTS_EVENT } from "@/lib/vaults";
 import { RecordingPanel, RecordingResult } from "./recording-panel";
 import { FeedSection } from "../my-lessons/feed-section";
 import { useLessons } from "../providers";
-
-type TranslatorInstance = { translate(text: string): Promise<string>; destroy?: () => void };
-type TranslatorConstructor = {
-  availability(options: { sourceLanguage: string; targetLanguage: string }): Promise<string>;
-  create(options: { sourceLanguage: string; targetLanguage: string; monitor?: (monitor: EventTarget) => void }): Promise<TranslatorInstance>;
-};
-declare global {
-  interface Window {
-    Translator?: TranslatorConstructor;
-  }
-}
 
 function parsePairKey(key: string): LangPair | null {
   const [practice, meaning] = key.split("|") as [LangCode, LangCode];
@@ -45,6 +35,7 @@ export default function ImportPage() {
   const [aiOn, setAiOn] = useState(false);
   const [suggestions, setSuggestions] = useState<Record<string, Suggestion>>({});
   const [reviewing, setReviewing] = useState(false);
+  const [polishingId, setPolishingId] = useState<string | null>(null);
   const [reviewNote, setReviewNote] = useState("");
   const [vaultOn, setVaultOn] = useState(false);
   const [chosenKey, setChosenKey] = useState(pairKey(DEFAULT_LANG_PAIR));
@@ -53,8 +44,18 @@ export default function ImportPage() {
   const [newMeaning, setNewMeaning] = useState<LangCode>("vi");
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the cloud voice setting is only known on the client
-    setAiOn(aiAvailable(readCloudConfig()));
+    const config = readCloudConfig();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the cloud setting is only known on the client
+    setAiOn(aiReviewAvailable(config));
+    // Refresh the cached feature list so the polish controls follow what this Worker actually offers.
+    let alive = true;
+    if (config.url && config.key) {
+      void fetchCloudHealth(config).then((health) => {
+        if (!alive || typeof health === "string") return;
+        writeCloudHealth(config.url, health.features);
+        setAiOn(health.features.includes("ai-review"));
+      });
+    }
     const read = () => {
       setVaultOn(readVaultPrefs().enabled);
       const selected = readVaultSelected();
@@ -62,7 +63,10 @@ export default function ImportPage() {
     };
     read();
     window.addEventListener(VAULTS_EVENT, read);
-    return () => window.removeEventListener(VAULTS_EVENT, read);
+    return () => {
+      alive = false;
+      window.removeEventListener(VAULTS_EVENT, read);
+    };
   }, []);
   const [recording, setRecording] = useState<{ blob: Blob; durationMs: number; sentences: TimedSentence[] } | null>(null);
   const [previewPlaying, setPreviewPlaying] = useState(false);
@@ -129,7 +133,11 @@ export default function ImportPage() {
     let pairs = result.pairs;
     if (recording && !result.errors.length) {
       if (pairs.length === recording.sentences.length) {
-        pairs = pairs.map((pair, index) => ({ ...pair, clip: { startMs: recording.sentences[index].startMs, endMs: recording.sentences[index].endMs } }));
+        pairs = pairs.map((pair, index) => ({
+          ...pair,
+          clip: { startMs: recording.sentences[index].startMs, endMs: recording.sentences[index].endMs },
+          vietnamese: pair.vietnamese.trim() ? pair.vietnamese : recording.sentences[index].translation ?? pair.vietnamese,
+        }));
       } else {
         setNotice(t(uiLang, "import.clipsDropped"));
       }
@@ -141,7 +149,7 @@ export default function ImportPage() {
     if (!result.pairs.length && !result.errors.length) setErrors([{ line: 0, kind: "needOne" }]);
     if (!pairs.length) return pairs;
     if (literalPair) void findNonEnglish(pairs.map((pair) => pair.english)).then(setNonEnglish);
-    if (literalPair && !result.errors.length && pairs.some((pair) => !pair.vietnamese.trim())) void translateMissing(pairs, true);
+    if (!result.errors.length && pairs.some((pair) => !pair.vietnamese.trim())) void translateMissing(pairs, true);
     return pairs;
   }
 
@@ -150,14 +158,15 @@ export default function ImportPage() {
     if (pairs.length) void playDraft(pairs);
   }
 
+  const reviewLangs = () => ({ practice: chosenPair.practice, meaning: chosenPair.meaning, reason: uiLang });
+
   async function askAi() {
-    if (!literalPair) return;
     const config = readCloudConfig();
-    if (!aiAvailable(config)) return setAiOn(false);
+    if (!aiReviewAvailable(config)) return setAiOn(false);
     setReviewing(true);
     setReviewNote("");
     const sent = previewPairs;
-    const outcome = await reviewLines(config, sent.map((pair, index) => ({ id: index, en: pair.english, vi: pair.vietnamese })));
+    const outcome = await reviewLines(config, sent.map((pair, index) => ({ id: index, en: pair.english, vi: pair.vietnamese })), { langs: reviewLangs() });
     const found: Record<string, Suggestion> = {};
     for (const suggestion of outcome.suggestions) found[sent[suggestion.id].id] = suggestion;
     setSuggestions(found);
@@ -165,6 +174,38 @@ export default function ImportPage() {
     else if (!outcome.suggestions.length) setReviewNote(tx(uiLang, "import.aiCheckedNone", { count: outcome.checked }));
     else setReviewNote(tx(uiLang, "import.aiCheckedSome", { count: outcome.suggestions.length, total: outcome.checked }));
     setReviewing(false);
+  }
+
+  /** Asks the Worker to polish one sentence. The suggestion lands beside the row for the learner to accept or keep. */
+  async function polishPair(pair: SentencePair) {
+    const config = readCloudConfig();
+    if (!aiReviewAvailable(config)) return setAiOn(false);
+    setPolishingId(pair.id);
+    setReviewNote("");
+    const outcome = await reviewLines(config, [{ id: 0, en: pair.english, vi: pair.vietnamese }], { langs: reviewLangs() });
+    setPolishingId(null);
+    if (outcome.status !== "ok") {
+      setReviewNote(REVIEW_MESSAGES[outcome.status]);
+      return;
+    }
+    const suggestion = outcome.suggestions.find((item) => item.id === 0);
+    if (suggestion) {
+      setSuggestions((current) => ({ ...current, [pair.id]: suggestion }));
+    } else {
+      setReviewNote(tx(uiLang, "import.aiCheckedNone", { count: 1 }));
+    }
+  }
+
+  function removePair(index: number) {
+    const pair = previewPairs[index];
+    if (!pair) return;
+    setPreviewPairs((pairs) => pairs.filter((_, position) => position !== index));
+    setSuggestions((current) => {
+      if (!current[pair.id]) return current;
+      const next = { ...current };
+      delete next[pair.id];
+      return next;
+    });
   }
 
   function applySuggestions(ids: string[]) {
@@ -187,35 +228,29 @@ export default function ImportPage() {
 
   /** `auto` runs right after the preview. It only translates when the language pack is already on the device, and stays quiet otherwise. */
   async function translateMissing(source: SentencePair[] = previewPairs, auto = false) {
-    if (auto && (!window.isSecureContext || !window.Translator)) return;
-    if (!window.isSecureContext) {
+    if (auto && (!translatorSecure() || !translatorApiPresent())) return;
+    if (!translatorSecure()) {
       setNotice(t(uiLang, "import.translateNeedsSecure"));
       return;
     }
-    if (!window.Translator) {
+    if (!translatorApiPresent()) {
       setNotice(t(uiLang, "import.translateNoApi"));
       return;
     }
     setBusy(true);
     if (!auto) setNotice("");
-    let translator: TranslatorInstance | undefined;
+    let translator: TranslatorInstance | null = null;
     try {
-      const options = { sourceLanguage: "en", targetLanguage: "vi" };
-      const availability = await window.Translator.availability(options);
+      const availability = await translatorAvailability(chosenPair.practice, chosenPair.meaning);
       if (auto && availability !== "available") return;
-      if (availability === "unavailable") {
-        setNotice(t(uiLang, "import.translateUnavailable"));
+      if (availability === "unavailable" || availability === "unsupported") {
+        setNotice(tx(uiLang, "import.translateUnavailable", { practice: langLabel(chosenPair.practice, uiLang), meaning: langLabel(chosenPair.meaning, uiLang) }));
         return;
       }
-      translator = await window.Translator.create({
-        ...options,
-        monitor: (monitor) => {
-          monitor.addEventListener("downloadprogress", (event) => {
-            const info = event as Event & { loaded?: number; total?: number };
-            if (info.total) setProgress(tx(uiLang, "import.downloadingPack", { pct: Math.round(((info.loaded ?? 0) / info.total) * 100) }));
-          });
-        },
+      translator = await createBrowserTranslator(chosenPair.practice, chosenPair.meaning, (loaded, total) => {
+        if (total) setProgress(tx(uiLang, "import.downloadingPack", { pct: Math.round((loaded / total) * 100) }));
       });
+      if (!translator) throw new Error("translator unavailable");
       const missing = source.map((pair, index) => ({ pair, index })).filter(({ pair }) => !pair.vietnamese.trim());
       for (let position = 0; position < missing.length; position += 1) {
         const { pair, index } = missing[position];
@@ -336,7 +371,7 @@ export default function ImportPage() {
 
       <details className="more-ways">
         <summary>{t(uiLang, "import.moreWays")}</summary>
-        <RecordingPanel onResult={acceptRecording} />
+        <RecordingPanel onResult={acceptRecording} pair={chosenPair} />
         <FeedSection />
       </details>
 
@@ -344,8 +379,8 @@ export default function ImportPage() {
         <section aria-label={t(uiLang, "import.check")}>
           <div className="section-head">
             <h2>{t(uiLang, "import.check")}</h2>
-            {literalPair && previewPairs.some((pair) => !pair.vietnamese.trim()) && <button className="btn" disabled={busy} onClick={() => void translateMissing()}>{busy ? t(uiLang, "import.translating") : t(uiLang, "import.translateMissing")}</button>}
-            {aiOn && literalPair && previewPairs.length > 0 && <button className="btn" disabled={reviewing || busy} onClick={() => void askAi()}>{reviewing ? t(uiLang, "import.aiChecking") : t(uiLang, "import.askAi")}</button>}
+            {previewPairs.some((pair) => !pair.vietnamese.trim()) && <button className="btn" disabled={busy} onClick={() => void translateMissing()}>{busy ? t(uiLang, "import.translating") : t(uiLang, "import.translateMissing")}</button>}
+            {aiOn && previewPairs.length > 0 && <button className="btn" disabled={reviewing || busy} onClick={() => void askAi()}>{reviewing ? t(uiLang, "import.aiChecking") : t(uiLang, "import.askAi")}</button>}
             {previewPairs.length > 0 && (previewPlaying
               ? <button type="button" className="btn" onClick={stopDraft}>{t(uiLang, "import.stopListen")}</button>
               : <button type="button" className="btn" onClick={() => void playDraft(previewPairs)}>{t(uiLang, "import.listenAgain")}</button>)}
@@ -380,15 +415,18 @@ export default function ImportPage() {
                 <input aria-label={literalPair ? tx(uiLang, "import.practiceLabel", { n: index + 1 }) : tx(uiLang, "import.sentenceLabel", { n: index + 1 })} value={pair.english} onChange={(event) => updatePair(index, { english: event.target.value })} />
                 <input aria-label={literalPair ? tx(uiLang, "import.meaningLabel", { n: index + 1 }) : tx(uiLang, "import.meaningGenericLabel", { n: index + 1 })} value={pair.vietnamese} onChange={(event) => updatePair(index, { vietnamese: event.target.value })} placeholder={t(uiLang, "import.translationPlaceholder")} />
               </div>
-              <span />
+              <div className="card-actions">
+                {aiOn && <button className="btn" disabled={polishingId === pair.id || reviewing} onClick={() => void polishPair(pair)}>{polishingId === pair.id ? t(uiLang, "import.polishing") : t(uiLang, "import.polishSentence")}</button>}
+                <button className="btn" aria-label={tx(uiLang, "import.deleteSentence", { n: index + 1 })} onClick={() => removePair(index)}>{t(uiLang, "import.deleteSentenceShort")}</button>
+              </div>
               {suggestions[pair.id] && (
                 <div className="suggestion" data-testid={`suggestion-${index + 1}`}>
                   <p><strong>{t(uiLang, "import.suggestionTitle")}</strong> {suggestions[pair.id].reason || t(uiLang, "import.suggestionFallback")}</p>
                   {suggestions[pair.id].en || suggestions[pair.id].vi
                     ? (
                       <>
-                        {suggestions[pair.id].en && suggestions[pair.id].en !== pair.english && <p>EN: {suggestions[pair.id].en}</p>}
-                        {suggestions[pair.id].vi && suggestions[pair.id].vi !== pair.vietnamese && <p>VI: {suggestions[pair.id].vi}</p>}
+                        {suggestions[pair.id].en && suggestions[pair.id].en !== pair.english && <p>{chosenPair.practice.toUpperCase()}: {suggestions[pair.id].en}</p>}
+                        {suggestions[pair.id].vi && suggestions[pair.id].vi !== pair.vietnamese && <p>{chosenPair.meaning.toUpperCase()}: {suggestions[pair.id].vi}</p>}
                       </>
                     )
                     : <p>{t(uiLang, "import.notASentence")}</p>}

@@ -36,9 +36,13 @@ async function stubBrowser(page: Page, opts: { translator?: boolean; translatorA
     if (!withTranslator) {
       Object.defineProperty(window, "Translator", { value: undefined, configurable: true });
     } else {
+      let installed = availability === "available";
       w.Translator = {
-        availability: async () => availability,
-        create: async () => ({ translate: async (t: string) => `VI(${t})`, destroy() {} }),
+        availability: async () => (installed ? "available" : availability),
+        create: async () => {
+          installed = true;
+          return { translate: async (t: string) => `VI(${t})`, destroy() {} };
+        },
       };
     }
     w.LanguageDetector = {
@@ -627,6 +631,39 @@ test("microphone recording explains when the microphone is refused", async ({ pa
 
   await page.getByRole("button", { name: "Ghi âm bằng micro" }).click();
   await expect(page.locator(".error-box")).toContainText("chưa cho phép micro");
+});
+
+test("recording shows live translations and keeps them in the draft pairs", async ({ page }) => {
+  await stubBrowser(page);
+  await stubRecording(page);
+  await page.goto("/import");
+  await page.waitForLoadState("networkidle");
+  await openMoreWays(page);
+
+  await page.getByRole("button", { name: "Ghi âm bằng micro" }).click();
+  await expect(page.getByTestId("live-text")).toContainText("VI(Hello there. How are you today?)");
+  await page.waitForTimeout(700);
+  await page.getByRole("button", { name: /^Dừng/ }).click();
+
+  await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
+  await expect(page.getByLabel("Nghĩa tiếng Việt 1", { exact: true })).toHaveValue("VI(Hello there.)");
+  await expect(page.getByLabel("Nghĩa tiếng Việt 2", { exact: true })).toHaveValue("VI(How are you today?)");
+  await expect(page.getByLabel("Nghĩa tiếng Việt 3", { exact: true })).toHaveValue("VI(I am fine.)");
+});
+
+test("the translation pack can be installed from the recording panel before recording", async ({ page }) => {
+  await stubBrowser(page, { translatorAvailability: "downloadable" });
+  await stubRecording(page);
+  await page.goto("/import");
+  await page.waitForLoadState("networkidle");
+  await openMoreWays(page);
+
+  await page.getByRole("button", { name: "Cài gói dịch" }).click();
+  await expect(page.getByRole("button", { name: "Cài gói dịch" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Ghi âm bằng micro" }).click();
+  await expect(page.getByTestId("live-text")).toContainText("VI(Hello there. How are you today?)");
+  await page.getByRole("button", { name: /^Dừng/ }).click();
 });
 
 test("deleting a lesson also deletes its recording", async ({ page }) => {
@@ -1523,7 +1560,7 @@ test("the screen stays on during practice and recording, sharing one lock", asyn
 // Pasted from a real JP Tutor Discord message: a heading, then English and Vietnamese run together.
 const DISCORD_PASTE = readFileSync(join(__dirname, "fixtures", "discord-paste.txt"), "utf8").trim();
 
-type ReviewState = { calls: { lines: { id: number; en: string; vi: string }[] }[]; status: number; results: unknown[] };
+type ReviewState = { calls: { lines: { id: number; en: string; vi: string }[]; langs?: { practice: string; meaning: string; reason: string } }[]; status: number; results: unknown[] };
 
 /** A fake Worker that answers the AI review route from `state`. */
 async function fakeReviewWorker(page: Page, state: ReviewState) {
@@ -1617,7 +1654,7 @@ test("AI review shows suggestions only for lines that need a fix, applied or kep
   await expect(save(page)).toBeEnabled();
 });
 
-test("AI review explains each way it can fail, and turns the button off when the cloud voice is off", async ({ page }) => {
+test("AI review explains each way it can fail, and stays available when the cloud voice is off but the Worker offers it", async ({ page }) => {
   await stubBrowser(page);
   const state: ReviewState = { calls: [], status: 404, results: [] };
   await fakeReviewWorker(page, state);
@@ -1647,7 +1684,7 @@ test("AI review explains each way it can fail, and turns the button off when the
   await expect(page.getByTestId("review-note")).toContainText("không thấy gì cần sửa");
   await expect(page.getByTestId(/^suggestion-/)).toHaveCount(0);
 
-  // turn the cloud voice off: the button is gone
+  // turn the cloud voice off: the button stays, because the Worker still offers the review (ADR 0013 as amended)
   await gotoTab(page, "Cài đặt");
   await openAdvanced(page);
   await page.getByLabel("Bật giọng đám mây").uncheck();
@@ -1655,7 +1692,7 @@ test("AI review explains each way it can fail, and turns the button off when the
   await page.getByLabel("Câu cần học").fill("Good morning. | Chào buổi sáng.");
   await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
   await page.locator("#lesson-title").fill("Again");
-  await expect(page.getByRole("button", { name: "Nhờ AI kiểm tra" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Nhờ AI kiểm tra" })).toBeVisible();
 });
 
 test("AI review sends long pastes in several calls of at most 30 lines", async ({ page }) => {
@@ -1669,6 +1706,36 @@ test("AI review sends long pastes in several calls of at most 30 lines", async (
   await expect(page.getByTestId("review-note")).toContainText("kiểm tra 65 câu");
   expect(state.calls.map((call) => call.lines.length)).toEqual([30, 30, 5]);
   expect(state.calls.flatMap((call) => call.lines.map((line) => line.id))).toEqual(Array.from({ length: 65 }, (_, index) => index));
+});
+
+test("preview rows delete a sentence and polish one with AI, even with the cloud voice off", async ({ page }) => {
+  await stubBrowser(page, { translator: false });
+  const state: ReviewState = {
+    calls: [], status: 200,
+    results: [{ id: 0, ok: false, en: "I am very hungry.", vi: "Tôi rất đói.", reason: "Sai ngữ pháp." }],
+  };
+  await fakeReviewWorker(page, state);
+  await turnOnCloud(page);
+  await gotoTab(page, "Cài đặt");
+  await openAdvanced(page);
+  await page.getByLabel("Bật giọng đám mây").uncheck();
+
+  await gotoTab(page, "Nhập");
+  await page.getByLabel("Câu cần học").fill("I very hungry. | Tôi rất đói.\nGood night. | Chúc ngủ ngon.");
+  await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
+  await page.locator("#lesson-title").fill("Polish rows");
+
+  await page.getByRole("button", { name: "Sửa bằng AI" }).first().click();
+  await expect(page.getByTestId("suggestion-1")).toContainText("Sai ngữ pháp");
+  expect(state.calls).toHaveLength(1);
+  expect(state.calls[0].lines).toEqual([{ id: 0, en: "I very hungry.", vi: "Tôi rất đói." }]);
+  expect(state.calls[0].langs).toEqual({ practice: "en", meaning: "vi", reason: "vi" });
+  await page.getByTestId("suggestion-1").getByRole("button", { name: "Dùng gợi ý" }).click();
+  await expect(page.getByLabel("Câu tiếng Anh 1", { exact: true })).toHaveValue("I am very hungry.");
+
+  await page.getByRole("button", { name: "Xóa câu 2" }).click();
+  await expect(page.getByLabel(/^Câu tiếng Anh \d+$/)).toHaveCount(1);
+  await expect(page.getByLabel("Câu tiếng Anh 1", { exact: true })).toHaveValue("I am very hungry.");
 });
 
 async function seedTwoLessons(page: Page) {

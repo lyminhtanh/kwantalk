@@ -1,15 +1,18 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createBrowserTranslator, installTranslatorPack, TranslatorAvailability, TranslatorInstance, translatorAvailability } from "@/lib/browser-translate";
 import { captureMicrophoneAudio, captureTabAudio, FileSource, MAX_RECORDING_MS, recordTrack, trackFromFile } from "@/lib/capture";
+import { langLabel, ttsLang, type LangPair } from "@/lib/lessons";
 import { toTimedSentences, TimedSentence } from "@/lib/sentences";
 import { useKeepAwake } from "../use-keep-awake";
 import { Availability, Segment, TRANSCRIBERS, TranscribeSession } from "@/lib/transcribe";
 
 export type RecordingResult = { sentences: TimedSentence[]; blob: Blob; durationMs: number; title: string };
 
-const LANG = "en-US";
 const transcriber = TRANSCRIBERS[0];
+
+type LiveEntry = { text: string; translation?: string; pending: boolean };
 const clock = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, "0")}`;
 
 const ERRORS: Record<string, string> = {
@@ -21,33 +24,52 @@ const ERRORS: Record<string, string> = {
   "microphone-denied": "Bạn chưa cho phép micro cho trang này. Hãy cho phép micro trong trình duyệt rồi thử lại.",
   NotAllowedError: "Bạn đã hủy chọn tab hoặc trình duyệt không cho phép.",
   "not-allowed": "Trình duyệt không cho phép nhận dạng giọng nói.",
-  "language-not-supported": "Trình duyệt chưa hỗ trợ nhận dạng tiếng Anh ở chế độ này.",
+  "language-not-supported": "Trình duyệt chưa hỗ trợ nhận dạng ngôn ngữ này ở chế độ này.",
   network: "Không kết nối được dịch vụ nhận dạng. Thử lại hoặc cài gói nhận dạng trên máy.",
 };
 
-export function RecordingPanel({ onResult }: { onResult: (result: RecordingResult) => void }) {
-  const [availability, setAvailability] = useState<Availability | "checking">("checking");
+export function RecordingPanel({ onResult, pair }: { onResult: (result: RecordingResult) => void; pair: LangPair }) {
+  const recognitionLang = ttsLang(pair.practice);
+  const pairKey = `${pair.practice}|${pair.meaning}`;
+  const [availabilityState, setAvailabilityState] = useState<{ lang: string; value: Availability | "checking" }>({ lang: "", value: "checking" });
+  const availability = availabilityState.lang === recognitionLang ? availabilityState.value : "checking";
+  const [translateState, setTranslateState] = useState<{ key: string; value: TranslatorAvailability | "checking" }>({ key: "", value: "checking" });
+  const translateAvailability = translateState.key === pairKey ? translateState.value : "checking";
   const [networkOk, setNetworkOk] = useState(false);
   const [running, setRunning] = useState(false);
   useKeepAwake(running);
   const [elapsed, setElapsed] = useState(0);
-  const [live, setLive] = useState<string[]>([]);
+  const [live, setLive] = useState<LiveEntry[]>([]);
   const [interim, setInterim] = useState("");
   const [error, setError] = useState("");
   const [installing, setInstalling] = useState(false);
+  const [installingTranslate, setInstallingTranslate] = useState(false);
+  const [translateProgress, setTranslateProgress] = useState("");
   const segments = useRef<Segment[]>([]);
+  const translations = useRef<(string | undefined)[]>([]);
+  const translationQueue = useRef<Promise<void>>(Promise.resolve());
   const stopRef = useRef<(() => Promise<void>) | null>(null);
   const supported = transcriber.supported();
 
   useEffect(() => {
     let alive = true;
-    void transcriber.availability(LANG).then((value) => {
-      if (alive) setAvailability(value);
+    void transcriber.availability(recognitionLang).then((value) => {
+      if (alive) setAvailabilityState({ lang: recognitionLang, value });
     });
     return () => {
       alive = false;
     };
-  }, []);
+  }, [recognitionLang]);
+
+  useEffect(() => {
+    let alive = true;
+    void translatorAvailability(pair.practice, pair.meaning).then((value) => {
+      if (alive) setTranslateState({ key: pairKey, value });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [pair.practice, pair.meaning, pairKey]);
 
   useEffect(() => () => void stopRef.current?.(), []);
 
@@ -56,18 +78,32 @@ export function RecordingPanel({ onResult }: { onResult: (result: RecordingResul
 
   async function install() {
     setInstalling(true);
-    const ok = await transcriber.install?.(LANG);
-    setAvailability(ok ? await transcriber.availability(LANG) : "unavailable");
+    const ok = await transcriber.install?.(recognitionLang);
+    setAvailabilityState({ lang: recognitionLang, value: ok ? await transcriber.availability(recognitionLang) : "unavailable" });
     setInstalling(false);
+  }
+
+  async function installTranslate() {
+    setInstallingTranslate(true);
+    setTranslateProgress("");
+    const ok = await installTranslatorPack(pair.practice, pair.meaning, (loaded, total) => {
+      if (total) setTranslateProgress(` ${Math.round((loaded / total) * 100)}%`);
+    });
+    setTranslateState({ key: pairKey, value: ok ? "available" : await translatorAvailability(pair.practice, pair.meaning) });
+    setTranslateProgress("");
+    setInstallingTranslate(false);
   }
 
   async function begin(source: "tab" | "microphone" | "file", file?: File) {
     setError("");
     segments.current = [];
+    translations.current = [];
+    translationQueue.current = Promise.resolve();
     setLive([]);
     setInterim("");
     setElapsed(0);
     let fileSource: FileSource | undefined;
+    let translator: TranslatorInstance | null = null;
     try {
       const track = source === "tab"
         ? await captureTabAudio()
@@ -75,14 +111,37 @@ export function RecordingPanel({ onResult }: { onResult: (result: RecordingResul
           ? await captureMicrophoneAudio()
           : (fileSource = await trackFromFile(file as File)).track;
       const recorder = source === "file" ? undefined : recordTrack(track);
+      // Live translation only when the pair's pack is already on the device; recording never waits on a download.
+      try {
+        if ((await translatorAvailability(pair.practice, pair.meaning)) === "available") {
+          translator = await createBrowserTranslator(pair.practice, pair.meaning);
+        }
+      } catch {
+        translator = null;
+      }
+      const liveTranslator = translator;
       const startedAt = performance.now();
       const failures: string[] = [];
       const session: TranscribeSession = transcriber.start(track, {
-        lang: LANG,
+        lang: recognitionLang,
         allowNetwork: availability !== "available" && networkOk,
         onSegment: (segment) => {
           segments.current.push(segment);
-          setLive((current) => [...current, segment.text]);
+          const index = segments.current.length - 1;
+          translations.current[index] = undefined;
+          setLive((current) => [...current, { text: segment.text, pending: Boolean(liveTranslator) }]);
+          if (liveTranslator) {
+            const settle = (entry: LiveEntry): LiveEntry => ({ ...entry, pending: false });
+            translationQueue.current = translationQueue.current.then(async () => {
+              try {
+                const translated = await liveTranslator.translate(segment.text);
+                translations.current[index] = translated;
+                setLive((current) => current.map((entry, position) => (position === index ? { ...entry, translation: translated, pending: false } : entry)));
+              } catch {
+                setLive((current) => current.map((entry, position) => (position === index ? settle(entry) : entry)));
+              }
+            });
+          }
         },
         onInterim: setInterim,
         onError: (code) => failures.push(code),
@@ -95,13 +154,31 @@ export function RecordingPanel({ onResult }: { onResult: (result: RecordingResul
         window.clearInterval(timer);
         const totalMs = Math.round(performance.now() - startedAt);
         await session.stop();
+        // Wait for queued live translations so they carry into the draft instead of being lost at stop.
+        let chain: Promise<void>;
+        do {
+          chain = translationQueue.current;
+          await chain;
+        } while (chain !== translationQueue.current);
         track.stop();
         fileSource?.stop();
         const blob = recorder ? await recorder.stop() : (file as File);
         stopRef.current = null;
         setRunning(false);
         setInterim("");
-        const sentences = toTimedSentences(segments.current, fileSource?.durationMs || totalMs);
+        const sentences = toTimedSentences(segments.current, fileSource?.durationMs || totalMs, translations.current);
+        if (liveTranslator) {
+          // A segment split into several sentences gets each piece translated on its own.
+          await Promise.all(sentences.map(async (sentence) => {
+            if (sentence.translation) return;
+            try {
+              sentence.translation = await liveTranslator.translate(sentence.text);
+            } catch {
+              // Keep the sentence English-only; the preview can still translate it later.
+            }
+          }));
+          liveTranslator.destroy?.();
+        }
         if (failures.length) setError(ERRORS[failures[0]] ?? `Nhận dạng bị lỗi (${failures[0]}).`);
         if (!sentences.length) {
           setError((current) => current || "Không nhận ra câu nào. Kiểm tra âm lượng và thử lại, hoặc gõ câu tay.");
@@ -116,6 +193,7 @@ export function RecordingPanel({ onResult }: { onResult: (result: RecordingResul
       track.addEventListener("ended", () => void finish());
       void fileSource?.ended.then(() => finish());
     } catch (cause) {
+      translator?.destroy?.();
       fileSource?.stop();
       const name = cause instanceof Error ? cause.name : "";
       const code = name === "NotAllowedError" ? "NotAllowedError" : name === "NotFoundError" || name === "OverconstrainedError" ? "no-microphone" : cause instanceof Error ? cause.message : "unknown";
@@ -129,12 +207,18 @@ export function RecordingPanel({ onResult }: { onResult: (result: RecordingResul
   return (
     <section className="card" aria-label="Ghi âm hoặc tải file âm thanh">
       <h3>Tạo bài từ âm thanh</h3>
-      <p className="hint">Mở video trong một tab Chrome khác, bấm “Ghi âm từ tab”, chọn tab đó và bật “Chia sẻ âm thanh tab”. Hoặc phát video bằng loa của một máy khác, để máy này gần loa trong phòng yên, không đeo tai nghe rồi bấm “Ghi âm bằng micro”. Chữ hiện ra khi âm thanh phát. Tối đa 10 phút. Chỉ dùng để học cá nhân, hãy tôn trọng bản quyền video.</p>
+      <p className="hint">Mở video trong một tab Chrome khác, bấm “Ghi âm từ tab”, chọn tab đó và bật “Chia sẻ âm thanh tab”. Hoặc phát video bằng loa của một máy khác, để máy này gần loa trong phòng yên, không đeo tai nghe rồi bấm “Ghi âm bằng micro”. Chữ hiện ra khi âm thanh phát, kèm bản dịch của từng câu đã xong nếu trình duyệt có gói dịch. Tối đa 10 phút. Chỉ dùng để học cá nhân, hãy tôn trọng bản quyền video.</p>
 
       {supported && availability === "downloadable" && (
         <div className="setting-row">
           <span>Cần gói nhận dạng tiếng Anh để chạy trên máy.</span>
           <button className="btn" disabled={installing} onClick={() => void install()}>{installing ? "Đang cài…" : "Cài gói nhận dạng"}</button>
+        </div>
+      )}
+      {translateAvailability === "downloadable" && (
+        <div className="setting-row">
+          <span>Cần gói dịch {langLabel(pair.practice, "vi")}–{langLabel(pair.meaning, "vi")} để hiện bản dịch trực tiếp.</span>
+          <button className="btn" disabled={installingTranslate || running} onClick={() => void installTranslate()}>{installingTranslate ? `Đang cài…${translateProgress}` : "Cài gói dịch"}</button>
         </div>
       )}
       {supported && needsConsent && availability !== "checking" && (
@@ -173,7 +257,12 @@ export function RecordingPanel({ onResult }: { onResult: (result: RecordingResul
       {error && <div className="error-box" role="alert"><p>{error}</p></div>}
       {(running || live.length > 0) && (
         <div className="live" aria-live="polite" data-testid="live-text">
-          {live.map((text, index) => <p key={index}>{text}</p>)}
+          {live.map((entry, index) => (
+            <div key={index}>
+              <p>{entry.text}</p>
+              {(entry.translation || entry.pending) && <p className="muted">{entry.translation ?? "…"}</p>}
+            </div>
+          ))}
           {interim && <p className="muted">{interim}</p>}
         </div>
       )}
