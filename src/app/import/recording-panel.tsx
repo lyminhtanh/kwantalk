@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { captureTabAudio, FileSource, MAX_RECORDING_MS, recordTrack, trackFromFile } from "@/lib/capture";
+import { captureMicrophoneAudio, captureTabAudio, FileSource, MAX_RECORDING_MS, recordTrack, trackFromFile } from "@/lib/capture";
 import { toTimedSentences, TimedSentence } from "@/lib/sentences";
 import { useKeepAwake } from "../use-keep-awake";
 import { Availability, Segment, TRANSCRIBERS, TranscribeSession } from "@/lib/transcribe";
@@ -16,6 +16,9 @@ const ERRORS: Record<string, string> = {
   unsupported: "Trình duyệt này không ghi âm được tab. Hãy dùng Chrome trên máy tính, hoặc tải file âm thanh lên.",
   "no-audio": "Chưa có âm thanh. Khi chọn tab, hãy bật “Chia sẻ âm thanh tab”.",
   "bad-file": "Không đọc được file âm thanh này.",
+  "microphone-unsupported": "Trình duyệt này không dùng được micro. Hãy tải file âm thanh lên, hoặc đổi trình duyệt.",
+  "no-microphone": "Không tìm thấy micro trên máy này. Hãy cắm micro hoặc tải file âm thanh lên.",
+  "microphone-denied": "Bạn chưa cho phép micro cho trang này. Hãy cho phép micro trong trình duyệt rồi thử lại.",
   NotAllowedError: "Bạn đã hủy chọn tab hoặc trình duyệt không cho phép.",
   "not-allowed": "Trình duyệt không cho phép nhận dạng giọng nói.",
   "language-not-supported": "Trình duyệt chưa hỗ trợ nhận dạng tiếng Anh ở chế độ này.",
@@ -58,7 +61,7 @@ export function RecordingPanel({ onResult }: { onResult: (result: RecordingResul
     setInstalling(false);
   }
 
-  async function begin(source: "tab" | "file", file?: File) {
+  async function begin(source: "tab" | "microphone" | "file", file?: File) {
     setError("");
     segments.current = [];
     setLive([]);
@@ -66,8 +69,12 @@ export function RecordingPanel({ onResult }: { onResult: (result: RecordingResul
     setElapsed(0);
     let fileSource: FileSource | undefined;
     try {
-      const track = source === "tab" ? await captureTabAudio() : (fileSource = await trackFromFile(file as File)).track;
-      const recorder = source === "tab" ? recordTrack(track) : undefined;
+      const track = source === "tab"
+        ? await captureTabAudio()
+        : source === "microphone"
+          ? await captureMicrophoneAudio()
+          : (fileSource = await trackFromFile(file as File)).track;
+      const recorder = source === "file" ? undefined : recordTrack(track);
       const startedAt = performance.now();
       const failures: string[] = [];
       const session: TranscribeSession = transcriber.start(track, {
@@ -101,18 +108,19 @@ export function RecordingPanel({ onResult }: { onResult: (result: RecordingResul
           return;
         }
         const date = new Date().toLocaleDateString("vi-VN");
-        onResult({ sentences, blob, durationMs: fileSource?.durationMs || totalMs, title: file ? file.name.replace(/\.[^.]+$/, "") : `Ghi âm ${date}` });
+        onResult({ sentences, blob, durationMs: fileSource?.durationMs || totalMs, title: file ? file.name.replace(/\.[^.]+$/, "") : source === "microphone" ? `Ghi âm micro ${date}` : `Ghi âm ${date}` });
       };
       stopRef.current = finish;
       setRunning(true);
-      if (source === "tab") window.setTimeout(() => void finish(), MAX_RECORDING_MS);
+      if (source !== "file") window.setTimeout(() => void finish(), MAX_RECORDING_MS);
       track.addEventListener("ended", () => void finish());
       void fileSource?.ended.then(() => finish());
     } catch (cause) {
       fileSource?.stop();
-      const code = cause instanceof Error ? (cause.name === "NotAllowedError" ? "NotAllowedError" : cause.message) : "unknown";
+      const name = cause instanceof Error ? cause.name : "";
+      const code = name === "NotAllowedError" ? "NotAllowedError" : name === "NotFoundError" || name === "OverconstrainedError" ? "no-microphone" : cause instanceof Error ? cause.message : "unknown";
       console.error("Could not start recording", cause);
-      setError(ERRORS[code] ?? "Không bắt đầu được. Thử lại hoặc dùng file âm thanh.");
+      setError(code === "NotAllowedError" && source === "microphone" ? ERRORS["microphone-denied"] : ERRORS[code] ?? "Không bắt đầu được. Thử lại hoặc dùng file âm thanh.");
     }
   }
 
@@ -121,7 +129,7 @@ export function RecordingPanel({ onResult }: { onResult: (result: RecordingResul
   return (
     <section className="card" aria-label="Ghi âm hoặc tải file âm thanh">
       <h3>Tạo bài từ âm thanh</h3>
-      <p className="hint">Mở video trong một tab Chrome khác, bấm “Ghi âm từ tab”, chọn tab đó và bật “Chia sẻ âm thanh tab”. Chữ hiện ra khi video phát. Tối đa 10 phút. Chỉ dùng để học cá nhân, hãy tôn trọng bản quyền video. Bản ghi chỉ lưu trên máy này.</p>
+      <p className="hint">Mở video trong một tab Chrome khác, bấm “Ghi âm từ tab”, chọn tab đó và bật “Chia sẻ âm thanh tab”. Hoặc phát video bằng loa của một máy khác, để máy này gần loa trong phòng yên, không đeo tai nghe rồi bấm “Ghi âm bằng micro”. Chữ hiện ra khi âm thanh phát. Tối đa 10 phút. Chỉ dùng để học cá nhân, hãy tôn trọng bản quyền video.</p>
 
       {supported && availability === "downloadable" && (
         <div className="setting-row">
@@ -142,6 +150,7 @@ export function RecordingPanel({ onResult }: { onResult: (result: RecordingResul
           : (
             <>
               <button className="btn primary" disabled={blocked} onClick={() => void begin("tab")}>Ghi âm từ tab</button>
+              <button className="btn" disabled={blocked} onClick={() => void begin("microphone")}>Ghi âm bằng micro</button>
               <label className={`btn${blocked ? " disabled" : ""}`}>
                 Tải file âm thanh
                 <input

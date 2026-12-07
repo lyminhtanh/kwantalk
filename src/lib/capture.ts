@@ -11,6 +11,15 @@ export async function captureTabAudio(): Promise<MediaStreamTrack> {
   return audio;
 }
 
+/** Asks for the device microphone, for browsers that cannot capture a tab. */
+export async function captureMicrophoneAudio(): Promise<MediaStreamTrack> {
+  if (!navigator.mediaDevices?.getUserMedia) throw new Error("microphone-unsupported");
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  const [audio] = stream.getAudioTracks();
+  if (!audio) throw new Error("no-microphone");
+  return audio;
+}
+
 export type FileSource = { track: MediaStreamTrack; durationMs: number; ended: Promise<void>; stop: () => void };
 
 /** Plays an audio file silently into a track, in real time, so speech recognition can listen to it. */
