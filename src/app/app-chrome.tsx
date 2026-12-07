@@ -229,7 +229,7 @@ export function AppChrome({ children }: { children: ReactNode }) {
   return (
     <>
       {!online && <div className="offline-bar" role="status">{t(uiLang, "player.offline")}</div>}
-      <main className="shell">
+      <main className={pathname === "/my-lessons" ? "shell shell-library" : "shell"}>
         <div className="topbar">
           {pathname !== "/import" && <Link className="btn" href="/import">{t(uiLang, "nav.addLesson")}</Link>}
           {pathname !== "/settings" && (
@@ -242,7 +242,7 @@ export function AppChrome({ children }: { children: ReactNode }) {
       <div hidden={sheetOpen} className={activeId && !sheetOpen && store.lessons.some((lesson) => lesson.id === activeId) ? "guide-above-mini" : undefined}>
         <GuideChat />
       </div>
-      <nav className="tabbar" aria-label={t(uiLang, "nav.mainLabel")}>
+      <nav className={pathname === "/my-lessons" ? "tabbar tabbar-lib" : "tabbar"} aria-label={t(uiLang, "nav.mainLabel")}>
         {tabs.map((tab) => (
           <Link key={tab.href} href={tab.href} className="tab" aria-current={pathname === tab.href ? "page" : undefined}>
             <span className="tab-icon" aria-hidden="true">{tab.icon}</span>
