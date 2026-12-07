@@ -46,6 +46,17 @@ const ask = async (page: Page, text: string) => {
 };
 const answerBox = (page: Page) => page.getByTestId("guide-ai-answer");
 
+test("assistant launcher is the KwanTalk logo alone, no text label", async ({ page }) => {
+  await stubNoRecognition(page);
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  const launcher = page.getByRole("button", { name: "Mở trợ lý hướng dẫn" });
+  await expect(launcher.locator("svg")).toBeVisible();
+  await expect(launcher).not.toContainText("Trợ lý");
+  await launcher.click();
+  await expect(page.getByRole("dialog", { name: "Trợ lý hướng dẫn" })).toBeVisible();
+});
+
 test("with AI on, a short grounded answer appears above the guide cards, which stay", async ({ page }) => {
   const seen = await fakeWorker(page, (ids) => ({ status: 200, body: { answer: "Trên máy cũ, bấm Xuất bài và tiến độ rồi nhập file ở máy mới.", used: [ids[0]] } }));
   await open(page);

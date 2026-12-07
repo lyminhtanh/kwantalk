@@ -503,9 +503,8 @@ export function GuideChat() {
   return (
     <>
       {!open && (
-        <button type="button" className="guide-fab-row" aria-label="Mở trợ lý hướng dẫn" onClick={() => setOpen(true)}>
-          <span className="guide-pill-label">Trợ lý<i className="guide-dot" aria-hidden="true" /></span>
-          <span className="guide-fab" aria-hidden="true">?</span>
+        <button type="button" className="guide-fab" aria-label="Mở trợ lý hướng dẫn" onClick={() => setOpen(true)}>
+          <BrandMark size={38} />
         </button>
       )}
       {open && (
