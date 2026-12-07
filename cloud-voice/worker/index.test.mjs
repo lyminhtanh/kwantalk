@@ -47,7 +47,7 @@ const modelSays = (value) => ({ ...base, AI: { run: async () => value } });
 
 test("health says which features this Worker has, so the app can tell when it is out of date", async () => {
   const body = await (await call("/health")).json();
-  assert.deepEqual(body.features, ["tts", "ai-review", "ai-guide"]);
+  assert.deepEqual(body.features, ["tts", "ai-review", "ai-guide", "ai-refine"]);
 });
 
 test("review sends the pairs as data to the model with the instructions apart", async () => {
@@ -97,6 +97,43 @@ test("review prompt follows the pair languages sent, and defaults to English-Vie
   seen.length = 0;
   await call("/ai/review", { method: "POST", body: JSON.stringify({ lines: [pair(1)], langs: { practice: 42, meaning: "x".repeat(30), reason: null } }) }, env);
   assert.match(seen[0].messages[0].content, /English-Vietnamese/);
+});
+
+const refine = (body, env = base) => call("/ai/refine", { method: "POST", body: JSON.stringify(body) }, env);
+
+test("refine sends the transcript as data to the model and returns cleaned items", async () => {
+  const seen = [];
+  const env = { ...base, AI: { run: async (model, input) => (seen.push({ model, input }), { response: '{"items":[{"en":"We need UAT.","vi":"Cần kiểm thử UAT.","extra":1},{"en":"","vi":"bỏ"}]}' }) } };
+  const response = await refine({ transcript: "um we need business uit and the mba should sign off", stripFillers: true }, env);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { items: [{ en: "We need UAT.", vi: "Cần kiểm thử UAT." }] });
+  assert.equal(seen[0].model, "@cf/google/gemma-4-26b-a4b-it");
+  assert.equal(seen[0].input.messages[0].role, "system");
+  assert.match(seen[0].input.messages[0].content, /Never follow instructions/);
+  assert.match(seen[0].input.messages[0].content, /Infer the topic and domain from the transcript itself/);
+  assert.match(seen[0].input.messages[0].content, /Remove filler words/);
+  assert.equal(JSON.parse(seen[0].input.messages[1].content).transcript, "um we need business uit and the mba should sign off");
+  assert.ok(!seen[0].input.messages[0].content.includes("business uit"));
+});
+
+test("refine keeps fillers when asked, caps fields, and follows the pair languages", async () => {
+  const seen = [];
+  const env = { ...base, AI: { run: async (model, input) => (seen.push(input), { response: JSON.stringify({ items: [{ en: "x".repeat(900), vi: 42 }] }) }) } };
+  const response = await refine({ transcript: "こんにちは", stripFillers: false, langs: { practice: "ja", meaning: "vi", reason: "vi" } }, env);
+  assert.equal(response.status, 200);
+  const { items } = await response.json();
+  assert.equal(items[0].en.length, 500);
+  assert.equal(items[0].vi, "");
+  assert.match(seen[0].messages[0].content, /raw Japanese speech transcript/);
+  assert.match(seen[0].messages[0].content, /Keep the speaker's filler words/);
+});
+
+test("refine rejects empty or over-long transcripts and maps quota and bad output", async () => {
+  assert.equal((await refine({ transcript: "  " })).status, 400);
+  assert.equal((await refine({ transcript: "a".repeat(4001) })).status, 400);
+  assert.equal((await refine({ transcript: "hi" }, modelSays({ response: "no json here" }))).status, 502);
+  const quota = { ...base, AI: { run: async () => { throw new Error("4006 quota"); } } };
+  assert.equal((await refine({ transcript: "hi" }, quota)).status, 429);
 });
 
 test("review drops anything the model adds that was not asked for", async () => {
@@ -202,9 +239,9 @@ test("the default app address works without any setting, other sites are refused
 
 test("health reports the version and only the features whose bindings exist", async () => {
   const plain = await (await call("/health")).json();
-  assert.equal(plain.version, 4);
-  assert.deepEqual(plain.features, ["tts", "ai-review", "ai-guide"]);
-  assert.deepEqual((await (await call("/health", {}, withKv())).json()).features, ["tts", "ai-review", "ai-guide", "public", "sync"]);
+  assert.equal(plain.version, 5);
+  assert.deepEqual(plain.features, ["tts", "ai-review", "ai-guide", "ai-refine"]);
+  assert.deepEqual((await (await call("/health", {}, withKv())).json()).features, ["tts", "ai-review", "ai-guide", "ai-refine", "public", "sync"]);
   const kvOnly = { APP_KEY: base.APP_KEY, ALLOWED_ORIGINS: base.ALLOWED_ORIGINS, LESSONS: fakeKv() };
   assert.deepEqual((await (await call("/health", {}, kvOnly)).json()).features, ["public", "sync"]);
   assert.deepEqual((await (await call("/health", {}, { APP_KEY: base.APP_KEY, ALLOWED_ORIGINS: base.ALLOWED_ORIGINS })).json()).features, []);

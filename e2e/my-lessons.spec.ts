@@ -1578,6 +1578,11 @@ async function fakeReviewWorker(page: Page, state: ReviewState) {
   });
 }
 
+/** AI review sits in Cloudflare Gemma mode now (ADR 0023): switch before asking. No-AI mode never calls a model. */
+async function chooseGemmaMode(page: Page) {
+  await page.getByRole("radio", { name: "Cloudflare Gemma" }).click();
+}
+
 async function turnOnCloud(page: Page) {
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
@@ -1623,6 +1628,8 @@ test("AI review shows suggestions only for lines that need a fix, applied or kep
   await fakeReviewWorker(page, state);
   await turnOnCloud(page);
   await createLesson(page, "Review", "Good morning. | Chào buổi sáng.\nI very hungry. | Tôi rất đói.\nKey sentences | Câu chính\nGood night.\nWelcome. | Tạm biệt.");
+  await expect(page.getByRole("button", { name: "Nhờ AI kiểm tra" })).toHaveCount(0);
+  await chooseGemmaMode(page);
   await expect(page.getByRole("button", { name: "Nhờ AI kiểm tra" })).toBeVisible();
 
   await page.getByRole("button", { name: "Nhờ AI kiểm tra" }).click();
@@ -1660,6 +1667,7 @@ test("AI review explains each way it can fail, and stays available when the clou
   await fakeReviewWorker(page, state);
   await turnOnCloud(page);
   await createLesson(page, "Fail", "Good morning. | Chào buổi sáng.");
+  await chooseGemmaMode(page);
   const ask = () => page.getByRole("button", { name: "Nhờ AI kiểm tra" }).click();
 
   await ask();
@@ -1702,6 +1710,7 @@ test("AI review sends long pastes in several calls of at most 30 lines", async (
   await turnOnCloud(page);
   const lines = Array.from({ length: 65 }, (_, index) => `Sentence number ${index + 1}. | Câu số ${index + 1}.`).join("\n");
   await createLesson(page, "Long", lines);
+  await chooseGemmaMode(page);
   await page.getByRole("button", { name: "Nhờ AI kiểm tra" }).click();
   await expect(page.getByTestId("review-note")).toContainText("kiểm tra 65 câu");
   expect(state.calls.map((call) => call.lines.length)).toEqual([30, 30, 5]);
@@ -1724,6 +1733,7 @@ test("preview rows delete a sentence and polish one with AI, even with the cloud
   await page.getByLabel("Câu cần học").fill("I very hungry. | Tôi rất đói.\nGood night. | Chúc ngủ ngon.");
   await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
   await page.locator("#lesson-title").fill("Polish rows");
+  await chooseGemmaMode(page);
 
   await page.getByRole("button", { name: "Sửa bằng AI" }).first().click();
   await expect(page.getByTestId("suggestion-1")).toContainText("Sai ngữ pháp");

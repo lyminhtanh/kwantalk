@@ -69,6 +69,9 @@ A learner's own lessons and progress, kept in their browser and optionally synce
 **Lesson draft**:
 A lesson being prepared that has not yet been saved to the learner's library.
 
+**Refined draft**:
+A Lesson draft after a model has worked on its raw transcript: punctuation fixed, long run-on speech split into short Câu, obvious recognition mistakes corrected in context, and a meaning written for each Câu. The raw transcript can be restored until the Bài is saved. This is not a **Suggestion**: the whole draft is replaced at once, because re-splitting changes the lines themselves.
+
 **Lesson progress**:
 The learner's current place and completion state in a lesson.
 

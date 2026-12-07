@@ -199,7 +199,7 @@ finish() {
 # ──────────────────────────────────────────────────────────────────────────
 
 APP_ORIGIN="${KWANKII_APP_ORIGIN:-https://pimsleur-webapp.vercel.app}"
-WORKER_SHA256="d946c76259863dd167f243c78216c048725e913b45286120d8daa23f5e50ab3a"
+WORKER_SHA256="7a44218b6d35399fab4b7f2bbade53015a3a37a5c87c32d940e57e15ed2176b5"
 WORK_DIR="${KWANKII_DIR:-$HOME/.kwankii-cloud-voice}"
 WORKER_NAME="kwankii-cloud-voice"
 

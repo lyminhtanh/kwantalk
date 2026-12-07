@@ -6,6 +6,43 @@ const SENTENCE_END = /(?<=[.!?])\s+/;
 const LEAD_MS = 1000;
 const TAIL_MS = 500;
 
+/** Longest piece the no-AI splitter leaves whole. Longer pieces are cut at a clause boundary. */
+export const MAX_SENTENCE_WORDS = 22;
+const CLAUSE_STARTERS = new Set(["and", "but", "so", "because", "which", "while", "when", "if", "then"]);
+const CLAUSE_END = /[,;:]["'”’)]*$/;
+const SENTENCE_END_CHAR = /[.!?…]["'”’)]*$/;
+
+const capitalize = (text: string) => text.replace(/^[a-z]/, (letter) => letter.toUpperCase());
+const wordStart = (word: string) => word.replace(/^["'“‘(]+/, "").replace(/[^A-Za-z].*$/, "").toLowerCase();
+
+/**
+ * Cuts one over-long piece at the clause boundary nearest its middle, then repeats on each side.
+ * A piece with no boundary (one long clause) stays whole. Deterministic: no model, words unchanged
+ * apart from a capital at each new start and the punctuation the cut itself needs.
+ */
+export function splitLongSentence(text: string): string[] {
+  const trimmed = text.trim();
+  const words = trimmed.split(/\s+/).filter(Boolean);
+  if (words.length <= MAX_SENTENCE_WORDS) return trimmed ? [trimmed] : [];
+  const middle = words.length / 2;
+  let best = -1;
+  for (let cut = 4; cut <= words.length - 4; cut += 1) {
+    const boundary = CLAUSE_END.test(words[cut - 1]) || CLAUSE_STARTERS.has(wordStart(words[cut]));
+    if (boundary && (best < 0 || Math.abs(cut - middle) < Math.abs(best - middle))) best = cut;
+  }
+  if (best < 0) return [trimmed];
+  const leftWords = words.slice(0, best);
+  const rightWords = words.slice(best);
+  // A cut before a conjunction needs a comma to close the left piece; a cut after , ; : already has one.
+  if (!SENTENCE_END_CHAR.test(leftWords[leftWords.length - 1]) && !CLAUSE_END.test(leftWords[leftWords.length - 1])) {
+    leftWords[leftWords.length - 1] += ",";
+  }
+  const left = leftWords.join(" ");
+  const right = rightWords.join(" ");
+  const tail = SENTENCE_END_CHAR.test(right) ? "" : ".";
+  return [...splitLongSentence(left), ...splitLongSentence(right + tail)].map(capitalize);
+}
+
 /**
  * Turns recognition segments into sentences with approximate clips. A segment's `atMs` is when it finished,
  * so its sentences share the span from the previous segment's end to its own end, split by length.
@@ -14,7 +51,7 @@ export function toTimedSentences(segments: Segment[], totalMs: number, translati
   const out: TimedSentence[] = [];
   let previousEnd = 0;
   for (const [segmentIndex, segment] of segments.entries()) {
-    const pieces = segment.text.split(SENTENCE_END).map((piece) => piece.trim()).filter(Boolean);
+    const pieces = segment.text.split(SENTENCE_END).flatMap((piece) => splitLongSentence(piece));
     const total = pieces.reduce((sum, piece) => sum + piece.length, 0) || 1;
     const span = Math.max(segment.atMs - previousEnd, 1);
     let cursor = previousEnd;

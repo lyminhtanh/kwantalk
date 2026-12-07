@@ -8,7 +8,8 @@ import { createBrowserTranslator, TranslatorInstance, translatorApiPresent, tran
 import { cleanPaste } from "@/lib/clean";
 import { findNonEnglish } from "@/lib/language";
 import { DEFAULT_LANG_PAIR, langLabel, LANGS, parseLines, pairKey, sameLangPair, ttsLang, uniqueTitle, type LangCode, type LangPair, type ParseError, type SentencePair } from "@/lib/lessons";
-import { TimedSentence } from "@/lib/sentences";
+import { chunkTexts, clipsForRefined, readRefineMode, readStripFillers, refineAvailable, refineChunk, writeRefineMode, writeStripFillers, type RefineMode, type RefineStatus } from "@/lib/refine";
+import { splitLongSentence, TimedSentence } from "@/lib/sentences";
 import { ENGINES, fetchCloudHealth, readCloudConfig, writeCloudHealth } from "@/lib/speech";
 import { t, tx } from "@/lib/i18n";
 import { readVaultPrefs, readVaultSelected, vaultPairsOf, VAULTS_EVENT } from "@/lib/vaults";
@@ -37,6 +38,12 @@ export default function ImportPage() {
   const [reviewing, setReviewing] = useState(false);
   const [polishingId, setPolishingId] = useState<string | null>(null);
   const [reviewNote, setReviewNote] = useState("");
+  const [mode, setMode] = useState<RefineMode>("no-AI");
+  const [stripFillers, setStripFillers] = useState(true);
+  const [gemmaOn, setGemmaOn] = useState(false);
+  const [refining, setRefining] = useState(false);
+  const [refineNote, setRefineNote] = useState("");
+  const [rawSnapshot, setRawSnapshot] = useState<SentencePair[] | null>(null);
   const [vaultOn, setVaultOn] = useState(false);
   const [chosenKey, setChosenKey] = useState(pairKey(DEFAULT_LANG_PAIR));
   const [newVaultOpen, setNewVaultOpen] = useState(false);
@@ -47,6 +54,7 @@ export default function ImportPage() {
     const config = readCloudConfig();
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the cloud setting is only known on the client
     setAiOn(aiReviewAvailable(config));
+    setGemmaOn(refineAvailable(config));
     // Refresh the cached feature list so the polish controls follow what this Worker actually offers.
     let alive = true;
     if (config.url && config.key) {
@@ -54,9 +62,12 @@ export default function ImportPage() {
         if (!alive || typeof health === "string") return;
         writeCloudHealth(config.url, health.features);
         setAiOn(health.features.includes("ai-review"));
+        setGemmaOn(health.features.includes("ai-refine"));
       });
     }
     const read = () => {
+      setMode(readRefineMode());
+      setStripFillers(readStripFillers());
       setVaultOn(readVaultPrefs().enabled);
       const selected = readVaultSelected();
       if (selected !== "all" && parsePairKey(selected)) setChosenKey(selected);
@@ -111,6 +122,8 @@ export default function ImportPage() {
     setInput(result.sentences.map((sentence) => sentence.text).join("\n"));
     setPreviewPairs([]);
     setErrors([]);
+    setRawSnapshot(null);
+    setRefineNote("");
     setNotice(t(uiLang, "import.recordingAccepted"));
   }
 
@@ -129,6 +142,8 @@ export default function ImportPage() {
     setCleanNote(parts.length ? tx(uiLang, "import.cleanDone", { parts: parts.join("; ") }) : "");
     setSuggestions({});
     setReviewNote("");
+    setRawSnapshot(null);
+    setRefineNote("");
     const result = parseLines(cleaned.text);
     let pairs = result.pairs;
     if (recording && !result.errors.length) {
@@ -149,7 +164,7 @@ export default function ImportPage() {
     if (!result.pairs.length && !result.errors.length) setErrors([{ line: 0, kind: "needOne" }]);
     if (!pairs.length) return pairs;
     if (literalPair) void findNonEnglish(pairs.map((pair) => pair.english)).then(setNonEnglish);
-    if (!result.errors.length && pairs.some((pair) => !pair.vietnamese.trim())) void translateMissing(pairs, true);
+    if (mode === "no-AI" && !result.errors.length && pairs.some((pair) => !pair.vietnamese.trim())) void translateMissing(pairs, true);
     return pairs;
   }
 
@@ -194,6 +209,93 @@ export default function ImportPage() {
     } else {
       setReviewNote(tx(uiLang, "import.aiCheckedNone", { count: 1 }));
     }
+  }
+
+  function chooseMode(next: RefineMode) {
+    setMode(next);
+    writeRefineMode(next);
+    setRefineNote("");
+  }
+
+  function chooseStripFillers(on: boolean) {
+    setStripFillers(on);
+    writeStripFillers(on);
+  }
+
+  /**
+   * Cloudflare Gemma mode: sends the preview lines to the learner's Worker in chunks and replaces the
+   * preview with the cleaned, re-split, translated lines. The raw preview is kept for one-click restore;
+   * a chunk that fails keeps its no-AI lines, and if every chunk fails the preview stays untouched.
+   */
+  async function refinePairs() {
+    const config = readCloudConfig();
+    if (!refineAvailable(config)) {
+      setGemmaOn(false);
+      setRefineNote(t(uiLang, "import.refineNeedsWorker"));
+      return;
+    }
+    const source = previewPairs;
+    if (!source.length) return;
+    setRefining(true);
+    setRefineNote("");
+    setSuggestions({});
+    stopDraft();
+    const chunks = chunkTexts(source.map((pair) => pair.english));
+    const refined: SentencePair[] = [];
+    let failed = 0;
+    let lastStatus: RefineStatus = "ok";
+    for (const [index, chunk] of chunks.entries()) {
+      setProgress(tx(uiLang, "import.refiningProgress", { n: index + 1, total: chunks.length }));
+      const outcome = await refineChunk(config, chunk.texts, { stripFillers, langs: reviewLangs() });
+      if (outcome.status === "ok") {
+        for (const item of outcome.items) refined.push({ id: crypto.randomUUID(), english: item.en, vietnamese: item.vi, difficult: false });
+      } else {
+        failed += 1;
+        lastStatus = outcome.status;
+        for (const pair of source.slice(chunk.from, chunk.to)) {
+          const pieces = splitLongSentence(pair.english);
+          for (const en of pieces) {
+            refined.push({ id: crypto.randomUUID(), english: en, vietnamese: pieces.length === 1 ? pair.vietnamese : "", difficult: pair.difficult });
+          }
+        }
+      }
+    }
+    setProgress("");
+    setRefining(false);
+    if (!chunks.length || failed === chunks.length) {
+      const statusKeys = {
+        offline: "import.refineOffline",
+        unauthorized: "import.refineUnauthorized",
+        outdated: "import.refineOutdated",
+        quota: "import.refineQuota",
+        error: "import.refineError",
+      } as const;
+      const reason = lastStatus === "ok" ? t(uiLang, "import.refineError") : t(uiLang, statusKeys[lastStatus]);
+      setRefineNote(`${t(uiLang, "import.refineFallback")} ${reason}`);
+      return;
+    }
+    if (!rawSnapshot) setRawSnapshot(source.map((pair) => ({ ...pair })));
+    let pairs = refined;
+    if (recording) {
+      const clips = clipsForRefined(recording.sentences, refined.map((pair) => pair.english));
+      pairs = refined.map((pair, index) => (clips[index] ? { ...pair, clip: clips[index] } : pair));
+    }
+    setPreviewPairs(pairs);
+    setNonEnglish([]);
+    if (literalPair) void findNonEnglish(pairs.map((pair) => pair.english)).then(setNonEnglish);
+    setRefineNote(failed
+      ? tx(uiLang, "import.refinePartial", { done: chunks.length - failed, total: chunks.length })
+      : tx(uiLang, "import.refineDone", { count: pairs.length }));
+  }
+
+  /** Back to the exact preview the learner had before the first refine, clips included. */
+  function restoreRaw() {
+    if (!rawSnapshot) return;
+    stopDraft();
+    setPreviewPairs(rawSnapshot);
+    setRawSnapshot(null);
+    setSuggestions({});
+    setRefineNote(t(uiLang, "import.refineRestored"));
   }
 
   function removePair(index: number) {
@@ -311,6 +413,8 @@ export default function ImportPage() {
     setInput("");
     setPreviewPairs([]);
     setErrors([]);
+    setRawSnapshot(null);
+    setRefineNote("");
     setNotice(tx(uiLang, "import.saved", { title: lessonTitle }));
   }
 
@@ -353,6 +457,23 @@ export default function ImportPage() {
         </div>
       )}
 
+      <div>
+        <span className="field-label" id="refine-mode-label">{t(uiLang, "import.modeLabel")}</span>
+        <div className="chips" role="radiogroup" aria-labelledby="refine-mode-label">
+          <button type="button" role="radio" aria-checked={mode === "no-AI"} className="chip" onClick={() => chooseMode("no-AI")}>{t(uiLang, "import.modeNoAi")}</button>
+          <button type="button" role="radio" aria-checked={mode === "cloudflare-gemma"} className="chip" onClick={() => chooseMode("cloudflare-gemma")}>{t(uiLang, "import.modeGemma")}</button>
+        </div>
+        {mode === "cloudflare-gemma" && (
+          <>
+            <label className="consent">
+              <input type="checkbox" checked={stripFillers} onChange={(event) => chooseStripFillers(event.target.checked)} />
+              {t(uiLang, "import.stripFillers")}
+            </label>
+            {!gemmaOn && <p className="hint">{t(uiLang, "import.modeGemmaNeedsWorker")}</p>}
+          </>
+        )}
+      </div>
+
       <form onSubmit={submitPreview}>
         <label className="field-label" htmlFor="lesson-lines">{t(uiLang, "import.linesLabel")}</label>
         <textarea id="lesson-lines" className="textarea" value={input} onChange={(event) => setInput(event.target.value)} placeholder={"I would like a cup of coffee.\nCould I see the menu?"} />
@@ -379,8 +500,10 @@ export default function ImportPage() {
         <section aria-label={t(uiLang, "import.check")}>
           <div className="section-head">
             <h2>{t(uiLang, "import.check")}</h2>
-            {previewPairs.some((pair) => !pair.vietnamese.trim()) && <button className="btn" disabled={busy} onClick={() => void translateMissing()}>{busy ? t(uiLang, "import.translating") : t(uiLang, "import.translateMissing")}</button>}
-            {aiOn && previewPairs.length > 0 && <button className="btn" disabled={reviewing || busy} onClick={() => void askAi()}>{reviewing ? t(uiLang, "import.aiChecking") : t(uiLang, "import.askAi")}</button>}
+            {previewPairs.some((pair) => !pair.vietnamese.trim()) && <button className="btn" disabled={busy || refining} onClick={() => void translateMissing()}>{busy ? t(uiLang, "import.translating") : t(uiLang, "import.translateMissing")}</button>}
+            {mode === "cloudflare-gemma" && previewPairs.length > 0 && <button className="btn primary" disabled={refining || busy || !gemmaOn} onClick={() => void refinePairs()}>{refining ? t(uiLang, "import.refining") : t(uiLang, "import.refineButton")}</button>}
+            {rawSnapshot && <button className="btn" disabled={refining} onClick={restoreRaw}>{t(uiLang, "import.restoreRaw")}</button>}
+            {mode === "cloudflare-gemma" && aiOn && previewPairs.length > 0 && <button className="btn" disabled={reviewing || busy || refining} onClick={() => void askAi()}>{reviewing ? t(uiLang, "import.aiChecking") : t(uiLang, "import.askAi")}</button>}
             {previewPairs.length > 0 && (previewPlaying
               ? <button type="button" className="btn" onClick={stopDraft}>{t(uiLang, "import.stopListen")}</button>
               : <button type="button" className="btn" onClick={() => void playDraft(previewPairs)}>{t(uiLang, "import.listenAgain")}</button>)}
@@ -389,6 +512,7 @@ export default function ImportPage() {
           <input id="lesson-title" className="input" value={title} onChange={(event) => setTitle(event.target.value)} placeholder={t(uiLang, "import.titlePlaceholder")} maxLength={100} />
           {cleanNote && <p className="progress-note" role="status" data-testid="clean-note">{cleanNote}</p>}
           {reviewNote && <p className="progress-note" role="status" data-testid="review-note">{reviewNote}</p>}
+          {refineNote && <p className="progress-note" role="status" data-testid="refine-note">{refineNote}</p>}
           {Object.keys(suggestions).length > 1 && (
             <button className="btn primary" onClick={() => applySuggestions(Object.keys(suggestions))}>{tx(uiLang, "import.useAllSuggestions", { count: Object.keys(suggestions).length })}</button>
           )}
@@ -416,7 +540,7 @@ export default function ImportPage() {
                 <input aria-label={literalPair ? tx(uiLang, "import.meaningLabel", { n: index + 1 }) : tx(uiLang, "import.meaningGenericLabel", { n: index + 1 })} value={pair.vietnamese} onChange={(event) => updatePair(index, { vietnamese: event.target.value })} placeholder={t(uiLang, "import.translationPlaceholder")} />
               </div>
               <div className="card-actions">
-                {aiOn && <button className="btn" disabled={polishingId === pair.id || reviewing} onClick={() => void polishPair(pair)}>{polishingId === pair.id ? t(uiLang, "import.polishing") : t(uiLang, "import.polishSentence")}</button>}
+                {mode === "cloudflare-gemma" && aiOn && <button className="btn" disabled={polishingId === pair.id || reviewing || refining} onClick={() => void polishPair(pair)}>{polishingId === pair.id ? t(uiLang, "import.polishing") : t(uiLang, "import.polishSentence")}</button>}
                 <button className="btn" aria-label={tx(uiLang, "import.deleteSentence", { n: index + 1 })} onClick={() => removePair(index)}>{t(uiLang, "import.deleteSentenceShort")}</button>
               </div>
               {suggestions[pair.id] && (
