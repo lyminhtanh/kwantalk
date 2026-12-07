@@ -8,7 +8,7 @@ import { createBrowserTranslator, TranslatorInstance, translatorApiPresent, tran
 import { cleanPaste } from "@/lib/clean";
 import { findNonEnglish } from "@/lib/language";
 import { DEFAULT_LANG_PAIR, langLabel, LANGS, parseLines, pairKey, sameLangPair, ttsLang, uniqueTitle, type LangCode, type LangPair, type ParseError, type SentencePair } from "@/lib/lessons";
-import { chunkTexts, clipsForRefined, readRefineMode, readStripFillers, refineAvailable, refineChunk, writeRefineMode, writeStripFillers, type RefineMode, type RefineStatus } from "@/lib/refine";
+import { chunkTexts, clipsForRefined, pipeLeftTexts, readStripFillers, refineAvailable, refineChunk, smartSplitText, writeStripFillers, type RefineStatus } from "@/lib/refine";
 import { splitLongSentence, TimedSentence } from "@/lib/sentences";
 import { ENGINES, fetchCloudHealth, readCloudConfig, writeCloudHealth } from "@/lib/speech";
 import { t, tx } from "@/lib/i18n";
@@ -17,6 +17,13 @@ import { RecordingPanel, RecordingResult } from "./recording-panel";
 import { FeedSection } from "../my-lessons/feed-section";
 import { useLessons } from "../providers";
 
+const PlayGlyph = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+);
+const StopGlyph = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5" /></svg>
+);
+
 function parsePairKey(key: string): LangPair | null {
   const [practice, meaning] = key.split("|") as [LangCode, LangCode];
   if (!LANGS.some((lang) => lang.code === practice) || !LANGS.some((lang) => lang.code === meaning) || practice === meaning) return null;
@@ -24,7 +31,7 @@ function parsePairKey(key: string): LangPair | null {
 }
 
 export default function ImportPage() {
-  const { store, setStore, setNotice, speakText, pauseScale, uiLang } = useLessons();
+  const { store, setStore, setNotice, speakText, pauseScale, uiLang, activeId, sheetOpen } = useLessons();
   const [title, setTitle] = useState("");
   const [input, setInput] = useState("");
   const [previewPairs, setPreviewPairs] = useState<SentencePair[]>([]);
@@ -35,10 +42,11 @@ export default function ImportPage() {
   const [cleanNote, setCleanNote] = useState("");
   const [aiOn, setAiOn] = useState(false);
   const [suggestions, setSuggestions] = useState<Record<string, Suggestion>>({});
-  const [reviewing, setReviewing] = useState(false);
   const [polishingId, setPolishingId] = useState<string | null>(null);
   const [reviewNote, setReviewNote] = useState("");
-  const [mode, setMode] = useState<RefineMode>("no-AI");
+  const [tab, setTab] = useState<"text" | "record" | "file">("text");
+  const [showWorkerNote, setShowWorkerNote] = useState(false);
+  const [speakingPairId, setSpeakingPairId] = useState<string | null>(null);
   const [stripFillers, setStripFillers] = useState(true);
   const [gemmaOn, setGemmaOn] = useState(false);
   const [refining, setRefining] = useState(false);
@@ -66,7 +74,6 @@ export default function ImportPage() {
       });
     }
     const read = () => {
-      setMode(readRefineMode());
       setStripFillers(readStripFillers());
       setVaultOn(readVaultPrefs().enabled);
       const selected = readVaultSelected();
@@ -96,10 +103,12 @@ export default function ImportPage() {
     previewRun.current += 1;
     ENGINES.forEach((engine) => engine.cancel());
     setPreviewPlaying(false);
+    setSpeakingPairId(null);
   }
 
   async function playDraft(list: SentencePair[]) {
     const mine = ++previewRun.current;
+    setSpeakingPairId(null);
     setPreviewPlaying(true);
     try {
       for (const pair of list) {
@@ -124,16 +133,17 @@ export default function ImportPage() {
     setErrors([]);
     setRawSnapshot(null);
     setRefineNote("");
+    setTab("text");
     setNotice(t(uiLang, "import.recordingAccepted"));
   }
 
-  function preparePreview(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  /** Builds the no-AI preview from `text` and shows it. `autoTranslate` is off on the smart-split path, which decides translation itself. */
+  function buildPreview(text: string, autoTranslate: boolean): SentencePair[] {
     setNotice("");
     // Rule-based cleanup first: it drops headings and splits "English. Vietnamese." lines, with no model involved.
     // It only understands the English–Vietnamese pair, so other vaults paste as written.
-    const cleaned = literalPair ? cleanPaste(input) : { text: input, summary: { split: 0, dropped: [] as string[], vietnameseOnly: 0 } };
-    if (cleaned.text !== input) setInput(cleaned.text);
+    const cleaned = literalPair ? cleanPaste(text) : { text, summary: { split: 0, dropped: [] as string[], vietnameseOnly: 0 } };
+    if (cleaned.text !== text) setInput(cleaned.text);
     const parts = [
       cleaned.summary.split ? tx(uiLang, "import.cleanSplit", { count: cleaned.summary.split }) : "",
       cleaned.summary.dropped.length ? tx(uiLang, "import.cleanDropped", { count: cleaned.summary.dropped.length, lines: cleaned.summary.dropped.map((line) => `“${line}”`).join(", ") }) : "",
@@ -164,8 +174,13 @@ export default function ImportPage() {
     if (!result.pairs.length && !result.errors.length) setErrors([{ line: 0, kind: "needOne" }]);
     if (!pairs.length) return pairs;
     if (literalPair) void findNonEnglish(pairs.map((pair) => pair.english)).then(setNonEnglish);
-    if (mode === "no-AI" && !result.errors.length && pairs.some((pair) => !pair.vietnamese.trim())) void translateMissing(pairs, true);
+    if (autoTranslate && !result.errors.length && pairs.some((pair) => !pair.vietnamese.trim())) void translateMissing(pairs, true);
     return pairs;
+  }
+
+  function preparePreview(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    return buildPreview(input, true);
   }
 
   function submitPreview(event: FormEvent<HTMLFormElement>) {
@@ -175,23 +190,7 @@ export default function ImportPage() {
 
   const reviewLangs = () => ({ practice: chosenPair.practice, meaning: chosenPair.meaning, reason: uiLang });
 
-  async function askAi() {
-    const config = readCloudConfig();
-    if (!aiReviewAvailable(config)) return setAiOn(false);
-    setReviewing(true);
-    setReviewNote("");
-    const sent = previewPairs;
-    const outcome = await reviewLines(config, sent.map((pair, index) => ({ id: index, en: pair.english, vi: pair.vietnamese })), { langs: reviewLangs() });
-    const found: Record<string, Suggestion> = {};
-    for (const suggestion of outcome.suggestions) found[sent[suggestion.id].id] = suggestion;
-    setSuggestions(found);
-    if (outcome.status !== "ok") setReviewNote(REVIEW_MESSAGES[outcome.status]);
-    else if (!outcome.suggestions.length) setReviewNote(tx(uiLang, "import.aiCheckedNone", { count: outcome.checked }));
-    else setReviewNote(tx(uiLang, "import.aiCheckedSome", { count: outcome.suggestions.length, total: outcome.checked }));
-    setReviewing(false);
-  }
-
-  /** Asks the Worker to polish one sentence. The suggestion lands beside the row for the learner to accept or keep. */
+  /** Asks the Worker to polish one sentence ("Trau chuốt"). The suggestion lands beside the row for the learner to accept or keep. */
   async function polishPair(pair: SentencePair) {
     const config = readCloudConfig();
     if (!aiReviewAvailable(config)) return setAiOn(false);
@@ -211,58 +210,75 @@ export default function ImportPage() {
     }
   }
 
-  function chooseMode(next: RefineMode) {
-    setMode(next);
-    writeRefineMode(next);
-    setRefineNote("");
-  }
-
   function chooseStripFillers(on: boolean) {
     setStripFillers(on);
     writeStripFillers(on);
   }
 
   /**
-   * Cloudflare Gemma mode: sends the preview lines to the learner's Worker in chunks and replaces the
-   * preview with the cleaned, re-split, translated lines. The raw preview is kept for one-click restore;
-   * a chunk that fails keeps its no-AI lines, and if every chunk fails the preview stays untouched.
+   * "Tách câu thông minh" (ADR 0024): first the local rule transform (merge broken lines, strip fillers
+   * when on, clause-split), then a no-AI preview of the result. When the learner's Worker offers
+   * ai-refine, the non-pipe lines of that preview also go to Gemma in chunks and the preview is replaced
+   * by the refined lines; pipe lines (`EN | VI` already paired) pass through untouched. The pre-refine
+   * preview is kept for one-click restore; a chunk that fails keeps its local lines, and if every chunk
+   * fails the local preview stays as shown, with the reason named.
    */
-  async function refinePairs() {
+  async function smartSplit() {
+    if (refining || busy || !input.trim()) return;
+    stopDraft();
+    const transformed = smartSplitText(input, stripFillers);
+    if (transformed !== input) setInput(transformed);
+    const source = buildPreview(transformed, false);
+    if (!source.length) return;
     const config = readCloudConfig();
     if (!refineAvailable(config)) {
       setGemmaOn(false);
-      setRefineNote(t(uiLang, "import.refineNeedsWorker"));
+      if (source.some((pair) => !pair.vietnamese.trim())) void translateMissing(source, true);
+      setRefineNote(tx(uiLang, "import.smartDone", { count: source.length }));
       return;
     }
-    const source = previewPairs;
-    if (!source.length) return;
+    setGemmaOn(true);
     setRefining(true);
     setRefineNote("");
     setSuggestions({});
-    stopDraft();
-    const chunks = chunkTexts(source.map((pair) => pair.english));
+    const pipeTexts = pipeLeftTexts(transformed);
     const refined: SentencePair[] = [];
     let failed = 0;
+    let chunkTotal = 0;
     let lastStatus: RefineStatus = "ok";
-    for (const [index, chunk] of chunks.entries()) {
-      setProgress(tx(uiLang, "import.refiningProgress", { n: index + 1, total: chunks.length }));
-      const outcome = await refineChunk(config, chunk.texts, { stripFillers, langs: reviewLangs() });
-      if (outcome.status === "ok") {
-        for (const item of outcome.items) refined.push({ id: crypto.randomUUID(), english: item.en, vietnamese: item.vi, difficult: false });
-      } else {
-        failed += 1;
-        lastStatus = outcome.status;
-        for (const pair of source.slice(chunk.from, chunk.to)) {
-          const pieces = splitLongSentence(pair.english);
-          for (const en of pieces) {
-            refined.push({ id: crypto.randomUUID(), english: en, vietnamese: pieces.length === 1 ? pair.vietnamese : "", difficult: pair.difficult });
+    let index = 0;
+    while (index < source.length) {
+      if (pipeTexts.has(source[index].english.trim())) {
+        refined.push(source[index]);
+        index += 1;
+        continue;
+      }
+      let end = index;
+      while (end < source.length && !pipeTexts.has(source[end].english.trim())) end += 1;
+      const run = source.slice(index, end);
+      const chunks = chunkTexts(run.map((pair) => pair.english));
+      chunkTotal += chunks.length;
+      for (const [chunkIndex, chunk] of chunks.entries()) {
+        setProgress(tx(uiLang, "import.refiningProgress", { n: chunkTotal - chunks.length + chunkIndex + 1, total: chunkTotal }));
+        const outcome = await refineChunk(config, chunk.texts, { stripFillers, langs: reviewLangs() });
+        if (outcome.status === "ok") {
+          for (const item of outcome.items) refined.push({ id: crypto.randomUUID(), english: item.en, vietnamese: item.vi, difficult: false });
+        } else {
+          failed += 1;
+          lastStatus = outcome.status;
+          for (const pair of run.slice(chunk.from, chunk.to)) {
+            const pieces = splitLongSentence(pair.english);
+            for (const en of pieces) {
+              refined.push({ id: crypto.randomUUID(), english: en, vietnamese: pieces.length === 1 ? pair.vietnamese : "", difficult: pair.difficult });
+            }
           }
         }
       }
+      index = end;
     }
     setProgress("");
     setRefining(false);
-    if (!chunks.length || failed === chunks.length) {
+    if (!chunkTotal || failed === chunkTotal) {
       const statusKeys = {
         offline: "import.refineOffline",
         unauthorized: "import.refineUnauthorized",
@@ -278,13 +294,13 @@ export default function ImportPage() {
     let pairs = refined;
     if (recording) {
       const clips = clipsForRefined(recording.sentences, refined.map((pair) => pair.english));
-      pairs = refined.map((pair, index) => (clips[index] ? { ...pair, clip: clips[index] } : pair));
+      pairs = refined.map((pair, clipIndex) => (clips[clipIndex] ? { ...pair, clip: clips[clipIndex] } : pair));
     }
     setPreviewPairs(pairs);
     setNonEnglish([]);
     if (literalPair) void findNonEnglish(pairs.map((pair) => pair.english)).then(setNonEnglish);
     setRefineNote(failed
-      ? tx(uiLang, "import.refinePartial", { done: chunks.length - failed, total: chunks.length })
+      ? tx(uiLang, "import.refinePartial", { done: chunkTotal - failed, total: chunkTotal })
       : tx(uiLang, "import.refineDone", { count: pairs.length }));
   }
 
@@ -296,6 +312,63 @@ export default function ImportPage() {
     setRawSnapshot(null);
     setSuggestions({});
     setRefineNote(t(uiLang, "import.refineRestored"));
+  }
+
+  /** Plays one preview sentence on its own; tapping it again while it plays stops it. */
+  async function playPair(pair: SentencePair) {
+    if (speakingPairId === pair.id) {
+      stopDraft();
+      return;
+    }
+    const mine = ++previewRun.current;
+    setPreviewPlaying(false);
+    setSpeakingPairId(pair.id);
+    try {
+      await speakText(pair.english, ttsLang(chosenPair.practice));
+    } catch (error) {
+      console.error("Could not play the sentence", error);
+    } finally {
+      if (previewRun.current === mine) setSpeakingPairId(null);
+    }
+  }
+
+  /** Joins a preview sentence with the next one, for lines the splitter cut too fine. */
+  function mergePair(index: number) {
+    const a = previewPairs[index];
+    const b = previewPairs[index + 1];
+    if (!a || !b) return;
+    stopDraft();
+    const merged: SentencePair = {
+      ...a,
+      english: `${a.english.trim()} ${b.english.trim()}`.trim(),
+      vietnamese: [a.vietnamese.trim(), b.vietnamese.trim()].filter(Boolean).join(" "),
+      clip: a.clip && b.clip ? { startMs: a.clip.startMs, endMs: b.clip.endMs } : a.clip,
+      difficult: a.difficult || b.difficult,
+    };
+    setPreviewPairs((pairs) => [...pairs.slice(0, index), merged, ...pairs.slice(index + 2)]);
+    setSuggestions((current) => {
+      if (!current[a.id] && !current[b.id]) return current;
+      const next = { ...current };
+      delete next[a.id];
+      delete next[b.id];
+      return next;
+    });
+  }
+
+  /** Wipes the whole draft: text, preview and the attached recording. Title and Ngăn bài stay as chosen. */
+  function clearDraft() {
+    stopDraft();
+    setInput("");
+    setPreviewPairs([]);
+    setErrors([]);
+    setRecording(null);
+    setRawSnapshot(null);
+    setSuggestions({});
+    setReviewNote("");
+    setRefineNote("");
+    setCleanNote("");
+    setNonEnglish([]);
+    setProgress("");
   }
 
   function removePair(index: number) {
@@ -424,10 +497,29 @@ export default function ImportPage() {
     setNewVaultOpen(false);
   }
 
+  const inputLines = input.split(/\r?\n/).filter((line) => line.trim()).length;
+  const inputWords = input.trim() ? input.trim().split(/\s+/).filter(Boolean).length : 0;
+  const listenSeconds = Math.round(inputWords * 0.4);
+  const sourceTabs = [
+    { id: "text" as const, label: t(uiLang, "import.tabText") },
+    { id: "record" as const, label: t(uiLang, "import.tabRecord") },
+    { id: "file" as const, label: t(uiLang, "import.tabFile") },
+  ];
+
   return (
-    <>
-      <h1 className="page-title">{t(uiLang, "import.title")}</h1>
+    <div className="import-page">
+      <div className="import-head">
+        <h1 className="page-title">{t(uiLang, "import.title")}</h1>
+        <button type="button" className="worker-toggle" aria-expanded={showWorkerNote} onClick={() => setShowWorkerNote((value) => !value)}>{t(uiLang, "import.workerLabel")}</button>
+      </div>
       <p className="page-sub">{literalPair ? t(uiLang, "import.sub") : tx(uiLang, "import.subPair", { practice: langLabel(chosenPair.practice, uiLang) })}</p>
+      {showWorkerNote && (
+        <p className="worker-note">
+          {gemmaOn
+            ? t(uiLang, "import.workerNoteOn")
+            : <>{t(uiLang, "import.workerNoteOff")} <Link className="link-btn" href="/settings">{t(uiLang, "import.workerNoteLink")}</Link></>}
+        </p>
+      )}
 
       {vaultOn && (
         <div>
@@ -457,53 +549,52 @@ export default function ImportPage() {
         </div>
       )}
 
-      <div>
-        <span className="field-label" id="refine-mode-label">{t(uiLang, "import.modeLabel")}</span>
-        <div className="chips" role="radiogroup" aria-labelledby="refine-mode-label">
-          <button type="button" role="radio" aria-checked={mode === "no-AI"} className="chip" onClick={() => chooseMode("no-AI")}>{t(uiLang, "import.modeNoAi")}</button>
-          <button type="button" role="radio" aria-checked={mode === "cloudflare-gemma"} className="chip" onClick={() => chooseMode("cloudflare-gemma")}>{t(uiLang, "import.modeGemma")}</button>
-        </div>
-        {mode === "cloudflare-gemma" && (
-          <>
-            <label className="consent">
-              <input type="checkbox" checked={stripFillers} onChange={(event) => chooseStripFillers(event.target.checked)} />
-              {t(uiLang, "import.stripFillers")}
-            </label>
-            {!gemmaOn && <p className="hint">{t(uiLang, "import.modeGemmaNeedsWorker")}</p>}
-          </>
-        )}
-      </div>
+      <nav className="import-tabs" aria-label={t(uiLang, "import.sourceTabsLabel")}>
+        {sourceTabs.map((sourceTab) => (
+          <button key={sourceTab.id} type="button" role="tab" aria-selected={tab === sourceTab.id} className="import-tab" onClick={() => setTab(sourceTab.id)}>{sourceTab.label}</button>
+        ))}
+      </nav>
 
-      <form onSubmit={submitPreview}>
-        <label className="field-label" htmlFor="lesson-lines">{t(uiLang, "import.linesLabel")}</label>
-        <textarea id="lesson-lines" className="textarea" value={input} onChange={(event) => setInput(event.target.value)} placeholder={"I would like a cup of coffee.\nCould I see the menu?"} />
-        <div className="card-actions">
-          <button className="btn primary" type="submit" disabled={previewPlaying}>{t(uiLang, "import.listen")}</button>
-          {previewPlaying && <button type="button" className="btn" onClick={stopDraft}>{t(uiLang, "import.stopListen")}</button>}
-        </div>
-      </form>
+      {tab === "text" && (
+        <>
+          <form onSubmit={submitPreview}>
+            <div className="import-toolbar">
+              <span className="import-meta">{tx(uiLang, "import.metaLines", { count: inputLines })} · {tx(uiLang, "import.metaSeconds", { seconds: listenSeconds })}</span>
+              <div className="import-toolbar-actions">
+                <label className="consent" style={{ margin: 0 }}>
+                  <input type="checkbox" checked={stripFillers} onChange={(event) => chooseStripFillers(event.target.checked)} />
+                  {t(uiLang, "import.stripFillers")}
+                </label>
+                <button type="button" className="btn small" disabled={refining || busy || !input.trim()} onClick={() => void smartSplit()}>{refining ? t(uiLang, "import.refining") : t(uiLang, "import.smartSplit")}</button>
+                <button type="button" className="btn small" disabled={!input && !previewPairs.length} onClick={clearDraft}>{t(uiLang, "import.clearAll")}</button>
+              </div>
+            </div>
+            <label className="field-label" htmlFor="lesson-lines">{t(uiLang, "import.linesLabel")}</label>
+            <textarea id="lesson-lines" className="textarea" value={input} onChange={(event) => setInput(event.target.value)} placeholder={"I would like a cup of coffee.\nCould I see the menu?"} />
+            <div className="card-actions">
+              <button className="btn primary" type="submit" disabled={previewPlaying}>{t(uiLang, "import.listen")}</button>
+              {previewPlaying && <button type="button" className="btn" onClick={stopDraft}>{t(uiLang, "import.stopListen")}</button>}
+            </div>
+          </form>
 
-      <details className="more-ways tips">
-        <summary>{t(uiLang, "import.tips")}</summary>
-        {uiLang === "en"
-          ? <p className="hint">Each line is one English sentence. To include the meaning, write <code>English sentence | Vietnamese meaning</code> on the same line. A missing meaning is fine; the player shows “No translation yet”. A line without <code>|</code> may be auto-translated in your browser at the check step.</p>
-          : <p className="hint">Mỗi dòng là một câu tiếng Anh. Muốn kèm nghĩa Việt, viết <code>câu Anh | nghĩa Việt</code> trên cùng dòng. Thiếu nghĩa Việt vẫn lưu được; màn phát sẽ hiện “Chưa có bản dịch”. Câu không có <code>|</code> có thể được app tự dịch trong trình duyệt ở bước kiểm tra.</p>}
-      </details>
+          <details className="more-ways tips">
+            <summary>{t(uiLang, "import.tips")}</summary>
+            {uiLang === "en"
+              ? <p className="hint">Each line is one English sentence. To include the meaning, write <code>English sentence | Vietnamese meaning</code> on the same line. A missing meaning is fine; the player shows “No translation yet”. A line without <code>|</code> may be auto-translated in your browser at the check step.</p>
+              : <p className="hint">Mỗi dòng là một câu tiếng Anh. Muốn kèm nghĩa Việt, viết <code>câu Anh | nghĩa Việt</code> trên cùng dòng. Thiếu nghĩa Việt vẫn lưu được; màn phát sẽ hiện “Chưa có bản dịch”. Câu không có <code>|</code> có thể được app tự dịch trong trình duyệt ở bước kiểm tra.</p>}
+          </details>
+        </>
+      )}
 
-      <details className="more-ways">
-        <summary>{t(uiLang, "import.moreWays")}</summary>
-        <RecordingPanel onResult={acceptRecording} pair={chosenPair} />
-        <FeedSection />
-      </details>
+      {tab === "record" && <RecordingPanel only="record" onResult={acceptRecording} pair={chosenPair} />}
+      {tab === "file" && <RecordingPanel only="file" onResult={acceptRecording} pair={chosenPair} />}
 
       {(errors.length > 0 || previewPairs.length > 0) && (
         <section aria-label={t(uiLang, "import.check")}>
           <div className="section-head">
             <h2>{t(uiLang, "import.check")}</h2>
             {previewPairs.some((pair) => !pair.vietnamese.trim()) && <button className="btn" disabled={busy || refining} onClick={() => void translateMissing()}>{busy ? t(uiLang, "import.translating") : t(uiLang, "import.translateMissing")}</button>}
-            {mode === "cloudflare-gemma" && previewPairs.length > 0 && <button className="btn primary" disabled={refining || busy || !gemmaOn} onClick={() => void refinePairs()}>{refining ? t(uiLang, "import.refining") : t(uiLang, "import.refineButton")}</button>}
             {rawSnapshot && <button className="btn" disabled={refining} onClick={restoreRaw}>{t(uiLang, "import.restoreRaw")}</button>}
-            {mode === "cloudflare-gemma" && aiOn && previewPairs.length > 0 && <button className="btn" disabled={reviewing || busy || refining} onClick={() => void askAi()}>{reviewing ? t(uiLang, "import.aiChecking") : t(uiLang, "import.askAi")}</button>}
             {previewPairs.length > 0 && (previewPlaying
               ? <button type="button" className="btn" onClick={stopDraft}>{t(uiLang, "import.stopListen")}</button>
               : <button type="button" className="btn" onClick={() => void playDraft(previewPairs)}>{t(uiLang, "import.listenAgain")}</button>)}
@@ -540,8 +631,10 @@ export default function ImportPage() {
                 <input aria-label={literalPair ? tx(uiLang, "import.meaningLabel", { n: index + 1 }) : tx(uiLang, "import.meaningGenericLabel", { n: index + 1 })} value={pair.vietnamese} onChange={(event) => updatePair(index, { vietnamese: event.target.value })} placeholder={t(uiLang, "import.translationPlaceholder")} />
               </div>
               <div className="card-actions">
-                {mode === "cloudflare-gemma" && aiOn && <button className="btn" disabled={polishingId === pair.id || reviewing || refining} onClick={() => void polishPair(pair)}>{polishingId === pair.id ? t(uiLang, "import.polishing") : t(uiLang, "import.polishSentence")}</button>}
-                <button className="btn" aria-label={tx(uiLang, "import.deleteSentence", { n: index + 1 })} onClick={() => removePair(index)}>{t(uiLang, "import.deleteSentenceShort")}</button>
+                <button type="button" className="btn small" aria-label={tx(uiLang, "import.playSentence", { n: index + 1 })} aria-pressed={speakingPairId === pair.id} disabled={refining} onClick={() => void playPair(pair)}>{speakingPairId === pair.id ? <StopGlyph /> : <PlayGlyph />}{speakingPairId === pair.id ? t(uiLang, "import.stopListen") : t(uiLang, "import.listen")}</button>
+                {aiOn && <button type="button" className="btn small" disabled={polishingId === pair.id || refining} onClick={() => void polishPair(pair)}>{polishingId === pair.id ? t(uiLang, "import.polishing") : t(uiLang, "import.polishSentence")}</button>}
+                {index < previewPairs.length - 1 && <button type="button" className="btn small" disabled={refining} onClick={() => mergePair(index)}>{t(uiLang, "import.mergeNext")}</button>}
+                <button className="btn small" aria-label={tx(uiLang, "import.deleteSentence", { n: index + 1 })} onClick={() => removePair(index)}>{t(uiLang, "import.deleteSentenceShort")}</button>
               </div>
               {suggestions[pair.id] && (
                 <div className="suggestion" data-testid={`suggestion-${index + 1}`}>
@@ -563,10 +656,20 @@ export default function ImportPage() {
             </div>
           ))}
           {blocker && <p className="progress-note">{blocker}</p>}
-          {previewPairs.length > 0 && <button className="btn primary" disabled={Boolean(blocker)} onClick={saveLesson}>{t(uiLang, "import.saveLesson")}</button>}
-          {" "}<Link className="btn" style={{ display: "inline-grid", alignItems: "center" }} href="/my-lessons">{t(uiLang, "import.openLibrary")}</Link>
         </section>
       )}
-    </>
+
+      <FeedSection />
+
+      {previewPairs.length > 0 && (
+        <div className={`save-bar${activeId && !sheetOpen ? " above-mini" : ""}`}>
+          <span className="save-bar-text">{pairLabel(chosenPair)} · {tx(uiLang, "card.sentences", { count: previewPairs.length })}</span>
+          <span className="save-bar-actions">
+            <Link className="btn save-bar-link" href="/my-lessons">{t(uiLang, "import.openLibrary")}</Link>
+            <button type="button" className="btn primary" disabled={Boolean(blocker) || refining} onClick={saveLesson}>{t(uiLang, "import.saveLesson")}</button>
+          </span>
+        </div>
+      )}
+    </div>
   );
 }

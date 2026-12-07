@@ -100,9 +100,9 @@ async function openAdvanced(page: Page) {
   }
 }
 
+/** Recording sources now live behind the import source tabs (ADR 0024). */
 async function openMoreWays(page: Page) {
-  const box = page.locator("details.more-ways:not(.tips)");
-  if (!(await box.evaluate((el) => (el as HTMLDetailsElement).open))) await box.locator("summary").click();
+  await page.getByRole("tab", { name: "Ghi âm Tab / Mic" }).click();
 }
 
 async function createLesson(page: Page, title: string, lines: string) {
@@ -1583,7 +1583,7 @@ test("the screen stays on during practice and recording, sharing one lock", asyn
 // Pasted from a real JP Tutor Discord message: a heading, then English and Vietnamese run together.
 const DISCORD_PASTE = readFileSync(join(__dirname, "fixtures", "discord-paste.txt"), "utf8").trim();
 
-type ReviewState = { calls: { lines: { id: number; en: string; vi: string }[]; langs?: { practice: string; meaning: string; reason: string } }[]; status: number; results: unknown[] };
+type ReviewState = { calls: { lines: { id: number; en: string; vi: string }[]; langs?: { practice: string; meaning: string; reason: string } }[]; status: number; results: unknown[]; byEn?: Record<string, unknown> };
 
 /** A fake Worker that answers the AI review route from `state`. */
 async function fakeReviewWorker(page: Page, state: ReviewState) {
@@ -1593,17 +1593,14 @@ async function fakeReviewWorker(page: Page, state: ReviewState) {
     if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
     if (request.url().endsWith("/health")) return route.fulfill({ status: 200, headers: cors, body: JSON.stringify({ ok: true, features: ["tts", "ai-review"] }) });
     if (request.url().endsWith("/ai/review")) {
-      state.calls.push(request.postDataJSON() as ReviewState["calls"][number]);
+      const call = request.postDataJSON() as ReviewState["calls"][number];
+      state.calls.push(call);
       if (state.status !== 200) return route.fulfill({ status: state.status, headers: cors, body: "{}" });
-      return route.fulfill({ status: 200, headers: { ...cors, "content-type": "application/json" }, body: JSON.stringify({ results: state.results }) });
+      const mapped = call.lines.length === 1 ? state.byEn?.[call.lines[0].en] : undefined;
+      return route.fulfill({ status: 200, headers: { ...cors, "content-type": "application/json" }, body: JSON.stringify({ results: mapped ? [mapped] : state.results }) });
     }
     return route.fulfill({ status: 200, headers: { ...cors, "content-type": "audio/mpeg" }, body: "MP3" });
   });
-}
-
-/** AI review sits in Cloudflare Gemma mode now (ADR 0023): switch before asking. No-AI mode never calls a model. */
-async function chooseGemmaMode(page: Page) {
-  await page.getByRole("radio", { name: "Cloudflare Gemma" }).click();
 }
 
 async function turnOnCloud(page: Page) {
@@ -1633,34 +1630,37 @@ test("pasting the Discord lesson is split and cleaned by rules alone, with no AI
   await expect(save(page)).toBeEnabled();
   // the pasted text now shows what was read, so line numbers in messages match what the learner sees
   expect((await page.getByLabel("Câu cần học").inputValue()).split("\n")).toHaveLength(10);
-  await expect(page.getByRole("button", { name: "Nhờ AI kiểm tra" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Trau chuốt" })).toHaveCount(0);
 });
 
 test("AI review shows suggestions only for lines that need a fix, applied or kept one by one, and never changes anything by itself", async ({ page }) => {
   await stubBrowser(page, { translator: false });
   const state: ReviewState = {
-    calls: [], status: 200,
-    results: [
-      { id: 0, ok: true },
-      { id: 1, ok: false, en: "I am very hungry.", vi: "Tôi rất đói.", reason: "Sai ngữ pháp tiếng Anh." },
-      { id: 2, ok: false, en: "", vi: "", reason: "Đây là tiêu đề, không phải câu." },
-      { id: 3, ok: false, en: "", vi: "Chúc ngủ ngon.", reason: "Thiếu bản dịch." },
-      { id: 4, ok: false, en: "Welcome.", vi: "Chào mừng.", reason: "Bản dịch sai nghĩa." },
-    ],
+    calls: [], status: 200, results: [],
+    byEn: {
+      "Good morning.": { id: 0, ok: true },
+      "I very hungry.": { id: 0, ok: false, en: "I am very hungry.", vi: "Tôi rất đói.", reason: "Sai ngữ pháp tiếng Anh." },
+      "Key sentences": { id: 0, ok: false, en: "", vi: "", reason: "Đây là tiêu đề, không phải câu." },
+      "Good night.": { id: 0, ok: false, en: "", vi: "Chúc ngủ ngon.", reason: "Thiếu bản dịch." },
+      "Welcome.": { id: 0, ok: false, en: "Welcome.", vi: "Chào mừng.", reason: "Bản dịch sai nghĩa." },
+    },
   };
   await fakeReviewWorker(page, state);
   await turnOnCloud(page);
   await createLesson(page, "Review", "Good morning. | Chào buổi sáng.\nI very hungry. | Tôi rất đói.\nKey sentences | Câu chính\nGood night.\nWelcome. | Tạm biệt.");
+  await expect(page.getByRole("button", { name: "Trau chuốt" })).toHaveCount(5);
   await expect(page.getByRole("button", { name: "Nhờ AI kiểm tra" })).toHaveCount(0);
-  await chooseGemmaMode(page);
-  await expect(page.getByRole("button", { name: "Nhờ AI kiểm tra" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Nhờ AI kiểm tra" }).click();
-  await expect(page.getByTestId("review-note")).toContainText("gợi ý sửa 4/5 câu");
-  expect(state.calls).toHaveLength(1);
-  expect(state.calls[0].lines.map((line) => line.id)).toEqual([0, 1, 2, 3, 4]);
-  await expect(page.getByTestId("suggestion-1")).toHaveCount(0);
-  await expect(page.getByLabel("Câu tiếng Anh 2")).toHaveValue("I very hungry."); // nothing changed yet
+  // a fine line gets no suggestion
+  await page.getByRole("button", { name: "Trau chuốt" }).first().click();
+  await expect(page.getByTestId("review-note")).toContainText("không thấy gì cần sửa");
+  await expect(page.getByTestId(/^suggestion-/)).toHaveCount(0);
+
+  // the second line's suggestion appears beside it and changes nothing yet
+  await page.getByRole("button", { name: "Trau chuốt" }).nth(1).click();
+  expect(state.calls).toHaveLength(2);
+  expect(state.calls[1].lines).toEqual([{ id: 0, en: "I very hungry.", vi: "Tôi rất đói." }]);
+  await expect(page.getByLabel("Câu tiếng Anh 2")).toHaveValue("I very hungry.");
 
   // apply one
   await expect(page.getByTestId("suggestion-2")).toContainText("Sai ngữ pháp");
@@ -1670,12 +1670,15 @@ test("AI review shows suggestions only for lines that need a fix, applied or kep
   await expect(page.getByTestId("suggestion-2")).toHaveCount(0);
 
   // keep one as it is
+  await page.getByRole("button", { name: "Trau chuốt" }).nth(4).click();
   await page.getByTestId("suggestion-5").getByRole("button", { name: "Giữ nguyên" }).click();
   await expect(page.getByLabel("Nghĩa tiếng Việt 5")).toHaveValue("Tạm biệt.");
   await expect(page.getByTestId("suggestion-5")).toHaveCount(0);
 
   // a line that is not a sentence is dropped only when the learner says so; the missing translation is filled in
+  await page.getByRole("button", { name: "Trau chuốt" }).nth(2).click();
   await expect(page.getByTestId("suggestion-3")).toContainText("không phải một câu học");
+  await page.getByRole("button", { name: "Trau chuốt" }).nth(3).click();
   await expect(page.getByTestId("suggestion-4")).toContainText("VI: Chúc ngủ ngon.");
   await page.getByRole("button", { name: /Dùng tất cả gợi ý \(2\)/ }).click();
   await expect(page.getByLabel(/^Câu tiếng Anh \d+$/)).toHaveCount(4);
@@ -1690,28 +1693,27 @@ test("AI review explains each way it can fail, and stays available when the clou
   await fakeReviewWorker(page, state);
   await turnOnCloud(page);
   await createLesson(page, "Fail", "Good morning. | Chào buổi sáng.");
-  await chooseGemmaMode(page);
-  const ask = () => page.getByRole("button", { name: "Nhờ AI kiểm tra" }).click();
+  const polish = () => page.getByRole("button", { name: "Trau chuốt" }).first().click();
 
-  await ask();
+  await polish();
   await expect(page.getByTestId("review-note")).toContainText("cần cập nhật");
   state.status = 429;
-  await ask();
+  await polish();
   await expect(page.getByTestId("review-note")).toContainText("Hết hạn mức AI");
   state.status = 401;
-  await ask();
+  await polish();
   await expect(page.getByTestId("review-note")).toContainText("App key không đúng");
   state.status = 502;
-  await ask();
+  await polish();
   await expect(page.getByTestId("review-note")).toContainText("chưa kiểm tra được");
   state.status = 200;
   state.results = [{ id: 0, ok: true }];
-  await ask();
+  await polish();
   await expect(page.getByTestId("review-note")).toContainText("không thấy gì cần sửa");
 
   // a bad answer is ignored: ids that were not sent, and fields of the wrong kind
   state.results = [{ id: 9, ok: false, en: "x" }, { id: 0, ok: "no" }, "junk"];
-  await ask();
+  await polish();
   await expect(page.getByTestId("review-note")).toContainText("không thấy gì cần sửa");
   await expect(page.getByTestId(/^suggestion-/)).toHaveCount(0);
 
@@ -1723,21 +1725,7 @@ test("AI review explains each way it can fail, and stays available when the clou
   await page.getByLabel("Câu cần học").fill("Good morning. | Chào buổi sáng.");
   await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
   await page.locator("#lesson-title").fill("Again");
-  await expect(page.getByRole("button", { name: "Nhờ AI kiểm tra" })).toBeVisible();
-});
-
-test("AI review sends long pastes in several calls of at most 30 lines", async ({ page }) => {
-  await stubBrowser(page);
-  const state: ReviewState = { calls: [], status: 200, results: [] };
-  await fakeReviewWorker(page, state);
-  await turnOnCloud(page);
-  const lines = Array.from({ length: 65 }, (_, index) => `Sentence number ${index + 1}. | Câu số ${index + 1}.`).join("\n");
-  await createLesson(page, "Long", lines);
-  await chooseGemmaMode(page);
-  await page.getByRole("button", { name: "Nhờ AI kiểm tra" }).click();
-  await expect(page.getByTestId("review-note")).toContainText("kiểm tra 65 câu");
-  expect(state.calls.map((call) => call.lines.length)).toEqual([30, 30, 5]);
-  expect(state.calls.flatMap((call) => call.lines.map((line) => line.id))).toEqual(Array.from({ length: 65 }, (_, index) => index));
+  await expect(page.getByRole("button", { name: "Trau chuốt" })).toBeVisible();
 });
 
 test("preview rows delete a sentence and polish one with AI, even with the cloud voice off", async ({ page }) => {
@@ -1756,9 +1744,8 @@ test("preview rows delete a sentence and polish one with AI, even with the cloud
   await page.getByLabel("Câu cần học").fill("I very hungry. | Tôi rất đói.\nGood night. | Chúc ngủ ngon.");
   await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
   await page.locator("#lesson-title").fill("Polish rows");
-  await chooseGemmaMode(page);
 
-  await page.getByRole("button", { name: "Sửa bằng AI" }).first().click();
+  await page.getByRole("button", { name: "Trau chuốt" }).first().click();
   await expect(page.getByTestId("suggestion-1")).toContainText("Sai ngữ pháp");
   expect(state.calls).toHaveLength(1);
   expect(state.calls[0].lines).toEqual([{ id: 0, en: "I very hungry.", vi: "Tôi rất đói." }]);

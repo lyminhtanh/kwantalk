@@ -1,29 +1,9 @@
-import type { TimedSentence } from "./sentences.ts";
+import { splitLongSentence, type TimedSentence } from "./sentences.ts";
 
-// Pure core of transcript refinement (ADR 0023): mode storage, chunking and clip mapping.
-// Kept apart from the Worker transport in refine.ts so node tests can load it directly.
+// Pure core of transcript refinement (ADR 0023, ADR 0024): chunking, clip mapping and the local
+// smart-split transform. Kept apart from the Worker transport in refine.ts so node tests load it directly.
 
-export type RefineMode = "no-AI" | "cloudflare-gemma";
-
-const MODE_KEY = "kwankii.refineMode.v1";
 const FILLERS_KEY = "kwankii.refineFillers.v1";
-
-export function readRefineMode(): RefineMode {
-  try {
-    return localStorage.getItem(MODE_KEY) === "cloudflare-gemma" ? "cloudflare-gemma" : "no-AI";
-  } catch {
-    return "no-AI";
-  }
-}
-
-/** Persists the learner's mode choice. The choice itself never changes anything until a refine runs. */
-export function writeRefineMode(mode: RefineMode) {
-  try {
-    localStorage.setItem(MODE_KEY, mode);
-  } catch {
-    // Storage can be unavailable; the mode then lasts for this visit only.
-  }
-}
 
 /** Whether the model should drop filler words (`um`, `uh`, `you know`). On unless turned off. */
 export function readStripFillers(): boolean {
@@ -81,6 +61,70 @@ export function readRefinedItems(body: unknown): RefinedItem[] {
   for (const item of items) {
     const en = field((item as RefinedItem)?.en);
     if (en) out.push({ en, vi: field((item as RefinedItem)?.vi) });
+  }
+  return out;
+}
+
+const FILLER_WORDS = /\b(?:um+|uh+|er+|erm+|uhm+)\b[ \t]*[,;:]*[ \t]*/gi;
+const YOU_KNOW = /\byou know\b[ \t]*[,;:]*[ \t]*/gi;
+const STUTTER = /\b(\w+)(?:[ \t]+\1\b)+/gi;
+const capitalizeFirst = (text: string) => text.replace(/^[a-z]/, (letter) => letter.toUpperCase());
+
+/**
+ * Drops filler words and immediate stutters (`but but`) from one piece of speech text.
+ * Deterministic and word-local: it never joins or splits sentences.
+ */
+export function stripFillersAndStutters(text: string): string {
+  return text
+    .replace(FILLER_WORDS, "")
+    .replace(YOU_KNOW, "")
+    .replace(STUTTER, "$1")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/[ \t]+([,.;:!?])/g, "$1")
+    .trim();
+}
+
+/**
+ * The local half of "Tách câu thông minh" (ADR 0024): merges lines that break mid-sentence into
+ * paragraphs, optionally strips fillers/stutters, then re-splits into sentences, cutting any piece
+ * over 22 words at a clause boundary. Lines already paired with `|` pass through untouched, in place.
+ */
+export function smartSplitText(input: string, stripFillers: boolean): string {
+  const out: string[] = [];
+  let buffer: string[] = [];
+  const flush = () => {
+    if (!buffer.length) return;
+    let text = buffer.join(" ").replace(/\s+/g, " ").trim();
+    buffer = [];
+    if (stripFillers) text = stripFillersAndStutters(text);
+    for (const sentence of text.split(/(?<=[.!?])\s+/).map((part) => part.trim()).filter(Boolean)) {
+      for (const piece of splitLongSentence(sentence)) {
+        const ended = /[.!?…]["'”’)]*$/.test(piece) ? piece : `${piece}.`;
+        out.push(capitalizeFirst(ended));
+      }
+    }
+  };
+  for (const rawLine of input.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    if (line.includes("|")) {
+      flush();
+      out.push(line);
+    } else {
+      buffer.push(line);
+    }
+  }
+  flush();
+  return out.join("\n");
+}
+
+/** The practice texts of lines that already carry a `|` meaning, so callers can leave those pairs alone. */
+export function pipeLeftTexts(input: string): Set<string> {
+  const out = new Set<string>();
+  for (const rawLine of input.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    const cut = line.indexOf("|");
+    if (cut > 0) out.add(line.slice(0, cut).trim());
   }
   return out;
 }

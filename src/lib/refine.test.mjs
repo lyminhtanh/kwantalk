@@ -1,11 +1,40 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chunkTexts, clipsForRefined, readRefinedItems, readRefineMode, readStripFillers } from "./refine-core.ts";
+import { chunkTexts, clipsForRefined, pipeLeftTexts, readRefinedItems, readStripFillers, smartSplitText, stripFillersAndStutters } from "./refine-core.ts";
 import { splitLongSentence, toTimedSentences } from "./sentences.ts";
 
-test("mode defaults to no-AI and fillers to stripped when nothing is stored", () => {
-  assert.equal(readRefineMode(), "no-AI");
+test("fillers default to stripped when nothing is stored", () => {
   assert.equal(readStripFillers(), true);
+});
+
+test("smart split merges broken lines, strips fillers and stutters, and ends sentences cleanly", () => {
+  const input = "Um so we need the the plan today,\nand Al should review it because it it matters";
+  assert.equal(smartSplitText(input, true), "So we need the plan today, and Al should review it because it matters.");
+  // with stripping off, spoken words stay exactly as they were
+  assert.equal(smartSplitText(input, false), "Um so we need the the plan today, and Al should review it because it it matters.");
+});
+
+test("smart split cuts a long run-on at clause boundaries", () => {
+  const input = "we talked about the roadmap for a long time in the meeting yesterday, and then we agreed that the launch should move to march because testing needs more time to finish properly";
+  const lines = smartSplitText(input, true).split("\n");
+  assert.ok(lines.length >= 2);
+  for (const line of lines) assert.ok(line.split(/\s+/).length <= 22, line);
+  assert.match(lines[0], /^We talked about the roadmap/);
+  assert.match(lines[lines.length - 1], /finish properly\.$/);
+});
+
+test("smart split leaves pipe lines untouched and in place", () => {
+  const input = "First raw line here\nHello there. | Xin chào.\nSecond raw line follows";
+  assert.deepEqual(smartSplitText(input, true).split("\n"), [
+    "First raw line here.",
+    "Hello there. | Xin chào.",
+    "Second raw line follows.",
+  ]);
+  assert.deepEqual([...pipeLeftTexts(input)], ["Hello there."]);
+});
+
+test("filler stripping removes you know and stray punctuation spaces", () => {
+  assert.equal(stripFillersAndStutters("well , you know , it works"), "well, it works");
 });
 
 test("a run-on piece is cut near the middle at a clause boundary", () => {

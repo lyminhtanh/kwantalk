@@ -28,7 +28,8 @@ const ERRORS: Record<string, string> = {
   network: "Không kết nối được dịch vụ nhận dạng. Thử lại hoặc cài gói nhận dạng trên máy.",
 };
 
-export function RecordingPanel({ onResult, pair }: { onResult: (result: RecordingResult) => void; pair: LangPair }) {
+/** `only` narrows the panel to one source tab on /import; omitted shows every source. */
+export function RecordingPanel({ onResult, pair, only }: { onResult: (result: RecordingResult) => void; pair: LangPair; only?: "record" | "file" }) {
   const recognitionLang = ttsLang(pair.practice);
   const pairKey = `${pair.practice}|${pair.meaning}`;
   const [availabilityState, setAvailabilityState] = useState<{ lang: string; value: Availability | "checking" }>({ lang: "", value: "checking" });
@@ -233,9 +234,9 @@ export function RecordingPanel({ onResult, pair }: { onResult: (result: Recordin
           ? <button className="btn danger" onClick={() => void stopRef.current?.()}>Dừng ({clock(elapsed)})</button>
           : (
             <>
-              <button className="btn primary" disabled={blocked} onClick={() => void begin("tab")}>Ghi âm từ tab</button>
-              <button className="btn" disabled={blocked} onClick={() => void begin("microphone")}>Ghi âm bằng micro</button>
-              <label className={`btn${blocked ? " disabled" : ""}`}>
+              {only !== "file" && <button className="btn primary" disabled={blocked} onClick={() => void begin("tab")}>Ghi âm từ tab</button>}
+              {only !== "file" && <button className="btn" disabled={blocked} onClick={() => void begin("microphone")}>Ghi âm bằng micro</button>}
+              {only !== "record" && <label className={`btn${blocked ? " disabled" : ""}`}>
                 Tải file âm thanh
                 <input
                   className="visually-hidden"
@@ -249,7 +250,7 @@ export function RecordingPanel({ onResult, pair }: { onResult: (result: Recordin
                     if (file) void begin("file", file);
                   }}
                 />
-              </label>
+              </label>}
             </>
           )}
       </div>

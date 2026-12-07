@@ -5,20 +5,21 @@ import { readRefinedItems, RefineOutcome } from "./refine-core";
 export {
   chunkTexts,
   clipsForRefined,
+  pipeLeftTexts,
   readRefinedItems,
-  readRefineMode,
   readStripFillers,
   REFINE_CHUNK_CHARS,
-  writeRefineMode,
+  smartSplitText,
+  stripFillersAndStutters,
   writeStripFillers,
   type RefinedItem,
-  type RefineMode,
   type RefineOutcome,
   type RefineStatus,
 } from "./refine-core";
 
-// Transcript refinement through the learner's own Worker (ADR 0023). Two modes: `no-AI` never calls a
-// model; `cloudflare-gemma` asks the Worker to clean, split and translate a finished transcript.
+// Transcript refinement through the learner's own Worker (ADR 0023, ADR 0024). The learner never picks
+// a mode up front: the smart-split action cleans locally by rule and, when the Worker offers ai-refine,
+// also asks it to translate and fix recognition mistakes in context.
 
 const TIMEOUT_MS = 60_000;
 

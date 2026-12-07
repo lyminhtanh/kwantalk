@@ -1,8 +1,8 @@
 import { expect, Page, test } from "@playwright/test";
 
-/** Speech completes instantly; no Translator API, so the no-AI preview stays English-only. */
-async function stubBrowser(page: Page) {
-  await page.addInitScript(() => {
+/** Speech completes instantly; no Translator API, so local previews stay English-only unless paired. */
+async function stubBrowser(page: Page, opts: { cloud?: boolean } = {}) {
+  await page.addInitScript((withCloud) => {
     const w = window as unknown as Record<string, unknown>;
     Object.defineProperty(window, "SpeechRecognition", { value: undefined, configurable: true, writable: true });
     Object.defineProperty(window, "webkitSpeechRecognition", { value: undefined, configurable: true, writable: true });
@@ -25,8 +25,8 @@ async function stubBrowser(page: Page) {
         removeEventListener() {},
       },
     });
-    localStorage.setItem("kwankii.cloudvoice.v1", JSON.stringify({ enabled: true, url: "https://voice.test", key: "secret-key", storeClips: true }));
-  });
+    if (withCloud) localStorage.setItem("kwankii.cloudvoice.v1", JSON.stringify({ enabled: true, url: "https://voice.test", key: "secret-key", storeClips: true }));
+  }, opts.cloud ?? true);
 }
 
 type RefineState = { calls: { transcript: string; stripFillers: boolean; langs?: { practice: string; meaning: string; reason: string } }[]; status: number };
@@ -48,16 +48,9 @@ async function fakeRefineWorker(page: Page, state: RefineState & { items: unknow
 }
 
 const RAW = "um so we need business uit sign off today\nand the mba should review the elt plan before the sprint";
+const TRANSFORMED = "So we need business uit sign off today and the mba should review the elt plan before the sprint.";
 
-async function previewRaw(page: Page) {
-  await page.goto("/import");
-  await page.waitForLoadState("networkidle");
-  await page.getByLabel("Câu cần học").fill(RAW);
-  await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
-  await expect(page.getByLabel("Câu tiếng Anh 1", { exact: true })).toHaveValue("um so we need business uit sign off today");
-}
-
-test("gemma mode cleans, splits and translates the preview, and the raw lines can be restored", async ({ page }) => {
+test("smart split uses Gemma when the Worker offers it, and the local preview can be restored", async ({ page }) => {
   await stubBrowser(page);
   const state: RefineState & { items: unknown[] } = {
     calls: [], status: 200,
@@ -67,15 +60,17 @@ test("gemma mode cleans, splits and translates the preview, and the raw lines ca
     ],
   };
   await fakeRefineWorker(page, state);
-  await previewRaw(page);
+  await page.goto("/import");
+  await page.waitForLoadState("networkidle");
 
-  // default mode is no-AI: no refine button, and the persisted choice survives the switch
-  await expect(page.getByRole("button", { name: "Chuẩn hóa & Dịch lại" })).toHaveCount(0);
-  await page.getByRole("radio", { name: "Cloudflare Gemma" }).click();
+  // no up-front mode choice anymore
+  await expect(page.getByRole("radio", { name: "Cloudflare Gemma" })).toHaveCount(0);
+  await page.getByLabel("Câu cần học").fill(RAW);
   await expect(page.getByLabel("Lọc từ đệm (um, uh, you know)")).toBeChecked();
 
-  await page.getByRole("button", { name: "Chuẩn hóa & Dịch lại" }).click();
+  await page.getByRole("button", { name: "Tách câu thông minh" }).click();
   await expect(page.getByTestId("refine-note")).toContainText("Đã chuẩn hóa xong: 2 câu");
+  await expect(page.getByLabel("Câu cần học")).toHaveValue(TRANSFORMED);
   await expect(page.getByLabel("Câu tiếng Anh 1", { exact: true })).toHaveValue("We need business UAT sign-off today.");
   await expect(page.getByLabel("Nghĩa tiếng Việt 1", { exact: true })).toHaveValue("Hôm nay cần duyệt UAT với bộ phận kinh doanh.");
   await expect(page.getByLabel("Câu tiếng Anh 2", { exact: true })).toHaveValue("The BA should review the ELT plan before the sprint.");
@@ -86,20 +81,57 @@ test("gemma mode cleans, splits and translates the preview, and the raw lines ca
   expect(state.calls[0].langs).toEqual({ practice: "en", meaning: "vi", reason: "vi" });
 
   await page.getByRole("button", { name: "Khôi phục bản chép thô" }).click();
-  await expect(page.getByLabel("Câu tiếng Anh 1", { exact: true })).toHaveValue("um so we need business uit sign off today");
+  await expect(page.getByLabel("Câu tiếng Anh 1", { exact: true })).toHaveValue(TRANSFORMED);
   await expect(page.getByLabel("Nghĩa tiếng Việt 1", { exact: true })).toHaveValue("");
+  await expect(page.getByLabel(/^Câu tiếng Anh \d+$/)).toHaveCount(1);
 });
 
-test("when gemma fails, the no-AI preview stays untouched and the note names the fallback", async ({ page }) => {
+test("when Gemma fails, the local smart-split preview stays and the note names the fallback", async ({ page }) => {
   await stubBrowser(page);
   const state: RefineState & { items: unknown[] } = { calls: [], status: 502, items: [] };
   await fakeRefineWorker(page, state);
-  await previewRaw(page);
-  await page.getByRole("radio", { name: "Cloudflare Gemma" }).click();
+  await page.goto("/import");
+  await page.waitForLoadState("networkidle");
+  await page.getByLabel("Câu cần học").fill(RAW);
 
-  await page.getByRole("button", { name: "Chuẩn hóa & Dịch lại" }).click();
+  await page.getByRole("button", { name: "Tách câu thông minh" }).click();
   await expect(page.getByTestId("refine-note")).toContainText("giữ bản không AI");
   await expect(page.getByTestId("refine-note")).toContainText("chưa chuẩn hóa được");
-  await expect(page.getByLabel("Câu tiếng Anh 1", { exact: true })).toHaveValue("um so we need business uit sign off today");
+  await expect(page.getByLabel("Câu tiếng Anh 1", { exact: true })).toHaveValue(TRANSFORMED);
   await expect(page.getByRole("button", { name: "Khôi phục bản chép thô" })).toHaveCount(0);
+});
+
+test("without a Worker, smart split merges and cleans by rule, pipe lines stay paired, cards merge, and the sticky bar saves", async ({ page }) => {
+  await stubBrowser(page, { cloud: false });
+  await page.goto("/import");
+  await page.waitForLoadState("networkidle");
+  await page.getByLabel("Câu cần học").fill("That being said I might pass to Jeanette,\nand Al to go through the plan before the sprint review meeting today.\nHello there. | Xin chào.");
+
+  await page.getByRole("button", { name: "Tách câu thông minh" }).click();
+  await expect(page.getByTestId("refine-note")).toContainText("Đã tách theo quy tắc: 2 câu");
+  await expect(page.getByLabel("Câu tiếng Anh 1", { exact: true }))
+    .toHaveValue("That being said I might pass to Jeanette, and Al to go through the plan before the sprint review meeting today.");
+  await expect(page.getByLabel("Nghĩa tiếng Việt 2", { exact: true })).toHaveValue("Xin chào.");
+
+  await page.getByRole("button", { name: "Gộp câu sau" }).first().click();
+  await expect(page.getByLabel(/^Câu tiếng Anh \d+$/)).toHaveCount(1);
+  await expect(page.getByLabel("Câu tiếng Anh 1", { exact: true })).toHaveValue(/today\. Hello there\.$/);
+  await expect(page.getByLabel("Nghĩa tiếng Việt 1", { exact: true })).toHaveValue("Xin chào.");
+
+  await expect(page.locator(".save-bar")).toContainText("1 câu");
+  await page.locator(".save-bar").getByRole("button", { name: "Lưu bài học" }).click();
+  await expect(page.getByText(/Đã lưu bài/)).toBeVisible();
+  await expect(page.locator(".save-bar")).toHaveCount(0);
+});
+
+test("the toolbar shows line metadata and clear-all wipes the draft", async ({ page }) => {
+  await stubBrowser(page, { cloud: false });
+  await page.goto("/import");
+  await page.waitForLoadState("networkidle");
+  await page.getByLabel("Câu cần học").fill("One line here.\nAnother line follows.");
+  await expect(page.getByText(/2 dòng/)).toBeVisible();
+
+  await page.getByRole("button", { name: "Xóa hết" }).click();
+  await expect(page.getByLabel("Câu cần học")).toHaveValue("");
+  await expect(page.getByText(/0 dòng/)).toBeVisible();
 });

@@ -1,0 +1,9 @@
+# One explicit smart-split action instead of an up-front AI mode
+
+ADR 0023 made the learner choose `no-AI` or `cloudflare-gemma` before anything happened. That choice is removed: there is no mode to pick and none is persisted. Generating a preview (`Nghe thử`) stays deterministic and calls no model, exactly as the no-AI path in ADR 0023 did. The one explicit smart action, "Tách câu thông minh", first applies the local rule transform — merging lines that break mid-sentence, stripping filler words and immediate stutters when the toggle is on, and cutting pieces over 22 words at clause boundaries — then builds the usual preview. When the learner's Worker offers `ai-refine`, the lines without a `|` meaning are then sent to `/ai/refine` in chunks as in ADR 0023 and the preview is replaced by the refined lines; lines already paired as `EN | VI` pass through untouched. The pre-refine preview can still be restored, failed chunks keep their local lines, and if every chunk fails the local preview stays with the reason named. Per-sentence AI polish (shown as a Suggestion the learner accepts or keeps, ADR 0013) remains and is now labelled "Trau chuốt"; the whole-preview AI review button is removed because the smart action supersedes it. The filler toggle governs both the local transform and the Gemma prompt, and defaults to on.
+
+## Consequences
+
+- ADR 0023's route, fallback and clip remapping are unchanged; only the mode choice, its persisted key and the manual refine button go away.
+- Workers AI quota is spent only when the learner taps the smart action while their Worker offers the feature, never as a side effect of previewing.
+- A sentence produced by the local transform alone is an ordinary Lesson draft reached through Cleanup and the splitter, not a Refined draft; the glossary term keeps its model-worked meaning.
