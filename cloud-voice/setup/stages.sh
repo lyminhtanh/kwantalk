@@ -4,7 +4,7 @@
 # the whole file before the first prompt, so an edit mid-run can't break it.
 # ──────────────────────────────────────────────────────────────────────────
 
-APP_ORIGIN="${KWANKII_APP_ORIGIN:-https://pimsleur-webapp.vercel.app}"
+APP_ORIGIN="${KWANKII_APP_ORIGIN:-https://kwantalk.vercel.app}"
 WORKER_SHA256="__WORKER_SHA256__"
 WORK_DIR="${KWANKII_DIR:-$HOME/.kwankii-cloud-voice}"
 WORKER_NAME="kwankii-cloud-voice"

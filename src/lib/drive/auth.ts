@@ -42,7 +42,8 @@ export function isGoogleDriveConfigured(clientId: string = googleClientId()): bo
 }
 
 export function isDriveOriginSupported(hostname: string = window.location.hostname): boolean {
-  return hostname === "pimsleur-webapp.vercel.app" || hostname === "localhost" || hostname === "127.0.0.1";
+  // Both stable addresses while the rename settles (ADR 0027); localhost is for development.
+  return hostname === "kwantalk.vercel.app" || hostname === "pimsleur-webapp.vercel.app" || hostname === "localhost" || hostname === "127.0.0.1";
 }
 
 function loadGis(): Promise<GoogleIdentity> {

@@ -3,7 +3,7 @@
 # Keep every stage inside run_wizard and the last line as is.
 # ──────────────────────────────────────────────────────────────────────────
 
-APP_ORIGIN="${KWANKII_APP_ORIGIN:-https://pimsleur-webapp.vercel.app}"
+APP_ORIGIN="${KWANKII_APP_ORIGIN:-https://kwantalk.vercel.app}"
 WORKER_SHA256="__WORKER_SHA256__"
 WORK_DIR="${KWANKII_FEED_DIR:-$HOME/.kwankii-feed}"
 JP_ENV="${JP_TUTOR_ENV:-$HOME/home-lab/jp-tutor-v3/.env}"
