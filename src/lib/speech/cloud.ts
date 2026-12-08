@@ -4,6 +4,7 @@ import { langBase, SpeakOptions, SpeechEngine, VoiceInfo } from "./engine";
 
 const PREFIX = "cloud:";
 const CONFIG_KEY = "kwankii.cloudvoice.v1";
+export const CLOUD_CONFIG_EVENT = "kwankii:cloud-config";
 export const CLOUD_SPEAKERS = ["asteria", "angus", "arcas", "orion", "orpheus", "athena", "luna", "zeus", "perseus", "helios", "hera", "stella"];
 
 /** `storeClips` keeps every sentence the cloud voice speaks on this device, so replaying it costs no quota. */
@@ -28,6 +29,7 @@ export function readCloudConfig(): CloudConfig {
 export function writeCloudConfig(config: CloudConfig) {
   try {
     localStorage.setItem(CONFIG_KEY, JSON.stringify(config));
+    window.dispatchEvent(new Event(CLOUD_CONFIG_EVENT));
   } catch (error) {
     console.error("Could not save cloud voice settings", error);
   }
