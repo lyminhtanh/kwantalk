@@ -462,27 +462,4 @@ body:has(.shell-library) { background: #f5f5f5; }
 .lib-empty p { margin: 0; font-size: 14px; color: var(--lib-body); }
 .lib-clear { margin-top: 12px; height: 32px; padding: 0 16px; border-radius: 999px; border: 0; background: var(--lib-stone); color: var(--lib-ink); font-size: 12px; font-weight: 500; }
 .lib-clear:hover { background: var(--lib-line); }
-.tabbar-lib {
-  --lib-ink: #0c0a09;
-  --lib-line: #e5e5e5;
-  --lib-muted: #777169;
-  --lib-surface: #ffffff;
-  max-width: none;
-  min-height: 56px;
-  padding: 0 max(32px, calc((100vw - 600px) / 2 + 32px)) calc(env(safe-area-inset-bottom));
-  align-items: center;
-  background: rgb(255 255 255 / 0.95);
-  backdrop-filter: blur(8px);
-  border-top: 1px solid var(--lib-line);
-}
-:root[data-theme="dark"] .tabbar-lib {
-  --lib-ink: var(--ink);
-  --lib-line: var(--line);
-  --lib-muted: var(--muted);
-  background: color-mix(in srgb, var(--surface) 95%, transparent);
-}
-.tabbar-lib .tab { min-width: 0; padding: 0; font-size: 12px; color: var(--lib-muted); border-radius: 0; background: none; }
-.tabbar-lib .tab-icon { display: none; }
-.tabbar-lib .tab[aria-current="page"] { background: none; color: var(--lib-ink); font-weight: 500; }
-.tabbar-lib .tab:hover { color: var(--lib-ink); }
 @media (prefers-reduced-motion: reduce) { .lib-progress > span { transition: none; } }

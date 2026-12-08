@@ -201,10 +201,23 @@ function MiniPlayer() {
   );
 }
 
+// The Pages build serves under this basePath (next.config.ts PAGES_BASE_PATH) with
+// trailing slashes on. usePathname() already strips the basePath, so stripping it
+// again by segment is an idempotent no-op there and stays correct for any pathname
+// that still carries the prefix; trailing-slash removal is what the Pages URLs need.
+const PAGES_BASE_PATH = "/kwantalk";
+
+function normalizeRoutePath(pathname: string | null): string {
+  let path = pathname ?? "/";
+  if (path === PAGES_BASE_PATH) path = "/";
+  else if (path.startsWith(`${PAGES_BASE_PATH}/`)) path = path.slice(PAGES_BASE_PATH.length);
+  path = path.replace(/\/+$/, "");
+  return path === "" ? "/" : path;
+}
+
 export function AppChrome({ children }: { children: ReactNode }) {
-  const pathname = usePathname();
-  // The Pages build adds a basePath and trailing slash, so match the Library route by suffix.
-  const onLibrary = (pathname ?? "").replace(/\/+$/, "").endsWith("/my-lessons");
+  const pathname = normalizeRoutePath(usePathname());
+  const onLibrary = pathname === "/my-lessons";
   const { notice, removed, undoRemove, sheetOpen, activeId, store, uiLang, syncStatus, syncNow, syncBackend, syncDirty, eodPending } = useLessons();
   const online = useOnline();
 
@@ -231,6 +244,7 @@ export function AppChrome({ children }: { children: ReactNode }) {
     { href: "/", label: t(uiLang, "nav.learn"), icon: "⌂" },
     ...(scheduleOn ? [{ href: "/schedule", label: t(uiLang, "nav.schedule"), icon: "◷" }] : []),
     { href: "/my-lessons", label: t(uiLang, "library.title"), icon: "☰" },
+    { href: "/settings", label: t(uiLang, "settings.title"), icon: "⚙" },
   ];
 
   return (
@@ -242,9 +256,6 @@ export function AppChrome({ children }: { children: ReactNode }) {
           {syncBackend === "google-drive" && (driveCloudState === "error"
             ? <Link className="icon-btn sync-cloud" href="/settings" aria-label={driveCloudLabel} data-testid="drive-cloud">☁</Link>
             : <button type="button" className={`icon-btn sync-cloud${driveCloudState === "dirty" || driveCloudState === "pending" ? " sync-cloud-dirty" : ""}`} data-testid="drive-cloud" aria-label={driveCloudLabel} aria-busy={driveCloudState === "syncing"} disabled={driveCloudState === "syncing" || driveCloudState === "offline"} onClick={() => void syncNow("manual")}>☁</button>)}
-          {pathname !== "/settings" && (
-            <Link className="icon-btn" href="/settings" aria-label={t(uiLang, "settings.title")}>⚙</Link>
-          )}
         </div>
         {children}
       </main>
@@ -252,9 +263,9 @@ export function AppChrome({ children }: { children: ReactNode }) {
       <div hidden={sheetOpen} className={activeId && !sheetOpen && store.lessons.some((lesson) => lesson.id === activeId) ? "guide-above-mini" : undefined}>
         <GuideChat />
       </div>
-      <nav className={onLibrary ? "tabbar tabbar-lib" : "tabbar"} aria-label={t(uiLang, "nav.mainLabel")}>
+      <nav className="tabbar" aria-label={t(uiLang, "nav.mainLabel")}>
         {tabs.map((tab) => (
-          <Link key={tab.href} href={tab.href} className="tab" aria-current={(tab.href === "/my-lessons" ? onLibrary : pathname === tab.href) ? "page" : undefined}>
+          <Link key={tab.href} href={tab.href} className="tab" aria-current={pathname === tab.href ? "page" : undefined}>
             <span className="tab-icon" aria-hidden="true">{tab.icon}</span>
             <span>{tab.label}</span>
           </Link>
