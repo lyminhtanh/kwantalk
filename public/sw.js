@@ -4,7 +4,7 @@
 // the previous shell referenced are removed while runtime-cached lazy chunks are kept (ADR 0039). So
 // after a deploy the offline copy never mixes HTML with missing JS.
 const CACHE_NAME = "kwantalk-shell-v1";
-const PAGES = ["/", "/import", "/my-lessons", "/settings", "/cloud-voice", "/about"];
+const PAGES = ["/", "/import", "/my-lessons", "/settings", "/cloud-voice", "/about", "/terms"];
 const EXTRA = ["/offline.html", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/icon.svg"];
 const REFRESH_EVERY_MS = 5 * 60 * 1000;
 let lastRefresh = 0;

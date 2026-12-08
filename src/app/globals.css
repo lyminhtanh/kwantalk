@@ -141,6 +141,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .about-swatches { display: flex; flex-wrap: wrap; gap: 10px; }
 .about-swatch { border: 1px solid var(--line); border-radius: var(--kt-radius-badge, 12px); padding: 14px 16px; min-width: 110px; font-size: 13px; font-weight: 600; line-height: 1.5; }
 @media (max-width: 639px) { .about-grid { grid-template-columns: 1fr; } }
+.legal-body h2 { margin: 22px 0 8px; font-size: 19px; font-weight: 600; scroll-margin-top: 18px; }
+.legal-body p { margin: 0 0 12px; color: var(--muted); font-size: 14px; line-height: 1.65; }
+.legal-body ul { margin: 0 0 12px; padding-left: 20px; color: var(--muted); font-size: 14px; line-height: 1.65; }
+.legal-body li { margin-bottom: 6px; }
 .hard-item { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; border-top: 1px solid var(--line); }
 .hard-item p { margin: 2px 0; color: var(--muted); font-size: 14px; }
 .hard-item small { color: var(--muted); }

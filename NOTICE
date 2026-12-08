@@ -1,0 +1,31 @@
+KwanTalk
+
+1. License
+   The code in this repository (including the setup scripts under
+   public/setup/, which are project code, not third-party assets) is
+   licensed under the Apache License, Version 2.0. See the LICENSE file.
+
+2. Brand assets — not licensed under Apache-2.0
+   The KwanTalk name and tagline, the unicorn logo (public/icon.svg and
+   the unicorn in src/app/brand-mark.tsx), the profile icons
+   (public/icons/*.png), and the name, tagline and palette in
+   src/lib/brand.ts are brand assets. The Apache License does not grant
+   rights in them. See TRADEMARKS.md.
+   Text documents written by the project (README.md, docs/) are licensed
+   under Apache-2.0 like the code. The repository license does not grant
+   rights in third-party text used only as a test fixture
+   (e2e/fixtures/discord-paste.txt).
+
+3. Third-party dependencies (MIT)
+   Runtime dependencies are MIT-licensed; their full license texts ship
+   inside each package. This file lists names and links only:
+   - Next.js — https://github.com/vercel/next.js
+   - React — https://github.com/facebook/react
+   - @langchain/core, @langchain/langgraph —
+     https://github.com/langchain-ai/langchainjs
+   - uqr — https://github.com/unjs/uqr
+
+4. Font
+   The Inter font is downloaded at build time by next/font/google
+   (Google Fonts) and self-hosted by the build; no font files are
+   redistributed in this repository.

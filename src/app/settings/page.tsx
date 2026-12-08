@@ -795,6 +795,13 @@ export default function SettingsPage() {
           </div>
           <Link className="btn" href="/about">{t(uiLang, "about.open")}</Link>
         </div>
+        <div className="setting-row">
+          <div className="label-group">
+            <span className="row-title">{t(uiLang, "terms.title")}</span>
+            <span className="row-desc">{t(uiLang, "terms.settingsDesc")}</span>
+          </div>
+          <Link className="btn" href="/terms">{t(uiLang, "about.open")}</Link>
+        </div>
       </div>
       {pwaOpen && (
         <div className="modal-backdrop" data-testid="pwa-modal" onClick={() => setPwaOpen(false)}>
