@@ -54,7 +54,7 @@ function VoicePicker({ lang, label, sample, cloudOn }: { lang: string; label: st
   const badge = value.startsWith("cloud:") ? t(uiLang, "voice.sourceCloud") : t(uiLang, "voice.sourceBrowser");
 
   return (
-    <div className="setting-row">
+    <div className="setting-row voice-row">
       <label htmlFor={id}>{label}</label>
       {key === "en" && <span className="voice-badge">{badge}</span>}
       <select id={id} value={value} onChange={(event) => setVoice(lang, event.target.value || undefined)}>
@@ -247,7 +247,7 @@ function ClearVoiceCacheDanger() {
   }
 
   return (
-    <div className="setting-row">
+    <div className="setting-row stack-row">
       <div className="label-group">
         <span className="row-title">{t(uiLang, "danger.clearTitle")}</span>
         <span className="row-desc">{t(uiLang, "danger.clearDesc")}</span>
@@ -498,7 +498,7 @@ function QrSettings({ config }: { config: CloudConfig }) {
 
   return (
     <>
-      <div className="setting-row">
+      <div className="setting-row stack-row">
         <div className="label-group">
           <span className="row-title">{t(uiLang, "cf.qrTitle")}</span>
           <span className="row-desc">{t(uiLang, "cf.qrHint")}</span>
@@ -768,7 +768,7 @@ export default function SettingsPage() {
       <div className="settings-card">
         <div className="setting-row">
           <span className="row-title">{t(uiLang, "settings.themeLabel")}</span>
-          <div className="chips segmented" role="radiogroup" aria-label={t(uiLang, "settings.themeLabel")}>
+          <div className="chips segmented theme-segmented" role="radiogroup" aria-label={t(uiLang, "settings.themeLabel")}>
             {OPTIONS.map((option) => (
               <button key={option.value} role="radio" aria-checked={pref === option.value} className="chip" onClick={() => choose(option.value)}>{t(uiLang, option.labelKey)}</button>
             ))}
