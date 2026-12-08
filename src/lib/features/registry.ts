@@ -1,4 +1,4 @@
-// Static in-repo feature registry (PO-C2, ADR 0039): id → manifest with a
+// Static in-repo feature registry (PO-C2, ADR 0040): id → manifest with a
 // dynamic `import()` loader. The host imports only this file and the port
 // interfaces; package implementations load only when their `enabledWhen`
 // holds. Cloud voice reuses its existing on/off signal (the `enabled` flag

@@ -1,4 +1,4 @@
-// Cloud voice feature package (PO-C1..PO-C6, ADR 0039): registers the cloud
+// Cloud voice feature package (PO-C1..PO-C6, ADR 0040): registers the cloud
 // speech engine with the host and disposes by unregistering it. Config and
 // clip data stay where they are; disabling this package deletes nothing.
 

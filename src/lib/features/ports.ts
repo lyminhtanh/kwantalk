@@ -1,4 +1,4 @@
-// Host ports for optional feature packages (PO-C2, ADR 0039). A package
+// Host ports for optional feature packages (PO-C2, ADR 0040). A package
 // imports only these interfaces (types) plus the speech contract in
 // `src/lib/speech/engine.ts`; the host implements them and never imports
 // package code beyond the dynamic loader in the registry. The port surface

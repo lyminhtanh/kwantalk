@@ -1,4 +1,4 @@
-// Cloud voice engine (ADR 0004/0010, packaged by ADR 0039): English voice
+// Cloud voice engine (ADR 0004/0010, packaged by ADR 0040): English voice
 // from the learner's own Cloudflare Worker, and from clips stored on this
 // device. Stored clips play even without a Worker or a network; the Worker
 // is only asked for new sentences. This package reaches config, the clip

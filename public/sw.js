@@ -1,7 +1,7 @@
 // KwanTalk offline support.
 // Pages and the files they need are kept as one consistent set: whenever the app is online, the shell is
 // refreshed in the background (each page's HTML plus every /_next/static file it references), and files
-// the previous shell referenced are removed while runtime-cached lazy chunks are kept (ADR 0039). So
+// the previous shell referenced are removed while runtime-cached lazy chunks are kept (ADR 0040). So
 // after a deploy the offline copy never mixes HTML with missing JS.
 const CACHE_NAME = "kwantalk-shell-v1";
 const PAGES = ["/", "/import", "/my-lessons", "/settings", "/cloud-voice", "/about", "/terms"];
@@ -35,7 +35,7 @@ async function refreshShell() {
   // Remove only assets the previous shell referenced: lazy chunks loaded at
   // runtime (for example the cloud-voice feature package) are cached by the
   // fetch handler below and must survive a refresh, or stored-clip playback
-  // breaks the moment the device goes offline (ADR 0039).
+  // breaks the moment the device goes offline (ADR 0040).
   const previous = await cache.match("/shell-manifest.json").then(async (r) => {
     if (!r) return new Set();
     const list = await r.json().catch(() => null);

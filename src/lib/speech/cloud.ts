@@ -1,4 +1,4 @@
-// Core-owned cloud connection settings (ADR 0039): the config under
+// Core-owned cloud connection settings (ADR 0040): the config under
 // `kwankii.cloudvoice.v1`, its change event, Worker URL normalization and the
 // health cache. The cloud voice engine itself lives in the lazy
 // cloud-voice package and reaches this state only through the

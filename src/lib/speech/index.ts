@@ -5,7 +5,7 @@ import type { SpeechEngine } from "./engine.ts";
 export const SPEECH_ENGINES_EVENT = "kwankii:speech-engines";
 
 /**
- * Fallback order, resolved from the feature registry (ADR 0039): starts as
+ * Fallback order, resolved from the feature registry (ADR 0040): starts as
  * the browser engine alone so playback always has a voice synchronously, and
  * a loaded package registers its engine ahead of the browser engine.
  */

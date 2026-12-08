@@ -16,7 +16,7 @@ export const langBase = (lang: string) => lang.split("-")[0].toLowerCase();
 /**
  * Thrown when a sentence is not stored and the Worker cannot be asked. Playback
  * quietly uses the next engine. Lives in this shared core contract module so the
- * lazy cloud-voice package and the core recognize the same class (PO-C2, ADR 0039).
+ * lazy cloud-voice package and the core recognize the same class (PO-C2, ADR 0040).
  */
 export class ClipMissError extends Error {
   constructor() {
