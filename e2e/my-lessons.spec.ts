@@ -2292,3 +2292,102 @@ test("library polish round two: one add exit with gear in header, filter chevron
   await page.goto("/");
   await expect(page.locator(".topbar")).toBeVisible();
 });
+
+test("one role size scale on Home and Library through brand size tokens (PO-S1..PO-S6, ADR 0034)", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await stubBrowser(page, { translator: false });
+  const pair = (id: string, en: string, vi: string, difficult = false) => ({ id, english: en, vietnamese: vi, difficult });
+  await page.addInitScript((lessons) => {
+    localStorage.setItem("pimsleur.custom-lessons.v1", JSON.stringify({ version: 1, lessons }));
+  }, [
+    { id: "scale-inprog", title: "Bài đang học", createdAt: "2026-12-01T00:00:00.000Z", currentIndex: 1, completed: false, tags: ["Ôn tập"], pairs: [pair("sc-1", "Hard sentence.", "Câu khó.", true), pair("sc-2", "Easy one.", "Câu dễ.")] },
+    { id: "scale-fresh", title: "Bài mới tinh", createdAt: "2026-12-02T00:00:00.000Z", currentIndex: 0, completed: false, pairs: [pair("sc-3", "New one.", "Câu mới.")] },
+  ]);
+  const fontPx = async (sel: string) => parseFloat(await page.locator(sel).first().evaluate((el) => getComputedStyle(el).fontSize));
+  const boxH = async (sel: string) => (await page.locator(sel).first().boundingBox())?.height ?? 0;
+
+  // --- Home route (generic chrome, raised to the Library scale) ---
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  await expect(page.locator(".card-main h3").first()).toBeVisible();
+  // PO-S3: Home text roles.
+  expect(await fontPx(".page-title")).toBe(32);
+  expect(parseInt(await page.locator(".page-title").evaluate((el) => getComputedStyle(el).fontWeight), 10)).toBeGreaterThanOrEqual(600);
+  expect(await fontPx(".page-sub")).toBe(16);
+  expect(await fontPx(".section-head h2")).toBe(22);
+  expect(await fontPx(".section-head a")).toBe(16);
+  expect(await fontPx(".practice-card-title")).toBe(20);
+  expect(await fontPx(".practice-card-sub")).toBe(16);
+  expect(await fontPx(".card-main h3")).toBe(20);
+  expect(await fontPx(".card-main p")).toBe(16);
+  const metaLineHeight = parseFloat(await page.locator(".card-main p").first().evaluate((el) => getComputedStyle(el).lineHeight));
+  expect(metaLineHeight).toBeGreaterThanOrEqual(22.4);
+  // PO-S4: shared .btn / .icon-btn floor on the topbar.
+  expect(await boxH(".topbar .btn")).toBeGreaterThanOrEqual(48);
+  expect(await fontPx(".topbar .btn")).toBe(16);
+  const gearBox = await page.locator(".topbar .icon-btn").boundingBox();
+  expect(gearBox?.width ?? 0).toBeGreaterThanOrEqual(48);
+  expect(gearBox?.height ?? 0).toBeGreaterThanOrEqual(48);
+  // PO-S5: generic tab bar uses the same scale as Library.
+  const homeTabs = page.locator(".tabbar .tab");
+  await expect(homeTabs.first()).toBeVisible();
+  for (const h of await homeTabs.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height))) expect(h).toBeGreaterThanOrEqual(48);
+  for (const fs of await homeTabs.evaluateAll((els) => els.map((el) => getComputedStyle(el).fontSize))) expect(fs).toBe("16px");
+  const homeActive = page.locator('.tabbar .tab[aria-current="page"]');
+  expect(await homeActive.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
+  expect((await homeActive.locator(".tab-icon").boundingBox())?.height ?? 0).toBeGreaterThan(0);
+  // PO-S6: mini-player (opened from Home, then exited) at the shared floor.
+  await page.getByRole("button", { name: /Bài đang học/ }).first().click();
+  await page.getByRole("dialog").getByRole("button", { name: "Thoát" }).click();
+  await expect(page.getByTestId("mini-player")).toBeVisible();
+  expect(await fontPx(".mini-text strong")).toBe(16);
+  expect(await fontPx(".mini-text small")).toBe(16);
+  const miniPlay = await page.getByTestId("mini-player").locator(".icon-btn").boundingBox();
+  expect(miniPlay?.width ?? 0).toBeGreaterThanOrEqual(48);
+  expect(miniPlay?.height ?? 0).toBeGreaterThanOrEqual(48);
+  expect(await boxH(".mini-progress")).toBeCloseTo(6, 0);
+  const miniBox = await page.getByTestId("mini-player").boundingBox();
+  const homeTabBox = await page.locator(".tabbar").boundingBox();
+  expect(miniBox!.y + miniBox!.height).toBeLessThanOrEqual(homeTabBox!.y + 1);
+
+  // --- Library route (same numbers, now through tokens) ---
+  await page.goto("/my-lessons");
+  await page.waitForLoadState("networkidle");
+  const card = page.getByTestId("lesson-Bài đang học");
+  await expect(card).toBeVisible();
+  // PO-S3: Library text roles; the 15px difficult-lesson exception is closed.
+  expect(await fontPx(".lib-title-page")).toBe(32);
+  expect(await fontPx(".lib-subtitle")).toBe(16);
+  expect(await fontPx(".lib-section-title")).toBe(22);
+  expect(await fontPx(".lib-title")).toBe(20);
+  expect(await fontPx(".lib-meta")).toBe(16);
+  expect(await fontPx(".lib-difficult-title")).toBe(20);
+  expect(await fontPx(".lib-difficult-sub")).toBe(16);
+  expect(await boxH(".lib-progress")).toBeCloseTo(8, 0);
+  // PO-S4: primary 56/18, secondary/dots 17 or 48+, tag chips now 48.
+  expect(await fontPx(".lib-play")).toBe(18);
+  expect(await card.locator(".lib-play").evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(56);
+  expect(await fontPx(".lib-dots")).toBe(17);
+  expect(await fontPx(".lib-tag")).toBe(16);
+  expect(await boxH(".lib-tag")).toBeGreaterThanOrEqual(48);
+  expect(await fontPx(".lib-add")).toBe(16);
+  expect(await page.locator(".lib-btn-secondary").evaluate((el) => getComputedStyle(el).fontSize)).toBe("17px");
+  expect(await page.locator(".lib-btn-primary").evaluate((el) => getComputedStyle(el).fontSize)).toBe("18px");
+  await page.locator(".lib-btn-secondary").click();
+  await expect(page.locator(".lib-hard-lesson")).toBeVisible();
+  expect(await fontPx(".lib-hard-lesson")).toBe(16);
+  expect(await fontPx(".lib-hard-en")).toBe(18);
+  expect(await fontPx(".lib-hard-vi")).toBe(17);
+  // PO-S5: Library tabs keep 16px/48px through the generic .tab.
+  const libTabs = page.locator(".tabbar-lib .tab");
+  for (const h of await libTabs.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height))) expect(h).toBeGreaterThanOrEqual(48);
+  for (const fs of await libTabs.evaluateAll((els) => els.map((el) => getComputedStyle(el).fontSize))) expect(fs).toBe("16px");
+  const libActive = page.locator('.tabbar-lib .tab[aria-current="page"]');
+  expect((await libActive.locator(".tab-icon").boundingBox())?.height ?? 0).toBeGreaterThan(0);
+  // No essential text below 16px on either surface (closed glyph exceptions excluded).
+  const essential = [".lib-title-page", ".lib-subtitle", ".lib-add", ".lib-search", ".lib-filter-btn", ".lib-pill", ".lib-sort", ".lib-section-title", ".lib-title", ".lib-meta", ".lib-tag", ".lib-difficult-title", ".lib-difficult-sub", ".lib-hard-en", ".lib-hard-vi", ".lib-hard-lesson", ".lib-menu-item", ".lib-play", ".lib-dots"];
+  for (const sel of essential) {
+    const loc = page.locator(sel).first();
+    if (await loc.count()) expect(await loc.evaluate((el) => parseFloat(getComputedStyle(el).fontSize)), sel).toBeGreaterThanOrEqual(16);
+  }
+});
