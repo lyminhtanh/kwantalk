@@ -5,7 +5,7 @@ import { ChangeEvent, useEffect, useRef, useState } from "react";
 import { renderSVG } from "uqr";
 import { FeedSource, readFeedLink, readSources, sourceIdFor, writeSources } from "@/lib/feeds";
 import { makeCloudLink, readCloudLink } from "@/lib/cloud-link";
-import { CLOUD_CONFIG_EVENT, CloudConfig, ENGINES, fetchCloudHealth, normalizeWorkerUrl, readCloudConfig, readCloudHealth, VoiceInfo, writeCloudConfig, writeCloudHealth } from "@/lib/speech";
+import { CLOUD_CONFIG_EVENT, CloudConfig, ENGINES, fetchCloudHealth, normalizeWorkerUrl, readCloudConfig, readCloudHealth, SPEECH_ENGINES_EVENT, VoiceInfo, writeCloudConfig, writeCloudHealth } from "@/lib/speech";
 import { Availability, TRANSCRIBERS } from "@/lib/transcribe";
 import { clearVoice, voiceStats } from "@/lib/voice-cache";
 import { GUIDE_EVENT } from "../guide-chat";
@@ -28,8 +28,15 @@ const OPTIONS: { value: ThemePref; labelKey: TKey }[] = [
 function VoicePicker({ lang, label, sample, cloudOn }: { lang: string; label: string; sample: string; cloudOn: boolean }) {
   const { voices, setVoice, speakText, uiLang } = useLessons();
   const [groups, setGroups] = useState<{ engineId: string; voices: VoiceInfo[] }[]>([]);
+  const [enginesTick, setEnginesTick] = useState(0);
   const key = lang.split("-")[0];
   const id = `voice-${key}`;
+
+  useEffect(() => {
+    const onEngines = () => setEnginesTick((tick) => tick + 1);
+    window.addEventListener(SPEECH_ENGINES_EVENT, onEngines);
+    return () => window.removeEventListener(SPEECH_ENGINES_EVENT, onEngines);
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -39,7 +46,7 @@ function VoicePicker({ lang, label, sample, cloudOn }: { lang: string; label: st
     return () => {
       alive = false;
     };
-  }, [lang, cloudOn]);
+  }, [lang, cloudOn, enginesTick]);
 
   const list = groups.flatMap((group) => group.voices);
   const saved = voices[key];

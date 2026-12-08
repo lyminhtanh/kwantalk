@@ -1,7 +1,8 @@
 // KwanTalk offline support.
 // Pages and the files they need are kept as one consistent set: whenever the app is online, the shell is
-// refreshed in the background (each page's HTML plus every /_next/static file it references), and files no
-// page needs any more are removed. So after a deploy the offline copy never mixes HTML with missing JS.
+// refreshed in the background (each page's HTML plus every /_next/static file it references), and files
+// the previous shell referenced are removed while runtime-cached lazy chunks are kept (ADR 0039). So
+// after a deploy the offline copy never mixes HTML with missing JS.
 const CACHE_NAME = "kwantalk-shell-v1";
 const PAGES = ["/", "/import", "/my-lessons", "/settings", "/cloud-voice", "/about"];
 const EXTRA = ["/offline.html", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/icon.svg"];
@@ -31,10 +32,20 @@ async function refreshShell() {
   }));
   await Promise.all(pages.map((page) => cache.put(page.path, page.response)));
   await Promise.all(EXTRA.map((path) => cache.add(path).catch(() => undefined)));
+  // Remove only assets the previous shell referenced: lazy chunks loaded at
+  // runtime (for example the cloud-voice feature package) are cached by the
+  // fetch handler below and must survive a refresh, or stored-clip playback
+  // breaks the moment the device goes offline (ADR 0039).
+  const previous = await cache.match("/shell-manifest.json").then(async (r) => {
+    if (!r) return new Set();
+    const list = await r.json().catch(() => null);
+    return new Set(Array.isArray(list) ? list : []);
+  }).catch(() => new Set());
   for (const request of await cache.keys()) {
     const path = new URL(request.url).pathname;
-    if (path.startsWith("/_next/static/") && !needed.has(path)) await cache.delete(request);
+    if (path.startsWith("/_next/static/") && previous.has(path) && !needed.has(path)) await cache.delete(request);
   }
+  await cache.put("/shell-manifest.json", new Response(JSON.stringify([...needed]), { headers: { "Content-Type": "application/json" } }));
   lastRefresh = Date.now();
 }
 

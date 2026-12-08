@@ -14,6 +14,19 @@ export interface SpeechEngine {
 export const langBase = (lang: string) => lang.split("-")[0].toLowerCase();
 
 /**
+ * Thrown when a sentence is not stored and the Worker cannot be asked. Playback
+ * quietly uses the next engine. Lives in this shared core contract module so the
+ * lazy cloud-voice package and the core recognize the same class (PO-C2, ADR 0039).
+ */
+export class ClipMissError extends Error {
+  constructor() {
+    super("no stored clip and no worker");
+  }
+}
+
+export type PrefetchResult = { total: number; fetched: number; alreadyStored: number; stoppedBy: "quota" | "error" | "cancelled" | "offline" | null };
+
+/**
  * Try each engine that supports the language, in order. The last error is thrown
  * when all fail. `shouldContinue` stops the chain after a cancel, so stopping
  * playback never starts the next engine.
