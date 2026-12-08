@@ -41,8 +41,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .mini-open { flex: 1; display: flex; align-items: center; gap: 12px; min-width: 0; padding: 0; border: 0; background: none; text-align: left; }
 .mini-text { min-width: 0; }
 .mini-text strong, .mini-text small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mini-text small { color: var(--muted); font-size: 16px; }
-.mini-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 6px; border-radius: 0 0 18px 18px; overflow: hidden; background: var(--chip); }
+.mini-text small { color: var(--muted); font-size: var(--kt-size-text-essential); }
+.mini-progress { position: absolute; left: 0; right: 0; bottom: 0; height: var(--kt-size-mini-progress); border-radius: 0 0 var(--kt-radius-card) var(--kt-radius-card); overflow: hidden; background: var(--chip); }
 .mini-progress > span { display: block; height: 100%; background: var(--green); }
 
 .cover { flex: 0 0 auto; width: 46px; height: 46px; border-radius: 10px; display: grid; place-items: center; background: var(--chip); font-family: Georgia, serif; font-size: 20px; color: var(--green); }
@@ -389,7 +389,7 @@ body:has(.shell-library) { background: var(--bg); }
 .lib-add:hover { opacity: 0.88; }
 .lib-header-text { min-width: 0; }
 .lib-header-actions { display: flex; align-items: center; gap: 8px; flex: none; }
-.lib-gear { min-width: 48px; min-height: 48px; padding: 0; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 20px; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; flex: none; }
+.lib-gear { min-width: var(--kt-size-touch-min); min-height: var(--kt-size-touch-min); padding: 0; border-radius: var(--kt-radius-pill); border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 20px; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; flex: none; }
 .lib-search-wrap { position: relative; margin-bottom: 12px; }
 .lib-search-icon { position: absolute; left: 18px; top: 50%; transform: translateY(-50%); color: var(--muted); display: flex; pointer-events: none; }
 .lib-icon-14 { width: 20px; height: 20px; }
@@ -424,7 +424,7 @@ h3.lib-title { margin: 0; }
 .lib-meta-status { color: var(--ink); font-weight: 600; }
 .lib-progress { margin-top: 12px; height: 8px; width: 100%; background: var(--chip); border-radius: 999px; overflow: hidden; }
 .lib-progress > span { display: block; height: 100%; background: var(--green); transition: width 0.3s ease; }
-.lib-source-pill { display: inline-flex; align-items: center; min-height: 28px; padding: 0 12px; border-radius: 999px; background: var(--chip); border: 1px solid var(--line); color: var(--ink); font-size: 16px; font-weight: 600; }
+.lib-source-pill { display: inline-flex; align-items: center; min-height: 28px; padding: 0 12px; border-radius: var(--kt-radius-pill); background: var(--chip); border: 1px solid var(--line); color: var(--ink); font-size: var(--kt-size-text-essential); font-weight: 600; }
 .lib-tags { margin-top: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .lib-tag { min-height: 40px; padding: 0 16px; border-radius: 999px; background: var(--chip); color: var(--ink); border: 1px solid var(--line); font-size: 16px; display: inline-flex; align-items: center; }
 .lib-tag-panel { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
@@ -481,7 +481,7 @@ h3.lib-title { margin: 0; }
   backdrop-filter: blur(8px);
   border-top: 1px solid var(--line);
 }
-.tabbar-lib .tab { min-width: 0; min-height: 48px; padding: 4px 14px; font-size: 16px; color: var(--muted); border-radius: 999px; background: none; align-content: center; }
+.tabbar-lib .tab { min-width: 0; min-height: var(--kt-size-touch-min); padding: 4px 14px; font-size: var(--kt-size-text-essential); color: var(--muted); border-radius: var(--kt-radius-pill); background: none; align-content: center; }
 .tabbar-lib .tab-icon { display: block; }
 .tabbar-lib .tab[aria-current="page"] { background: var(--chip); color: var(--ink); font-weight: 600; }
 .tabbar-lib .tab:hover { color: var(--ink); }
