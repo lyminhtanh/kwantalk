@@ -6,12 +6,15 @@ import { Attempt, scoreAttempt } from "@/lib/score";
 import { useHoldAwake } from "@/lib/use-hold-awake";
 import { syncMediaSession } from "@/lib/media-session";
 import { deleteAudio } from "@/lib/audio-store";
-import { downloadSyncedRecording, uploadSyncedAudio } from "@/lib/sync-audio";
+import { downloadSyncedRecording, downloadSyncedVoiceClip, uploadSyncedAudio } from "@/lib/sync-audio";
+import { FEATURES, getFeatureManifest } from "@/lib/features/registry";
+import type { FeatureHandle, FeaturePorts } from "@/lib/features/ports";
+import { clipKey, findClip, hasAnyClip, hasClip, hasVoiceStorage, putClip, storedSpeakers } from "@/lib/voice-cache";
 import { isEodDue } from "@/lib/sync-core";
 import { isStoreDirtyForBackend, readSyncMeta, readSyncPreferences, SYNC_PREFS_EVENT, syncBackendActive, syncLessonStore, SyncPreferences, SyncSummary } from "@/lib/sync";
 import { flushDirectoryPending } from "@/lib/community-api";
 import { stopSourceAudio } from "@/lib/source-audio";
-import { ClipMissError, ENGINES, readVoicePrefs, speakWithFallback, voiceKey, VoicePrefs, writeVoicePrefs } from "@/lib/speech";
+import { ClipMissError, CLOUD_CONFIG_EVENT, ENGINES, normalizeWorkerUrl, PrefetchResult, readCloudConfig, readVoicePrefs, registerEngine, speakWithFallback, unregisterEngine, voiceKey, VoicePrefs, voiceOffered, writeVoicePrefs } from "@/lib/speech";
 import { lessonLangPair, ttsLang, withAttempt, withGrade, type LangPair } from "@/lib/lessons";
 import { tx, type UiLang } from "@/lib/i18n";
 import { buildSampleLesson, emptyStore, isLessonStore, Lesson, LessonStore, type PracticeOrder, promptTextForPair, SAMPLE_LESSON_ID, SentencePair, snapPauseScale, STORAGE_KEY, stepsForPair } from "@/lib/lessons";
@@ -82,6 +85,7 @@ type Api = {
   voices: VoicePrefs;
   setVoice: (lang: string, voiceId: string | undefined) => void;
   speakText: (text: string, lang: string) => Promise<void>;
+  prefetchVoiceClips: (sentences: string[], speakerId: string | undefined, onProgress: (done: number, total: number) => void, signal?: AbortSignal) => Promise<PrefetchResult>;
   playLesson: (lesson: Lesson, from?: number) => void;
   openLesson: (lesson: Lesson) => void;
   stopPlayback: () => void;
@@ -275,6 +279,112 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     if (failed.id === "cloud" && !(error instanceof ClipMissError)) setNotice(tx(uiLangRef.current, "notice.cloudVoiceFail", {}));
   }, []);
 
+  const featureHandlesRef = useRef<Map<string, FeatureHandle>>(new Map());
+  const featureLoadingRef = useRef<Map<string, Promise<FeatureHandle | null>>>(new Map());
+
+  const buildFeaturePorts = useCallback(
+    (): FeaturePorts => ({
+      speech: {
+        registerEngine: (engine) => registerEngine(engine),
+        unregisterEngine: (engineId) => unregisterEngine(engineId),
+      },
+      config: {
+        get: () => readCloudConfig(),
+        voiceOffered: () => voiceOffered(readCloudConfig()),
+        workerOrigin: () => normalizeWorkerUrl(readCloudConfig().url),
+      },
+      clipStore: {
+        clipKey: (speaker, text) => clipKey(speaker, text),
+        find: (text, speakers) => findClip(text, speakers),
+        put: (key, blob) => putClip(key, blob),
+        has: (key) => hasClip(key),
+        hasStorage: () => hasVoiceStorage(),
+        hasAny: () => hasAnyClip(),
+        storedSpeakers: () => storedSpeakers(),
+      },
+      syncedClip: {
+        fetchClip: (key) => downloadSyncedVoiceClip(key),
+      },
+      notify: (messageKey) => {
+        if (messageKey === "notice.cloudVoiceFail") setNotice(tx(uiLangRef.current, "notice.cloudVoiceFail", {}));
+      },
+    }),
+    [],
+  );
+
+  const ensureFeatureLoaded = useCallback(
+    async (featureId: string): Promise<FeatureHandle | null> => {
+      const loaded = featureHandlesRef.current.get(featureId);
+      if (loaded) return loaded;
+      const loading = featureLoadingRef.current.get(featureId);
+      if (loading) return loading;
+      const manifest = getFeatureManifest(featureId);
+      if (!manifest) return null;
+      const promise = (async () => {
+        try {
+          const mod = await manifest.loader();
+          const handle = mod.create(buildFeaturePorts());
+          featureHandlesRef.current.set(featureId, handle);
+          return handle;
+        } catch (error) {
+          console.error("Could not load the cloud voice package", error);
+          return null;
+        }
+      })();
+      featureLoadingRef.current.set(featureId, promise);
+      try {
+        return await promise;
+      } finally {
+        featureLoadingRef.current.delete(featureId);
+      }
+    },
+    [buildFeaturePorts],
+  );
+
+  const ensureEnabledFeatures = useCallback(async () => {
+    for (const manifest of FEATURES) {
+      if (await manifest.enabledWhen()) await ensureFeatureLoaded(manifest.id);
+    }
+  }, [ensureFeatureLoaded]);
+
+  const disposeFeature = useCallback((featureId: string) => {
+    const handle = featureHandlesRef.current.get(featureId);
+    if (!handle) return;
+    featureHandlesRef.current.delete(featureId);
+    handle.dispose();
+  }, []);
+
+  const evaluateSeqRef = useRef(0);
+  const evaluateFeatures = useCallback(async () => {
+    const seq = ++evaluateSeqRef.current;
+    for (const manifest of FEATURES) {
+      const enabled = await manifest.enabledWhen();
+      if (evaluateSeqRef.current !== seq) return;
+      if (enabled) void ensureFeatureLoaded(manifest.id);
+      else disposeFeature(manifest.id);
+    }
+  }, [ensureFeatureLoaded, disposeFeature]);
+
+  useEffect(() => {
+    void evaluateFeatures();
+    const onCloudConfig = () => void evaluateFeatures();
+    window.addEventListener(CLOUD_CONFIG_EVENT, onCloudConfig);
+    return () => {
+      window.removeEventListener(CLOUD_CONFIG_EVENT, onCloudConfig);
+      for (const manifest of FEATURES) disposeFeature(manifest.id);
+    };
+  }, [evaluateFeatures, disposeFeature]);
+
+  const prefetchVoiceClips = useCallback(
+    async (sentences: string[], speakerId: string | undefined, onProgress: (done: number, total: number) => void, signal?: AbortSignal): Promise<PrefetchResult> => {
+      await ensureEnabledFeatures();
+      const handle = featureHandlesRef.current.get("cloud-voice");
+      if (!handle?.prefetchSentences) throw new Error("cloud voice storage is off");
+      return handle.prefetchSentences(sentences, speakerId, onProgress, signal);
+    },
+    [ensureEnabledFeatures],
+  );
+
   const setVoice = useCallback((lang: string, voiceId: string | undefined) => {
     setVoices((current) => {
       const next = { ...current };
@@ -286,8 +396,11 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const speakText = useCallback(
-    (text: string, lang: string) => speakWithFallback(ENGINES, text, { lang, rate: rateRef.current, voiceId: voicesRef.current[voiceKey(lang)] }, () => true, notifyFallback),
-    [notifyFallback],
+    async (text: string, lang: string) => {
+      await ensureEnabledFeatures();
+      return speakWithFallback(ENGINES, text, { lang, rate: rateRef.current, voiceId: voicesRef.current[voiceKey(lang)] }, () => true, notifyFallback);
+    },
+    [ensureEnabledFeatures, notifyFallback],
   );
 
   const setStore = useCallback((updater: (current: LessonStore) => LessonStore) => setStoreState(updater), []);
@@ -567,6 +680,8 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     }
     runId.current += 1;
     const myRun = runId.current;
+    await ensureEnabledFeatures();
+    if (runId.current !== myRun) return;
     cancelSpeech();
     listening.current?.cancel();
     if (kind === "lesson") tally.current = { correct: 0, total: 0 };
@@ -718,7 +833,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         setPlayPhase(null);
       }
     }
-  }, [patchLesson, notifyFallback, waitPause]);
+  }, [patchLesson, notifyFallback, waitPause, ensureEnabledFeatures]);
 
   const playLesson = useCallback((lesson: Lesson, from?: number) => {
     downloadRecording(lesson.id);
@@ -839,7 +954,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
 
   const value: Api = {
     store, hydrated, setStore, patchLesson, notice, setNotice, removed, removePair, undoRemove, deleteLesson,
-    playing, revealed, playPhase, pauseMsCurrent, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, speakVi, setSpeakVi, uiLang, setUiLang, rate, setRate, speechSupported, keepAwake, setKeepAwake, speaking, setSpeaking, attempt, summary, voices, setVoice, speakText,
+    playing, revealed, playPhase, pauseMsCurrent, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, speakVi, setSpeakVi, uiLang, setUiLang, rate, setRate, speechSupported, keepAwake, setKeepAwake, speaking, setSpeaking, attempt, summary, voices, setVoice, speakText, prefetchVoiceClips,
     playLesson, openLesson, stopPlayback, goTo, skip, playOne, playDifficult, playReviewItems, syncStatus, syncNow, syncBackend, syncDirty, eodPending,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

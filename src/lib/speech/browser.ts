@@ -1,4 +1,5 @@
-import { langBase, SpeakOptions, SpeechEngine, VoiceInfo } from "./engine";
+import { langBase } from "./engine.ts";
+import type { SpeakOptions, SpeechEngine, VoiceInfo } from "./engine.ts";
 
 const PREFIX = "browser:";
 

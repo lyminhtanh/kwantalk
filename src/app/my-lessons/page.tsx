@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { deleteAudio, listAudio } from "@/lib/audio-store";
-import { prefetchSentences, readCloudConfig } from "@/lib/speech";
+import { readCloudConfig } from "@/lib/speech";
 import { playSourceAudio, stopSourceAudio } from "@/lib/source-audio";
 import { langLabel, lessonLangPair, pairKey, withGrade, type LangPair, type Lesson } from "@/lib/lessons";
 import { t, tx } from "@/lib/i18n";
@@ -54,7 +54,7 @@ function LessonCard({ lesson, hasAudio, onFilterTag, onAudioRemoved }: { lesson:
   const menuRef = useRef<HTMLElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const [sourcePlaying, setSourcePlaying] = useState(false);
-  const { setNotice, voices, uiLang } = useLessons();
+  const { setNotice, voices, uiLang, prefetchVoiceClips } = useLessons();
   const [canPrefetch, setCanPrefetch] = useState(false);
   const [prefetchProgress, setPrefetchProgress] = useState("");
   const [tagOpen, setTagOpen] = useState(false);
@@ -71,7 +71,7 @@ function LessonCard({ lesson, hasAudio, onFilterTag, onAudioRemoved }: { lesson:
   async function prefetchVoice() {
     setPrefetchProgress("0/…");
     try {
-      const result = await prefetchSentences(lesson.pairs.map((pair) => pair.english), voices.en, (done, total) => setPrefetchProgress(`${done}/${total}`));
+      const result = await prefetchVoiceClips(lesson.pairs.map((pair) => pair.english), voices.en, (done, total) => setPrefetchProgress(`${done}/${total}`));
       if (result.stoppedBy === "quota") setNotice(tx(uiLang, "card.prefetchQuota", { fetched: result.fetched }));
       else if (result.stoppedBy === "offline") setNotice(tx(uiLang, "card.prefetchOffline", { fetched: result.fetched }));
       else if (result.stoppedBy === "error") setNotice(tx(uiLang, "card.prefetchError", { fetched: result.fetched }));

@@ -1,4 +1,4 @@
-import { langBase } from "./engine";
+import { langBase } from "./engine.ts";
 
 const KEY = "kwankii.voices.v1";
 export type VoicePrefs = Record<string, string>;
