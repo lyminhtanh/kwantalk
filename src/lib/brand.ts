@@ -85,3 +85,10 @@ export const BRAND_RADII = {
   pill: "999px",
   badge: "12px",
 } as const;
+
+/** Theme-invariant sizes (ADR 0033): the floor every tap target, essential text and the mini progress bar read. */
+export const BRAND_SIZES = {
+  touchMin: "48px",
+  textEssential: "16px",
+  miniProgress: "4px",
+} as const;

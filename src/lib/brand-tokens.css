@@ -24,6 +24,9 @@
   --kt-radius-banner: 20px;
   --kt-radius-pill: 999px;
   --kt-radius-badge: 12px;
+  --kt-size-touch-min: 48px;
+  --kt-size-text-essential: 16px;
+  --kt-size-mini-progress: 4px;
 }
 
 :root[data-theme="dark"] {
