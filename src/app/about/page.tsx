@@ -63,6 +63,7 @@ export default function AboutPage() {
       <div className="card-actions">
         <Link className="btn" href="/settings">{t(uiLang, "settings.title")}</Link>
         <Link className="btn" href="/my-lessons">{t(uiLang, "library.title")}</Link>
+        <Link className="btn" href="/terms">{t(uiLang, "terms.title")}</Link>
       </div>
     </>
   );

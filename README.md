@@ -36,3 +36,7 @@ npm run lint
 npm run typecheck
 npm run build
 ```
+
+## Giấy phép
+
+Code được cấp theo [Apache License 2.0](LICENSE). Tên và logo KwanTalk không thuộc giấy phép đó — xem [TRADEMARKS.md](TRADEMARKS.md). Điều khoản sử dụng và quyền riêng tư nằm tại `/terms` (nguồn: `docs/legal/`).
