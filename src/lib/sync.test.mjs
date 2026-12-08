@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { compareRevisions, mergeLessonRevisions } from "./sync-core.ts";
+import { compareRevisions, fingerprint, isEodDue, localDayKey, mergeLessonRevisions, storeIsDirty } from "./sync-core.ts";
 
 const lesson = (id, title) => ({
   id,
@@ -134,4 +134,54 @@ test("sync merges grade history events from both devices", () => {
   ], Date.parse("2026-12-03T00:00:00.000Z")).lessons[0];
   assert.deepEqual(merged.pairs[0].grades?.map((grade) => grade.id), ["phone-1", "tablet-1"]);
   assert.deepEqual(merged.pairs[0].grades?.map((grade) => grade.ok), [true, false]);
+});
+
+const metaFor = (lessons, deviceId = "dev1") => ({
+  initialized: true,
+  deviceId,
+  lastApplied: Object.fromEntries(lessons.map((item) => [item.id, fingerprint(item, deviceId)])),
+});
+
+test("dirty tracking: a store matching lastApplied fingerprints is clean (PO-D5)", () => {
+  const store = { version: 1, lessons: [lesson("a", "A"), lesson("b", "B")] };
+  assert.equal(storeIsDirty(store, metaFor(store.lessons)), false);
+});
+
+test("dirty tracking: progress edits, added lessons, and uninitialized meta are dirty (PO-D5)", () => {
+  const base = lesson("a", "A");
+  const meta = metaFor([base]);
+  const progressEdited = { ...base, completed: true };
+  assert.equal(storeIsDirty({ version: 1, lessons: [progressEdited] }, meta), true);
+  const contentEdited = { ...base, pairs: [{ ...base.pairs[0], english: "Changed." }] };
+  assert.equal(storeIsDirty({ version: 1, lessons: [contentEdited] }, meta), true);
+  assert.equal(storeIsDirty({ version: 1, lessons: [base, lesson("new", "New")] }, meta), true);
+  assert.equal(storeIsDirty({ version: 1, lessons: [base] }, { ...meta, initialized: false }), true);
+  assert.equal(storeIsDirty({ version: 1, lessons: [base] }, undefined), true);
+});
+
+test("dirty tracking: a lesson deleted locally with its fingerprint still applied is dirty (PO-D5)", () => {
+  const kept = lesson("kept", "Kept");
+  const gone = lesson("gone", "Gone");
+  const meta = metaFor([kept, gone]);
+  assert.equal(storeIsDirty({ version: 1, lessons: [kept] }, meta), true);
+  assert.equal(storeIsDirty({ version: 1, lessons: [kept, gone] }, meta), false);
+});
+
+test("dirty tracking: fields outside the fingerprint (publishing state) stay clean (PO-D5)", () => {
+  const base = lesson("a", "A");
+  const republished = { ...base, published: { at: "2026-12-01T00:00:00.000Z" } };
+  assert.equal(storeIsDirty({ version: 1, lessons: [republished] }, metaFor([base])), false);
+});
+
+test("EOD due uses the local calendar day and a missing marker is due exactly once (PO-D2/PO-D5)", () => {
+  const mondayMorning = new Date(2026, 11, 7, 8, 0).getTime();
+  const mondayNight = new Date(2026, 11, 7, 23, 30).getTime();
+  const tuesday = new Date(2026, 11, 8, 0, 30).getTime();
+  assert.equal(localDayKey(mondayMorning), "2026-12-07");
+  assert.equal(localDayKey(tuesday), "2026-12-08");
+  assert.equal(isEodDue(undefined, mondayMorning), true);
+  assert.equal(isEodDue(mondayMorning, mondayNight), false);
+  assert.equal(isEodDue(mondayMorning, tuesday), true);
+  assert.equal(isEodDue(tuesday, mondayMorning), false);
+  assert.equal(isEodDue(mondayMorning, mondayMorning), false);
 });

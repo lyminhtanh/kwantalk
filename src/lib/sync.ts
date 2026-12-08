@@ -1,6 +1,6 @@
 import { isLessonStore, Lesson, LessonStore } from "./lessons";
 import { readCloudConfig, normalizeWorkerUrl } from "./speech/cloud";
-import { compareRevisions, LessonRevision, mergeLessonRevisions, ProgressField } from "./sync-core";
+import { AppliedFingerprint, compareRevisions, fingerprint, LessonRevision, lessonContent, mergeLessonRevisions, previousFingerprint, progressValues, ProgressField, stableJson, storeIsDirty } from "./sync-core";
 import { getDriveToken } from "./drive/auth";
 import { deleteDriveFolderFiles, downloadDriveFile, ensureDriveFolders, listDriveFiles, resetDriveFoldersCache, revisionFileName, revisionKeyFromFileName, uploadDriveFile } from "./drive/drive";
 
@@ -17,8 +17,7 @@ const PAGE_SIZE = 100;
 export type SyncBackend = "cloudflare" | "google-drive";
 export type SyncPreferences = { backend: SyncBackend | "off"; audioEnabled: boolean; driveEmail?: string };
 export type SyncSummary = { uploaded: number; downloaded: number; total: number };
-type AppliedFingerprint = { content: string; progress: string };
-type SyncMeta = { key: string; deviceId: string; initialized: boolean; lastApplied: Record<string, string | AppliedFingerprint>; writeDay: string; writesToday: number };
+type SyncMeta = { key: string; deviceId: string; initialized: boolean; lastApplied: Record<string, string | AppliedFingerprint>; writeDay: string; writesToday: number; lastSyncSuccessAt?: number };
 type StoredRevision = { key: string; revision: LessonRevision };
 type Snapshot = { key: string; expiresAt: number; store: LessonStore };
 
@@ -40,6 +39,17 @@ export const readSyncPreferences = (): SyncPreferences => {
 };
 
 export const syncBackendActive = (): boolean => readSyncPreferences().backend !== "off";
+
+export async function readSyncMeta(backend: SyncBackend): Promise<SyncMeta | undefined> {
+  const metaKey = `state:${backend}`;
+  let meta = await readValue<SyncMeta>(META, metaKey);
+  if (!meta && backend === "cloudflare") meta = await readValue<SyncMeta>(META, "state");
+  return meta ? { ...meta, key: metaKey } : undefined;
+}
+
+export async function isStoreDirtyForBackend(store: LessonStore, backend: SyncBackend): Promise<boolean> {
+  return storeIsDirty(store, await readSyncMeta(backend));
+}
 
 export function writeSyncPreferences(value: SyncPreferences): void {
   try {
@@ -115,14 +125,6 @@ function base64Url(value: string): string {
 
 const revisionKey = (deviceId: string, lessonId: string, kind: LessonRevision["kind"]) => `${deviceId}:${kind}:${base64Url(lessonId)}`;
 
-function stableJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
-  if (value && typeof value === "object") {
-    return `{${Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([key, item]) => `${JSON.stringify(key)}:${stableJson(item)}`).join(",")}}`;
-  }
-  return JSON.stringify(value);
-}
-
 function isRevision(value: unknown): value is LessonRevision {
   if (!value || typeof value !== "object") return false;
   const item = value as Partial<LessonRevision>;
@@ -164,60 +166,6 @@ function isRevision(value: unknown): value is LessonRevision {
     }
     return false;
   });
-}
-
-function lessonContent(lesson: Lesson): Lesson {
-  const pairs = lesson.pairs.map((pair) => {
-    const content = { ...pair, difficult: false };
-    delete content.stats;
-    delete content.review;
-    delete content.attempts;
-    delete content.grades;
-    return content;
-  });
-  const content = {
-    ...lesson,
-    currentIndex: 0,
-    completed: false,
-    pairs,
-  };
-  delete content.published;
-  return content;
-}
-
-function progressValues(lesson: Lesson, deviceId: string): Record<string, unknown> {
-  const fields: Record<string, unknown> = {
-    "lesson:currentIndex": lesson.currentIndex,
-    "lesson:completed": lesson.completed,
-  };
-  for (const pair of lesson.pairs) {
-    fields[`pair:${pair.id}:difficult`] = pair.difficult;
-    fields[`pair:${pair.id}:stats`] = pair.stats ?? null;
-    fields[`pair:${pair.id}:review`] = pair.review ?? null;
-    const attempts = pair.attempts?.length
-      ? pair.attempts
-      : pair.stats?.attempts
-        ? [{
-          id: `legacy:${deviceId}`,
-          at: lesson.createdAt,
-          score: pair.stats.last,
-          count: pair.stats.attempts,
-          best: pair.stats.best,
-        }]
-        : [];
-    for (const attempt of attempts) fields[`pair:${pair.id}:attempt:${attempt.id}`] = attempt;
-    for (const grade of pair.grades ?? []) fields[`pair:${pair.id}:grade:${grade.id}`] = grade;
-  }
-  return fields;
-}
-
-function fingerprint(lesson: Lesson, deviceId: string): AppliedFingerprint {
-  return { content: stableJson(lessonContent(lesson)), progress: stableJson(progressValues(lesson, deviceId)) };
-}
-
-function previousFingerprint(value: string | AppliedFingerprint | undefined): AppliedFingerprint | undefined {
-  if (typeof value === "string" || !value || typeof value.content !== "string" || typeof value.progress !== "string") return undefined;
-  return value;
 }
 
 function makeRevision(deviceId: string, lesson: Lesson, now: number): LessonRevision {
@@ -540,7 +488,7 @@ export async function syncLessonStore(store: LessonStore, now = Date.now()): Pro
   const merged = mergeLessonRevisions(store, [...nextRevisions.map((item) => item.revision), ...remote.records], now);
   const lastApplied = Object.fromEntries(merged.lessons.map((lesson) => [lesson.id, fingerprint(lesson, meta!.deviceId)]));
   const summary = { uploaded, downloaded: Math.max(0, merged.lessons.length - store.lessons.length), total: remote.records.length };
-  await writeValues(META, [{ ...meta, initialized: true, lastApplied }]);
+  await writeValues(META, [{ ...meta, initialized: true, lastApplied, lastSyncSuccessAt: now }]);
   return { store: merged, summary, deviceId: meta.deviceId };
 }
 

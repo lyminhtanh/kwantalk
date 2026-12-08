@@ -4,6 +4,19 @@ type FakeFile = { id: string; name: string; mimeType: string; parents: string[];
 
 const files = new Map<string, FakeFile>();
 let sequence = 0;
+let oauthMode: "ok" | "cancel" = "ok";
+let listFails = false;
+let listDelayMs = 0;
+let syncLists = 0;
+
+function resetFake() {
+  files.clear();
+  sequence = 0;
+  oauthMode = "ok";
+  listFails = false;
+  listDelayMs = 0;
+  syncLists = 0;
+}
 
 function makeFile(name: string, mimeType: string, parents: string[], content: Buffer): FakeFile {
   const file: FakeFile = { id: `file-${++sequence}`, name, mimeType, parents, content, modifiedTime: new Date().toISOString() };
@@ -12,6 +25,7 @@ function makeFile(name: string, mimeType: string, parents: string[], content: Bu
 }
 
 const publicFile = (file: FakeFile) => ({ id: file.id, name: file.name, mimeType: file.mimeType, size: String(file.content.length), modifiedTime: file.modifiedTime });
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function stubSpeech(page: Page) {
   await page.addInitScript(() => {
@@ -40,10 +54,12 @@ async function stubSpeech(page: Page) {
 }
 
 async function installFakeGoogle(page: Page) {
-  await page.route("https://accounts.google.com/gsi/client", (route) => route.fulfill({
-    contentType: "application/javascript",
-    body: "window.google = { accounts: { oauth2: { initTokenClient: (config) => ({ requestAccessToken: () => setTimeout(() => config.callback({ access_token: 'fake-token', expires_in: 3600 }), 0) }) } } };",
-  }));
+  await page.route("https://accounts.google.com/gsi/client", (route) => {
+    const body = oauthMode === "cancel"
+      ? "window.google = { accounts: { oauth2: { initTokenClient: (config) => ({ requestAccessToken: () => setTimeout(() => config.callback({ error: 'access_denied' }), 0) }) } } };"
+      : "window.google = { accounts: { oauth2: { initTokenClient: (config) => ({ requestAccessToken: () => { window.__oauthCalls = (window.__oauthCalls || 0) + 1; setTimeout(() => config.callback({ access_token: 'fake-token', expires_in: 3600 }), 0); } }) } } };";
+    return route.fulfill({ contentType: "application/javascript", body });
+  });
   await page.route("https://openidconnect.googleapis.com/v1/userinfo", (route) => route.fulfill({ json: { email: "driver@example.com" } }));
   await page.route("https://www.googleapis.com/**", async (route) => {
     const request = route.request();
@@ -55,6 +71,12 @@ async function installFakeGoogle(page: Page) {
         const query = url.searchParams.get("q") ?? "";
         let result = [...files.values()];
         const parent = query.match(/'([^']+)' in parents/);
+        const isSyncList = Boolean(parent && files.get(parent[1])?.name === "sync");
+        if (isSyncList) {
+          syncLists += 1;
+          if (listDelayMs > 0) await sleep(listDelayMs);
+          if (listFails) return route.fulfill({ status: 500, json: { error: "fake list failure" } });
+        }
         if (parent) result = result.filter((file) => file.parents.includes(parent[1]));
         const name = query.match(/name = '([^']*)'/);
         if (name) result = result.filter((file) => file.name === name[1].replace(/\\'/g, "'"));
@@ -109,8 +131,77 @@ async function askAssistant(page: Page, question: string) {
   return page.getByTestId("drive-card");
 }
 
+const CLOUD = "drive-cloud";
+
+async function enableDrive(page: Page) {
+  await page.goto("/");
+  const card = await askAssistant(page, "đồng bộ google drive");
+  await card.getByRole("button", { name: "Đăng nhập Google" }).click();
+  await expect(card.getByText(/đồng bộ lần đầu xong/)).toBeVisible({ timeout: 15_000 });
+  await page.goto("/");
+  await expect(page.getByTestId(CLOUD)).toHaveAttribute("aria-label", /đã đồng bộ\. Bấm để đồng bộ ngay/, { timeout: 15_000 });
+}
+
+async function readDriveMeta(page: Page) {
+  return page.evaluate(async () => {
+    const open = () => new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("kwankii-sync", 1);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const db = await open();
+    try {
+      return await new Promise((resolve, reject) => {
+        const request = db.transaction("meta", "readonly").objectStore("meta").get("state:google-drive");
+        request.onsuccess = () => resolve(request.result ?? null);
+        request.onerror = () => reject(request.error);
+      });
+    } finally {
+      db.close();
+    }
+  }) as Promise<{ lastSyncSuccessAt?: unknown } | null>;
+}
+
+async function setDriveLastSync(page: Page, timestamp: number) {
+  await page.evaluate(async (ts) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("kwankii-sync", 1);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      const meta = await new Promise<Record<string, unknown> | undefined>((resolve, reject) => {
+        const request = db.transaction("meta", "readonly").objectStore("meta").get("state:google-drive");
+        request.onsuccess = () => resolve(request.result as Record<string, unknown> | undefined);
+        request.onerror = () => reject(request.error);
+      });
+      if (!meta) return;
+      await new Promise<void>((resolve, reject) => {
+        const transaction = db.transaction("meta", "readwrite");
+        transaction.objectStore("meta").put({ ...meta, lastSyncSuccessAt: ts });
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = () => reject(transaction.error);
+      });
+    } finally {
+      db.close();
+    }
+  }, timestamp);
+}
+
+const yesterdayLocal = () => {
+  const date = new Date();
+  date.setDate(date.getDate() - 1);
+  return date.getTime();
+};
+
+const fireForegroundEvents = (page: Page) => page.evaluate(() => {
+  window.dispatchEvent(new Event("focus"));
+  document.dispatchEvent(new Event("visibilitychange"));
+  window.dispatchEvent(new Event("online"));
+});
+
 test("a bare sync message asks which route", async ({ page }) => {
-  files.clear();
+  resetFake();
   await stubSpeech(page);
   await installFakeGoogle(page);
   await page.goto("/");
@@ -121,7 +212,7 @@ test("a bare sync message asks which route", async ({ page }) => {
 });
 
 test("the assistant turns on Google Drive sync and uploads revision files", async ({ page }) => {
-  files.clear();
+  resetFake();
   await stubSpeech(page);
   await installFakeGoogle(page);
   await page.goto("/");
@@ -133,4 +224,184 @@ test("the assistant turns on Google Drive sync and uploads revision files", asyn
   await page.goto("/settings");
   await expect(page.getByText("driver@example.com")).toBeVisible();
   await expect(page.getByRole("button", { name: "Ngắt kết nối Google Drive" })).toBeVisible();
+});
+
+test("PO-D1: a cancelled grant writes no backend and makes no Drive sync request", async ({ page }) => {
+  resetFake();
+  oauthMode = "cancel";
+  await stubSpeech(page);
+  await installFakeGoogle(page);
+  await page.goto("/");
+  const card = await askAssistant(page, "đồng bộ google drive");
+  await card.getByRole("button", { name: "Đăng nhập Google" }).click();
+  await expect(card.getByText(/Cần đăng nhập lại Google/)).toBeVisible({ timeout: 15_000 });
+  const backend = await page.evaluate(() => (JSON.parse(localStorage.getItem("kwankii.sync.v1") ?? "null") as { backend?: string } | null)?.backend ?? "off");
+  expect(backend).not.toBe("google-drive");
+  expect(syncLists).toBe(0);
+  expect([...files.values()].some((file) => file.name.endsWith(".json"))).toBe(false);
+});
+
+test("PO-D1: sync failing after the grant keeps the backend and retry syncs without signing in again", async ({ page }) => {
+  resetFake();
+  listFails = true;
+  await stubSpeech(page);
+  await installFakeGoogle(page);
+  await page.goto("/");
+  const card = await askAssistant(page, "đồng bộ google drive");
+  await card.getByRole("button", { name: "Đăng nhập Google" }).click();
+  await expect(card.getByText(/đồng bộ lần đầu chưa xong/)).toBeVisible({ timeout: 15_000 });
+  const backend = await page.evaluate(() => (JSON.parse(localStorage.getItem("kwankii.sync.v1") ?? "null") as { backend?: string } | null)?.backend ?? "off");
+  expect(backend).toBe("google-drive");
+  expect(await page.evaluate(() => (window as unknown as { __oauthCalls?: number }).__oauthCalls ?? 0)).toBe(1);
+  listFails = false;
+  await card.getByRole("button", { name: "Thử lại" }).click();
+  await expect(card.getByText(/đồng bộ lần đầu xong/)).toBeVisible({ timeout: 15_000 });
+  expect(await page.evaluate(() => (window as unknown as { __oauthCalls?: number }).__oauthCalls ?? 0)).toBe(1);
+  const meta = await readDriveMeta(page);
+  expect(typeof meta?.lastSyncSuccessAt).toBe("number");
+});
+
+test("PO-D3/PO-D4: same-day edits mark the cloud dirty with no automatic Drive request, and the icon syncs by hand", async ({ page }) => {
+  resetFake();
+  await stubSpeech(page);
+  await installFakeGoogle(page);
+  await enableDrive(page);
+
+  await page.evaluate(() => {
+    const key = "pimsleur.custom-lessons.v1";
+    const store = JSON.parse(localStorage.getItem(key) ?? "{}") as { lessons: { completed: boolean }[] };
+    store.lessons[0].completed = true;
+    localStorage.setItem(key, JSON.stringify(store));
+  });
+  await page.goto("/");
+  const cloud = page.getByTestId(CLOUD);
+  await expect(cloud).toHaveAttribute("aria-label", /chưa đồng bộ\. Bấm để đồng bộ ngay/, { timeout: 15_000 });
+  const box = await cloud.boundingBox();
+  expect(box?.width).toBeGreaterThanOrEqual(48);
+  expect(box?.height).toBeGreaterThanOrEqual(48);
+
+  const before = syncLists;
+  await fireForegroundEvents(page);
+  await page.waitForTimeout(2_500);
+  expect(syncLists).toBe(before);
+
+  await cloud.click();
+  await expect(cloud).toHaveAttribute("aria-label", /đã đồng bộ\. Bấm để đồng bộ ngay/, { timeout: 15_000 });
+  expect(syncLists).toBe(before + 1);
+});
+
+test("PO-D2: a due end-of-day run syncs once, then same-day foreground events stay silent", async ({ page }) => {
+  resetFake();
+  await stubSpeech(page);
+  await installFakeGoogle(page);
+  await enableDrive(page);
+
+  await setDriveLastSync(page, yesterdayLocal());
+  const before = syncLists;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect.poll(() => syncLists, { timeout: 15_000 }).toBe(before + 1);
+  await expect(page.getByTestId(CLOUD)).toHaveAttribute("aria-label", /đã đồng bộ\. Bấm để đồng bộ ngay/, { timeout: 15_000 });
+
+  await fireForegroundEvents(page);
+  await page.waitForTimeout(1_500);
+  expect(syncLists).toBe(before + 1);
+  const meta = await readDriveMeta(page);
+  expect((meta?.lastSyncSuccessAt as number) > yesterdayLocal()).toBe(true);
+});
+
+test("PO-D2/PO-D6: offline at EOD due pends without toasts, and coming back online retries exactly once", async ({ page }) => {
+  resetFake();
+  await stubSpeech(page);
+  await installFakeGoogle(page);
+  await enableDrive(page);
+
+  await setDriveLastSync(page, yesterdayLocal());
+  await page.context().setOffline(true);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.waitForTimeout(1_500);
+  const before = syncLists;
+  expect(await page.locator(".toast").count()).toBe(0);
+  await expect(page.getByTestId(CLOUD)).toBeDisabled();
+
+  await page.goto("/settings");
+  await expect(page.getByText(/Chưa đồng bộ cuối ngày lên Drive/)).toBeVisible({ timeout: 15_000 });
+
+  await page.context().setOffline(false);
+  await expect.poll(() => syncLists, { timeout: 25_000 }).toBeGreaterThan(before);
+  await page.waitForTimeout(2_500);
+  expect(syncLists).toBe(before + 1);
+});
+
+test("PO-D3: the cloud icon shows syncing, error to Settings, and offline disabled states", async ({ page }) => {
+  resetFake();
+  await stubSpeech(page);
+  await installFakeGoogle(page);
+  await enableDrive(page);
+  const cloud = page.getByTestId(CLOUD);
+
+  listDelayMs = 1_500;
+  await cloud.click();
+  await expect(cloud).toHaveAttribute("aria-label", /Đang đồng bộ Drive/, { timeout: 15_000 });
+  await expect(cloud).toBeDisabled();
+  listDelayMs = 0;
+  await expect(cloud).toHaveAttribute("aria-label", /đã đồng bộ\. Bấm để đồng bộ ngay/, { timeout: 15_000 });
+
+  listFails = true;
+  await cloud.click();
+  await expect(cloud).toHaveAttribute("aria-label", /lỗi\. Mở Cài đặt/, { timeout: 15_000 });
+  await cloud.click();
+  await expect(page).toHaveURL(/\/settings/, { timeout: 15_000 });
+  listFails = false;
+
+  await page.context().setOffline(true);
+  await expect(page.getByTestId(CLOUD)).toBeDisabled({ timeout: 15_000 });
+  await expect(page.getByTestId(CLOUD)).toHaveAttribute("aria-label", /Mất mạng/, { timeout: 15_000 });
+  await page.context().setOffline(false);
+});
+
+test("PO-D7: triggers arriving during a run coalesce into at most one bù run, then stop", async ({ page }) => {
+  resetFake();
+  await stubSpeech(page);
+  await installFakeGoogle(page);
+  await enableDrive(page);
+
+  await setDriveLastSync(page, yesterdayLocal());
+  listDelayMs = 1_200;
+  const before = syncLists;
+  await page.getByTestId(CLOUD).click();
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect.poll(() => syncLists, { timeout: 20_000 }).toBe(before + 2);
+
+  await setDriveLastSync(page, yesterdayLocal());
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.waitForTimeout(3_000);
+  expect(syncLists).toBe(before + 2);
+  listDelayMs = 0;
+});
+
+test("PO-D4: the Cloudflare backend keeps its old immediate foreground sync and shows no cloud icon", async ({ page }) => {
+  resetFake();
+  await stubSpeech(page);
+  let workerLists = 0;
+  await page.route("https://worker.test/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.pathname === "/health") return route.fulfill({ json: { features: ["sync", "tts"] } });
+    if (url.pathname === "/sync" && request.method() === "GET") {
+      workerLists += 1;
+      return route.fulfill({ json: { keys: [], complete: true } });
+    }
+    if (url.pathname.startsWith("/sync/")) return route.fulfill({ json: {} });
+    return route.fulfill({ status: 404, json: {} });
+  });
+  await page.addInitScript(() => {
+    localStorage.setItem("kwankii.cloudvoice.v1", JSON.stringify({ enabled: true, url: "https://worker.test", key: "test-key", storeClips: true }));
+    localStorage.setItem("kwankii.sync.v1", JSON.stringify({ backend: "cloudflare", audioEnabled: false }));
+  });
+  await page.goto("/");
+  await expect.poll(() => workerLists, { timeout: 15_000 }).toBeGreaterThan(0);
+  await expect(page.getByTestId(CLOUD)).toHaveCount(0);
+  const before = workerLists;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect.poll(() => workerLists, { timeout: 15_000 }).toBeGreaterThan(before);
 });

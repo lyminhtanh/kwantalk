@@ -246,7 +246,7 @@ export function GuideChat() {
           await ensureDriveFolders(token);
           writeSyncPreferences({ backend: "google-drive", audioEnabled: true, driveEmail: email });
         },
-        syncNow: async () => { await syncNow(); },
+        syncNow: async () => syncNow("grant"),
       };
       updateDrive(await runDrive(driveRef.current, event, services));
     } catch (error) {

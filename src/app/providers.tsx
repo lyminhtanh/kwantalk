@@ -7,7 +7,8 @@ import { useHoldAwake } from "@/lib/use-hold-awake";
 import { syncMediaSession } from "@/lib/media-session";
 import { deleteAudio } from "@/lib/audio-store";
 import { downloadSyncedRecording, uploadSyncedAudio } from "@/lib/sync-audio";
-import { readSyncPreferences, SYNC_PREFS_EVENT, syncBackendActive, syncLessonStore, SyncSummary } from "@/lib/sync";
+import { isEodDue } from "@/lib/sync-core";
+import { isStoreDirtyForBackend, readSyncMeta, readSyncPreferences, SYNC_PREFS_EVENT, syncBackendActive, syncLessonStore, SyncPreferences, SyncSummary } from "@/lib/sync";
 import { flushDirectoryPending } from "@/lib/community-api";
 import { stopSourceAudio } from "@/lib/source-audio";
 import { ClipMissError, ENGINES, readVoicePrefs, speakWithFallback, voiceKey, VoicePrefs, writeVoicePrefs } from "@/lib/speech";
@@ -30,6 +31,7 @@ export type Summary = { correct: number; total: number };
 export type PlayPhase = "listen" | "speak" | "reveal";
 export type PlayEnded = { ok: number; no: number; skipped: number; kind: "lesson" | "difficult" | "pair" | "practice"; lessonId: string; pairIndex: number };
 export type SyncStatus = { state: "off" | "idle" | "syncing" | "success" | "error"; message: string; summary?: SyncSummary };
+export type SyncTrigger = "manual" | "grant" | "eod";
 
 type Api = {
   store: LessonStore;
@@ -89,7 +91,10 @@ type Api = {
   playDifficult: () => void;
   playReviewItems: (items: { lessonId: string; pairId: string }[]) => void;
   syncStatus: SyncStatus;
-  syncNow: () => Promise<void>;
+  syncNow: (trigger?: SyncTrigger) => Promise<boolean>;
+  syncBackend: SyncPreferences["backend"];
+  syncDirty: boolean;
+  eodPending: boolean;
 };
 
 const Ctx = createContext<Api | null>(null);
@@ -134,6 +139,9 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const [attempt, setAttempt] = useState<AttemptView | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>({ state: "off", message: "" });
+  const [syncBackend, setSyncBackend] = useState<SyncPreferences["backend"]>("off");
+  const [syncDirty, setSyncDirty] = useState(false);
+  const [eodPending, setEodPending] = useState(false);
   const speakingRef = useRef<SpeakingMode>("off");
   const uiLangRef = useRef<UiLang>("vi");
 
@@ -153,8 +161,13 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const syncDisabled = syncStatus.state === "off";
   const syncInProgress = useRef(false);
   const syncQueued = useRef(false);
-  const syncNowRef = useRef<() => Promise<void>>(async () => undefined);
+  const syncNowRef = useRef<(trigger?: SyncTrigger) => Promise<boolean>>(async () => false);
   const lastSyncError = useRef("");
+  const drivePendingRun = useRef(false);
+  const driveRunPromise = useRef<Promise<boolean> | null>(null);
+  const eodDueDuringRun = useRef(false);
+  const eodPendingRef = useRef(false);
+  const eodEvalTimer = useRef<number | null>(null);
 
   const runId = useRef(0);
   const storeRef = useRef(store);
@@ -279,29 +292,31 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
 
   const setStore = useCallback((updater: (current: LessonStore) => LessonStore) => setStoreState(updater), []);
 
-  const syncNow = useCallback(async () => {
-    if (!syncBackendActive()) {
-      setSyncStatus({ state: "off", message: "" });
-      return;
-    }
-    if (syncInProgress.current) {
-      syncQueued.current = true;
-      return;
-    }
-    syncInProgress.current = true;
+  const refreshDriveDirty = useCallback(async () => {
+    if (readSyncPreferences().backend !== "google-drive") return;
+    const dirty = await isStoreDirtyForBackend(storeRef.current, "google-drive").catch(() => false);
+    setSyncDirty(dirty);
+  }, []);
+
+  const performSyncOnce = useCallback(async (trigger: SyncTrigger): Promise<{ ok: boolean; changedDuring: boolean }> => {
+    const syncInput = storeRef.current;
     setSyncStatus({ state: "syncing", message: "Đang đồng bộ bài học và tiến độ…" });
     try {
-      const syncInput = storeRef.current;
       const result = await syncLessonStore(syncInput);
       await uploadSyncedAudio(result.deviceId, new Set(result.store.lessons.map((lesson) => lesson.id)));
-      if (storeRef.current !== syncInput) syncQueued.current = true;
-      else if (JSON.stringify(syncInput) !== JSON.stringify(result.store)) setStoreState(result.store);
+      const changedDuring = storeRef.current !== syncInput;
+      if (!changedDuring && JSON.stringify(syncInput) !== JSON.stringify(result.store)) setStoreState(result.store);
       lastSyncError.current = "";
       setSyncStatus({
         state: "success",
         message: `Đã đồng bộ · tải lên ${result.summary.uploaded}, tải về ${result.summary.downloaded}.`,
         summary: result.summary,
       });
+      if (readSyncPreferences().backend === "google-drive") {
+        eodPendingRef.current = false;
+        setEodPending(false);
+      }
+      return { ok: true, changedDuring };
     } catch (error) {
       const message = error instanceof Error ? error.message : "Lỗi không xác định.";
       console.error("Cross-device sync failed", error);
@@ -310,6 +325,55 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         setNotice(tx(uiLangRef.current, "notice.syncFail", { message }));
         lastSyncError.current = message;
       }
+      if (trigger === "eod" && readSyncPreferences().backend === "google-drive") {
+        eodPendingRef.current = true;
+        setEodPending(true);
+      }
+      return { ok: false, changedDuring: storeRef.current !== syncInput };
+    }
+  }, [setNotice]);
+
+  const syncNow = useCallback(async (trigger: SyncTrigger = "manual"): Promise<boolean> => {
+    if (!syncBackendActive()) {
+      setSyncStatus({ state: "off", message: "" });
+      return false;
+    }
+    if (readSyncPreferences().backend === "google-drive") {
+      // PO-D7: one sync at a time for Drive; requests arriving during a run coalesce into at most one bù run, then stop even if still dirty.
+      if (syncInProgress.current) {
+        drivePendingRun.current = true;
+        return driveRunPromise.current ?? Promise.resolve(false);
+      }
+      syncInProgress.current = true;
+      const run = (async () => {
+        let outcome = await performSyncOnce(trigger);
+        if (drivePendingRun.current || eodDueDuringRun.current || outcome.changedDuring) {
+          drivePendingRun.current = false;
+          eodDueDuringRun.current = false;
+          outcome = await performSyncOnce(trigger);
+        }
+        return outcome.ok;
+      })();
+      driveRunPromise.current = run;
+      try {
+        return await run;
+      } finally {
+        syncInProgress.current = false;
+        driveRunPromise.current = null;
+        drivePendingRun.current = false;
+        eodDueDuringRun.current = false;
+        void refreshDriveDirty();
+      }
+    }
+    if (syncInProgress.current) {
+      syncQueued.current = true;
+      return false;
+    }
+    syncInProgress.current = true;
+    try {
+      const outcome = await performSyncOnce(trigger);
+      if (outcome.ok && outcome.changedDuring) syncQueued.current = true;
+      return outcome.ok;
     } finally {
       syncInProgress.current = false;
       if (syncQueued.current) {
@@ -317,46 +381,104 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         window.setTimeout(() => void syncNowRef.current(), 0);
       }
     }
-  }, [setNotice]);
+  }, [performSyncOnce, refreshDriveDirty]);
   useEffect(() => {
     syncNowRef.current = syncNow;
   }, [syncNow]);
 
+  // PO-D2: Drive syncs automatically only at end of the local calendar day (catch-up on the first foreground of a new session), or when a pending EOD run retries on an offline→online transition. All other Drive events only refresh dirty state and evaluate the due date.
+  const evaluateDriveEod = useCallback(async (reason: "hydrate" | "foreground" | "store" | "interval" | "online") => {
+    if (readSyncPreferences().backend !== "google-drive") return;
+    const meta = await readSyncMeta("google-drive").catch(() => undefined);
+    if (!isEodDue(meta?.lastSyncSuccessAt, Date.now())) {
+      eodPendingRef.current = false;
+      setEodPending(false);
+      return;
+    }
+    if (syncInProgress.current) {
+      // The deferred hydrate evaluation must not schedule a bù run behind a grant/manual sync that is already refreshing the success timestamp; foreground/store/interval evaluations during a run still coalesce into one bù run (PO-D7).
+      if (reason !== "hydrate") eodDueDuringRun.current = true;
+      return;
+    }
+    if (!navigator.onLine) {
+      eodPendingRef.current = true;
+      setEodPending(true);
+      return;
+    }
+    if (eodPendingRef.current && reason !== "online" && reason !== "hydrate") return;
+    await syncNowRef.current("eod");
+  }, []);
+
+  const scheduleDriveEodEval = useCallback(() => {
+    if (eodEvalTimer.current !== null) return;
+    eodEvalTimer.current = window.setTimeout(() => {
+      eodEvalTimer.current = null;
+      void evaluateDriveEod("hydrate");
+    }, 0);
+  }, [evaluateDriveEod]);
+
   useEffect(() => {
     const refresh = () => {
-      const enabled = syncBackendActive();
+      const prefs = readSyncPreferences();
+      setSyncBackend(prefs.backend);
+      const enabled = prefs.backend !== "off";
       setSyncStatus((current) => enabled
         ? (current.state === "off" ? { state: "idle", message: "Đồng bộ đã bật." } : current)
         : { state: "off", message: "" });
-      if (enabled && hydrated) void syncNowRef.current();
+      if (!enabled) {
+        setSyncDirty(false);
+        eodPendingRef.current = false;
+        setEodPending(false);
+      } else if (prefs.backend === "google-drive") {
+        void refreshDriveDirty();
+        scheduleDriveEodEval();
+      } else if (hydrated) {
+        void syncNowRef.current();
+      }
     };
     refresh();
     window.addEventListener(SYNC_PREFS_EVENT, refresh);
     return () => window.removeEventListener(SYNC_PREFS_EVENT, refresh);
-  }, [hydrated]);
+  }, [hydrated, refreshDriveDirty, scheduleDriveEodEval]);
 
   useEffect(() => {
     if (!hydrated || syncDisabled || !syncBackendActive()) return;
+    if (readSyncPreferences().backend === "google-drive") {
+      void refreshDriveDirty();
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- evaluating EOD only sets state after the IndexedDB read and any sync completes
+      void evaluateDriveEod("store");
+      return;
+    }
     const timer = window.setTimeout(() => void syncNowRef.current(), 20_000);
     return () => window.clearTimeout(timer);
-  }, [store, hydrated, syncDisabled]);
+  }, [store, hydrated, syncDisabled, refreshDriveDirty, evaluateDriveEod]);
 
   useEffect(() => {
     if (!hydrated || !syncBackendActive()) return;
+    const isDrive = () => readSyncPreferences().backend === "google-drive";
     const onForeground = () => {
-      if (document.visibilityState === "visible") void syncNowRef.current();
+      if (document.visibilityState !== "visible") return;
+      if (isDrive()) void evaluateDriveEod("foreground");
+      else void syncNowRef.current();
     };
-    window.addEventListener("online", onForeground);
+    const onOnline = () => {
+      if (isDrive()) void evaluateDriveEod("online");
+      else if (document.visibilityState === "visible") void syncNowRef.current();
+    };
+    window.addEventListener("online", onOnline);
     window.addEventListener("focus", onForeground);
     document.addEventListener("visibilitychange", onForeground);
-    const timer = window.setInterval(() => void syncNowRef.current(), 5 * 60_000);
+    const timer = window.setInterval(() => {
+      if (isDrive()) void evaluateDriveEod("interval");
+      else void syncNowRef.current();
+    }, syncBackend === "google-drive" ? 60_000 : 5 * 60_000);
     return () => {
-      window.removeEventListener("online", onForeground);
+      window.removeEventListener("online", onOnline);
       window.removeEventListener("focus", onForeground);
       document.removeEventListener("visibilitychange", onForeground);
       window.clearInterval(timer);
     };
-  }, [hydrated, syncDisabled]);
+  }, [hydrated, syncDisabled, syncBackend, evaluateDriveEod]);
 
   useEffect(() => {
     // A publish/unpublish that could not reach the Directory is remembered there and retried here.
@@ -718,7 +840,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const value: Api = {
     store, hydrated, setStore, patchLesson, notice, setNotice, removed, removePair, undoRemove, deleteLesson,
     playing, revealed, playPhase, pauseMsCurrent, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, speakVi, setSpeakVi, uiLang, setUiLang, rate, setRate, speechSupported, keepAwake, setKeepAwake, speaking, setSpeaking, attempt, summary, voices, setVoice, speakText,
-    playLesson, openLesson, stopPlayback, goTo, skip, playOne, playDifficult, playReviewItems, syncStatus, syncNow,
+    playLesson, openLesson, stopPlayback, goTo, skip, playOne, playDifficult, playReviewItems, syncStatus, syncNow, syncBackend, syncDirty, eodPending,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
