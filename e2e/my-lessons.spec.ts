@@ -1832,7 +1832,9 @@ test("lesson cards keep the primaries on the card and the rest in the overflow m
   await page.waitForLoadState("networkidle");
 
   const card = page.getByTestId("lesson-Bài mẫu");
-  await expect(card.locator(".lib-source")).toHaveText("Bài mẫu");
+  // PO-M3: the sample card's title already says "Bài mẫu", so the source is not repeated as a pill or line.
+  await expect(card.getByText("Bài mẫu", { exact: true })).toHaveCount(1);
+  await expect(card.locator(".lib-source-pill")).toHaveCount(0);
   await expect(card.getByRole("button", { name: "Học", exact: true })).toBeVisible();
   await expect(card.getByRole("button", { name: "Mở trình phát" })).toHaveCount(0);
   await expect(card.getByRole("button", { name: "Sửa bài", exact: true })).toHaveCount(0);
@@ -2168,10 +2170,125 @@ test("empty library shows one big add-lesson exit (PO-L7)", async ({ page }) => 
   await page.goto("/my-lessons");
   await page.waitForLoadState("networkidle");
   const empty = page.locator(".lib-empty");
+  // PO-M6: with zero lessons the header add button is gone; the empty-state CTA is the only /import exit.
+  await expect(page.locator(".lib-add")).toHaveCount(0);
+  await expect(page.locator('a[href$="/import"]:visible')).toHaveCount(1);
   await expect(empty.getByText("Chưa có bài nào. Thêm bài đầu tiên để bắt đầu nghe và nói.")).toBeVisible();
   expect(await empty.getByText("Chưa có bài nào. Thêm bài đầu tiên để bắt đầu nghe và nói.").evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(20);
   const cta = empty.getByRole("link", { name: /Thêm bài/ });
   expect((await cta.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(56);
   await cta.click();
   await expect(page).toHaveURL(/\/import/);
+});
+
+test("library polish round two: one add exit with gear in header, filter chevron, source pill, mini progress, tab bar (PO-M1, PO-M2, PO-M3, PO-M6, PO-M7, PO-M8)", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await stubBrowser(page, { translator: false });
+  const pair = (id: string, en: string, vi: string) => ({ id, english: en, vietnamese: vi, difficult: false });
+  await page.addInitScript((lessons) => {
+    localStorage.setItem("pimsleur.custom-lessons.v1", JSON.stringify({ version: 1, lessons }));
+  }, [
+    { id: "inprog4", title: "Đang nghe dở", createdAt: "2026-12-01T00:00:00.000Z", currentIndex: 1, completed: false, pairs: [pair("ip-1", "One.", "Một."), pair("ip-2", "Two.", "Hai."), pair("ip-3", "Three.", "Ba."), pair("ip-4", "Four.", "Bốn.")] },
+    { id: "done2", title: "Nghe xong rồi", createdAt: "2026-12-02T00:00:00.000Z", currentIndex: 0, completed: true, pairs: [pair("dn-1", "Old one.", "Câu cũ."), pair("dn-2", "Older one.", "Câu cũ hơn.")] },
+    { id: "renamed-sample", title: "Bài mẫu đổi tên", createdAt: "2026-12-03T00:00:00.000Z", currentIndex: 0, completed: false, sample: true, pairs: [pair("rs-1", "Sample line.", "Câu mẫu.")] },
+    { id: "empty0", title: "Bài trống", createdAt: "2026-12-04T00:00:00.000Z", currentIndex: 0, completed: false, pairs: [] },
+  ]);
+  await page.goto("/my-lessons");
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByTestId("lesson-Đang nghe dở")).toBeVisible();
+
+  // PO-M1: no global topbar on the Library; exactly one visible /import link; gear shares the header row, both at least 48px; nothing overlaps at 390px.
+  await expect(page.locator(".topbar")).toHaveCount(0);
+  await expect(page.locator('a[href$="/import"]:visible')).toHaveCount(1);
+  const addBox = await page.locator(".lib-add").boundingBox();
+  const gearBox = await page.getByRole("link", { name: "Cài đặt" }).boundingBox();
+  const titleBox = await page.getByRole("heading", { name: "Thư viện" }).boundingBox();
+  expect(addBox).not.toBeNull();
+  expect(gearBox).not.toBeNull();
+  expect(titleBox).not.toBeNull();
+  expect(gearBox?.height ?? 0).toBeGreaterThanOrEqual(48);
+  expect(gearBox?.width ?? 0).toBeGreaterThanOrEqual(48);
+  expect(addBox?.height ?? 0).toBeGreaterThanOrEqual(48);
+  // same row: vertical ranges overlap
+  expect(gearBox!.y).toBeLessThan(addBox!.y + addBox!.height);
+  expect(addBox!.y).toBeLessThan(gearBox!.y + gearBox!.height);
+  // title block stays clear of the action group
+  expect(titleBox!.x + titleBox!.width).toBeLessThanOrEqual(addBox!.x + 1);
+  expect(addBox!.x + addBox!.width).toBeLessThanOrEqual(gearBox!.x + 1);
+
+  // PO-M3: a source that differs from the title becomes a pill on the meta row; an unstarted card has no progress bar.
+  const renamed = page.getByTestId("lesson-Bài mẫu đổi tên");
+  const pill = renamed.locator(".lib-source-pill");
+  await expect(pill).toHaveText("Bài mẫu");
+  const pillBox = await pill.boundingBox();
+  const metaBox = await renamed.locator(".lib-meta").boundingBox();
+  expect(pillBox).not.toBeNull();
+  expect(metaBox).not.toBeNull();
+  expect(pillBox!.y).toBeLessThan(metaBox!.y + metaBox!.height);
+  expect(pillBox!.y + pillBox!.height).toBeGreaterThan(metaBox!.y);
+  await expect(renamed.locator(".lib-progress")).toHaveCount(0);
+
+  // PO-M8: on the Library route the active tab shows its icon, a chip background, bold text at least 16px; every tab at least 48px tall.
+  const activeTab = page.locator('.tabbar-lib .tab[aria-current="page"]');
+  await expect(activeTab).toBeVisible();
+  const iconBox = await activeTab.locator(".tab-icon").boundingBox();
+  expect(iconBox?.height ?? 0).toBeGreaterThan(0);
+  expect(await activeTab.evaluate((el) => getComputedStyle(el).fontSize)).toBe("16px");
+  expect(parseInt(await activeTab.evaluate((el) => getComputedStyle(el).fontWeight), 10)).toBeGreaterThanOrEqual(600);
+  expect(await activeTab.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
+  const inactiveBg = await page.locator('.tabbar-lib .tab:not([aria-current="page"])').first().evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(inactiveBg).toBe("rgba(0, 0, 0, 0)");
+  const tabBoxes = await page.locator(".tabbar-lib .tab").evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return r.height; }));
+  for (const h of tabBoxes) expect(h).toBeGreaterThanOrEqual(48);
+
+  // PO-M7: the mini-player bar follows completed -> 100%, otherwise (index+1)/total; "Câu n/total" is at least 16px; the bar is aria-hidden.
+  const openViaMenuAndExit = async (title: string) => {
+    const card = page.getByTestId(`lesson-${title}`);
+    await openLessonMenu(card);
+    await card.getByRole("button", { name: "Mở trình phát" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Thoát" }).click();
+    await expect(page.getByTestId("mini-player")).toBeVisible();
+  };
+  const miniRatio = async () => {
+    const track = await page.locator(".mini-progress").boundingBox();
+    const fill = await page.locator(".mini-progress > span").boundingBox();
+    expect(track).not.toBeNull();
+    expect(fill).not.toBeNull();
+    return track!.width > 0 ? fill!.width / track!.width : 0;
+  };
+  await expect(page.locator(".mini-progress")).toHaveCount(0);
+
+  await openViaMenuAndExit("Đang nghe dở");
+  expect(Math.abs((await miniRatio()) - 0.5)).toBeLessThanOrEqual(0.02);
+  expect(await page.locator(".mini-progress").getAttribute("aria-hidden")).toBe("true");
+  expect(await page.locator(".mini-text small").evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
+  // mini-player clears the tab bar at 390px
+  const miniBox = await page.getByTestId("mini-player").boundingBox();
+  const tabBarBox = await page.locator(".tabbar-lib").boundingBox();
+  expect(miniBox!.y + miniBox!.height).toBeLessThanOrEqual(tabBarBox!.y);
+
+  await openViaMenuAndExit("Nghe xong rồi");
+  expect(Math.abs((await miniRatio()) - 1)).toBeLessThanOrEqual(0.02);
+
+  await openViaMenuAndExit("Bài trống");
+  expect(await miniRatio()).toBeLessThanOrEqual(0.02);
+
+  // PO-M2: the folded filter button carries a chevron that flips with aria-expanded, and the summary survives closing the panel.
+  const filterBtn = page.locator(".lib-filter-btn");
+  await expect(filterBtn).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByLabel("Sắp xếp bài")).toHaveCount(0);
+  expect(await filterBtn.locator(".lib-chevron").boundingBox()).not.toBeNull();
+  expect(await filterBtn.locator(".lib-chevron").evaluate((el) => el.classList.contains("open"))).toBe(false);
+  await filterBtn.click();
+  await expect(filterBtn).toHaveAttribute("aria-expanded", "true");
+  await expect.poll(() => filterBtn.locator(".lib-chevron").evaluate((el) => el.classList.contains("open"))).toBe(true);
+  await page.getByRole("radio", { name: "Đang học dở" }).click();
+  await filterBtn.click();
+  await expect(filterBtn).toHaveAttribute("aria-expanded", "false");
+  await expect(filterBtn).toContainText("Đang học dở");
+  await expect(page.getByLabel("Sắp xếp bài")).toHaveCount(0);
+
+  // PO-M1 (other routes): the global topbar is unchanged away from the Library.
+  await page.goto("/");
+  await expect(page.locator(".topbar")).toBeVisible();
 });

@@ -191,12 +191,13 @@ function LessonCard({ lesson, hasAudio, onFilterTag, onAudioRemoved }: { lesson:
     : started
       ? tx(uiLang, "card.atSentenceOf", { n: lesson.currentIndex + 1, total: lesson.pairs.length })
       : t(uiLang, "card.notStarted");
-  // The face shows a source line only for a sample or a stored recording (PO-L2).
+  // The face shows a source pill only for a sample or a stored recording (PO-L2), and only when it differs from the title (PO-M3).
   const sourceLabel = lesson.sample
     ? t(uiLang, "card.sourceSample")
     : hasAudio
       ? t(uiLang, "card.sourceRecording")
       : null;
+  const showSourcePill = Boolean(sourceLabel && sourceLabel.trim().toLowerCase() !== lesson.title.trim().toLowerCase());
 
   function resetProgress() {
     patchLesson(lesson.id, (item) => ({ ...item, currentIndex: 0, completed: false }));
@@ -257,11 +258,11 @@ function LessonCard({ lesson, hasAudio, onFilterTag, onAudioRemoved }: { lesson:
             <span>{tx(uiLang, "card.sentences", { count: lesson.pairs.length })}</span>
             <span aria-hidden="true">·</span>
             <span className={started ? "lib-meta-status" : undefined}>{status}</span>
+            {showSourcePill && <span className="lib-source-pill">{sourceLabel}</span>}
           </p>
           {started && (
             <div className="lib-progress" aria-hidden="true"><span style={{ width: `${percent}%` }} /></div>
           )}
-          {sourceLabel && <p className="lib-source">{sourceLabel}</p>}
           {tags.length > 0 && (
             <div className="lib-tags">
               {tags.map((tag) => (
@@ -479,11 +480,14 @@ export default function LibraryPage() {
   return (
     <div className="library-page">
       <header className="lib-header">
-        <div>
+        <div className="lib-header-text">
           <h1 className="lib-title-page">{t(uiLang, "library.title")}</h1>
           <p className="lib-subtitle">{tx(uiLang, "library.subtitleCount", { count: visible.length })}</p>
         </div>
-        <Link className="lib-add" href="/import">{t(uiLang, "nav.addLesson")}</Link>
+        <div className="lib-header-actions">
+          {store.lessons.length > 0 && <Link className="lib-add" href="/import">{t(uiLang, "nav.addLesson")}</Link>}
+          <Link className="lib-gear" href="/settings" aria-label={t(uiLang, "settings.title")}>⚙</Link>
+        </div>
       </header>
 
       {store.lessons.length > 0 && (
@@ -498,7 +502,7 @@ export default function LibraryPage() {
               placeholder={t(uiLang, "library.searchPlaceholder")}
             />
           </div>
-          <button type="button" className="lib-filter-btn" aria-expanded={filterOpen} onClick={() => setFilterOpen((value) => !value)}>{filterSummary}</button>
+          <button type="button" className="lib-filter-btn" aria-expanded={filterOpen} onClick={() => setFilterOpen((value) => !value)}>{filterSummary}<span className={`lib-chevron${filterOpen ? " open" : ""}`} aria-hidden="true">▾</span></button>
           {filterOpen && (
             <div className="lib-filter-panel">
               {vaultOn && pairs.length > 0 && (
