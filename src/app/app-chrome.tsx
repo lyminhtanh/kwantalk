@@ -188,8 +188,6 @@ function MiniPlayer() {
   if (!lesson || sheetOpen) return null;
   const isPlaying = playing?.kind === "lesson" && playing.lessonId === lesson.id;
   const index = isPlaying ? playing.pairIndex : lesson.currentIndex;
-  const total = lesson.pairs.length;
-  const percent = total === 0 ? 0 : lesson.completed ? 100 : Math.min(100, ((index + 1) / total) * 100);
   return (
     <div className="mini" data-testid="mini-player">
       <button className="mini-open" aria-label={tx(uiLang, "player.openPlayerLabel", { title: lesson.title })} onClick={() => setSheetOpen(true)}>
@@ -199,7 +197,6 @@ function MiniPlayer() {
       {isPlaying
         ? <button className="icon-btn" aria-label={t(uiLang, "player.quickPause")} onClick={stopPlayback}>❚❚</button>
         : <button className="icon-btn" aria-label={t(uiLang, "player.quickPlay")} onClick={() => playLesson(lesson)}>▶</button>}
-      <span className="mini-progress" aria-hidden="true"><span style={{ width: `${percent}%` }} /></span>
     </div>
   );
 }
@@ -237,14 +234,12 @@ export function AppChrome({ children }: { children: ReactNode }) {
     <>
       {!online && <div className="offline-bar" role="status">{t(uiLang, "player.offline")}</div>}
       <main className={onLibrary ? "shell shell-library" : "shell"}>
-        {!onLibrary && (
-          <div className="topbar">
-            {pathname !== "/import" && <Link className="btn" href="/import">{t(uiLang, "nav.addLesson")}</Link>}
-            {pathname !== "/settings" && (
-              <Link className="icon-btn" href="/settings" aria-label={t(uiLang, "settings.title")}>⚙</Link>
-            )}
-          </div>
-        )}
+        <div className="topbar">
+          {pathname !== "/import" && <Link className="btn" href="/import">{t(uiLang, "nav.addLesson")}</Link>}
+          {pathname !== "/settings" && (
+            <Link className="icon-btn" href="/settings" aria-label={t(uiLang, "settings.title")}>⚙</Link>
+          )}
+        </div>
         {children}
       </main>
       <MiniPlayer />

@@ -259,7 +259,7 @@ test("searching by typing finds lessons, imports one as an ordinary lesson after
   await page.getByRole("button", { name: "Tìm bài cộng đồng" }).click();
   await expect(page.getByTestId("community-entry").nth(0).getByRole("button", { name: "Đã có trong Thư viện" })).toBeDisabled();
   await page.goto("/my-lessons");
-  await expect(page.getByTestId("lesson-Lesson 2 nhà hàng")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Tên bài" }).nth(3)).toHaveValue("Lesson 2 nhà hàng");
 });
 
 test("a report asks for a reason, shows the contact address, sends once and hides the lesson from this learner", async ({ page }) => {

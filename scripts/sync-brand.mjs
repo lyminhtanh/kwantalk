@@ -2,7 +2,7 @@
 // Run via `node --experimental-strip-types scripts/sync-brand.mjs`; `--check` fails when stale.
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { BRAND_BLUSH, BRAND_HORN, BRAND_LAVENDER, BRAND_MINT, BRAND_PALETTES, BRAND_RADII, BRAND_SIZES } from "../src/lib/brand.ts";
+import { BRAND_BLUSH, BRAND_HORN, BRAND_LAVENDER, BRAND_MINT, BRAND_PALETTES, BRAND_RADII } from "../src/lib/brand.ts";
 
 const OUT = new URL("../src/lib/brand-tokens.css", import.meta.url);
 
@@ -39,16 +39,6 @@ const rendered = [
     `--kt-radius-banner: ${BRAND_RADII.banner};`,
     `--kt-radius-pill: ${BRAND_RADII.pill};`,
     `--kt-radius-badge: ${BRAND_RADII.badge};`,
-    `--kt-size-page-title: ${BRAND_SIZES.pageTitle};`,
-    `--kt-size-section-title: ${BRAND_SIZES.sectionTitle};`,
-    `--kt-size-card-title: ${BRAND_SIZES.cardTitle};`,
-    `--kt-size-text-action-primary: ${BRAND_SIZES.textActionPrimary};`,
-    `--kt-size-text-action: ${BRAND_SIZES.textAction};`,
-    `--kt-size-text-essential: ${BRAND_SIZES.textEssential};`,
-    `--kt-size-touch-min: ${BRAND_SIZES.touchMin};`,
-    `--kt-size-touch-primary: ${BRAND_SIZES.touchPrimary};`,
-    `--kt-size-progress-card: ${BRAND_SIZES.progressCard};`,
-    `--kt-size-mini-progress: ${BRAND_SIZES.miniProgress};`,
   ]),
   block(':root[data-theme="dark"]', BRAND_PALETTES.dark, "dark"),
   block(':root[data-theme="contrast"]', BRAND_PALETTES.contrast, "light"),
