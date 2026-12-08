@@ -86,9 +86,16 @@ export const BRAND_RADII = {
   badge: "12px",
 } as const;
 
-/** Theme-invariant sizes (ADR 0033): the floor every tap target, essential text and the mini progress bar read. */
+/** Theme-invariant sizes (ADR 0033, extended by ADR 0034): one role scale for Home, Library and shared chrome. */
 export const BRAND_SIZES = {
-  touchMin: "48px",
+  pageTitle: "32px",
+  sectionTitle: "22px",
+  cardTitle: "20px",
+  textActionPrimary: "18px",
+  textAction: "17px",
   textEssential: "16px",
-  miniProgress: "4px",
+  touchMin: "48px",
+  touchPrimary: "56px",
+  progressCard: "8px",
+  miniProgress: "6px",
 } as const;
