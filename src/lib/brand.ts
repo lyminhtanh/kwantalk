@@ -85,17 +85,3 @@ export const BRAND_RADII = {
   pill: "999px",
   badge: "12px",
 } as const;
-
-/** Theme-invariant sizes (ADR 0033, extended by ADR 0034): one role scale for Home, Library and shared chrome. */
-export const BRAND_SIZES = {
-  pageTitle: "32px",
-  sectionTitle: "22px",
-  cardTitle: "20px",
-  textActionPrimary: "18px",
-  textAction: "17px",
-  textEssential: "16px",
-  touchMin: "48px",
-  touchPrimary: "56px",
-  progressCard: "8px",
-  miniProgress: "6px",
-} as const;

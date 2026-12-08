@@ -681,6 +681,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   }, [patchLesson]);
 
   const deleteLesson = useCallback((lesson: Lesson) => {
+    if (!window.confirm(tx(uiLangRef.current, "notice.deleteLesson", { title: lesson.title }))) return;
     if (activeRef.current === lesson.id) {
       stopPlayback();
       setActiveId(null);

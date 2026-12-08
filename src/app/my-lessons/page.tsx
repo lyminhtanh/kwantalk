@@ -57,11 +57,8 @@ function LessonCard({ lesson, hasAudio, onFilterTag, onAudioRemoved }: { lesson:
   const { setNotice, voices, uiLang } = useLessons();
   const [canPrefetch, setCanPrefetch] = useState(false);
   const [prefetchProgress, setPrefetchProgress] = useState("");
-  const [tagPanelOpen, setTagPanelOpen] = useState(false);
+  const [tagOpen, setTagOpen] = useState(false);
   const [tagDraft, setTagDraft] = useState("");
-  const [confirmKind, setConfirmKind] = useState<"lesson" | "audio" | "reset" | null>(null);
-  const tagInputRef = useRef<HTMLInputElement>(null);
-  const confirmCancelRef = useRef<HTMLButtonElement>(null);
   const tags = lesson.tags ?? [];
 
   useEffect(() => {
@@ -90,20 +87,13 @@ function LessonCard({ lesson, hasAudio, onFilterTag, onAudioRemoved }: { lesson:
   useEffect(() => () => stopSourceAudio(), []);
 
   useEffect(() => {
-    if (!menuOpen && !confirmKind && !tagPanelOpen) return;
+    if (!menuOpen) return;
     const onDown = (event: PointerEvent) => {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
-        setMenuOpen(false);
-        setConfirmKind(null);
-        setTagPanelOpen(false);
-      }
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) setMenuOpen(false);
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setMenuOpen(false);
-        setConfirmKind(null);
-        setTagPanelOpen(false);
-        setTagDraft("");
         menuButtonRef.current?.focus();
       }
     };
@@ -113,11 +103,7 @@ function LessonCard({ lesson, hasAudio, onFilterTag, onAudioRemoved }: { lesson:
       document.removeEventListener("pointerdown", onDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [menuOpen, confirmKind, tagPanelOpen]);
-
-  useEffect(() => {
-    if (confirmKind) confirmCancelRef.current?.focus();
-  }, [confirmKind]);
+  }, [menuOpen]);
 
   const closeMenu = () => setMenuOpen(false);
 
@@ -143,6 +129,7 @@ function LessonCard({ lesson, hasAudio, onFilterTag, onAudioRemoved }: { lesson:
   }
 
   async function removeAudio() {
+    if (!window.confirm(t(uiLang, "card.deleteAudioConfirm"))) return;
     stopSource();
     try {
       await deleteAudio(lesson.id);
@@ -156,27 +143,9 @@ function LessonCard({ lesson, hasAudio, onFilterTag, onAudioRemoved }: { lesson:
   function addTag() {
     const tag = tagDraft.trim();
     setTagDraft("");
-    if (tag && !tags.some((item) => item.toLocaleLowerCase() === tag.toLocaleLowerCase())) {
-      patchLesson(lesson.id, (item) => ({ ...item, tags: [...(item.tags ?? []), tag] }));
-    }
-    tagInputRef.current?.focus();
-  }
-
-  function cancelTagPanel() {
-    setTagDraft("");
-    setTagPanelOpen(false);
-    menuButtonRef.current?.focus();
-  }
-
-  function openConfirm(kind: "lesson" | "audio" | "reset") {
-    setMenuOpen(false);
-    setTagPanelOpen(false);
-    setConfirmKind(kind);
-  }
-
-  function cancelConfirm() {
-    setConfirmKind(null);
-    menuButtonRef.current?.focus();
+    setTagOpen(false);
+    if (!tag || tags.some((item) => item.toLocaleLowerCase() === tag.toLocaleLowerCase())) return;
+    patchLesson(lesson.id, (item) => ({ ...item, tags: [...(item.tags ?? []), tag] }));
   }
 
   function removeTag(tag: string) {
@@ -191,13 +160,14 @@ function LessonCard({ lesson, hasAudio, onFilterTag, onAudioRemoved }: { lesson:
     : started
       ? tx(uiLang, "card.atSentenceOf", { n: lesson.currentIndex + 1, total: lesson.pairs.length })
       : t(uiLang, "card.notStarted");
-  // The face shows a source pill only for a sample or a stored recording (PO-L2), and only when it differs from the title (PO-M3).
+  // Source is read from what the lesson already records: the sample flag, a stored recording, or a feed import.
   const sourceLabel = lesson.sample
     ? t(uiLang, "card.sourceSample")
     : hasAudio
       ? t(uiLang, "card.sourceRecording")
-      : null;
-  const showSourcePill = Boolean(sourceLabel && sourceLabel.trim().toLowerCase() !== lesson.title.trim().toLowerCase());
+      : lesson.source
+        ? t(uiLang, "card.sourceFeed")
+        : t(uiLang, "card.sourceText");
 
   function resetProgress() {
     patchLesson(lesson.id, (item) => ({ ...item, currentIndex: 0, completed: false }));
@@ -232,114 +202,71 @@ function LessonCard({ lesson, hasAudio, onFilterTag, onAudioRemoved }: { lesson:
     }));
   }
 
-  const confirmText = confirmKind === "lesson"
-    ? tx(uiLang, "card.confirmDeleteLessonText", { title: lesson.title })
-    : confirmKind === "audio"
-      ? tx(uiLang, "card.confirmDeleteAudioText", { title: lesson.title })
-      : tx(uiLang, "card.confirmResetText", { title: lesson.title });
-  const confirmLabel = confirmKind === "lesson"
-    ? t(uiLang, "card.confirmDeleteLesson")
-    : confirmKind === "audio"
-      ? t(uiLang, "card.confirmDeleteAudio")
-      : t(uiLang, "card.resetProgress");
-
   return (
     <article className="card lib-card" data-testid={`lesson-${lesson.title}`} ref={menuRef}>
       <div className="lib-card-row">
-        <div className="lib-tile" title={sourceLabel ?? undefined}>{hasAudio ? <IconMic /> : <IconText />}</div>
+        <div className="lib-tile" title={sourceLabel}>{hasAudio ? <IconMic /> : <IconText />}</div>
         <div className="lib-card-main">
           <div className="lib-title-row">
-            {editing
-              ? <input className="title-input lib-title lib-title-input" aria-label={t(uiLang, "card.lessonName")} value={lesson.title} onChange={(event) => patchLesson(lesson.id, (item) => ({ ...item, title: event.target.value }))} />
-              : <h3 className="lib-title">{lesson.title}</h3>}
-            <button ref={menuButtonRef} type="button" className="lib-dots" aria-label={t(uiLang, "card.menuLabel")} aria-haspopup="true" aria-expanded={menuOpen} onClick={() => setMenuOpen((value) => !value)}><IconDots />{t(uiLang, "card.more")}</button>
+            <input className="title-input lib-title" aria-label={t(uiLang, "card.lessonName")} value={lesson.title} onChange={(event) => patchLesson(lesson.id, (item) => ({ ...item, title: event.target.value }))} />
+            <div className="lib-title-actions">
+              {active
+                ? <button type="button" className="lib-play started" onClick={stopPlayback}>{t(uiLang, "card.playingNow")}</button>
+                : <button type="button" className={started ? "lib-play started" : "lib-play"} disabled={!lesson.pairs.length} onClick={play}>{lesson.completed ? t(uiLang, "card.playAgain") : started ? t(uiLang, "card.resume") : t(uiLang, "card.playShort")}</button>}
+              <button ref={menuButtonRef} type="button" className="lib-dots" aria-label={t(uiLang, "card.menuLabel")} aria-haspopup="true" aria-expanded={menuOpen} onClick={() => setMenuOpen((value) => !value)}><IconDots /></button>
+            </div>
           </div>
           <p className="lib-meta">
+            <span>{sourceLabel}</span>
+            <span aria-hidden="true">·</span>
             <span>{tx(uiLang, "card.sentences", { count: lesson.pairs.length })}</span>
             <span aria-hidden="true">·</span>
             <span className={started ? "lib-meta-status" : undefined}>{status}</span>
-            {showSourcePill && <span className="lib-source-pill">{sourceLabel}</span>}
           </p>
           {started && (
             <div className="lib-progress" aria-hidden="true"><span style={{ width: `${percent}%` }} /></div>
           )}
-          {tags.length > 0 && (
-            <div className="lib-tags">
-              {tags.map((tag) => (
-                <button type="button" className="lib-tag" key={tag} onClick={() => onFilterTag(tag)}>{tag}</button>
-              ))}
-            </div>
-          )}
-          {active
-            ? <button type="button" className="lib-play started" onClick={stopPlayback}>{t(uiLang, "library.stop")}</button>
-            : <button type="button" className={started ? "lib-play started" : "lib-play"} disabled={!lesson.pairs.length} onClick={play}>{lesson.completed ? t(uiLang, "card.playAgain") : started ? t(uiLang, "card.resume") : t(uiLang, "card.playShort")}</button>}
+          <div className="lib-tags">
+            {tags.map((tag) => (
+              <span className="lib-tag" key={tag}><button type="button" className="tag-filter-btn" onClick={() => onFilterTag(tag)}>{tag}</button><button type="button" className="lib-tag-remove" aria-label={tx(uiLang, "card.removeTag", { tag })} onClick={() => removeTag(tag)}>×</button></span>
+            ))}
+            {tagOpen ? (
+              <span className="lib-tag-form">
+                <input
+                  autoFocus
+                  aria-label={t(uiLang, "card.newTagLabel")}
+                  className="lib-tag-input"
+                  value={tagDraft}
+                  onChange={(event) => setTagDraft(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") addTag();
+                    if (event.key === "Escape") {
+                      setTagDraft("");
+                      setTagOpen(false);
+                    }
+                  }}
+                  onBlur={addTag}
+                />
+                <button type="button" className="lib-tag-ok" onPointerDown={(event) => { event.preventDefault(); addTag(); }}>OK</button>
+              </span>
+            ) : (
+              <button type="button" className="lib-add-tag" onClick={() => setTagOpen(true)}>{t(uiLang, "card.addTag")}</button>
+            )}
+          </div>
         </div>
       </div>
       {menuOpen && (
         <div className="lib-menu">
+          {started && !active && <button type="button" className="lib-menu-item" onClick={() => { closeMenu(); resetProgress(); }}>{t(uiLang, "card.resetProgress")}</button>}
           {hasAudio && (sourcePlaying
             ? <button type="button" className="lib-menu-item" onClick={() => { closeMenu(); stopSource(); }}>{t(uiLang, "card.stopOriginal")}</button>
             : <button type="button" className="lib-menu-item" onClick={() => { closeMenu(); void playSource(); }}>{t(uiLang, "card.listenOriginal")}</button>)}
-          <button type="button" className="lib-menu-item" onClick={() => { closeMenu(); openLesson(lesson); }}>{t(uiLang, "card.openPlayer")}</button>
-          <button type="button" className="lib-menu-item" aria-expanded={editing} onClick={() => { closeMenu(); setEditing((value) => !value); }}>{editing ? t(uiLang, "card.done") : t(uiLang, "card.edit")}</button>
-          {started && !active && <button type="button" className="lib-menu-item" onClick={() => openConfirm("reset")}>{t(uiLang, "card.resetProgress")}</button>}
           {canPrefetch && <button type="button" className="lib-menu-item" disabled={Boolean(prefetchProgress)} onClick={() => { closeMenu(); void prefetchVoice(); }}>{prefetchProgress ? tx(uiLang, "card.prefetching", { progress: prefetchProgress }) : t(uiLang, "card.prefetch")}</button>}
-          <button type="button" className="lib-menu-item" aria-expanded={tagPanelOpen} onClick={() => { closeMenu(); setTagPanelOpen((value) => !value); }}>{t(uiLang, "card.manageTags")}</button>
-          <div className="lib-menu-danger">
-            {hasAudio && <button type="button" className="lib-menu-item danger" onClick={() => openConfirm("audio")}>{t(uiLang, "card.deleteAudio")}</button>}
-            <button type="button" className="lib-menu-item danger" onClick={() => openConfirm("lesson")}>{t(uiLang, "card.deleteLesson")}</button>
-          </div>
-        </div>
-      )}
-
-      {confirmKind && (
-        <div className="lib-confirm">
-          <p className="lib-confirm-text">{confirmText}</p>
-          <div className="lib-confirm-actions">
-            <button ref={confirmCancelRef} type="button" className="lib-confirm-btn cancel" onClick={cancelConfirm}>{t(uiLang, "card.confirmKeep")}</button>
-            <button
-              type="button"
-              className="lib-confirm-btn danger"
-              onClick={() => {
-                const kind = confirmKind;
-                setConfirmKind(null);
-                if (kind === "lesson") deleteLesson(lesson);
-                else if (kind === "audio") void removeAudio();
-                else resetProgress();
-                if (kind !== "lesson") menuButtonRef.current?.focus();
-              }}
-            >
-              {confirmLabel}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {tagPanelOpen && (
-        <div className="lib-tag-panel">
-          <p className="lib-tag-panel-title">{t(uiLang, "card.manageTags")}</p>
-          {tags.map((tag) => (
-            <div className="lib-tag-row" key={tag}>
-              <span className="lib-tag-name">{tag}</span>
-              <button type="button" className="lib-tag-delete" onClick={() => removeTag(tag)}>{tx(uiLang, "card.removeTag", { tag })}</button>
-            </div>
-          ))}
-          <div className="lib-tag-form">
-            <input
-              ref={tagInputRef}
-              autoFocus
-              aria-label={t(uiLang, "card.newTagLabel")}
-              className="lib-tag-input"
-              value={tagDraft}
-              onChange={(event) => setTagDraft(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") addTag();
-                if (event.key === "Escape") cancelTagPanel();
-              }}
-            />
-            <button type="button" className="lib-tag-add" onClick={addTag}>{t(uiLang, "card.addTagButton")}</button>
-            <button type="button" className="lib-tag-cancel" onClick={cancelTagPanel}>{t(uiLang, "card.cancel")}</button>
-          </div>
+          <button type="button" className="lib-menu-item" aria-expanded={editing} onClick={() => { closeMenu(); setEditing((value) => !value); }}>{editing ? t(uiLang, "card.done") : t(uiLang, "card.edit")}</button>
+          <button type="button" className="lib-menu-item" onClick={() => { closeMenu(); setTagOpen((value) => !value); }}>{t(uiLang, "card.manageTags")}</button>
+          <button type="button" className="lib-menu-item" onClick={() => { closeMenu(); openLesson(lesson); }}>{t(uiLang, "card.openPlayer")}</button>
+          {hasAudio && <button type="button" className="lib-menu-item danger" onClick={() => { closeMenu(); void removeAudio(); }}>{t(uiLang, "card.deleteAudio")}</button>}
+          <button type="button" className="lib-menu-item danger" onClick={() => { closeMenu(); deleteLesson(lesson); }}>{t(uiLang, "card.deleteLesson")}</button>
         </div>
       )}
 
@@ -388,8 +315,6 @@ export default function LibraryPage() {
   const [audioIds, setAudioIds] = useState<ReadonlySet<string>>(new Set());
   const [sourceFilter, setSourceFilter] = useState<"all" | "recording" | "in-progress">("all");
   const [sortKey, setSortKey] = useState<"saved" | "newest" | "oldest" | "title">("saved");
-  const [filterOpen, setFilterOpen] = useState(false);
-  const [difficultOpen, setDifficultOpen] = useState(false);
 
   useEffect(() => {
     const read = () => {
@@ -456,38 +381,14 @@ export default function LibraryPage() {
     chooseVault("all");
   }
 
-  const filterParts: string[] = [];
-  if (vaultOn && vaultKeySel !== "all") {
-    const pair = pairs.find((item) => pairKey(item) === vaultKeySel);
-    if (pair) filterParts.push(pairLabel(pair));
-  }
-  if (sourceFilter === "recording") filterParts.push(t(uiLang, "library.filterRecording"));
-  else if (sourceFilter === "in-progress") filterParts.push(t(uiLang, "library.filterInProgress"));
-  if (sortKey === "newest") filterParts.push(t(uiLang, "library.sortNewest"));
-  else if (sortKey === "oldest") filterParts.push(t(uiLang, "library.sortOldest"));
-  else if (sortKey === "title") filterParts.push(t(uiLang, "library.sortTitle"));
-  const filterSummary = filterParts.length > 0
-    ? `${t(uiLang, "library.filterButton")} · ${filterParts.join(" · ")}`
-    : t(uiLang, "library.filterButton");
-
-  const isInProgress = (lesson: Lesson) => lesson.currentIndex > 0 && !lesson.completed;
-  const inProgressLessons = visible.filter(isInProgress);
-  const restLessons = visible.filter((lesson) => !isInProgress(lesson));
-  const renderCard = (lesson: Lesson) => (
-    <LessonCard key={lesson.id} lesson={lesson} hasAudio={audioIds.has(lesson.id)} onFilterTag={filterTag} onAudioRemoved={audioRemoved} />
-  );
-
   return (
     <div className="library-page">
       <header className="lib-header">
-        <div className="lib-header-text">
+        <div>
           <h1 className="lib-title-page">{t(uiLang, "library.title")}</h1>
           <p className="lib-subtitle">{tx(uiLang, "library.subtitleCount", { count: visible.length })}</p>
         </div>
-        <div className="lib-header-actions">
-          {store.lessons.length > 0 && <Link className="lib-add" href="/import">{t(uiLang, "nav.addLesson")}</Link>}
-          <Link className="lib-gear" href="/settings" aria-label={t(uiLang, "settings.title")}>⚙</Link>
-        </div>
+        <Link className="lib-add" href="/import">{t(uiLang, "nav.addLesson")}</Link>
       </header>
 
       {store.lessons.length > 0 && (
@@ -502,99 +403,63 @@ export default function LibraryPage() {
               placeholder={t(uiLang, "library.searchPlaceholder")}
             />
           </div>
-          <button type="button" className="lib-filter-btn" aria-expanded={filterOpen} onClick={() => setFilterOpen((value) => !value)}>{filterSummary}<span className={`lib-chevron${filterOpen ? " open" : ""}`} aria-hidden="true">▾</span></button>
-          {filterOpen && (
-            <div className="lib-filter-panel">
-              {vaultOn && pairs.length > 0 && (
-                <div className="lib-pills" role="radiogroup" aria-label={t(uiLang, "library.allVaults")}>
-                  <button type="button" role="radio" aria-checked={vaultKeySel === "all"} className="lib-pill" onClick={() => chooseVault("all")}>{t(uiLang, "library.allVaults")}</button>
-                  {pairs.map((pair) => (
-                    <button key={pairKey(pair)} type="button" role="radio" aria-checked={vaultKeySel === pairKey(pair)} className="lib-pill" onClick={() => chooseVault(pairKey(pair))}>{pairLabel(pair)}</button>
-                  ))}
-                </div>
-              )}
-              <div className="lib-pills" role="radiogroup" aria-label={t(uiLang, "library.sourceFilterLabel")}>
-                <button type="button" role="radio" aria-label={t(uiLang, "library.filterAllAria")} aria-checked={sourceFilter === "all"} className="lib-pill" onClick={() => setSourceFilter("all")}>{t(uiLang, "library.filterAll")}</button>
-                <button type="button" role="radio" aria-checked={sourceFilter === "recording"} className="lib-pill" onClick={() => setSourceFilter("recording")}>{t(uiLang, "library.filterRecording")}</button>
-                <button type="button" role="radio" aria-checked={sourceFilter === "in-progress"} className="lib-pill" onClick={() => setSourceFilter("in-progress")}>{t(uiLang, "library.filterInProgress")}</button>
+          <div className="lib-filter-row">
+            {vaultOn && pairs.length > 0 && (
+              <div className="lib-pills" role="radiogroup" aria-label={t(uiLang, "library.allVaults")}>
+                <button type="button" role="radio" aria-checked={vaultKeySel === "all"} className="lib-pill" onClick={() => chooseVault("all")}>{t(uiLang, "library.allVaults")}</button>
+                {pairs.map((pair) => (
+                  <button key={pairKey(pair)} type="button" role="radio" aria-checked={vaultKeySel === pairKey(pair)} className="lib-pill" onClick={() => chooseVault(pairKey(pair))}>{pairLabel(pair)}</button>
+                ))}
               </div>
-              <select className="lib-sort" aria-label={t(uiLang, "library.sortLabel")} value={sortKey} onChange={(event) => setSortKey(event.target.value as typeof sortKey)}>
-                <option value="saved">{t(uiLang, "library.sortSaved")}</option>
-                <option value="newest">{t(uiLang, "library.sortNewest")}</option>
-                <option value="oldest">{t(uiLang, "library.sortOldest")}</option>
-                <option value="title">{t(uiLang, "library.sortTitle")}</option>
-              </select>
+            )}
+            <div className="lib-pills" role="radiogroup" aria-label={t(uiLang, "library.sourceFilterLabel")}>
+              <button type="button" role="radio" aria-label={t(uiLang, "library.filterAllAria")} aria-checked={sourceFilter === "all"} className="lib-pill" onClick={() => setSourceFilter("all")}>{t(uiLang, "library.filterAll")}</button>
+              <button type="button" role="radio" aria-checked={sourceFilter === "recording"} className="lib-pill" onClick={() => setSourceFilter("recording")}>{t(uiLang, "library.filterRecording")}</button>
+              <button type="button" role="radio" aria-checked={sourceFilter === "in-progress"} className="lib-pill" onClick={() => setSourceFilter("in-progress")}>{t(uiLang, "library.filterInProgress")}</button>
             </div>
-          )}
+            <select className="lib-sort" aria-label={t(uiLang, "library.sortLabel")} value={sortKey} onChange={(event) => setSortKey(event.target.value as typeof sortKey)}>
+              <option value="saved">{t(uiLang, "library.sortSaved")}</option>
+              <option value="newest">{t(uiLang, "library.sortNewest")}</option>
+              <option value="oldest">{t(uiLang, "library.sortOldest")}</option>
+              <option value="title">{t(uiLang, "library.sortTitle")}</option>
+            </select>
+          </div>
         </>
       )}
 
       <section className="lib-list">
         {store.lessons.length === 0
-          ? (
-            <div className="card lib-card lib-empty">
-              <BrandMark size={72} />
-              <p>{t(uiLang, "library.empty")}</p>
-              <Link className="lib-cta" href="/import">{t(uiLang, "nav.addLesson")}</Link>
-            </div>
-          )
+          ? <div className="card lib-card lib-empty"><BrandMark size={56} /><p>{t(uiLang, "library.empty")}</p></div>
           : visible.length === 0
             ? (
               <div className="card lib-card lib-empty">
                 <p>{t(uiLang, "library.noResults")}</p>
-                <p className="lib-empty-hint">{t(uiLang, "library.noResultsHint")}</p>
-                <button type="button" className="lib-cta" onClick={clearFilters}>{t(uiLang, "library.clearFilters")}</button>
+                <button type="button" className="lib-clear" onClick={clearFilters}>{t(uiLang, "library.clearFilters")}</button>
               </div>
             )
-            : searching
-              ? visible.map(renderCard)
-              : (
-                <>
-                  {inProgressLessons.length > 0 && (
-                    <>
-                      <h2 className="lib-section-title">{t(uiLang, "library.inProgressHeading")}</h2>
-                      {inProgressLessons.map(renderCard)}
-                    </>
-                  )}
-                  {difficult.length > 0 && (
-                    <article className="card lib-card lib-difficult-card">
-                      <h3 className="lib-difficult-title">{t(uiLang, "library.difficult")}</h3>
-                      <p className="lib-difficult-sub">{tx(uiLang, "library.difficultSubtitle", { count: difficult.length })}</p>
-                      <div className="lib-difficult-actions">
-                        <button type="button" className="lib-btn-secondary" aria-expanded={difficultOpen} onClick={() => setDifficultOpen((value) => !value)}>{t(uiLang, "library.viewDifficult")}</button>
-                        {playing?.kind === "difficult"
-                          ? <button type="button" className="lib-btn-primary" onClick={stopPlayback}>{t(uiLang, "library.stop")}</button>
-                          : <button type="button" className="lib-btn-primary" onClick={playDifficult}>{t(uiLang, "library.playDifficult")}</button>}
-                      </div>
-                      {difficultOpen && (
-                        <div className="lib-difficult-list">
-                          {difficult.map(({ lesson, pair }) => {
-                            const pairIndex = lesson.pairs.findIndex((value) => value.id === pair.id);
-                            return (
-                              <div className="hard-item" key={pair.id}>
-                                <button type="button" className="lib-hard-listen" onClick={() => playOne(lesson, pairIndex)}>{t(uiLang, "library.listenShort")}</button>
-                                <div className="lib-hard-text">
-                                  <p className="lib-hard-en">{pair.english}</p>
-                                  <p className="lib-hard-vi">{pair.vietnamese.trim() || t(uiLang, "library.noTranslation")}</p>
-                                  <p className="lib-hard-lesson">{lesson.title}</p>
-                                </div>
-                                <button type="button" className="lib-hard-ok" onClick={() => patchLesson(lesson.id, (item) => ({ ...item, pairs: item.pairs.map((value) => (value.id === pair.id ? withGrade(value, true, Date.now()) : value)) }))}>{t(uiLang, "library.pairOk")}</button>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </article>
-                  )}
-                  {restLessons.length > 0 && (
-                    <>
-                      <h2 className="lib-section-title">{t(uiLang, "library.allHeading")}</h2>
-                      {restLessons.map(renderCard)}
-                    </>
-                  )}
-                </>
-              )}
+            : visible.map((lesson) => <LessonCard key={lesson.id} lesson={lesson} hasAudio={audioIds.has(lesson.id)} onFilterTag={filterTag} onAudioRemoved={audioRemoved} />)}
       </section>
+
+      {difficult.length > 0 && (
+        <>
+          <div className="section-head">
+            <h2>{t(uiLang, "library.difficult")} <span className="muted">{difficult.length}</span></h2>
+            {playing?.kind === "difficult"
+              ? <button type="button" className="btn" onClick={stopPlayback}>{t(uiLang, "library.stop")}</button>
+              : <button type="button" className="btn" onClick={playDifficult}>{t(uiLang, "library.playDifficult")}</button>}
+          </div>
+          {difficult.map(({ lesson, pair }) => {
+            const pairIndex = lesson.pairs.findIndex((value) => value.id === pair.id);
+            return (
+              <div className="hard-item" key={pair.id}>
+                <button type="button" className="btn" aria-label={tx(uiLang, "library.practiceSentence", { text: pair.english })} onClick={() => playOne(lesson, pairIndex)}>▶</button>
+                <div style={{ flex: 1 }}><strong>{pair.english}</strong><p>{pair.vietnamese.trim() || t(uiLang, "library.noTranslation")}</p><small>{lesson.title}</small></div>
+                <button type="button" className="btn" onClick={() => patchLesson(lesson.id, (item) => ({ ...item, pairs: item.pairs.map((value) => (value.id === pair.id ? withGrade(value, true, Date.now()) : value)) }))}>{t(uiLang, "library.pairOk")}</button>
+              </div>
+            );
+          })}
+        </>
+      )}
     </div>
   );
 }
