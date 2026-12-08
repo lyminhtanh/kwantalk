@@ -174,8 +174,10 @@ function PlayerStage() {
                 <button key={value} type="button" role="radio" aria-checked={pauseScale === value} className="chip" onClick={() => setPauseScale(value)}>{t(uiLang, pauseLabels[presetIndex])}</button>
               ))}
             </div>
-            <button type="button" className="chip" aria-pressed={showPromptText} onClick={() => setShowPromptText(!showPromptText)}>{t(uiLang, "player.showText")}</button>
-            <button type="button" className="chip" aria-label={tx(uiLang, "player.rateLabel", { rate })} onClick={cycleRate}>{rate}×</button>
+            <div className="player-ctl-actions">
+              <button type="button" className="chip" aria-pressed={showPromptText} onClick={() => setShowPromptText(!showPromptText)}>{t(uiLang, "player.showText")}</button>
+              <button type="button" className="chip" aria-label={tx(uiLang, "player.rateLabel", { rate })} onClick={cycleRate}>{rate}×</button>
+            </div>
           </div>
         </>
       )}
@@ -243,7 +245,7 @@ export function AppChrome({ children }: { children: ReactNode }) {
 
   const tabs = [
     { href: "/", label: t(uiLang, "nav.learn"), icon: "⌂" },
-    ...(scheduleOn ? [{ href: "/schedule", label: t(uiLang, "nav.schedule"), icon: "◷" }] : []),
+    ...(scheduleOn ? [{ href: "/schedule", label: t(uiLang, "nav.schedule"), icon: (<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>) }] : []),
     { href: "/my-lessons", label: t(uiLang, "library.title"), icon: "☰" },
     { href: "/settings", label: t(uiLang, "settings.title"), icon: "⚙" },
   ];
