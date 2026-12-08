@@ -60,7 +60,7 @@ async function gotoTab(page: Page, name: string) {
     return;
   }
   if (name === "Cài đặt") {
-    // the gear is hidden on the settings page itself
+    // already on the settings page: its nav tab is the current page, nothing to click
     if (!page.url().includes("/settings")) await page.getByRole("link", { name: "Cài đặt" }).click();
     return;
   }
