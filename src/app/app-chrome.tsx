@@ -188,6 +188,8 @@ function MiniPlayer() {
   if (!lesson || sheetOpen) return null;
   const isPlaying = playing?.kind === "lesson" && playing.lessonId === lesson.id;
   const index = isPlaying ? playing.pairIndex : lesson.currentIndex;
+  const total = lesson.pairs.length;
+  const percent = total === 0 ? 0 : lesson.completed ? 100 : Math.min(100, ((index + 1) / total) * 100);
   return (
     <div className="mini" data-testid="mini-player">
       <button className="mini-open" aria-label={tx(uiLang, "player.openPlayerLabel", { title: lesson.title })} onClick={() => setSheetOpen(true)}>
@@ -197,12 +199,15 @@ function MiniPlayer() {
       {isPlaying
         ? <button className="icon-btn" aria-label={t(uiLang, "player.quickPause")} onClick={stopPlayback}>❚❚</button>
         : <button className="icon-btn" aria-label={t(uiLang, "player.quickPlay")} onClick={() => playLesson(lesson)}>▶</button>}
+      <span className="mini-progress" aria-hidden="true"><span style={{ width: `${percent}%` }} /></span>
     </div>
   );
 }
 
 export function AppChrome({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  // The Pages build adds a basePath and trailing slash, so match the Library route by suffix.
+  const onLibrary = (pathname ?? "").replace(/\/+$/, "").endsWith("/my-lessons");
   const { notice, removed, undoRemove, sheetOpen, activeId, store, uiLang } = useLessons();
   const online = useOnline();
 
@@ -231,22 +236,24 @@ export function AppChrome({ children }: { children: ReactNode }) {
   return (
     <>
       {!online && <div className="offline-bar" role="status">{t(uiLang, "player.offline")}</div>}
-      <main className={pathname === "/my-lessons" ? "shell shell-library" : "shell"}>
-        <div className="topbar">
-          {pathname !== "/import" && <Link className="btn" href="/import">{t(uiLang, "nav.addLesson")}</Link>}
-          {pathname !== "/settings" && (
-            <Link className="icon-btn" href="/settings" aria-label={t(uiLang, "settings.title")}>⚙</Link>
-          )}
-        </div>
+      <main className={onLibrary ? "shell shell-library" : "shell"}>
+        {!onLibrary && (
+          <div className="topbar">
+            {pathname !== "/import" && <Link className="btn" href="/import">{t(uiLang, "nav.addLesson")}</Link>}
+            {pathname !== "/settings" && (
+              <Link className="icon-btn" href="/settings" aria-label={t(uiLang, "settings.title")}>⚙</Link>
+            )}
+          </div>
+        )}
         {children}
       </main>
       <MiniPlayer />
       <div hidden={sheetOpen} className={activeId && !sheetOpen && store.lessons.some((lesson) => lesson.id === activeId) ? "guide-above-mini" : undefined}>
         <GuideChat />
       </div>
-      <nav className={pathname === "/my-lessons" ? "tabbar tabbar-lib" : "tabbar"} aria-label={t(uiLang, "nav.mainLabel")}>
+      <nav className={onLibrary ? "tabbar tabbar-lib" : "tabbar"} aria-label={t(uiLang, "nav.mainLabel")}>
         {tabs.map((tab) => (
-          <Link key={tab.href} href={tab.href} className="tab" aria-current={pathname === tab.href ? "page" : undefined}>
+          <Link key={tab.href} href={tab.href} className="tab" aria-current={(tab.href === "/my-lessons" ? onLibrary : pathname === tab.href) ? "page" : undefined}>
             <span className="tab-icon" aria-hidden="true">{tab.icon}</span>
             <span>{tab.label}</span>
           </Link>
