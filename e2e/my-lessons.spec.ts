@@ -1708,7 +1708,7 @@ test("AI review shows suggestions only for lines that need a fix, applied or kep
 
   // the second line's suggestion appears beside it and changes nothing yet
   await page.getByRole("button", { name: "Trau chuốt" }).nth(1).click();
-  expect(state.calls).toHaveLength(2);
+  await expect.poll(() => state.calls.length).toBe(2);
   expect(state.calls[1].lines).toEqual([{ id: 0, en: "I very hungry.", vi: "Tôi rất đói." }]);
   await expect(page.getByLabel("Câu tiếng Anh 2")).toHaveValue("I very hungry.");
 
