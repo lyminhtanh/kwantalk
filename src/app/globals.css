@@ -47,6 +47,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .cover.big { width: 72px; height: 72px; font-size: 30px; border-radius: 14px; }
 
 .icon-btn { width: 44px; height: 44px; border-radius: 50%; border: 0; background: none; font-size: 20px; display: grid; place-items: center; }
+.sync-cloud { min-width: 48px; min-height: 48px; color: var(--ink); text-decoration: none; }
+.sync-cloud-dirty { color: var(--danger); box-shadow: inset 0 -3px 0 var(--danger); }
+.sync-cloud:disabled { color: var(--muted); }
 .round-btn { width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--chip); }
 .play-fab { width: 72px; height: 72px; border-radius: 50%; border: 0; background: var(--ink); color: var(--bg); font-size: 28px; display: grid; place-items: center; }
 .btn { min-height: 40px; padding: 0 16px; border-radius: 20px; border: 1px solid var(--line); background: var(--chip); font-size: 14px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; text-align: center; }

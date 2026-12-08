@@ -26,7 +26,7 @@ export type DriveServices = {
   active: () => { enabled: boolean; email: string };
   signIn: () => Promise<string>;
   enable: (email: string) => Promise<void>;
-  syncNow: () => Promise<void>;
+  syncNow: () => Promise<boolean>;
 };
 
 export const INITIAL_DRIVE: DriveState = { v: 1, step: "idle", enabled: false, email: "", viaCloudflare: false, error: "" };
@@ -38,6 +38,11 @@ async function connect(state: DriveState, services: DriveServices): Promise<Driv
   try {
     const email = await services.signIn();
     await services.enable(email);
+    // PO-D1: exactly one first sync after the grant; the card only reaches done when it succeeds. A sync failure keeps the token and backend, and retry only syncs again.
+    const synced = await services.syncNow();
+    if (!synced) {
+      return { ...working, step: "failed", enabled: true, email, viaCloudflare: false, error: "Đã đăng nhập nhưng đồng bộ lần đầu chưa xong. Kiểm tra mạng rồi thử lại — không cần đăng nhập lại." };
+    }
     return { ...working, step: "done", enabled: true, email, viaCloudflare: false };
   } catch (error) {
     console.error("Drive sync flow failed", error);
@@ -64,16 +69,29 @@ export async function runDrive(state: DriveState, event: DriveEvent, services: D
       if (state.step !== "confirm" || !state.enabled) return state;
       const working: DriveState = { ...state, step: "working", error: "" };
       try {
-        await services.syncNow();
+        const synced = await services.syncNow();
+        if (!synced) return { ...working, step: "failed", error: "Đồng bộ chưa xong. Kiểm tra mạng rồi thử lại." };
         return { ...working, step: "done" };
       } catch (error) {
         console.error("Drive sync now failed", error);
         return { ...working, step: "failed", error: error instanceof Error ? error.message : "Đồng bộ chưa xong." };
       }
     }
-    case "RETRY":
+    case "RETRY": {
       if (state.step !== "failed") return state;
-      return { ...state, step: "confirm", error: "", ...services.active() };
+      const active = services.active();
+      // A grant that already succeeded (token and backend kept) retries with a sync only — no sign-in again.
+      if (!active.enabled) return { ...state, step: "confirm", error: "", ...active };
+      const working: DriveState = { ...state, step: "working", error: "", enabled: true, email: active.email || state.email, viaCloudflare: false };
+      try {
+        const synced = await services.syncNow();
+        if (!synced) return { ...working, step: "failed", error: "Đồng bộ chưa xong. Kiểm tra mạng rồi thử lại — không cần đăng nhập lại." };
+        return { ...working, step: "done" };
+      } catch (error) {
+        console.error("Drive retry sync failed", error);
+        return { ...working, step: "failed", error: error instanceof Error ? error.message : "Đồng bộ chưa xong." };
+      }
+    }
     case "CANCEL":
       return INITIAL_DRIVE;
   }

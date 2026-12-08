@@ -205,7 +205,7 @@ export function AppChrome({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   // The Pages build adds a basePath and trailing slash, so match the Library route by suffix.
   const onLibrary = (pathname ?? "").replace(/\/+$/, "").endsWith("/my-lessons");
-  const { notice, removed, undoRemove, sheetOpen, activeId, store, uiLang } = useLessons();
+  const { notice, removed, undoRemove, sheetOpen, activeId, store, uiLang, syncStatus, syncNow, syncBackend, syncDirty, eodPending } = useLessons();
   const online = useOnline();
 
   useEffect(() => {
@@ -224,6 +224,9 @@ export function AppChrome({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  const driveCloudState = syncStatus.state === "syncing" ? "syncing" : !online ? "offline" : syncStatus.state === "error" ? "error" : eodPending ? "pending" : syncDirty ? "dirty" : "clean";
+  const driveCloudLabel = driveCloudState === "syncing" ? t(uiLang, "sync.cloudSyncing") : driveCloudState === "offline" ? t(uiLang, "sync.cloudOffline") : driveCloudState === "error" ? t(uiLang, "sync.cloudError") : driveCloudState === "pending" ? t(uiLang, "sync.eodPending") : driveCloudState === "dirty" ? t(uiLang, "sync.cloudDirty") : t(uiLang, "sync.cloudClean");
+
   const tabs = [
     { href: "/", label: t(uiLang, "nav.learn"), icon: "⌂" },
     ...(scheduleOn ? [{ href: "/schedule", label: t(uiLang, "nav.schedule"), icon: "◷" }] : []),
@@ -236,6 +239,9 @@ export function AppChrome({ children }: { children: ReactNode }) {
       <main className={onLibrary ? "shell shell-library" : "shell"}>
         <div className="topbar">
           {pathname !== "/import" && <Link className="btn" href="/import">{t(uiLang, "nav.addLesson")}</Link>}
+          {syncBackend === "google-drive" && (driveCloudState === "error"
+            ? <Link className="icon-btn sync-cloud" href="/settings" aria-label={driveCloudLabel} data-testid="drive-cloud">☁</Link>
+            : <button type="button" className={`icon-btn sync-cloud${driveCloudState === "dirty" || driveCloudState === "pending" ? " sync-cloud-dirty" : ""}`} data-testid="drive-cloud" aria-label={driveCloudLabel} aria-busy={driveCloudState === "syncing"} disabled={driveCloudState === "syncing" || driveCloudState === "offline"} onClick={() => void syncNow("manual")}>☁</button>)}
           {pathname !== "/settings" && (
             <Link className="icon-btn" href="/settings" aria-label={t(uiLang, "settings.title")}>⚙</Link>
           )}

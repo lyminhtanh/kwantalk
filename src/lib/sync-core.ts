@@ -8,6 +8,99 @@ export type LessonRevision =
 export type ProgressField = { changedAt: string; deviceId: string; revisionId: string; value: unknown };
 export const TOMBSTONE_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 
+export type AppliedFingerprint = { content: string; progress: string };
+
+export function stableJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
+  if (value && typeof value === "object") {
+    return `{${Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([key, item]) => `${JSON.stringify(key)}:${stableJson(item)}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+export function lessonContent(lesson: Lesson): Lesson {
+  const pairs = lesson.pairs.map((pair) => {
+    const content = { ...pair, difficult: false };
+    delete content.stats;
+    delete content.review;
+    delete content.attempts;
+    delete content.grades;
+    return content;
+  });
+  const content = {
+    ...lesson,
+    currentIndex: 0,
+    completed: false,
+    pairs,
+  };
+  delete content.published;
+  return content;
+}
+
+export function progressValues(lesson: Lesson, deviceId: string): Record<string, unknown> {
+  const fields: Record<string, unknown> = {
+    "lesson:currentIndex": lesson.currentIndex,
+    "lesson:completed": lesson.completed,
+  };
+  for (const pair of lesson.pairs) {
+    fields[`pair:${pair.id}:difficult`] = pair.difficult;
+    fields[`pair:${pair.id}:stats`] = pair.stats ?? null;
+    fields[`pair:${pair.id}:review`] = pair.review ?? null;
+    const attempts = pair.attempts?.length
+      ? pair.attempts
+      : pair.stats?.attempts
+        ? [{
+          id: `legacy:${deviceId}`,
+          at: lesson.createdAt,
+          score: pair.stats.last,
+          count: pair.stats.attempts,
+          best: pair.stats.best,
+        }]
+        : [];
+    for (const attempt of attempts) fields[`pair:${pair.id}:attempt:${attempt.id}`] = attempt;
+    for (const grade of pair.grades ?? []) fields[`pair:${pair.id}:grade:${grade.id}`] = grade;
+  }
+  return fields;
+}
+
+export function fingerprint(lesson: Lesson, deviceId: string): AppliedFingerprint {
+  return { content: stableJson(lessonContent(lesson)), progress: stableJson(progressValues(lesson, deviceId)) };
+}
+
+export function previousFingerprint(value: string | AppliedFingerprint | undefined): AppliedFingerprint | undefined {
+  if (typeof value === "string" || !value || typeof value.content !== "string" || typeof value.progress !== "string") return undefined;
+  return value;
+}
+
+export type SyncMetaLike = {
+  initialized: boolean;
+  deviceId: string;
+  lastApplied: Record<string, string | AppliedFingerprint>;
+};
+
+export function storeIsDirty(store: LessonStore, meta: SyncMetaLike | undefined): boolean {
+  if (!meta?.initialized) return true;
+  for (const lesson of store.lessons) {
+    const applied = previousFingerprint(meta.lastApplied[lesson.id]);
+    const current = fingerprint(lesson, meta.deviceId);
+    if (!applied || applied.content !== current.content || applied.progress !== current.progress) return true;
+  }
+  return Object.keys(meta.lastApplied).some((lessonId) => !store.lessons.some((lesson) => lesson.id === lessonId));
+}
+
+export function localDayKey(timestamp: number): string {
+  const date = new Date(timestamp);
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+export function isEodDue(lastSyncSuccessAt: number | undefined, now: number): boolean {
+  if (lastSyncSuccessAt === undefined || !Number.isFinite(lastSyncSuccessAt)) return true;
+  if (now <= lastSyncSuccessAt) return false;
+  return localDayKey(now) > localDayKey(lastSyncSuccessAt);
+}
+
 export function compareRevisions(a: LessonRevision, b: LessonRevision): number {
   return a.changedAt.localeCompare(b.changedAt)
     || a.deviceId.localeCompare(b.deviceId)

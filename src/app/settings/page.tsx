@@ -405,7 +405,7 @@ function SyncSettings({ config, features, prefs, onPrefsChange }: { config: Clou
 }
 
 function DriveSyncSettings({ prefs, onPrefsChange }: { prefs: SyncPreferences; onPrefsChange: (next: SyncPreferences) => void }) {
-  const { syncNow, syncStatus, setNotice, uiLang } = useLessons();
+  const { syncNow, syncStatus, setNotice, uiLang, syncDirty, eodPending } = useLessons();
   const [busy, setBusy] = useState(false);
   const active = prefs.backend === "google-drive";
   const counts = syncStatus.summary ? ` · ${tx(uiLang, "sync.counts", { up: syncStatus.summary.uploaded, down: syncStatus.summary.downloaded })}` : "";
@@ -415,7 +415,7 @@ function DriveSyncSettings({ prefs, onPrefsChange }: { prefs: SyncPreferences; o
     try {
       const { email } = await signInWithGoogle();
       onPrefsChange({ ...prefs, backend: "google-drive", driveEmail: email || prefs.driveEmail });
-      void syncNow();
+      await syncNow("grant");
     } catch (error) {
       console.error("Could not sign in to Google again", error);
       setNotice(error instanceof Error ? error.message : t(uiLang, "sync.driveReloginFail"));
@@ -468,6 +468,7 @@ function DriveSyncSettings({ prefs, onPrefsChange }: { prefs: SyncPreferences; o
         <span role="status">{syncStatus.message || t(uiLang, "sync.waiting")}{counts}</span>
         <button className="btn" disabled={syncStatus.state === "syncing"} onClick={() => void syncNow()}>{t(uiLang, "sync.now")}</button>
       </div>
+      {(syncDirty || eodPending) && <p className="section-sub" role="status">{t(uiLang, eodPending ? "sync.eodPending" : "sync.dirty")}</p>}
       {syncStatus.state === "error" && (
         <div className="setting-row">
           <span />

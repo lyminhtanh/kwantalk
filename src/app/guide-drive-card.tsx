@@ -1,8 +1,11 @@
 "use client";
 
+import { t } from "@/lib/i18n";
 import type { DriveEvent, DriveState } from "@/lib/guide/flow/drive-flow";
+import { useLessons } from "./providers";
 
 export function DriveCard({ state, busy, onEvent }: { state: DriveState; busy: boolean; onEvent: (event: DriveEvent) => void }) {
+  const { uiLang } = useLessons();
   if (state.step === "idle") return null;
 
   return (
@@ -38,7 +41,7 @@ export function DriveCard({ state, busy, onEvent }: { state: DriveState; busy: b
           </div>
         </>
       )}
-      {state.step === "working" && <p role="status">Đang đăng nhập và chuẩn bị thư mục Kwankii…</p>}
+      {state.step === "working" && <p role="status">Đang đăng nhập, chuẩn bị thư mục Kwankii và đồng bộ lần đầu…</p>}
       {state.step === "done" && state.viaCloudflare && (
         <>
           <p>Vào Cài đặt, bật Đồng bộ bài học và tiến độ trong mục Cloudflare của bạn. Worker phải có sẵn tính năng đồng bộ.</p>
@@ -49,7 +52,7 @@ export function DriveCard({ state, busy, onEvent }: { state: DriveState; busy: b
       )}
       {state.step === "done" && !state.viaCloudflare && (
         <>
-          <p>Đã bật đồng bộ Drive. App sẽ đồng bộ ngay trong nền. Mở Cài đặt để thấy tài khoản Google, hoặc mở thư mục Kwankii trong Drive để kiểm tra tệp.</p>
+          <p>{t(uiLang, "sync.firstSyncOk")}</p>
           <div className="card-actions">
             <button type="button" className="btn primary" onClick={() => onEvent({ type: "CANCEL" })}>Xong</button>
           </div>

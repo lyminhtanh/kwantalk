@@ -12,7 +12,7 @@ function fakeServices(overrides = {}) {
     active: () => ({ enabled: false, email: "" }),
     signIn: async () => { calls.push("signIn"); return "me@gmail.com"; },
     enable: async (email) => { calls.push(`enable:${email}`); },
-    syncNow: async () => { calls.push("syncNow"); },
+    syncNow: async () => { calls.push("syncNow"); return true; },
     ...overrides,
   };
 }
@@ -38,14 +38,42 @@ test("choosing Cloudflare finishes with guidance and never signs in", async () =
   assert.deepEqual(services.calls, []);
 });
 
-test("connect signs in once and enables Drive with the account email", async () => {
+test("connect signs in once, enables Drive, then syncs once before done (PO-D1)", async () => {
   const services = fakeServices();
   let state = await runDrive(INITIAL_DRIVE, { type: "START_DRIVE" }, services);
   state = await runDrive(state, { type: "CONNECT" }, services);
   assert.equal(state.step, "done");
   assert.equal(state.enabled, true);
   assert.equal(state.email, "me@gmail.com");
+  assert.deepEqual(services.calls, ["signIn", "enable:me@gmail.com", "syncNow"]);
+});
+
+test("a failed sync right after the grant stays enabled and retry syncs without signing in again (PO-D1)", async () => {
+  let syncs = 0;
+  let activeNow = false;
+  const services = fakeServices({
+    syncNow: async () => { syncs += 1; return syncs > 1; },
+    enable: async (email) => { activeNow = true; services.calls.push(`enable:${email}`); },
+    active: () => ({ enabled: activeNow, email: activeNow ? "me@gmail.com" : "" }),
+  });
+  let state = await runDrive(INITIAL_DRIVE, { type: "START_DRIVE" }, services);
+  state = await runDrive(state, { type: "CONNECT" }, services);
+  assert.equal(state.step, "failed");
+  assert.equal(state.enabled, true);
+  assert.equal(state.email, "me@gmail.com");
+  state = await runDrive(state, { type: "RETRY" }, services);
+  assert.equal(state.step, "done");
   assert.deepEqual(services.calls, ["signIn", "enable:me@gmail.com"]);
+  assert.equal(syncs, 2);
+});
+
+test("a cancelled sign-in never enables Drive or syncs (PO-D1)", async () => {
+  const services = fakeServices({ signIn: async () => { throw new Error("Cần đăng nhập lại Google để đồng bộ Drive."); } });
+  let state = await runDrive(INITIAL_DRIVE, { type: "START_DRIVE" }, services);
+  state = await runDrive(state, { type: "CONNECT" }, services);
+  assert.equal(state.step, "failed");
+  assert.equal(state.enabled, false);
+  assert.deepEqual(services.calls, []);
 });
 
 test("missing configuration or an unsupported origin fails before sign-in", async () => {
