@@ -1,12 +1,13 @@
 import type { NextConfig } from "next";
 
 const isPagesStatic = process.env.PAGES_STATIC === "1";
+const pagesBasePath = process.env.PAGES_BASE_PATH ?? "/kwantalk";
 
 const nextConfig: NextConfig = {
   ...(isPagesStatic
     ? {
         output: "export" as const,
-        basePath: "/home-lab",
+        basePath: pagesBasePath,
         trailingSlash: true,
         images: { unoptimized: true },
       }
