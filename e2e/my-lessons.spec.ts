@@ -54,6 +54,16 @@ async function stubBrowser(page: Page, opts: { translator?: boolean; translatorA
 
 const spoken = (page: Page) => page.evaluate(() => (window as unknown as { __spoken: string[] }).__spoken);
 
+/** The Cloudflare card only shows once a valid Worker is saved (ADR 0037); seed one so Settings tests can reach it. */
+async function seedWorker(page: Page, url = "https://voice.test") {
+  await page.addInitScript((workerUrl) => {
+    // only when absent: an init script reruns on reload and must not undo the toggle the test just set
+    if (!localStorage.getItem("kwankii.cloudvoice.v1")) {
+      localStorage.setItem("kwankii.cloudvoice.v1", JSON.stringify({ enabled: false, url: workerUrl, key: "secret-key", storeClips: true }));
+    }
+  }, url);
+}
+
 async function gotoTab(page: Page, name: string) {
   if (name === "Nhập") {
     await page.getByRole("link", { name: /Thêm bài/ }).click();
@@ -86,8 +96,21 @@ async function gradeOk(page: Page, count: number) {
 
 async function openAdvanced(page: Page) {
   // Settings tiers replaced the old disclosures; only the Cloudflare card still collapses.
+  // With no valid Worker saved the card is hidden entirely (ADR 0037), and there is nothing to open.
+  const hasWorker = await page.evaluate(() => {
+    try {
+      const config = JSON.parse(localStorage.getItem("kwankii.cloudvoice.v1") ?? "null") as { url?: unknown; key?: unknown } | null;
+      if (!config || typeof config.url !== "string" || typeof config.key !== "string" || !config.key) return false;
+      const url = new URL(config.url.trim());
+      return url.protocol === "https:" || ((url.hostname === "localhost" || url.hostname === "127.0.0.1") && url.protocol === "http:");
+    } catch {
+      return false;
+    }
+  }).catch(() => false);
+  if (!hasWorker) return;
   const toggle = page.getByTestId("cf-toggle");
   await toggle.waitFor({ state: "visible", timeout: 5000 }).catch(() => undefined);
+  if ((await toggle.count()) === 0) return;
   if ((await toggle.getAttribute("aria-expanded").catch(() => null)) === "false") {
     await toggle.click();
     return;
@@ -404,6 +427,7 @@ test("cloud voice speaks English through the worker, caches audio, and falls bac
     return route.fulfill({ status: 200, headers: { ...cors, "content-type": "audio/mpeg" }, body: "MP3" });
   });
 
+  await seedWorker(page);
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
   await openAdvanced(page);
@@ -503,6 +527,7 @@ test("guide chat answers from bundled pages, links to the feature, and admits un
 
 test("settings opens the guide with the cloud voice answer", async ({ page }) => {
   await stubBrowser(page);
+  await seedWorker(page);
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
   await openAdvanced(page);
@@ -881,6 +906,7 @@ test("voice store: saves spoken sentences, prefetches a lesson, stops at the quo
     return route.fulfill({ status: 200, headers: { ...cors, "content-type": "audio/mpeg" }, body: "MP3-BYTES" });
   });
 
+  await seedWorker(page);
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
   await openAdvanced(page);
@@ -1176,6 +1202,7 @@ test("a phone without a Worker plays stored voice from a zip, even offline, with
   await stubAudioLog(page);
   const desktopCalls: string[] = [];
   await fakeWorker(page, desktopCalls);
+  await seedWorker(page);
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
   await openAdvanced(page);
@@ -1222,7 +1249,8 @@ test("a phone without a Worker plays stored voice from a zip, even offline, with
   await mobile.goto("/settings");
   await mobile.waitForLoadState("networkidle");
   await expect(mobile.getByLabel("Giọng tiếng Anh")).toHaveValue("cloud:luna", { timeout: 10_000 });
-  await expect(mobile.getByLabel("Bật giọng đám mây")).not.toBeChecked();
+  // no Worker is saved on the phone, so the Cloudflare card (and its voice toggle) is hidden there
+  await expect(mobile.getByTestId("cf-toggle")).toHaveCount(0);
   await setPauseScale(mobile, "0.1");
 
   await phone.setOffline(true);
@@ -1247,13 +1275,11 @@ test("a phone without a Worker plays stored voice from a zip, even offline, with
 
 test("the Worker moves to a phone through a QR link, after asking, and the secret leaves the address bar", async ({ page, browser }) => {
   await stubBrowser(page);
+  // the QR row only appears once a valid Worker is saved, so seed one instead of typing it in
+  await seedWorker(page);
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
   await openAdvanced(page);
-  await page.getByRole("button", { name: "Chuyển sang điện thoại bằng mã QR" }).click();
-  await expect(page.getByText(/Nhập địa chỉ Worker và app key trước/)).toBeVisible();
-  await page.getByLabel("Địa chỉ Worker").fill("https://voice.test");
-  await page.getByLabel("App key").fill("secret-key");
   await page.getByRole("button", { name: "Chuyển sang điện thoại bằng mã QR" }).click();
   await expect(page.getByTestId("cloud-qr").locator("svg")).toBeVisible();
   await page.getByRole("button", { name: "Ẩn mã QR" }).click();
@@ -1267,7 +1293,8 @@ test("the Worker moves to a phone through a QR link, after asking, and the secre
   mobile.once("dialog", (dialog) => dialog.dismiss());
   await mobile.goto(`/settings#cloud=${fragment}`);
   await expect.poll(() => mobile.evaluate(() => window.location.hash)).toBe("");
-  await expect(mobile.getByLabel("Địa chỉ Worker")).toHaveValue("");
+  // refused: nothing was saved, so the Cloudflare card stays hidden
+  await expect(mobile.getByTestId("cf-toggle")).toHaveCount(0);
 
   mobile.once("dialog", (dialog) => dialog.accept());
   await mobile.goto("/");
@@ -1444,7 +1471,6 @@ test("feed: add a source from a link, import lessons by choice, never twice, and
   await page.goto("/");
   page.once("dialog", (dialog) => dialog.accept());
   await page.goto(`/settings#feed=${fragment}`);
-  await openAdvanced(page);
   await expect(page.getByTestId("feed-setting")).toContainText("feed.test");
   expect(await page.evaluate(() => window.location.href)).not.toContain("feed-token");
 
@@ -1653,6 +1679,7 @@ async function fakeReviewWorker(page: Page, state: ReviewState) {
 }
 
 async function turnOnCloud(page: Page) {
+  await seedWorker(page);
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
   await openAdvanced(page);

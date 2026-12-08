@@ -5,7 +5,7 @@ import { ChangeEvent, useEffect, useRef, useState } from "react";
 import { renderSVG } from "uqr";
 import { FeedSource, readFeedLink, readSources, sourceIdFor, writeSources } from "@/lib/feeds";
 import { makeCloudLink, readCloudLink } from "@/lib/cloud-link";
-import { CloudConfig, ENGINES, fetchCloudHealth, normalizeWorkerUrl, readCloudConfig, readCloudHealth, VoiceInfo, writeCloudConfig, writeCloudHealth } from "@/lib/speech";
+import { CLOUD_CONFIG_EVENT, CloudConfig, ENGINES, fetchCloudHealth, normalizeWorkerUrl, readCloudConfig, readCloudHealth, VoiceInfo, writeCloudConfig, writeCloudHealth } from "@/lib/speech";
 import { Availability, TRANSCRIBERS } from "@/lib/transcribe";
 import { clearVoice, voiceStats } from "@/lib/voice-cache";
 import { GUIDE_EVENT } from "../guide-chat";
@@ -15,7 +15,7 @@ import { t, tx, type TKey } from "@/lib/i18n";
 import { useLessons } from "./../providers";
 import { buildBackup, importBackup as readBackup } from "@/lib/backup";
 import { mergeImport } from "@/lib/lessons";
-import { deleteActiveSyncData, deleteRemoteSyncData, readFirstSyncSnapshot, readSyncPreferences, SyncPreferences, writeSyncPreferences } from "@/lib/sync";
+import { deleteActiveSyncData, deleteRemoteSyncData, readFirstSyncSnapshot, readSyncPreferences, SYNC_PREFS_EVENT, SyncPreferences, writeSyncPreferences } from "@/lib/sync";
 import { disconnectGoogle, signInWithGoogle } from "@/lib/drive/auth";
 
 const OPTIONS: { value: ThemePref; labelKey: TKey }[] = [
@@ -170,6 +170,9 @@ function FeedSettings() {
     }
     // eslint-disable-next-line react-hooks/set-state-in-effect -- feed sources live in the browser and are read once on the client
     setSources(current);
+    const onStorage = () => setSources(readSources());
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
   }, [setNotice, uiLang]);
 
   if (!sources.length) return null;
@@ -247,18 +250,17 @@ function ClearVoiceCacheDanger() {
   );
 }
 
-function CloudflareSettings({ onChange }: { onChange: (config: CloudConfig, features: string[] | null) => void }) {
+function CloudflareSettings({ config, features, onChange }: { config: CloudConfig; features: string[] | null; onChange: (config: CloudConfig, features: string[] | null) => void }) {
   const { uiLang } = useLessons();
-  const [config, setConfig] = useState<CloudConfig>({ enabled: false, url: "", key: "", storeClips: true });
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
-  const [features, setFeatures] = useState<string[] | null>(null);
   const [expanded, setExpanded] = useState(true);
 
   useEffect(() => {
     let alive = true;
     let saved = readCloudConfig();
     // A link from another device's QR code carries the Worker in the fragment. Ask, save, then erase it.
+    // This effect runs even while the card below renders nothing, so a first link still lands.
     const link = readCloudLink(window.location.hash);
     if (window.location.hash.startsWith("#cloud=")) {
       window.history.replaceState(null, "", window.location.pathname);
@@ -267,17 +269,12 @@ function CloudflareSettings({ onChange }: { onChange: (config: CloudConfig, feat
         writeCloudConfig(saved);
       }
     }
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- read saved settings once on the client
-    setConfig(saved);
     const known = readCloudHealth();
     onChange(saved, known ? known.features : null);
-    if (known) {
-      setFeatures(known.features);
-    } else if (normalizeWorkerUrl(saved.url) && saved.key) {
+    if (!known && normalizeWorkerUrl(saved.url) && saved.key) {
       void fetchCloudHealth(saved).then((result) => {
         if (!alive || typeof result === "string") return;
         writeCloudHealth(saved.url, result.features);
-        setFeatures(result.features);
         onChange(saved, result.features);
       });
     }
@@ -298,8 +295,6 @@ function CloudflareSettings({ onChange }: { onChange: (config: CloudConfig, feat
 
   function update(next: CloudConfig) {
     const urlChanged = normalizeWorkerUrl(next.url) !== normalizeWorkerUrl(config.url);
-    if (urlChanged) setFeatures(null);
-    setConfig(next);
     writeCloudConfig(next);
     onChange(next, urlChanged ? null : features);
   }
@@ -312,7 +307,6 @@ function CloudflareSettings({ onChange }: { onChange: (config: CloudConfig, feat
       setStatus(result);
     } else {
       writeCloudHealth(config.url, result.features);
-      setFeatures(result.features);
       onChange(config, result.features);
       setStatus(t(uiLang, "cf.connected"));
     }
@@ -323,8 +317,12 @@ function CloudflareSettings({ onChange }: { onChange: (config: CloudConfig, feat
   const voiceMissing = features !== null && !features.includes("tts");
   const host = normalizeWorkerUrl(config.url);
 
+  if (!canConnect) return null;
+
   return (
     <>
+      <div className="section-head"><h2>{t(uiLang, "settings.tierAdvanced")}</h2></div>
+      <div className="settings-card">
       <div className="setting-row">
         <div className="label-group">
           <span className="row-title">{t(uiLang, "cf.heading")}</span>
@@ -373,6 +371,7 @@ function CloudflareSettings({ onChange }: { onChange: (config: CloudConfig, feat
           <VoiceStoreStatus />
         </div>
       )}
+      </div>
     </>
   );
 }
@@ -382,6 +381,8 @@ function SyncSettings({ config, features, prefs, onPrefsChange }: { config: Clou
   const canSync = Boolean(normalizeWorkerUrl(config.url) && config.key);
   const syncMissing = features !== null && !features.includes("sync");
   const counts = syncStatus.summary ? ` · ${tx(uiLang, "sync.counts", { up: syncStatus.summary.uploaded, down: syncStatus.summary.downloaded })}` : "";
+
+  if (prefs.backend !== "cloudflare" && (!canSync || prefs.backend === "google-drive")) return null;
 
   return (
     <>
@@ -437,20 +438,7 @@ function DriveSyncSettings({ prefs, onPrefsChange }: { prefs: SyncPreferences; o
     }
   }
 
-  if (!active) {
-    return (
-      <>
-        <div className="setting-row">
-          <span className="row-title">{t(uiLang, "sync.driveHeading")}</span>
-        </div>
-        <p className="section-sub">{t(uiLang, "sync.driveNotConnected")}</p>
-        <div className="setting-row">
-          <span />
-          <button type="button" className="btn primary" onClick={() => window.dispatchEvent(new CustomEvent(GUIDE_EVENT, { detail: { query: "đồng bộ google drive" } }))}>{t(uiLang, "sync.driveEnable")}</button>
-        </div>
-      </>
-    );
-  }
+  if (!active) return null;
 
   return (
     <>
@@ -498,6 +486,8 @@ function QrSettings({ config }: { config: CloudConfig }) {
     if (!url || !config.key) return setNotice(t(uiLang, "cf.enterFirst"));
     setQr(renderSVG(makeCloudLink(window.location.origin, url, config.key), { pixelSize: 6, whiteColor: "#ffffff", blackColor: "#000000" }));
   }
+
+  if (!normalizeWorkerUrl(config.url) || !config.key) return null;
 
   return (
     <>
@@ -575,6 +565,8 @@ function DeleteRemoteSyncDanger({ config, onDeleted }: { config: CloudConfig; on
       setBusy(false);
     }
   }
+
+  if (!canSync) return null;
 
   return (
     <div className="setting-row">
@@ -705,6 +697,26 @@ export default function SettingsPage() {
   }, []);
 
   useEffect(() => {
+    const readSync = () => setSyncPrefs(readSyncPreferences());
+    const readCloud = () => {
+      setCloudConfig(readCloudConfig());
+      setCloudFeatures(readCloudHealth()?.features ?? null);
+    };
+    const onStorage = () => {
+      readSync();
+      readCloud();
+    };
+    window.addEventListener(SYNC_PREFS_EVENT, readSync);
+    window.addEventListener(CLOUD_CONFIG_EVENT, readCloud);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(SYNC_PREFS_EVENT, readSync);
+      window.removeEventListener(CLOUD_CONFIG_EVENT, readCloud);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, []);
+
+  useEffect(() => {
     if (pref !== "system") return;
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const onChange = () => applyTheme("system");
@@ -801,10 +813,7 @@ export default function SettingsPage() {
         <BackupSettings />
       </div>
 
-      <div className="section-head"><h2>{t(uiLang, "settings.tierAdvanced")}</h2></div>
-      <div className="settings-card">
-        <CloudflareSettings onChange={(config, features) => { setCloudConfig(config); setCloudFeatures(features); }} />
-      </div>
+      <CloudflareSettings config={cloudConfig} features={cloudFeatures} onChange={(config, features) => { setCloudConfig(config); setCloudFeatures(features); }} />
 
       <div className="section-head danger-head"><h2>{t(uiLang, "settings.dangerTitle")}</h2></div>
       <div className="settings-card danger-card">
