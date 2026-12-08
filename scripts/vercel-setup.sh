@@ -201,7 +201,7 @@ finish() {
 run_wizard() {
 
 TOTAL_STAGES=3
-export GH_REPO="${GH_REPO:-lyminhtanh/home-lab}"
+export GH_REPO="${GH_REPO:-lyminhtanh/kwantalk}"
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 banner "Deploy pimsleur-webapp to Vercel from GitHub Actions"
