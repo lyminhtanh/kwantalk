@@ -35,6 +35,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 }
 .tab { display: grid; justify-items: center; gap: 2px; min-width: 76px; padding: 6px 10px; border-radius: 18px; text-decoration: none; color: var(--muted); font-size: 12px; }
 .tab-icon { font-size: 20px; line-height: 1; }
+.tab-icon svg { display: block; }
 .tab[aria-current="page"] { background: var(--chip); color: var(--ink); font-weight: 600; }
 
 .mini { position: fixed; left: 12px; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 25; max-width: 696px; margin: 0 auto; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 18px; background: var(--surface); box-shadow: var(--shadow); border: 1px solid var(--line); }
@@ -346,8 +347,10 @@ details.more-ways > summary, details.tips > summary { cursor: pointer; padding: 
 .chip:disabled, .chip[aria-disabled="true"] { opacity: 0.4; }
 .self-grade-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; margin-top: auto; }
 .self-grade-row .btn { width: 100%; min-height: 52px; }
-.player-ctl { display: flex; align-items: center; gap: 10px; padding-top: 12px; margin-top: 12px; border-top: 1px solid var(--line); }
-.player-ctl .chips { flex: 1; align-items: center; }
+.player-ctl { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; margin-top: 12px; border-top: 1px solid var(--line); }
+.player-ctl .chips { flex: 1; align-items: center; flex-wrap: nowrap; }
+.player-ctl .chip { white-space: nowrap; }
+.player-ctl-actions { display: flex; justify-content: flex-end; gap: 10px; }
 @media (prefers-reduced-motion: reduce) { .wave i { animation: none; height: 34px; } .countdown-ring .prg { animation: none; stroke-dashoffset: 0; } }
 
 /* ---------- settings tiers ---------- */
