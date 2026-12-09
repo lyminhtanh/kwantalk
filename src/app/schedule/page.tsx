@@ -1,10 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { dayOffset, dueGroup, dueQueue, gradeHistory, readSchedulePrefs, SCHEDULE_PREFS_EVENT, scheduleItems, type ScheduleItem } from "@/lib/review-schedule";
+import { dayOffset, dueGroup, dueQueue, gradeHistory, readSchedulePrefs, writeSchedulePrefs, SCHEDULE_PREFS_EVENT, scheduleItems, type ScheduleItem } from "@/lib/review-schedule";
 import { REVIEW_INTERVALS_MS } from "@/lib/review";
 import { t, tx, type TKey } from "@/lib/i18n";
-import { GUIDE_EVENT } from "../guide-chat";
 import { useLessons } from "../providers";
 
 const HOUR_MS = 3_600_000;
@@ -55,19 +54,10 @@ export default function SchedulePage() {
 
   if (!now) return <p className="muted">{t(uiLang, "schedule.sub")}</p>;
 
-  if (!enabled) {
-    return (
-      <>
-        <h1 className="page-title">{t(uiLang, "schedule.title")}</h1>
-        <p className="section-sub">{t(uiLang, "schedule.enableFirst")}</p>
-        <button type="button" className="btn primary" onClick={() => window.dispatchEvent(new CustomEvent(GUIDE_EVENT, { detail: { query: "lịch ôn" } }))}>{t(uiLang, "schedule.openAssistant")}</button>
-      </>
-    );
-  }
-
   const nowMs = now.getTime();
   const queue = dueQueue(items, nowMs);
   const todayCount = items.filter((item) => dueGroup(item.dueMs, nowMs) === 1).length;
+  const dueTodayCount = items.filter((item) => item.dueMs <= new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime() - 1).length;
   const masteredCount = items.filter((item) => item.level === REVIEW_INTERVALS_MS.length - 1).length;
   const nextItem = items.filter((item) => !item.unscheduled).sort((a, b) => a.dueMs - b.dueMs)[0];
 
@@ -152,7 +142,13 @@ export default function SchedulePage() {
   return (
     <>
       <h1 className="page-title">{t(uiLang, "schedule.title")}</h1>
+      <p className="section-sub" data-testid="schedule-due-today" role="status">{tx(uiLang, "schedule.dueTodayCount", { count: dueTodayCount })}</p>
       <p className="section-sub">{t(uiLang, "schedule.sub")}</p>
+      <div className="setting-row" style={{ minHeight: "var(--kt-touch-min)" }}>
+        <label htmlFor="schedule-reminders">{t(uiLang, "schedule.reminders")}</label>
+        <input id="schedule-reminders" className="switch-input" type="checkbox" role="switch" aria-checked={enabled} checked={enabled} onChange={(event) => writeSchedulePrefs({ enabled: event.target.checked })} />
+      </div>
+      <p className="section-sub">{t(uiLang, "schedule.remindersSub")}</p>
       <div className="chips segmented" role="tablist" aria-label={t(uiLang, "schedule.title")} style={{ marginTop: 12 }}>
         <button type="button" role="tab" aria-selected={tab === "up"} className="chip" onClick={() => { setTab("up"); setOpenKey(null); }}>{t(uiLang, "schedule.tabUpcoming")}</button>
         <button type="button" role="tab" aria-selected={tab === "hi"} className="chip" onClick={() => { setTab("hi"); setOpenKey(null); }}>{t(uiLang, "schedule.tabHistory")}</button>

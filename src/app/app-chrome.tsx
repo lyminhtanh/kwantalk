@@ -6,7 +6,6 @@ import { ReactNode, useEffect, useRef, useState } from "react";
 import { useOnline } from "@/lib/online";
 import { langLabel, lessonLangPair, neighbourPauseScale, PAUSE_PRESETS } from "@/lib/lessons";
 import { t, tx, type TKey } from "@/lib/i18n";
-import { readSchedulePrefs, SCHEDULE_PREFS_EVENT } from "@/lib/review-schedule";
 import { GuideChat } from "./guide-chat";
 import { SegmentedRadio } from "./segmented-radio";
 import { useDialogFocus } from "./use-dialog-focus";
@@ -15,18 +14,34 @@ import { GRADE_WINDOW_MS, RATES, useLessons } from "./providers";
 const LEVEL_LABEL: Record<string, TKey> = { correct: "level.correct", close: "level.close", wrong: "level.wrong", silent: "level.silent" };
 
 function SpeakingFeedback({ lessonId, index }: { lessonId: string; index: number }) {
-  const { store, attempt, summary, speaking, uiLang } = useLessons();
+  const { store, attempt, summary, speaking, micFailure, retryMic, uiLang } = useLessons();
+  const [retrying, setRetrying] = useState(false);
   const lesson = store.lessons.find((item) => item.id === lessonId);
   const pair = lesson?.pairs[index];
   if (!lesson || !pair) return null;
   const shown = attempt && attempt.lessonId === lessonId && attempt.pairIndex === index ? attempt.result : null;
-  if (speaking === "off" && !summary && !pair.stats && !shown) return null;
+  const micFailed = micFailure && micFailure.lessonId === lessonId && micFailure.pairIndex === index ? micFailure : null;
+  if (speaking === "off" && !summary && !pair.stats && !shown && !micFailed) return null;
   return (
     <div className="speaking" data-testid="speaking-feedback">
       {lesson.completed && summary && <p className="speaking-summary" data-testid="speaking-summary">{tx(uiLang, "player.speakingSummary", { correct: summary.correct, total: summary.total })}</p>}
+      {micFailed && (
+        <div data-testid="mic-failure-feedback">
+          <p className="speaking-level mic-error" role="status">{t(uiLang, "player.micError")}</p>
+          <p className="hint">{t(uiLang, "player.micErrorHint")}</p>
+          <button
+            type="button"
+            className="btn mic-retry"
+            data-testid="mic-retry"
+            disabled={retrying || speaking !== "off"}
+            onClick={() => { setRetrying(true); void retryMic().finally(() => setRetrying(false)); }}
+          >{t(uiLang, "player.retryMic")}</button>
+        </div>
+      )}
       {shown && (
         <>
           <p className={`speaking-level ${shown.level}`}>{t(uiLang, LEVEL_LABEL[shown.level])}</p>
+          {shown.level === "silent" && <p className="hint" data-testid="silent-hint">{t(uiLang, "player.silentHint")}</p>}
           {shown.level !== "silent" && <p>{tx(uiLang, "player.machineHeard", { heard: shown.heard })}</p>}
           <p className="speaking-words" aria-label={t(uiLang, "player.correctWordsAria")}>
             {shown.marks.map((mark, position) => <span key={position} className={mark.ok ? "ok" : "miss"}>{mark.word} </span>)}
@@ -34,6 +49,26 @@ function SpeakingFeedback({ lessonId, index }: { lessonId: string; index: number
         </>
       )}
       {pair.stats && <p className="hint">{tx(uiLang, "player.bestStats", { pct: Math.round(pair.stats.best * 100), attempts: pair.stats.attempts })}</p>}
+    </div>
+  );
+}
+
+function SpeakCountdown({ pauseMs, ringKey }: { pauseMs: number; ringKey: string }) {
+  const { uiLang } = useLessons();
+  const [startedAt] = useState(() => Date.now());
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 200);
+    return () => window.clearInterval(id);
+  }, []);
+  const seconds = Math.max(0, Math.ceil((pauseMs - (now - startedAt)) / 1000));
+  return (
+    <div className="countdown-wrap">
+      <svg key={ringKey} className="countdown-ring" viewBox="0 0 120 120" aria-hidden="true">
+        <circle className="trk" cx="60" cy="60" r="52" />
+        <circle className="prg" cx="60" cy="60" r="52" style={{ animationDuration: `${pauseMs}ms` }} />
+      </svg>
+      <p className="countdown-seconds" data-testid="speak-seconds-left" role="status">{tx(uiLang, "player.secondsLeft", { n: seconds })}</p>
     </div>
   );
 }
@@ -102,10 +137,7 @@ function PlayerStage() {
   } else if (isPlaying && playPhase === "speak") {
     body = (
       <>
-        <svg key={`${lesson.id}-${index}`} className="countdown-ring" viewBox="0 0 120 120" aria-hidden="true">
-          <circle className="trk" cx="60" cy="60" r="52" />
-          <circle className="prg" cx="60" cy="60" r="52" style={{ animationDuration: `${pauseMsCurrent}ms` }} />
-        </svg>
+        <SpeakCountdown key={`${lesson.id}-${index}-${pauseMsCurrent}`} ringKey={`${lesson.id}-${index}`} pauseMs={pauseMsCurrent} />
         {promptVisible && promptText && <p className="stage-prompt" data-testid="prompt-text">{promptText}</p>}
         <p className="muted">{t(uiLang, "player.speakingNow")}</p>
         <button type="button" className="btn" style={{ width: "auto", padding: "10px 24px" }} onClick={skipPause}>{t(uiLang, "player.done")}</button>
@@ -133,12 +165,12 @@ function PlayerStage() {
               <circle className="trk" cx="60" cy="60" r="52" />
               <circle className="prg" cx="60" cy="60" r="52" style={{ animationDuration: `${GRADE_WINDOW_MS}ms`, animationPlayState: gradeHeld ? "paused" : "running" }} />
             </svg>
+            <p className="hold-hint" data-testid="hold-hint">{t(uiLang, "player.holdHint")}</p>
             <button type="button" className="icon-btn" aria-label={t(uiLang, "player.replay")} onClick={replayCurrent}>↻</button>
             <div className="card-actions self-grade-row" data-testid="self-grade">
               <button type="button" className="btn" onClick={() => gradeCurrent(false)}>{t(uiLang, "player.notOk")}</button>
               <button type="button" className="btn primary" onClick={() => gradeCurrent(true)}>{t(uiLang, "player.ok")}</button>
             </div>
-            <p className="muted hold-hint">{t(uiLang, "player.holdHint")}</p>
           </>
         ) : (
           <button type="button" className="play-fab" aria-label={lesson.completed ? t(uiLang, "card.playAgain") : t(uiLang, "player.play")} onClick={() => playLesson(lesson)}>▶</button>
@@ -241,27 +273,15 @@ export function AppChrome({ children }: { children: ReactNode }) {
     if (online) navigator.serviceWorker?.controller?.postMessage("refresh-shell");
   }, [online]);
 
-  const [scheduleOn, setScheduleOn] = useState(false);
-  useEffect(() => {
-    const read = () => setScheduleOn(readSchedulePrefs().enabled);
-    read();
-    window.addEventListener(SCHEDULE_PREFS_EVENT, read);
-    window.addEventListener("storage", read);
-    return () => {
-      window.removeEventListener(SCHEDULE_PREFS_EVENT, read);
-      window.removeEventListener("storage", read);
-    };
-  }, []);
-
-  const driveCloudState = syncStatus.state === "syncing" ? "syncing" : !online ? "offline" : syncStatus.state === "error" ? "error" : eodPending ? "pending" : syncDirty ? "dirty" : "clean";
-  const driveCloudLabel = driveCloudState === "syncing" ? t(uiLang, "sync.cloudSyncing") : driveCloudState === "offline" ? t(uiLang, "sync.cloudOffline") : driveCloudState === "error" ? t(uiLang, "sync.cloudError") : driveCloudState === "pending" ? t(uiLang, "sync.eodPending") : driveCloudState === "dirty" ? t(uiLang, "sync.cloudDirty") : t(uiLang, "sync.cloudClean");
-
   const tabs = [
     { href: "/", label: t(uiLang, "nav.learn"), icon: "⌂" },
-    ...(scheduleOn ? [{ href: "/schedule", label: t(uiLang, "nav.schedule"), icon: (<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>) }] : []),
+    { href: "/schedule", label: t(uiLang, "nav.schedule"), icon: (<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>) },
     { href: "/my-lessons", label: t(uiLang, "library.title"), icon: "☰" },
     { href: "/settings", label: t(uiLang, "settings.title"), icon: "⚙" },
   ];
+
+  const driveCloudState = syncStatus.state === "syncing" ? "syncing" : !online ? "offline" : syncStatus.state === "error" ? "error" : eodPending ? "pending" : syncDirty ? "dirty" : "clean";
+  const driveCloudLabel = driveCloudState === "syncing" ? t(uiLang, "sync.cloudSyncing") : driveCloudState === "offline" ? t(uiLang, "sync.cloudOffline") : driveCloudState === "error" ? t(uiLang, "sync.cloudError") : driveCloudState === "pending" ? t(uiLang, "sync.eodPending") : driveCloudState === "dirty" ? t(uiLang, "sync.cloudDirty") : t(uiLang, "sync.cloudClean");
 
   return (
     <>

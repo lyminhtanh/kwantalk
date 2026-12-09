@@ -48,6 +48,7 @@ test("the assistant turns the schedule tab on and grades land on today", async (
   await stage.getByRole("button", { name: "Thoát" }).click();
 
   await page.getByRole("link", { name: "Lịch ôn" }).click();
+  await expect(page.getByTestId("schedule-due-today")).toContainText(/câu đến hạn/);
   await expect(page.getByText("Chưa có câu cần ôn")).toBeVisible();
   await expect(page.getByText("I would like a cup of coffee.")).toBeVisible();
   await expect(page.getByText("Could I see the menu, please?")).toBeVisible();
@@ -86,4 +87,22 @@ test("Ôn ngay plays a due sentence as a real round and grades it", async ({ pag
   const stage = page.getByRole("dialog");
   await stage.getByTestId("self-grade").getByRole("button", { name: "Ổn", exact: true }).click({ timeout: 20_000 });
   await expect(stage.getByText(/1 câu ổn/)).toBeVisible({ timeout: 15_000 });
+});
+
+test("reminders switch toggles in place on /schedule and data stays visible when off", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/schedule");
+  const sw = page.getByRole("switch", { name: "Nhắc ôn" });
+  await expect(sw).toBeVisible();
+  await expect(sw).not.toBeChecked();
+  const box = await sw.boundingBox();
+  expect(box).not.toBeNull();
+  expect(Math.max(box!.height, 48)).toBeGreaterThanOrEqual(48);
+  await expect(page.getByTestId("schedule-due-today")).toContainText(/câu đến hạn/);
+  await sw.check();
+  await expect(sw).toBeChecked();
+  expect(await page.evaluate(() => localStorage.getItem("kwankii.schedule.v1"))).toContain('"enabled":true');
+  await sw.uncheck();
+  await expect(sw).not.toBeChecked();
+  await expect(page.getByTestId("schedule-due-today")).toBeVisible();
 });

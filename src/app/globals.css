@@ -86,6 +86,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .bar { height: 4px; border-radius: 2px; background: var(--chip); overflow: hidden; margin-top: 10px; }
 .bar > span { display: block; height: 100%; background: var(--green); }
 .empty { text-align: center; color: var(--muted); padding: 32px 12px; }
+.home-first-cta { display: flex; width: 100%; margin-top: 14px; font-size: var(--kt-font-body); }
+.home-recent-details { display: inline-flex; align-items: center; min-height: var(--kt-touch-min); font-size: var(--kt-font-caption); }
 .title-input { width: 100%; border: 0; background: none; font-size: 17px; font-weight: 600; padding: 0; }
 
 .field-label { display: block; margin: 18px 0 8px; font-size: 13px; font-weight: 600; }
@@ -223,6 +225,9 @@ label.btn { display: inline-grid; align-items: center; cursor: pointer; }
 .speaking-level.correct { color: var(--primary-ink); }
 .speaking-level.close { color: var(--ink); }
 .speaking-level.wrong { color: var(--danger); }
+.speaking-level.silent { color: var(--muted); }
+.speaking-level.mic-error { color: var(--danger); }
+.mic-retry { min-height: var(--kt-touch-min); margin-top: 8px; }
 .speaking-words .ok { color: var(--primary-ink); }
 .speaking-words .miss { color: var(--danger); text-decoration: underline; }
 .speaking-summary { font-weight: 700; }
@@ -307,9 +312,11 @@ details.more-ways > summary, details.tips > summary { cursor: pointer; padding: 
 .wave i:nth-child(5) { animation-delay: .48s; }
 @keyframes wave { 50% { height: 64px; } }
 .countdown-ring { display: block; width: 190px; height: 190px; max-width: 60vw; border: 0; outline: 0; background: transparent; }
+.countdown-wrap { position: relative; display: grid; justify-items: center; }
+.countdown-seconds { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; margin: 0; font-size: var(--kt-font-countdown); font-weight: 700; line-height: 1.15; text-align: center; pointer-events: none; }
 .grade-ring { width: 64px; height: 64px; }
 .holdable { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: pan-y; }
-.hold-hint { font-size: var(--kt-font-caption); margin: 0; }
+.hold-hint { font-size: var(--kt-font-body); line-height: 1.4; margin: 0; max-width: 20rem; }
 .loop-cta { margin-top: 10px; }
 .countdown-ring .trk { fill: none; stroke: var(--line); stroke-width: 7; }
 .countdown-ring .prg { fill: none; stroke: var(--green); stroke-width: 7; stroke-linecap: round; stroke-dasharray: 327; stroke-dashoffset: 327; transform: rotate(-90deg); transform-box: fill-box; transform-origin: center; animation: ringfill linear forwards; }
