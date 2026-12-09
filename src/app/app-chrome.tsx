@@ -452,7 +452,7 @@ export function AppChrome({ children }: { children: ReactNode }) {
               <span className="tab-icon" aria-hidden="true">
                 {tab.icon}
                 {badgeCount > 0 && (
-                  <span className="tab-badge" data-testid="schedule-tab-badge" aria-hidden="true">{badgeCount > 99 ? "99+" : badgeCount}</span>
+                  <span className="tab-badge" data-testid="schedule-tab-badge" aria-hidden="true">{badgeCount > 99 ? "99+" : badgeCount} {t(uiLang, "nav.scheduleBadgeUnit")}</span>
                 )}
               </span>
               <span>{tab.label}</span>

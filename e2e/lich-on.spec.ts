@@ -126,7 +126,7 @@ test("tab Lịch ôn gắn badge số câu đến hạn thật, kể cả khi t�
   // Same count as the schedule hero line will show: overdue + due now = 2,
   // the later-today sentence is not due yet.
   const badge = page.getByTestId("schedule-tab-badge");
-  await expect(badge).toHaveText("2");
+  await expect(badge).toHaveText("2 câu");
   await expect(badge).toBeVisible();
   await expect(page.getByRole("link", { name: "Lịch ôn. 2 câu cần ôn hôm nay" })).toBeVisible();
   await expect(page.getByRole("link", { name: /^Lịch ôn/ })).toHaveCount(1);
@@ -139,7 +139,10 @@ test("tab Lịch ôn gắn badge số câu đến hạn thật, kể cả khi t�
   expect(navBox!.height).toBeLessThanOrEqual(90);
   await page.goto("/schedule");
   await expect(page.getByTestId("schedule-due-today")).toContainText("Hôm nay còn 2 câu. Bấm Ôn ngay.");
-  await expect(page.getByTestId("schedule-tab-badge")).toHaveText("2");
+  await expect(page.getByTestId("schedule-tab-badge")).toHaveText("2 câu");
+  await page.getByTestId("schedule-show-all").click();
+  await expect(page.getByTestId("schedule-dots-legend")).toBeVisible();
+  await expect(page.getByTestId("schedule-dots-legend")).toContainText("Chấm xanh trên thẻ câu là mức ôn đã đạt");
 });
 
 test("mặc định thu hẹp ở Hôm nay; Xem tất cả các ngày mở toàn bộ; chọn ngày khác xem ngày đó", async ({ page }) => {
