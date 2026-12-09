@@ -34,6 +34,8 @@ export type BrandPalette = {
   highlightInk: string;
   badgeBg: string;
   danger: string;
+  /** Hard sentence star; icon/status colour, at least 3:1 against the theme background. */
+  warning: string;
   shadow: string;
 };
 
@@ -54,6 +56,7 @@ export const BRAND_PALETTES: Record<"light" | "dark" | "contrast", BrandPalette>
     highlightInk: "#0B0B0B",
     badgeBg: "#ECECE9",
     danger: "#B0402F",
+    warning: "#8A5E0B",
     shadow: "0 8px 30px rgb(11 11 11 / 0.12)",
   },
   dark: {
@@ -72,6 +75,7 @@ export const BRAND_PALETTES: Record<"light" | "dark" | "contrast", BrandPalette>
     highlightInk: "#F4F5F4",
     badgeBg: "#222624",
     danger: "#EF7D6B",
+    warning: "#F2C14E",
     shadow: "0 8px 30px rgb(0 0 0 / 0.5)",
   },
   contrast: {
@@ -90,6 +94,7 @@ export const BRAND_PALETTES: Record<"light" | "dark" | "contrast", BrandPalette>
     highlightInk: "#000000",
     badgeBg: "#F3F4F6",
     danger: "#B00020",
+    warning: "#7A4D00",
     shadow: "0 8px 30px rgb(0 0 0 / 0.18)",
   },
 };
