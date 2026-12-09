@@ -1538,6 +1538,7 @@ test("practice without speaking mode: reveal, hear the model, and grade yourself
   await session.getByRole("button", { name: "Xem đáp án" }).click();
   await session.getByRole("button", { name: "Chưa ổn" }).click();
   await expect(session.getByTestId("practice-summary")).toHaveText("Đã ôn 2 câu · đúng 1");
+  await expect(session.getByTestId("practice-continue-cta")).toHaveText("Về trang Học");
   const pairs = await storedPairs(page);
   expect(pairs.map((pair) => pair.review?.step)).toEqual([1, 0]);
   expect(pairs.every((pair) => pair.stats === undefined)).toBe(true);
@@ -1593,8 +1594,27 @@ test("practice skip: progress bar advances without grading or recording an attem
   await session.getByRole("button", { name: "Ổn", exact: true }).click();
   await expect(session.getByTestId("practice-summary")).toHaveText("Đã ôn 1 câu · đúng 1", { timeout: 10_000 });
   await expect(bar).toHaveAttribute("aria-valuenow", "2");
+  // the skipped sentence is still due: one contextual primary CTA continues into a fresh session from it
+  await expect(session.getByTestId("practice-remaining-due")).toHaveText("Còn 1 câu khó đến hạn ôn.");
+  const continueCta = session.getByTestId("practice-continue-cta");
+  await expect(continueCta).toHaveText("Ôn tiếp câu khó");
+  const ctaBox = await continueCta.boundingBox();
+  expect(ctaBox?.height).toBeGreaterThanOrEqual(52);
+  await continueCta.click();
+  await expect(session.getByText("Chúc ngủ ngon.")).toBeVisible({ timeout: 10_000 });
+  await expect(session.getByTestId("practice-progress")).toHaveText("Câu 1/1");
+  await expect(session.getByTestId("practice-summary")).toHaveCount(0);
+  // grading the last due sentence leaves nothing due: the CTA becomes "Về trang Học"
+  await session.getByRole("button", { name: "Xem đáp án" }).click();
+  await session.getByRole("button", { name: "Ổn", exact: true }).click();
+  await expect(session.getByTestId("practice-summary")).toHaveText("Đã ôn 1 câu · đúng 1", { timeout: 10_000 });
+  await expect(session.getByTestId("practice-continue-cta")).toHaveText("Về trang Học");
+  // the close button stays as the secondary exit
+  await expect(session.getByRole("button", { name: "Xong" })).toBeVisible();
+  await session.getByTestId("practice-continue-cta").click();
+  await expect(page).toHaveURL("/", { timeout: 10_000 });
   const pairs = await storedPairs(page);
-  expect(pairs[0].review).toBeUndefined();
+  expect(pairs[0].review?.step).toBe(1); // graded in the continuation session, not by the skip
   expect(pairs[0].stats).toBeUndefined();
   expect(pairs[1].review?.step).toBe(1);
 });

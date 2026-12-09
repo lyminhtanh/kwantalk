@@ -274,6 +274,7 @@ label.btn { display: inline-grid; align-items: center; cursor: pointer; }
 .practice-progress-bar > span { display: block; height: 100%; border-radius: 999px; background: var(--green); transition: width 0.25s ease; }
 @media (prefers-reduced-motion: reduce) { .practice-progress-bar > span { transition: none; } }
 .practice-skip { min-height: var(--kt-touch-primary); width: 100%; }
+.practice-done .btn.primary { min-height: var(--kt-touch-primary); width: 100%; }
 .home-continue-progress-bar { height: calc(var(--kt-touch-min) / 6); border-radius: 999px; background: var(--chip); overflow: hidden; margin: 8px 0 12px; }
 .home-continue-progress-bar > span { display: block; height: 100%; border-radius: 999px; background: var(--green); transition: width 0.25s ease; }
 @media (prefers-reduced-motion: reduce) { .home-continue-progress-bar > span { transition: none; } }
