@@ -290,3 +290,24 @@ export function withGrade(pair: SentencePair, ok: boolean, now: number, id: stri
     grades: [...(pair.grades ?? []), { id, at: new Date(now).toISOString(), ok }],
   };
 }
+
+/** Fresh copy: new lesson+pair ids, keeps text/clip/tags/langPair, drops progress/review/grades/attempts/stats and published/source/sample (ADR 0042). */
+export function duplicateLesson(lesson: Lesson, existingTitles: string[], makeId: () => string = () => crypto.randomUUID(), createdAt: string = new Date().toISOString()): Lesson {
+  const dup: Lesson = {
+    id: makeId(),
+    title: uniqueTitle(lesson.title, existingTitles),
+    createdAt,
+    pairs: lesson.pairs.map((pair) => ({
+      id: makeId(),
+      english: pair.english,
+      vietnamese: pair.vietnamese,
+      difficult: false,
+      ...(pair.clip ? { clip: { ...pair.clip } } : {}),
+    })),
+    currentIndex: 0,
+    completed: false,
+    ...(lesson.langPair ? { langPair: { ...lesson.langPair } } : {}),
+    ...(lesson.tags ? { tags: [...lesson.tags] } : {}),
+  };
+  return dup;
+}

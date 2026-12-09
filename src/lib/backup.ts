@@ -1,6 +1,6 @@
 import { looksLikeZip, zipFormat } from "./archive";
 import { getAudio, MAX_TOTAL_BYTES, deleteAudio, saveAudio, totalAudioBytes } from "./audio-store";
-import { isLessonStore, LessonStore, mergeImportWithIds } from "./lessons";
+import { isLessonStore, Lesson, LessonStore, mergeImportWithIds } from "./lessons";
 import { listClips, putClip } from "./voice-cache";
 
 /** `voices` are the learner's voice choices (never the Worker URL or key, which are secrets). */
@@ -109,4 +109,16 @@ export async function importBackup(file: File, current: LessonStore): Promise<{ 
     throw error;
   }
   return { store, summary };
+}
+
+function lessonSlug(title: string): string {
+  return title.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "lesson";
+}
+/** One-lesson export: JSON `LessonStore{version:1,lessons:[lesson]}` by default, or ZIP with its recording via buildBackup (no global voice cache). */
+export async function buildLessonExport(lesson: Lesson, withRecording: boolean): Promise<{ blob: Blob; filename: string }> {
+  const single: LessonStore = { version: 1, lessons: [lesson] };
+  const base = lessonSlug(lesson.title);
+  if (!withRecording) return { blob: new Blob([JSON.stringify(single, null, 2)], { type: "application/json" }), filename: `${base}.json` };
+  const built = await buildBackup(single, { recordings: true, voice: false });
+  return { blob: built.blob, filename: `${base}.zip` };
 }

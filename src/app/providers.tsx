@@ -11,6 +11,7 @@ import { FEATURES, getFeatureManifest } from "@/lib/features/registry";
 import type { FeatureHandle, FeaturePorts } from "@/lib/features/ports";
 import { clipKey, findClip, hasAnyClip, hasClip, hasVoiceStorage, putClip, storedSpeakers } from "@/lib/voice-cache";
 import { isEodDue } from "@/lib/sync-core";
+import { decideTrigger, initialTriggerState, type TriggerState } from "@/lib/sync-trigger";
 import { isStoreDirtyForBackend, readSyncMeta, readSyncPreferences, SYNC_PREFS_EVENT, syncBackendActive, syncLessonStore, SyncPreferences, SyncSummary } from "@/lib/sync";
 import { flushDirectoryPending } from "@/lib/community-api";
 import { stopSourceAudio } from "@/lib/source-audio";
@@ -172,6 +173,8 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const eodDueDuringRun = useRef(false);
   const eodPendingRef = useRef(false);
   const eodEvalTimer = useRef<number | null>(null);
+  const triggerStateRef = useRef<TriggerState>({ ...initialTriggerState });
+  const applyTrigger = useCallback((action: ReturnType<typeof decideTrigger>) => { triggerStateRef.current = action.state; if (action.state.eodPending !== eodPendingRef.current) { eodPendingRef.current = action.state.eodPending; setEodPending(action.state.eodPending); } return action; }, []);
 
   const runId = useRef(0);
   const storeRef = useRef(store);
@@ -425,10 +428,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         message: `Đã đồng bộ · tải lên ${result.summary.uploaded}, tải về ${result.summary.downloaded}.`,
         summary: result.summary,
       });
-      if (readSyncPreferences().backend === "google-drive") {
-        eodPendingRef.current = false;
-        setEodPending(false);
-      }
+      if (readSyncPreferences().backend === "google-drive") applyTrigger(decideTrigger({ type: "sync-succeeded" }, triggerStateRef.current));
       return { ok: true, changedDuring };
     } catch (error) {
       const message = error instanceof Error ? error.message : "Lỗi không xác định.";
@@ -438,13 +438,10 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         setNotice(tx(uiLangRef.current, "notice.syncFail", { message }));
         lastSyncError.current = message;
       }
-      if (trigger === "eod" && readSyncPreferences().backend === "google-drive") {
-        eodPendingRef.current = true;
-        setEodPending(true);
-      }
+      if (readSyncPreferences().backend === "google-drive") applyTrigger(decideTrigger({ type: "sync-failed", trigger, drive: true }, triggerStateRef.current));
       return { ok: false, changedDuring: storeRef.current !== syncInput };
     }
-  }, [setNotice]);
+  }, [applyTrigger]);
 
   const syncNow = useCallback(async (trigger: SyncTrigger = "manual"): Promise<boolean> => {
     if (!syncBackendActive()) {
@@ -452,31 +449,18 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
       return false;
     }
     if (readSyncPreferences().backend === "google-drive") {
-      // PO-D7: one sync at a time for Drive; requests arriving during a run coalesce into at most one bù run, then stop even if still dirty.
-      if (syncInProgress.current) {
-        drivePendingRun.current = true;
-        return driveRunPromise.current ?? Promise.resolve(false);
-      }
+      // PO-D7: pure decideTrigger coalesces requests during a run into at most one bù run.
+      const decision = applyTrigger(decideTrigger({ type: "request", trigger }, triggerStateRef.current));
+      if (decision.kind === "coalesce") return driveRunPromise.current ?? Promise.resolve(false);
       syncInProgress.current = true;
       const run = (async () => {
         let outcome = await performSyncOnce(trigger);
-        if (drivePendingRun.current || eodDueDuringRun.current || outcome.changedDuring) {
-          drivePendingRun.current = false;
-          eodDueDuringRun.current = false;
-          outcome = await performSyncOnce(trigger);
-        }
+        const fin = applyTrigger(decideTrigger({ type: "run-finished", changedDuring: outcome.changedDuring }, triggerStateRef.current));
+        if (fin.kind === "rerun") { syncInProgress.current = true; applyTrigger(decideTrigger({ type: "run-started" }, triggerStateRef.current)); outcome = await performSyncOnce(trigger); applyTrigger(decideTrigger({ type: "run-finished", changedDuring: false }, triggerStateRef.current)); }
         return outcome.ok;
       })();
       driveRunPromise.current = run;
-      try {
-        return await run;
-      } finally {
-        syncInProgress.current = false;
-        driveRunPromise.current = null;
-        drivePendingRun.current = false;
-        eodDueDuringRun.current = false;
-        void refreshDriveDirty();
-      }
+      try { return await run; } finally { syncInProgress.current = triggerStateRef.current.inProgress; driveRunPromise.current = null; drivePendingRun.current = triggerStateRef.current.pendingRun; eodDueDuringRun.current = triggerStateRef.current.eodDueDuringRun; void refreshDriveDirty(); }
     }
     if (syncInProgress.current) {
       syncQueued.current = true;
@@ -494,7 +478,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         window.setTimeout(() => void syncNowRef.current(), 0);
       }
     }
-  }, [performSyncOnce, refreshDriveDirty]);
+  }, [performSyncOnce, refreshDriveDirty, applyTrigger]);
   useEffect(() => {
     syncNowRef.current = syncNow;
   }, [syncNow]);
@@ -503,24 +487,12 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const evaluateDriveEod = useCallback(async (reason: "hydrate" | "foreground" | "store" | "interval" | "online") => {
     if (readSyncPreferences().backend !== "google-drive") return;
     const meta = await readSyncMeta("google-drive").catch(() => undefined);
-    if (!isEodDue(meta?.lastSyncSuccessAt, Date.now())) {
-      eodPendingRef.current = false;
-      setEodPending(false);
-      return;
-    }
-    if (syncInProgress.current) {
-      // The deferred hydrate evaluation must not schedule a bù run behind a grant/manual sync that is already refreshing the success timestamp; foreground/store/interval evaluations during a run still coalesce into one bù run (PO-D7).
-      if (reason !== "hydrate") eodDueDuringRun.current = true;
-      return;
-    }
-    if (!navigator.onLine) {
-      eodPendingRef.current = true;
-      setEodPending(true);
-      return;
-    }
-    if (eodPendingRef.current && reason !== "online" && reason !== "hydrate") return;
-    await syncNowRef.current("eod");
-  }, []);
+    const decision = applyTrigger(decideTrigger({ type: "evaluate", reason, eodDue: isEodDue(meta?.lastSyncSuccessAt, Date.now()), online: navigator.onLine }, triggerStateRef.current));
+    // Mirror coalesce flags into legacy refs read by syncNow adapter.
+    drivePendingRun.current = triggerStateRef.current.pendingRun;
+    eodDueDuringRun.current = triggerStateRef.current.eodDueDuringRun;
+    if (decision.kind === "sync-eod") await syncNowRef.current("eod");
+  }, [applyTrigger]);
 
   const scheduleDriveEodEval = useCallback(() => {
     if (eodEvalTimer.current !== null) return;
@@ -540,8 +512,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         : { state: "off", message: "" });
       if (!enabled) {
         setSyncDirty(false);
-        eodPendingRef.current = false;
-        setEodPending(false);
+        applyTrigger(decideTrigger({ type: "backend-disabled" }, triggerStateRef.current));
       } else if (prefs.backend === "google-drive") {
         void refreshDriveDirty();
         scheduleDriveEodEval();
@@ -552,13 +523,12 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     refresh();
     window.addEventListener(SYNC_PREFS_EVENT, refresh);
     return () => window.removeEventListener(SYNC_PREFS_EVENT, refresh);
-  }, [hydrated, refreshDriveDirty, scheduleDriveEodEval]);
+  }, [hydrated, refreshDriveDirty, scheduleDriveEodEval, applyTrigger]);
 
   useEffect(() => {
     if (!hydrated || syncDisabled || !syncBackendActive()) return;
     if (readSyncPreferences().backend === "google-drive") {
       void refreshDriveDirty();
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- evaluating EOD only sets state after the IndexedDB read and any sync completes
       void evaluateDriveEod("store");
       return;
     }
