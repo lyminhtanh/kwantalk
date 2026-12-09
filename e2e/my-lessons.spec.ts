@@ -570,8 +570,15 @@ test("guide chat answers from bundled pages, links to the feature, and admits un
   await page.waitForLoadState("networkidle");
   await page.getByRole("button", { name: "Mở trợ lý hướng dẫn" }).click();
   const ask = async (question: string) => {
-    await page.getByLabel("Câu hỏi cho trợ lý").fill(question);
-    await page.getByRole("button", { name: "Hỏi", exact: true }).click();
+    const box = page.getByLabel("Câu hỏi cho trợ lý");
+    // The assistant ignores a send while the previous answer is still thinking; retry until the box clears.
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      await box.fill(question);
+      await page.getByRole("button", { name: "Hỏi", exact: true }).click();
+      if ((await box.inputValue().catch(() => question)) === "") return;
+      await page.waitForTimeout(250);
+    }
+    throw new Error(`guide did not accept question: ${question}`);
   };
 
   await ask("Làm sao đồng bộ bài sang máy khác?");
