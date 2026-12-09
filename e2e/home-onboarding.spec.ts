@@ -7,10 +7,10 @@ test("after sample completes, Home shows the prominent create-first CTA instead 
   await stubSpeech(page);
   await page.goto("/");
   await expect(page.getByTestId("sample-lesson")).toBeVisible();
-  await expect.poll(async () => page.evaluate((key) => (localStorage.getItem(key) ?? "").includes('"sample":true'), KEY), { timeout: 15_000 }).toBe(true);
+  await expect.poll(async () => page.evaluate((key) => (localStorage.getItem(key) ?? "").includes('kwankii-sample-v1'), KEY), { timeout: 15_000 }).toBe(true);
   await page.evaluate((key) => {
     const store = JSON.parse(localStorage.getItem(key) ?? "{}");
-    for (const l of store.lessons ?? []) if (l.sample) l.completed = true;
+    for (const l of store.lessons ?? []) if (l.sample || l.id === "kwankii-sample-v1") l.completed = true;
     localStorage.setItem(key, JSON.stringify(store));
   }, KEY);
   await page.reload();
@@ -28,10 +28,10 @@ test("recent lesson on Home plays immediately on its play button, details link k
   await stubSpeech(page);
   await page.goto("/");
   await expect(page.getByTestId("sample-lesson")).toBeVisible();
-  await expect.poll(async () => page.evaluate((key) => (localStorage.getItem(key) ?? "").includes('"sample":true'), KEY), { timeout: 15_000 }).toBe(true);
+  await expect.poll(async () => page.evaluate((key) => (localStorage.getItem(key) ?? "").includes('kwankii-sample-v1'), KEY), { timeout: 15_000 }).toBe(true);
   await page.evaluate((key) => {
     const store = JSON.parse(localStorage.getItem(key) ?? "{}");
-    const sample = (store.lessons ?? []).find((l: { sample?: boolean }) => l.sample);
+    const sample = (store.lessons ?? []).find((l: { sample?: boolean; id?: string }) => l.sample || l.id === "kwankii-sample-v1");
     if (!sample) throw new Error("no sample");
     store.lessons.push({ ...structuredClone(sample), id: "own-e2e-1", sample: false, title: "Bài riêng E2E", completed: false, currentIndex: 0 });
     localStorage.setItem(key, JSON.stringify(store));
