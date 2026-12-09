@@ -13,6 +13,9 @@ import { PracticeSession } from "../practice";
 import { applyTheme, readThemePref, ThemePref } from "@/lib/theme";
 import { t, tx, type TKey } from "@/lib/i18n";
 import { useLessons } from "./../providers";
+import { getFeatureManifest } from "@/lib/features/registry";
+import { POMODORO_KEY, readPomodoroEnabled, writePomodoroEnabled } from "@/lib/features/pomodoro-config";
+import type { ComponentType } from "react";
 import { buildBackup, importBackup as readBackup } from "@/lib/backup";
 import { mergeImport } from "@/lib/lessons";
 import { deleteActiveSyncData, deleteRemoteSyncData, readFirstSyncSnapshot, readSyncPreferences, SYNC_PREFS_EVENT, SyncPreferences, writeSyncPreferences } from "@/lib/sync";
@@ -679,6 +682,77 @@ function BackupSettings() {
   );
 }
 
+
+function PomodoroSettings() {
+  const { store, activeId, patchLesson, setNotice, uiLang } = useLessons();
+  const [on, setOn] = useState(false);
+  const [Panel, setPanel] = useState<ComponentType<{ lang: "vi" | "en" }> | null>(null);
+  const storeRef = useRef(store);
+  const activeRef = useRef(activeId);
+  useEffect(() => { storeRef.current = store; }, [store]);
+  useEffect(() => { activeRef.current = activeId; }, [activeId]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read the saved toggle once on the client
+    setOn(readPomodoroEnabled());
+  }, []);
+
+  useEffect(() => {
+    if (!on) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- hide panel when toggled off
+      setPanel(null); return;
+    }
+    let alive = true;
+    const manifest = getFeatureManifest("pomodoro");
+    void manifest?.loader().then(async (mod) => {
+      const pkg = mod as unknown as { createPanel: (ports: unknown) => ComponentType<{ lang: "vi" | "en" }> };
+      if (!alive) return;
+      const ports = {
+        lesson: {
+          selection: () => {
+            const lesson = storeRef.current.lessons.find((item) => item.id === activeRef.current);
+            return lesson ? { id: lesson.id, text: lesson.title } : null;
+          },
+          writeDone: (lessonId: string, done: boolean) => {
+            const exists = storeRef.current.lessons.some((item) => item.id === lessonId);
+            if (!exists) return { ok: false as const, reason: "missing" as const };
+            patchLesson(lessonId, (item) => ({ ...item, completed: done }));
+            return { ok: true as const };
+          },
+        },
+        clock: {
+          now: () => Date.now(),
+          every: (ms: number, cb: () => void) => {
+            const id = setInterval(cb, ms);
+            return () => clearInterval(id);
+          },
+        },
+        storage: {
+          get: () => { try { const raw = localStorage.getItem(POMODORO_KEY); return raw ? JSON.parse(raw) : null; } catch { return null; } },
+          set: (value: unknown) => { try { localStorage.setItem(POMODORO_KEY, JSON.stringify(value)); } catch { /* ignore */ } },
+        },
+        notify: (message: { vi: string; en: string }) => setNotice(message[uiLang]),
+      };
+      setPanel(() => pkg.createPanel(ports));
+    });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [on]);
+
+  return (
+    <>
+      <div className="setting-row">
+        <div className="label-group">
+          <label htmlFor="pomodoro-enabled">{uiLang === "vi" ? "Pomodoro (hẹn giờ học)" : "Pomodoro (study timer)"}</label>
+          <span className="row-desc">{uiLang === "vi" ? "Mặc định tắt; chunk chỉ tải khi bật." : "Off by default; its chunk loads only when on."}</span>
+        </div>
+        <input id="pomodoro-enabled" className="switch-input" type="checkbox" checked={on} onChange={(e) => { const next = e.target.checked; setOn(next); writePomodoroEnabled(next); }} />
+      </div>
+      {on && Panel && <Panel lang={uiLang} />}
+    </>
+  );
+}
+
 export default function SettingsPage() {
   const { speechSupported, stopPlayback, uiLang, setUiLang } = useLessons();
   const [practiceOpen, setPracticeOpen] = useState(false);
@@ -753,6 +827,8 @@ export default function SettingsPage() {
         <SpeakingSettings />
 
         <KeepAwakeSetting />
+
+        <PomodoroSettings />
 
         <div className="setting-row">
           <div className="label-group">

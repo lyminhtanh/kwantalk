@@ -8,6 +8,7 @@
 import type { FeatureModule } from "./ports";
 import { readCloudConfig } from "../speech/cloud.ts";
 import { hasAnyClip, hasVoiceStorage } from "../voice-cache.ts";
+import { readPomodoroEnabled } from "./pomodoro-config.ts";
 
 export interface FeatureManifest {
   id: string;
@@ -64,6 +65,23 @@ export const FEATURES: FeatureManifest[] = [
       if (config.enabled) return true;
       return config.storeClips && hasVoiceStorage() && (await hasAnyClip());
     },
+  },
+  {
+    // Second package (ADR 0041, PO-O1): opt-in, off by default, chunk loads
+    // only when the always-visible Settings toggle is on (PO-O5 exception
+    // to ADR 0037). Turning it off loads nothing and deletes nothing.
+    id: "pomodoro",
+    version: "1.0.0",
+    apiVersion: HOST_API_VERSION,
+    name: { vi: "Pomodoro", en: "Pomodoro" },
+    loader: () =>
+      import(
+        /* webpackChunkName: "feature-pomodoro" */
+        "../../features/pomodoro"
+      ).then((m) => m as unknown as FeatureModule),
+    ports: ["lesson.selection", "lesson.writeDone", "clock.now", "clock.every", "storage.get", "storage.set", "notify"],
+    storageNamespace: "kwantalk.pomodoro.v1",
+    enabledWhen: () => readPomodoroEnabled(),
   },
 ];
 
