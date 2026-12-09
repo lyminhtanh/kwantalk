@@ -51,10 +51,22 @@ export default function Home() {
       <h1 className="page-title">{t(uiLang, "nav.learn")}</h1>
       <p className="page-sub">{t(uiLang, "home.sub")}</p>
 
+      {hydrated && resumeLesson && (
+        <article className="card" data-testid="home-continue" aria-label={t(uiLang, "home.continueLearning")}>
+          <h3>{resumeLesson.title}</h3>
+          <p>{tx(uiLang, "home.continueProgress", { n: resumeLesson.currentIndex + 1, total: resumeLesson.pairs.length })}</p>
+          <div className="home-continue-progress-bar" role="progressbar" aria-label={t(uiLang, "home.continueProgressLabel")} aria-valuemin={0} aria-valuemax={resumeLesson.pairs.length} aria-valuenow={resumeLesson.currentIndex} aria-valuetext={tx(uiLang, "home.continueProgress", { n: resumeLesson.currentIndex + 1, total: resumeLesson.pairs.length })} data-testid="home-continue-progress-bar">
+            <span style={{ width: `${resumeLesson.pairs.length ? Math.round((resumeLesson.currentIndex / resumeLesson.pairs.length) * 100) : 0}%` }} />
+          </div>
+          <button type="button" className="btn primary home-first-cta" onClick={() => startRecent(resumeLesson)}>{t(uiLang, "home.continueLearning")}</button>
+        </article>
+      )}
+
+      {/* ADR 0063: priority order — continue, today, difficult, sample/recent; only the top task gets .primary. */}
       {hydrated && todayDueCount > 0 && (
         <section className="home-today" data-testid="home-today-due" aria-label={t(uiLang, "nav.schedule")}>
           <p className="home-today-line" data-testid="home-today-line" role="status">{tx(uiLang, "home.todayDue", { count: todayDueCount })}</p>
-          <Link href="/schedule" className="btn primary home-today-btn" data-testid="home-today-review-now">{t(uiLang, "schedule.reviewNow")}</Link>
+          <Link href="/schedule" className={resumeLesson ? "btn home-today-btn" : "btn primary home-today-btn"} data-testid="home-today-review-now">{t(uiLang, "schedule.reviewNow")}</Link>
         </section>
       )}
 
@@ -86,17 +98,6 @@ export default function Home() {
             </div>
             <button type="button" className="play-fab" onClick={startSample} aria-label={t(uiLang, "voice.preview")}>▶</button>
           </div>
-        </article>
-      )}
-
-      {hydrated && resumeLesson && (
-        <article className="card" data-testid="home-continue" aria-label={t(uiLang, "home.continueLearning")}>
-          <h3>{resumeLesson.title}</h3>
-          <p>{tx(uiLang, "home.continueProgress", { n: resumeLesson.currentIndex + 1, total: resumeLesson.pairs.length })}</p>
-          <div className="home-continue-progress-bar" role="progressbar" aria-label={t(uiLang, "home.continueProgressLabel")} aria-valuemin={0} aria-valuemax={resumeLesson.pairs.length} aria-valuenow={resumeLesson.currentIndex} aria-valuetext={tx(uiLang, "home.continueProgress", { n: resumeLesson.currentIndex + 1, total: resumeLesson.pairs.length })} data-testid="home-continue-progress-bar">
-            <span style={{ width: `${resumeLesson.pairs.length ? Math.round((resumeLesson.currentIndex / resumeLesson.pairs.length) * 100) : 0}%` }} />
-          </div>
-          <button type="button" className="btn primary home-first-cta" onClick={() => startRecent(resumeLesson)}>{t(uiLang, "home.continueLearning")}</button>
         </article>
       )}
 
