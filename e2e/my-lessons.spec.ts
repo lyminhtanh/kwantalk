@@ -1134,6 +1134,62 @@ test("speaking mode counts only heard answers in the lesson summary", async ({ p
   await gradeOk(page, 3);
   await expect(page.getByTestId("speaking-summary")).toContainText("Bạn nói đúng 2/2 câu", { timeout: 30_000 });
   await expect(page.getByTestId("speaking-feedback")).toContainText("Không nghe thấy gì");
+  await expect(page.getByTestId("speaking-feedback").getByTestId("silent-hint")).toContainText("không tính điểm");
+});
+
+test("a microphone failure mid-lesson forces self-grading for that sentence and offers an inline retry", async ({ page }) => {
+  await stubBrowser(page);
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => new MediaStream();
+    let starts = 0;
+    class FakeRecognition {
+      lang = ""; continuous = false; interimResults = false; processLocally?: boolean;
+      onresult: ((event: unknown) => void) | null = null; onerror: ((event: { error: string }) => void) | null = null; onend: (() => void) | null = null;
+      static available = async () => "available";
+      static install = async () => true;
+      private timer: number | undefined;
+      start() {
+        starts += 1;
+        if (starts === 1) {
+          this.timer = window.setTimeout(() => this.onerror?.({ error: "not-allowed" }), 200);
+        } else {
+          this.timer = window.setTimeout(() => {
+            this.onresult?.({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: "see you soon" } }] });
+          }, 200);
+        }
+      }
+      stop() { window.clearTimeout(this.timer); window.setTimeout(() => this.onend?.(), 10); }
+      abort() { this.stop(); }
+    }
+    Object.defineProperty(window, "SpeechRecognition", { value: FakeRecognition, configurable: true, writable: true });
+  });
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  await setPauseScale(page, "0.1");
+  await openAdvanced(page);
+  await page.getByLabel("Bật chế độ nói").check();
+  await createLesson(page, "MicFail", "Good morning. | Chào buổi sáng.\nSee you soon. | Hẹn gặp lại.");
+  await save(page).click();
+  await gotoTab(page, "Thư viện");
+  await page.getByTestId("lesson-MicFail").getByRole("button", { name: "Học", exact: true }).click();
+
+  // The failed sentence gets the self-grade row instead of drifting past ungraded, and says why.
+  await expect(page.getByTestId("self-grade")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId("mic-failure-feedback")).toContainText("Lỗi micro — chưa chấm được");
+  await expect(page.getByTestId("speaking-feedback")).not.toContainText("Máy nghe");
+  await expect(page.locator(".toast")).toContainText("Lượt này chuyển sang tự chấm");
+
+  // Retry inline: permission re-asked, speaking restored for the next sentence.
+  await page.getByTestId("mic-retry").click();
+  await expect(page.locator(".toast")).toContainText("Micro đã bật lại cho các câu sau.");
+  await expect(page.getByTestId("mic-failure-feedback")).toHaveCount(0);
+
+  await sheet(page).getByTestId("self-grade").getByRole("button", { name: "Ổn", exact: true }).click();
+  await expect(page.getByTestId("speaking-feedback")).toContainText("✓ Máy nghe đúng", { timeout: 20_000 });
+  await sheet(page).getByTestId("self-grade").getByRole("button", { name: "Ổn", exact: true }).click();
+  // Only the heard sentence counts toward the speaking tally; the mic-failed one was self-graded, not machine-scored.
+  await expect(page.getByTestId("speaking-summary")).toContainText("Bạn nói đúng 1/1 câu", { timeout: 20_000 });
+  await expect(page.getByText("2 câu ổn")).toBeVisible();
 });
 
 test("speaking mode needs consent without on-device recognition, asks for the microphone, and stays off when it is refused", async ({ page }) => {
