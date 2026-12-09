@@ -422,7 +422,7 @@ test("sync settings use the configured Worker, expose progress, and keep audio s
   await expect.poll(() => uploaded.map((item) => item.kind)).toEqual(expect.arrayContaining(["lesson", "progress"]));
   const lessonRevision = uploaded.find((item) => item.kind === "lesson");
   expect(lessonRevision?.lesson).not.toHaveProperty("published");
-  await expect(page.getByRole("button", { name: "Khôi phục bản sao" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Lấy bài từ bản sao cũ" })).toBeVisible();
   await expect.poll(() => audioReads).toBe(0);
 
   await page.getByLabel("Sao chép bản ghi âm và câu giọng đọc trên mạng").check();
@@ -1380,7 +1380,7 @@ test("a phone without a Worker plays stored voice from a zip, even offline, with
   await mobile.goto("/settings");
   await mobile.waitForLoadState("networkidle");
   await mobile.getByTestId("import-file").setInputFiles(zipPath);
-  await expect(mobile.getByText(/Kèm 0 bản ghi và 2 câu giọng đọc trên mạng/)).toBeVisible();
+  await expect(mobile.getByText(/Kèm 0 bản ghi âm và 2 câu giọng đọc trên mạng/)).toBeVisible();
 
   await mobile.goto("/settings");
   await mobile.waitForLoadState("networkidle");
@@ -1734,7 +1734,7 @@ test("feed: imported lessons keep their source in a backup, so a restore does no
   await expect(page.getByTestId("feed-item-job-9")).toBeVisible();
   await gotoTab(page, "Cài đặt");
   await page.getByTestId("import-file").setInputFiles(backup);
-  await expect(page.getByText(/Đã nhập 2 bài/)).toBeVisible();
+  await expect(page.getByText(/Đã lấy 2 bài từ bản sao lưu/)).toBeVisible();
   await gotoTab(page, "Nhập");
   await openMoreWays(page);
   await expect(page.getByTestId("feed-item-job-9")).toHaveCount(0);
