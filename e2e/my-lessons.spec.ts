@@ -145,6 +145,15 @@ async function gradeOk(page: Page, count: number) {
   }
 }
 
+async function openImportAdvanced(page: Page) {
+  const open = page.getByRole("button", { name: "Đóng tuỳ chọn nâng cao" });
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (await open.isVisible().catch(() => false)) return;
+    await page.getByRole("button", { name: "Tuỳ chọn nâng cao" }).click();
+    await open.waitFor({ state: "visible", timeout: 3000 }).catch(() => undefined);
+  }
+}
+
 async function openAdvanced(page: Page) {
   // Settings tiers replaced the old disclosures; only the Cloudflare card still collapses.
   // With no valid Worker saved the card is hidden entirely (ADR 0037), and there is nothing to open.
@@ -176,7 +185,8 @@ async function openAdvanced(page: Page) {
 
 /** Recording sources now live behind the import source tabs (ADR 0024). */
 async function openMoreWays(page: Page) {
-  await page.getByRole("tab", { name: "Ghi âm Tab / Mic" }).click();
+  await openImportAdvanced(page);
+  await page.getByRole("tab", { name: "Ghi âm bằng micro" }).click();
 }
 
 async function createLesson(page: Page, title: string, lines: string) {
@@ -321,6 +331,7 @@ test("shows notice when Translator API is missing and keeps manual entry", async
   await page.getByLabel("Câu cần học").fill("Good morning.");
   await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
   await page.locator("#lesson-title").fill("Manual");
+  await openImportAdvanced(page);
   await page.getByRole("button", { name: "Dịch câu còn thiếu" }).click();
   await expect(page.getByText(/chưa có Translator API/)).toBeVisible();
   await page.getByLabel("Nghĩa tiếng Việt 1").fill("Chào buổi sáng.");
@@ -866,6 +877,7 @@ test("translation waits for a click when the language pack must be downloaded, a
   await expect(page.getByTestId("language-warning")).toContainText("Câu 2");
   await expect(page.getByTestId("language-warning")).not.toContainText("Câu 3");
   await expect(page.getByLabel("Nghĩa tiếng Việt 1")).toHaveValue("");
+  await openImportAdvanced(page);
   await page.getByRole("button", { name: "Dịch câu còn thiếu" }).click();
   await expect(page.getByLabel("Nghĩa tiếng Việt 1")).toHaveValue("VI(Good morning everyone.)");
   await expect(save(page)).toBeEnabled();
@@ -1533,7 +1545,7 @@ test("feed: add a source from a link, import lessons by choice, never twice, and
 
   // Thêm bài → Cách khác lists the lessons that are valid, newest source data, and sends the token
   await gotoTab(page, "Nhập");
-  await openMoreWays(page);
+  await openImportAdvanced(page);
   await expect(page.getByTestId("feed-item-job-1")).toBeVisible();
   await expect(page.getByTestId("feed-item-job-2")).toBeVisible();
   await expect(page.getByTestId("feed-item-bad")).toHaveCount(0);
@@ -1600,7 +1612,7 @@ test("feed: imported lessons keep their source in a backup, so a restore does no
   page.once("dialog", (dialog) => dialog.accept());
   await page.goto(`/settings#feed=${fragment}`);
   await gotoTab(page, "Nhập");
-  await openMoreWays(page);
+  await openImportAdvanced(page);
   await page.getByTestId("feed-item-job-9").getByRole("button", { name: "Thêm vào thư viện" }).click();
   await gotoTab(page, "Cài đặt");
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Xuất bài và tiến độ" }).click()]);
@@ -1781,6 +1793,7 @@ test("AI review shows suggestions only for lines that need a fix, applied or kep
   await fakeReviewWorker(page, state);
   await turnOnCloud(page);
   await createLesson(page, "Review", "Good morning. | Chào buổi sáng.\nI very hungry. | Tôi rất đói.\nKey sentences | Câu chính\nGood night.\nWelcome. | Tạm biệt.");
+  await openImportAdvanced(page);
   await expect(page.getByRole("button", { name: "Trau chuốt" })).toHaveCount(5);
   await expect(page.getByRole("button", { name: "Nhờ AI kiểm tra" })).toHaveCount(0);
 
@@ -1826,6 +1839,7 @@ test("AI review explains each way it can fail, and stays available when the clou
   await fakeReviewWorker(page, state);
   await turnOnCloud(page);
   await createLesson(page, "Fail", "Good morning. | Chào buổi sáng.");
+  await openImportAdvanced(page);
   const polish = () => page.getByRole("button", { name: "Trau chuốt" }).first().click();
 
   await polish();
@@ -1858,6 +1872,7 @@ test("AI review explains each way it can fail, and stays available when the clou
   await page.getByLabel("Câu cần học").fill("Good morning. | Chào buổi sáng.");
   await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
   await page.locator("#lesson-title").fill("Again");
+  await openImportAdvanced(page);
   await expect(page.getByRole("button", { name: "Trau chuốt" })).toBeVisible();
 });
 
@@ -1877,6 +1892,7 @@ test("preview rows delete a sentence and polish one with AI, even with the cloud
   await page.getByLabel("Câu cần học").fill("I very hungry. | Tôi rất đói.\nGood night. | Chúc ngủ ngon.");
   await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
   await page.locator("#lesson-title").fill("Polish rows");
+  await openImportAdvanced(page);
 
   await page.getByRole("button", { name: "Trau chuốt" }).first().click();
   await expect(page.getByTestId("suggestion-1")).toContainText("Sai ngữ pháp");
@@ -2096,6 +2112,7 @@ test("adding a lesson into a new Japanese vault stores its language pair", async
   await page.addInitScript(() => localStorage.setItem("kwankii.vaults.v1", JSON.stringify({ enabled: true })));
   await page.goto("/");
   await gotoTab(page, "Nhập");
+  await openImportAdvanced(page);
 
   await page.getByRole("button", { name: "Ngăn mới…" }).click();
   await page.getByLabel("Ngôn ngữ luyện").selectOption({ label: "Nhật" });

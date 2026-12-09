@@ -132,6 +132,13 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .save-bar-actions { display: flex; gap: 8px; align-items: center; flex: 0 0 auto; }
 .save-bar .btn.primary { background: var(--on-green); border-color: var(--on-green); color: var(--ink); }
 .save-bar-link { background: transparent; border-color: transparent; color: inherit; }
+.import-listen-btn { flex: 1 1 100%; min-height: var(--kt-touch-primary); font-size: var(--kt-font-body); }
+.save-bar .btn.primary { min-height: var(--kt-touch-primary); }
+.advanced-toggle { width: 100%; min-height: var(--kt-touch-min); margin-top: 18px; }
+.advanced-panel { margin-top: 14px; border: 1px solid var(--line); border-radius: var(--kt-radius-card, 18px); padding: 14px; display: grid; gap: 12px; }
+.advanced-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.danger-zone { border-top: 1px solid var(--line-strong); padding-top: 14px; margin-top: 10px; display: grid; gap: 8px; }
+.btn.danger { color: var(--danger); border-color: var(--danger); }
 
 /* ---------- about page (ADR 0025) ---------- */
 .about-title { font-weight: 300; letter-spacing: -0.02em; }
