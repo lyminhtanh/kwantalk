@@ -51,6 +51,7 @@ function IconDots() {
 function LessonCard({ lesson, hasAudio, onFilterTag, onAudioRemoved, onAudioAdded }: { lesson: Lesson; hasAudio: boolean; onFilterTag: (tag: string) => void; onAudioRemoved: (lessonId: string) => void; onAudioAdded: (lessonId: string) => void }) {
   const { patchLesson, removePair, deleteLesson, playing, openLesson, playLesson, stopPlayback, playOne, setStore, store } = useLessons();
   const [editing, setEditing] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
@@ -227,12 +228,26 @@ function LessonCard({ lesson, hasAudio, onFilterTag, onAudioRemoved, onAudioAdde
   }
 
   return (
-    <article className="card lib-card" data-testid={`lesson-${lesson.title}`} ref={menuRef}>
+    <article className="card lib-card" data-testid={`lesson-${lesson.title}`} ref={menuRef} onClick={(event) => {
+      // Whole-card tap plays (ADR: card-tap-to-play); nested controls keep their own actions.
+      if (renaming || editing || menuOpen) return;
+      const target = event.target as HTMLElement;
+      if (target.closest("button, input, a, select, textarea, .lib-menu, .lib-editing, .lib-tags")) return;
+      if (active) stopPlayback();
+      else if (lesson.pairs.length) play();
+    }}>
       <div className="lib-card-row">
         <div className="lib-tile" title={sourceLabel}>{hasAudio ? <IconMic /> : <IconText />}</div>
         <div className="lib-card-main">
           <div className="lib-title-row">
-            <input className="title-input lib-title" aria-label={t(uiLang, "card.lessonName")} value={lesson.title} onChange={(event) => patchLesson(lesson.id, (item) => ({ ...item, title: event.target.value }))} />
+            {renaming ? (
+              <input autoFocus className="title-input lib-title" aria-label={t(uiLang, "card.lessonName")} value={lesson.title}
+                onChange={(event) => patchLesson(lesson.id, (item) => ({ ...item, title: event.target.value }))}
+                onKeyDown={(event) => { if (event.key === "Enter" || event.key === "Escape") setRenaming(false); }}
+                onBlur={() => setRenaming(false)} />
+            ) : (
+              <button type="button" className="lib-title lib-title-btn" disabled={!lesson.pairs.length} onClick={(event) => { event.stopPropagation(); if (active) stopPlayback(); else play(); }}>{lesson.title}</button>
+            )}
             <div className="lib-title-actions">
               {active
                 ? <button type="button" className="lib-play started" onClick={stopPlayback}>{t(uiLang, "card.playingNow")}</button>
@@ -291,6 +306,7 @@ function LessonCard({ lesson, hasAudio, onFilterTag, onAudioRemoved, onAudioAdde
           </div>
           <div className="lib-menu-group">
             <span className="lib-menu-heading">{t(uiLang, "card.groupEdit")}</span>
+            <button type="button" className="lib-menu-item" onClick={() => { closeMenu(); setRenaming(true); }}>{t(uiLang, "card.rename")}</button>
             <button type="button" className="lib-menu-item" aria-expanded={editing} onClick={() => { closeMenu(); setEditing((value) => !value); }}>{editing ? t(uiLang, "card.done") : t(uiLang, "card.edit")}</button>
             <button type="button" className="lib-menu-item" onClick={() => { closeMenu(); void duplicate(); }}>{t(uiLang, "card.duplicate")}</button>
             {started && !active && <button type="button" className="lib-menu-item" onClick={() => { closeMenu(); resetProgress(); }}>{t(uiLang, "card.resetProgress")}</button>}

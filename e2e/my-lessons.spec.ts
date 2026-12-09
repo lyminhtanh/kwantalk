@@ -238,7 +238,10 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
   await createLesson(page, "Cafe", "One. | Một.");
   await save(page).click();
   await gotoTab(page, "Thư viện");
-  await expect(page.getByLabel("Tên bài", { exact: true }).nth(2)).toHaveValue("Cafe (2)");
+  // (ADR 0050: the title is static until rename is chosen from the ⋯ menu)
+  await openLessonMenu(page.getByTestId("lesson-Cafe (2)"));
+  await page.getByTestId("lesson-Cafe (2)").getByRole("button", { name: "Sửa tên bài" }).click();
+  await expect(page.getByLabel("Tên bài", { exact: true }).first()).toHaveValue("Cafe (2)");
 
   // persists across reload
   await page.reload();
@@ -248,7 +251,7 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
   // reorder, then mark difficult by self-grading Chưa ổn during playback
   const first = page.getByTestId("lesson-Cafe");
   await openLessonMenu(first);
-  await first.getByRole("button", { name: "Sửa", exact: true }).click();
+  await first.getByRole("button", { name: "Sửa câu", exact: true }).click();
   await first.getByLabel("Chuyển xuống").first().click();
   await expect(first.getByLabel("Sửa câu Anh 1")).toHaveValue("Hello there.");
 
@@ -317,7 +320,7 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
   await page.getByTestId("import-file").setInputFiles(backup);
   await gotoTab(page, "Thư viện");
   await expect(page.getByText("6 bài học")).toBeVisible();
-  await expect(page.getByLabel("Tên bài", { exact: true }).nth(5)).toHaveValue(/Cafe.*\(/);
+  await expect(page.getByTestId(/^lesson-Cafe/).last()).toBeVisible();
 
   // delete whole lesson asks confirmation
   page.once("dialog", (d) => d.dismiss());
@@ -692,7 +695,7 @@ test("record a tab, review sentences, keep the audio, play it back, and delete i
   const card = page.getByTestId(/^lesson-Ghi âm/);
   await openLessonMenu(card);
   await expect(card.getByRole("button", { name: "Nghe bản gốc" })).toBeVisible();
-  await card.getByRole("button", { name: "Sửa", exact: true }).click();
+  await card.getByRole("button", { name: "Sửa câu", exact: true }).click();
   await expect(card.getByLabel("Nghe câu gốc 2 (xấp xỉ)")).toBeVisible();
   await openLessonMenu(card);
   await card.getByRole("button", { name: "Nghe bản gốc" }).click();
@@ -1620,7 +1623,7 @@ test("feed: add a source from a link, import lessons by choice, never twice, and
   await expect(page.getByText("2 bài học")).toBeVisible();
   const lesson = page.getByTestId("lesson-Meta launches an AI helper");
   await openLessonMenu(lesson);
-  await lesson.getByRole("button", { name: "Sửa", exact: true }).click();
+  await lesson.getByRole("button", { name: "Sửa câu", exact: true }).click();
   await expect(lesson.getByLabel("Sửa câu Việt 2")).toHaveValue("Nó có thể quản lý email.");
   await expect(page.getByTestId("feed-item-job-1")).toHaveCount(0);
 
@@ -1996,11 +1999,11 @@ test("lesson cards keep the primaries on the card and the rest in the overflow m
   await expect(card.getByText("Mẫu", { exact: true })).toBeVisible();
   await expect(card.getByRole("button", { name: "Học", exact: true })).toBeVisible();
   await expect(card.getByRole("button", { name: "Mở trình phát" })).toHaveCount(0);
-  await expect(card.getByRole("button", { name: "Sửa", exact: true })).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "Sửa câu", exact: true })).toHaveCount(0);
   await expect(card.getByRole("button", { name: "Xóa bài" })).toHaveCount(0);
 
   await openLessonMenu(card);
-  await expect(card.getByRole("button", { name: "Sửa" })).toBeVisible();
+  await expect(card.getByRole("button", { name: "Sửa câu" })).toBeVisible();
   await expect(card.getByRole("button", { name: "Quản lý nhãn" })).toHaveCount(0);
   await expect(card.getByRole("button", { name: "+ Nhãn" })).toBeVisible();
   await expect(card.getByRole("button", { name: "Mở trình phát" })).toBeVisible();
@@ -2009,11 +2012,11 @@ test("lesson cards keep the primaries on the card and the rest in the overflow m
 
   // Escape closes the menu and returns focus to its button
   await page.keyboard.press("Escape");
-  await expect(card.getByRole("button", { name: "Sửa" })).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "Sửa câu" })).toHaveCount(0);
   await expect(card.getByRole("button", { name: "Tùy chọn khác" })).toBeFocused();
 
   await openLessonMenu(card);
-  await card.getByRole("button", { name: "Sửa" }).click();
+  await card.getByRole("button", { name: "Sửa câu" }).click();
   await expect(card.getByLabel("Sửa câu Anh 1")).toBeVisible();
 });
 
@@ -2222,4 +2225,38 @@ test("library card menu is grouped, export is one entry, tags stay on the card, 
   const navBox = await page.getByRole("navigation", { name: "Điều hướng chính" }).boundingBox();
   const menuBox = await menu.boundingBox();
   expect(menuBox!.y + menuBox!.height).toBeLessThanOrEqual(navBox!.y + 1);
+});
+
+test("library card tap plays the lesson, rename lives behind the menu (ADR 0050)", async ({ page }) => {
+  await stubBrowser(page);
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  await setPauseScale(page, "0.1");
+  await createLesson(page, "TapPlay", "One. | Một.");
+  await save(page).click();
+  await gotoTab(page, "Thư viện");
+  const card = page.getByTestId("lesson-TapPlay");
+  await expect(card).toBeVisible();
+  // the title is a static play target, not an always-editable input
+  await expect(card.getByLabel("Tên bài", { exact: true })).toHaveCount(0);
+  // rename via the ⋯ menu swaps in the title input
+  await openLessonMenu(card);
+  await expect(card.getByTestId("lesson-menu")).toBeVisible();
+  await card.getByRole("button", { name: "Sửa tên bài" }).click();
+  const titleInput = card.getByLabel("Tên bài", { exact: true });
+  await expect(titleInput).toHaveValue("TapPlay");
+  await titleInput.fill("TapPlay Renamed");
+  // the card testid tracks the title, so re-locate on the page after filling
+  await page.getByLabel("Tên bài", { exact: true }).press("Enter");
+  await expect(page.getByTestId("lesson-TapPlay Renamed")).toBeVisible();
+  await expect(page.getByTestId("lesson-TapPlay Renamed").getByLabel("Tên bài", { exact: true })).toHaveCount(0);
+  // tapping the card body (meta line) plays immediately, like the ▶ button
+  await page.getByTestId("lesson-TapPlay Renamed").getByText(/câu/).first().click();
+  await expect(sheet(page)).toBeVisible();
+  await sheet(page).getByRole("button", { name: "Thoát" }).click();
+  await expect(sheet(page)).toHaveCount(0);
+  // tapping the title does the same
+  await page.getByTestId("lesson-TapPlay Renamed").getByRole("button", { name: "TapPlay Renamed" }).click();
+  await expect(sheet(page)).toBeVisible();
+  await sheet(page).getByRole("button", { name: "Thoát" }).click();
 });
