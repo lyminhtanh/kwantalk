@@ -33,6 +33,7 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
   const [last, setLast] = useState<Attempt | null>(null);
   const [tally, setTally] = useState({ correct: 0, total: 0 });
   const [selfGrade, setSelfGrade] = useState(speaking === "off");
+  const [secondsLeft, setSecondsLeft] = useState(Math.ceil(LISTEN_MS / 1000));
   useKeepAwake(true);
   const run = useRef(0);
   const ear = useRef<Listening | null>(null);
@@ -41,6 +42,17 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     storeRef.current = store;
   });
+
+  // Remaining speaking seconds (ADR 0057): tick on the same 200ms cadence as
+  // the player's SpeakCountdown, from the moment this attempt's listening starts.
+  useEffect(() => {
+    if (phase !== "listening") return;
+    const startedAt = Date.now();
+    const tick = () => setSecondsLeft(Math.max(0, Math.ceil((LISTEN_MS - (Date.now() - startedAt)) / 1000)));
+    tick();
+    const id = window.setInterval(tick, 200);
+    return () => window.clearInterval(id);
+  }, [phase, tries]);
 
   const lookup = (lessons: typeof store.lessons, item: Item | undefined) => {
     const lesson = item && lessons.find((value) => value.id === item.lessonId);
@@ -239,6 +251,7 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
             {!effectiveSelfGrade && (
               <div className="speaking" data-testid="practice-feedback">
                 {phase === "listening" && <p>{tx(uiLang, "practice.listeningTry", { tries, max: MAX_TRIES })}</p>}
+                {phase === "listening" && <p className="practice-countdown-seconds" data-testid="practice-seconds-left" role="status">{tx(uiLang, "player.secondsLeft", { n: secondsLeft })}</p>}
                 {last && phase !== "listening" && (
                   <>
                     <p className={`speaking-level ${last.level}`}>{t(uiLang, LEVEL_LABEL[last.level])}</p>
