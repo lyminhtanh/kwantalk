@@ -303,7 +303,7 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
   await gotoTab(page, "Cài đặt");
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: "Xuất bài và tiến độ" }).click(),
+    page.getByRole("button", { name: "Tải bản sao lưu (bài và tiến độ)" }).click(),
   ]);
   const backup = testInfo.outputPath("backup.json");
   await download.saveAs(backup);
@@ -314,7 +314,7 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
   const bad = testInfo.outputPath("bad.json");
   writeFileSync(bad, JSON.stringify({ ...data, lessons: [...data.lessons, { id: "x" }] }));
   await page.getByTestId("import-file").setInputFiles(bad);
-  await expect(page.getByText(/File sao lưu không hợp lệ/)).toBeVisible();
+  await expect(page.getByText(/Tệp sao lưu không đúng định dạng/)).toBeVisible();
 
   // valid import keeps colliding lessons separately
   await page.getByTestId("import-file").setInputFiles(backup);
@@ -447,9 +447,9 @@ test("cloudflare section disables the toggle whose feature the Worker lacks", as
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
   await openAdvanced(page);
-  await expect(page.getByText("Cloudflare của bạn", { exact: true })).toBeVisible();
-  await expect(page.getByText(/Giọng đám mây: chưa có trên Worker/)).toBeVisible();
-  await expect(page.getByText(/Đồng bộ thiết bị: sẵn sàng trên Worker/)).toBeVisible();
+  await expect(page.getByText("Phần lưu trên mạng của bạn (Cloudflare)", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Giọng đọc trên mạng: máy chủ chưa có/)).toBeVisible();
+  await expect(page.getByText(/Sao chép bài sang máy khác: đã sẵn sàng trên máy chủ/)).toBeVisible();
   await expect(page.getByLabel("Bật giọng đám mây")).toBeDisabled();
   await expect(page.getByLabel("Bật đồng bộ bài học và tiến độ")).toBeEnabled();
 });
@@ -580,7 +580,7 @@ test("guide chat answers from bundled pages, links to the feature, and admits un
   await expect(backup).toBeVisible();
   // Several matches show titles only (ADR 0026); tapping the title asks again and opens that page in full.
   await backup.click();
-  await expect(page.getByTestId("guide-backup").last()).toContainText("mục Sao lưu");
+  await expect(page.getByTestId("guide-backup").last()).toContainText("Bản sao lưu của bạn");
 
   await ask("muốn dùng giọng cloudflare miễn phí");
   const cloud = page.getByTestId("guide-cloud-voice").last();
@@ -913,11 +913,11 @@ test("zip backup with recordings restores audio on new lesson ids, and a damaged
   await gotoTab(page, "Cài đặt");
 
   // without the options the backup is plain JSON
-  const [plain] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Xuất bài và tiến độ" }).click()]);
+  const [plain] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Tải bản sao lưu (bài và tiến độ)" }).click()]);
   expect(plain.suggestedFilename()).toMatch(/\.json$/);
 
   await page.getByLabel("Kèm bản ghi âm của các bài").check();
-  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Xuất bài và tiến độ" }).click()]);
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Tải bản sao lưu (bài và tiến độ)" }).click()]);
   expect(download.suggestedFilename()).toMatch(/\.zip$/);
   const zipPath = testInfo.outputPath("backup.zip");
   await download.saveAs(zipPath);
@@ -949,7 +949,7 @@ test("zip backup with recordings restores audio on new lesson ids, and a damaged
   writeFileSync(badPath, damaged);
   await gotoTab(page, "Cài đặt");
   await page.getByTestId("import-file").setInputFiles(badPath);
-  await expect(page.getByText(/File sao lưu không hợp lệ/)).toBeVisible();
+  await expect(page.getByText(/Tệp sao lưu không đúng định dạng/)).toBeVisible();
   await gotoTab(page, "Thư viện");
   await expect(page.getByText("3 bài học")).toBeVisible();
   expect(await audioRows(page)).toBe(1);
@@ -1036,8 +1036,8 @@ test("voice store: saves spoken sentences, prefetches a lesson, stops at the quo
 
   // the voice store goes into a zip and back
   await gotoTab(page, "Cài đặt");
-  await page.getByLabel("Kèm giọng đám mây đã lưu").check();
-  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Xuất bài và tiến độ" }).click()]);
+  await page.getByLabel("Kèm cả câu giọng đọc trên mạng đã lưu").check();
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Tải bản sao lưu (bài và tiến độ)" }).click()]);
   const zipPath = testInfo.outputPath("voice.zip");
   await download.saveAs(zipPath);
   expect(readFileSync(zipPath).includes(Buffer.from("audio/voice/00001.mp3"))).toBe(true);
@@ -1365,8 +1365,8 @@ test("a phone without a Worker plays stored voice from a zip, even offline, with
   await expect(page.getByText(/Đã tải 2 câu/)).toBeVisible();
   expect(desktopCalls).toEqual(["luna", "luna"]);
   await gotoTab(page, "Cài đặt");
-  await page.getByLabel("Kèm giọng đám mây đã lưu").check();
-  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Xuất bài và tiến độ" }).click()]);
+  await page.getByLabel("Kèm cả câu giọng đọc trên mạng đã lưu").check();
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Tải bản sao lưu (bài và tiến độ)" }).click()]);
   const zipPath = testInfo.outputPath("trip.zip");
   await download.saveAs(zipPath);
 
@@ -1719,7 +1719,7 @@ test("feed: imported lessons keep their source in a backup, so a restore does no
   await openImportAdvanced(page);
   await page.getByTestId("feed-item-job-9").getByRole("button", { name: "Thêm vào thư viện" }).click();
   await gotoTab(page, "Cài đặt");
-  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Xuất bài và tiến độ" }).click()]);
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Tải bản sao lưu (bài và tiến độ)" }).click()]);
   const backup = testInfo.outputPath("feed-backup.json");
   await download.saveAs(backup);
   const restored = JSON.parse(readFileSync(backup, "utf8")) as { lessons: { source?: unknown }[] };

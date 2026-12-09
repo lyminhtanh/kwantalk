@@ -57,12 +57,12 @@ test("PO-T1: a fresh profile sees only the core cards", async ({ page }) => {
   await expect(page.getByRole("radio", { name: "Tối" })).toBeVisible();
   await expect(page.getByTestId("import-file")).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Xóa bộ nhớ giọng" })).toBeVisible();
-  for (const heading of ["Học tập & Âm thanh", "Giao diện & Ứng dụng", "Dữ liệu & Đồng bộ", "Vùng nguy hiểm"]) {
+  for (const heading of ["Học tập & Âm thanh", "Giao diện & Ứng dụng", "Dữ liệu của bạn", "Phần cần cẩn thận"]) {
     await expect(page.getByRole("heading", { name: heading })).toBeVisible();
   }
 
   // nothing feature-specific: no Advanced tier, no Cloudflare card, QR, Worker sync, Drive, feed, or remote-delete row
-  await expect(page.getByRole("heading", { name: "Cấu hình nâng cao" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Cài đặt nâng cao" })).toHaveCount(0);
   await expect(cfToggle(page)).toHaveCount(0);
   await expect(qrButton(page)).toHaveCount(0);
   await expect(workerSyncToggle(page)).toHaveCount(0);
@@ -89,14 +89,14 @@ for (const { name, cloud, valid } of cloudCases) {
 
     if (valid) {
       await expect(cfToggle(page)).toBeVisible();
-      await expect(page.getByRole("heading", { name: "Cấu hình nâng cao" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Cài đặt nâng cao" })).toBeVisible();
       await expect(qrButton(page)).toBeVisible();
       await expect(workerSyncToggle(page)).toBeVisible();
       await expect(workerSyncToggle(page)).not.toBeChecked();
       await expect(page.getByText("Xóa dữ liệu đồng bộ trên Worker")).toBeVisible();
     } else {
       await expect(cfToggle(page)).toHaveCount(0);
-      await expect(page.getByRole("heading", { name: "Cấu hình nâng cao" })).toHaveCount(0);
+      await expect(page.getByRole("heading", { name: "Cài đặt nâng cao" })).toHaveCount(0);
       await expect(qrButton(page)).toHaveCount(0);
       await expect(workerSyncToggle(page)).toHaveCount(0);
       await expect(page.getByText("Xóa dữ liệu đồng bộ trên Worker")).toHaveCount(0);
