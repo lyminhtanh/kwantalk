@@ -7,12 +7,12 @@
 // is derived from this worker's own scope, never hardcoded to "/" (ADR 0043). CACHE_NAME carries the
 // build version stamped by scripts/build-pwa.mjs at build time, so a new deploy's activate step
 // deletes the previous deploy's cache instead of leaving it to compete with the new shell.
-const CACHE_NAME = "kwantalk-shell-978cf0a0a085";
+const CACHE_NAME = "kwantalk-shell-205411d2febb";
 const SCOPE = new URL(self.registration?.scope ?? self.location.href).pathname;
 const BASE = SCOPE.endsWith("/") ? SCOPE.slice(0, -1) : SCOPE;
 const at = (path) => `${BASE}${path.startsWith("/") ? path : `/${path}`}`;
-const PAGES = ["", "/import", "/my-lessons", "/settings", "/cloud-voice", "/about", "/terms"].map(at);
-const EXTRA = ["/offline.html", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/icon.svg"].map(at);
+const PAGES = ["", "/import", "/my-lessons", "/settings", "/schedule", "/cloud-voice", "/about", "/terms"].map(at);
+const EXTRA = ["/offline.html", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/maskable-512.png", "/icons/apple-touch-icon.png", "/icon.svg"].map(at);
 const STATIC_PREFIX = `${BASE}/_next/static/`;
 const ICONS_PREFIX = `${BASE}/icons/`;
 const OFFLINE_PAGE = at("/offline.html");
