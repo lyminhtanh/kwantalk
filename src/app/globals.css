@@ -238,6 +238,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
    it. Single-row minis stay at 156px. */
 @media (max-width: 559px) {
   .guide-above-mini .guide-fab { bottom: calc(320px + var(--kt-touch-min) + env(safe-area-inset-bottom)); }
+  /* ADR 0061: the full loop/speed words wrap the mini onto one more row at
+     narrow widths, so the shell's bottom padding gains two touch rows or
+     the last card can no longer scroll clear of the taller mini. */
+  .shell { padding-bottom: calc(210px + (var(--kt-touch-min) * 3) + calc(var(--kt-touch-min) / 4) + env(safe-area-inset-bottom)); }
 }
 .guide-close { flex: none; min-width: var(--kt-touch-min); min-height: var(--kt-touch-min); width: var(--kt-touch-min); height: var(--kt-touch-min); border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 15px; }
 .guide-send { flex: none; min-width: var(--kt-touch-min); min-height: var(--kt-touch-min); width: var(--kt-touch-min); height: var(--kt-touch-min); border-radius: 50%; border: 0; background: var(--ink); color: var(--bg); font-size: 18px; }
