@@ -47,7 +47,7 @@ export default function Home() {
               <h3>{t(uiLang, "home.sample")}</h3>
               <p>{tx(uiLang, "home.sampleSub", { count: sample.pairs.length })}</p>
             </div>
-            <button type="button" className="play-fab" style={{ width: 56, height: 56, fontSize: 22 }} onClick={startSample} aria-label={t(uiLang, "voice.preview")}>▶</button>
+            <button type="button" className="play-fab" onClick={startSample} aria-label={t(uiLang, "voice.preview")}>▶</button>
           </div>
         </article>
       )}

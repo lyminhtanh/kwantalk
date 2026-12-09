@@ -28,6 +28,15 @@
   --kt-radius-banner: 20px;
   --kt-radius-pill: 999px;
   --kt-radius-badge: 12px;
+  --kt-touch-primary: 52px;
+  --kt-touch-min: 48px;
+  --kt-size-fab: 72px;
+  --kt-size-switch-thumb: 28px;
+  --kt-size-switch-track-width: 56px;
+  --kt-font-body: 16px;
+  --kt-font-caption: 14px;
+  --kt-font-meta: 12px;
+  --kt-font-input: 16px;
 }
 
 :root[data-theme="dark"] {

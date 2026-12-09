@@ -105,3 +105,18 @@ export const BRAND_RADII = {
   pill: "999px",
   badge: "12px",
 } as const;
+
+export const BRAND_SIZE = {
+  touchPrimary: "52px",
+  touchMin: "48px",
+  fab: "72px",
+  switchThumb: "28px",
+  switchTrackWidth: "56px",
+} as const;
+
+export const BRAND_FONT = {
+  body: "16px",
+  caption: "14px",
+  meta: "12px",
+  input: "16px",
+} as const;

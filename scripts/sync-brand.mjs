@@ -2,7 +2,7 @@
 // Run via `node --experimental-strip-types scripts/sync-brand.mjs`; `--check` fails when stale.
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { BRAND_BLUSH, BRAND_HORN, BRAND_LAVENDER, BRAND_MINT, BRAND_PALETTES, BRAND_RADII } from "../src/lib/brand.ts";
+import { BRAND_BLUSH, BRAND_HORN, BRAND_LAVENDER, BRAND_MINT, BRAND_PALETTES, BRAND_RADII, BRAND_SIZE, BRAND_FONT } from "../src/lib/brand.ts";
 
 const OUT = new URL("../src/lib/brand-tokens.css", import.meta.url);
 
@@ -43,6 +43,15 @@ const rendered = [
     `--kt-radius-banner: ${BRAND_RADII.banner};`,
     `--kt-radius-pill: ${BRAND_RADII.pill};`,
     `--kt-radius-badge: ${BRAND_RADII.badge};`,
+    `--kt-touch-primary: ${BRAND_SIZE.touchPrimary};`,
+    `--kt-touch-min: ${BRAND_SIZE.touchMin};`,
+    `--kt-size-fab: ${BRAND_SIZE.fab};`,
+    `--kt-size-switch-thumb: ${BRAND_SIZE.switchThumb};`,
+    `--kt-size-switch-track-width: ${BRAND_SIZE.switchTrackWidth};`,
+    `--kt-font-body: ${BRAND_FONT.body};`,
+    `--kt-font-caption: ${BRAND_FONT.caption};`,
+    `--kt-font-meta: ${BRAND_FONT.meta};`,
+    `--kt-font-input: ${BRAND_FONT.input};`,
   ]),
   block(':root[data-theme="dark"]', BRAND_PALETTES.dark, "dark"),
   block(':root[data-theme="contrast"]', BRAND_PALETTES.contrast, "light"),
