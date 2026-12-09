@@ -20,6 +20,8 @@ import { buildBackup, importBackup as readBackup } from "@/lib/backup";
 import { mergeImport } from "@/lib/lessons";
 import { deleteActiveSyncData, deleteRemoteSyncData, readFirstSyncSnapshot, readSyncPreferences, SYNC_PREFS_EVENT, SyncPreferences, writeSyncPreferences } from "@/lib/sync";
 import { disconnectGoogle, signInWithGoogle } from "@/lib/drive/auth";
+import { SegmentedRadio } from "../segmented-radio";
+import { useDialogFocus } from "../use-dialog-focus";
 
 const OPTIONS: { value: ThemePref; labelKey: TKey }[] = [
   { value: "light", labelKey: "theme.light" },
@@ -760,6 +762,7 @@ export default function SettingsPage() {
   const [cloudFeatures, setCloudFeatures] = useState<string[] | null>(null);
   const [syncPrefs, setSyncPrefs] = useState<SyncPreferences>({ backend: "off", audioEnabled: false });
   const [pwaOpen, setPwaOpen] = useState(false);
+  const pwaDialogRef = useDialogFocus(pwaOpen, () => setPwaOpen(false));
   const [pref, setPref] = useState<ThemePref>("system");
 
   const VOICE_LANGS = [
@@ -844,18 +847,11 @@ export default function SettingsPage() {
       <div className="settings-card">
         <div className="setting-row">
           <span className="row-title">{t(uiLang, "settings.themeLabel")}</span>
-          <div className="chips segmented theme-segmented" role="radiogroup" aria-label={t(uiLang, "settings.themeLabel")}>
-            {OPTIONS.map((option) => (
-              <button key={option.value} role="radio" aria-checked={pref === option.value} className="chip" onClick={() => choose(option.value)}>{t(uiLang, option.labelKey)}</button>
-            ))}
-          </div>
+          <SegmentedRadio className="chips segmented theme-segmented" label={t(uiLang, "settings.themeLabel")} value={pref} onChange={choose} options={OPTIONS.map((option) => ({ value: option.value, label: t(uiLang, option.labelKey) }))} />
         </div>
         <div className="setting-row">
           <span className="row-title">{t(uiLang, "settings.languageLabel")}</span>
-          <div className="chips segmented" role="radiogroup" aria-label={t(uiLang, "settings.languageLabel")}>
-            <button type="button" role="radio" aria-checked={uiLang === "vi"} className="chip" onClick={() => setUiLang("vi")}>Tiếng Việt</button>
-            <button type="button" role="radio" aria-checked={uiLang === "en"} className="chip" onClick={() => setUiLang("en")}>English</button>
-          </div>
+          <SegmentedRadio className="chips segmented" label={t(uiLang, "settings.languageLabel")} value={uiLang} onChange={setUiLang} options={[{ value: "vi", label: "Tiếng Việt" }, { value: "en", label: "English" }]} />
         </div>
         <div className="setting-row">
           <div className="label-group">
@@ -881,7 +877,7 @@ export default function SettingsPage() {
       </div>
       {pwaOpen && (
         <div className="modal-backdrop" data-testid="pwa-modal" onClick={() => setPwaOpen(false)}>
-          <div className="modal" role="dialog" aria-modal="true" aria-label={t(uiLang, "settings.pwaTitle")} onClick={(event) => event.stopPropagation()}>
+          <div ref={(el) => { pwaDialogRef.current = el; }} className="modal" role="dialog" aria-modal="true" aria-label={t(uiLang, "settings.pwaTitle")} onClick={(event) => event.stopPropagation()}>
             <h3>{t(uiLang, "settings.pwaTitle")}</h3>
             <p>{t(uiLang, "settings.pwaAndroid")}</p>
             <p>{t(uiLang, "settings.pwaIos")}</p>

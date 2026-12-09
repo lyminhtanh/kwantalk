@@ -9,6 +9,7 @@ import { ENGINES } from "@/lib/speech";
 import { t, tx, type TKey } from "@/lib/i18n";
 import { useLessons } from "./providers";
 import { useKeepAwake } from "./use-keep-awake";
+import { useDialogFocus } from "./use-dialog-focus";
 
 const MAX_TRIES = 3;
 const LISTEN_MS = 6000;
@@ -160,10 +161,12 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
     onClose();
   }
 
+  const dialogRef = useDialogFocus(true, close);
+
   const effectiveSelfGrade = selfGrade || (current ? lessonLangPair(current.lesson).practice !== "en" : false);
 
   return (
-    <section className="sheet" role="dialog" aria-label={t(uiLang, "practice.dialogLabel")}>
+    <section ref={dialogRef} className="sheet" role="dialog" aria-modal="true" aria-label={t(uiLang, "practice.dialogLabel")}>
       <div className="sheet-inner">
         <div className="sheet-top">
           <button className="icon-btn" aria-label={t(uiLang, "practice.close")} onClick={close}>⌄</button>
