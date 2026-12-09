@@ -30,7 +30,8 @@ export default function SchedulePage() {
   const [enabled, setEnabled] = useState(false);
   const [now, setNow] = useState<Date | null>(null);
   const [tab, setTab] = useState<"up" | "hi">("up");
-  const [selectedDay, setSelectedDay] = useState<number | null>(null);
+  // Opens narrowed to today (offset 0 also catches overdue items: dayOffset clamps past days to 0).
+  const [selectedDay, setSelectedDay] = useState<number | null>(0);
   const [openKey, setOpenKey] = useState<string | null>(null);
 
   useEffect(() => {
@@ -172,7 +173,7 @@ export default function SchedulePage() {
               const count = items.filter((item) => dayOffset(item.dueMs, nowMs) === offset).length;
               const names = uiLang === "en" ? WS_EN : WS_VI;
               return (
-                <button key={offset} type="button" className={selectedDay === offset ? "on" : ""} aria-label={`${dayLabel(date.getTime(), uiLang)}: ${count}`} onClick={() => setSelectedDay(selectedDay === offset ? null : offset)}>
+                <button key={offset} type="button" className={selectedDay === offset ? "on" : ""} aria-pressed={selectedDay === offset} aria-label={`${dayLabel(date.getTime(), uiLang)}: ${count}`} onClick={() => setSelectedDay(offset)}>
                   <small>{offset === 0 ? t(uiLang, "schedule.groupToday") : names[date.getDay()]}</small>
                   <span className="bw"><span className="bar" style={{ height: count ? 6 + Math.min(count, 7) * 7 : 3, background: count ? "var(--green)" : undefined }} /></span>
                   <b>{count}</b>
@@ -180,6 +181,12 @@ export default function SchedulePage() {
               );
             })}
           </div>
+
+          {selectedDay === null ? (
+            <button type="button" className="btn" data-testid="schedule-view-today" onClick={() => setSelectedDay(0)}>{t(uiLang, "schedule.viewToday")}</button>
+          ) : (
+            <button type="button" className="btn" data-testid="schedule-view-all" onClick={() => setSelectedDay(null)}>{t(uiLang, "schedule.viewAll")}</button>
+          )}
 
           {filtered.length === 0 && <p className="muted">{t(uiLang, "schedule.emptyDay")}</p>}
           <div className="tl">

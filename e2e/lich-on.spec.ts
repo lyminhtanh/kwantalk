@@ -89,6 +89,58 @@ test("Ôn ngay plays a due sentence as a real round and grades it", async ({ pag
   await expect(stage.getByText(/1 câu ổn/)).toBeVisible({ timeout: 15_000 });
 });
 
+test("mặc định thu hẹp ở Hôm nay; Xem tất cả mở toàn bộ; chọn ngày khác xem ngày đó", async ({ page }) => {
+  // Kỳ vọng mới (trước: mở trang thấy mọi nhóm): mặc định chỉ câu quá hạn + đến hạn hôm nay;
+  // câu ngày mai chỉ hiện sau "Xem tất cả" hoặc khi chọn ngày mai trên dải tuần.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    const now = Date.now();
+    const mk = (id: string, english: string, dueOffsetMs: number) => ({
+      id, english, vietnamese: `Nghĩa ${id}`, difficult: true,
+      review: { step: 1, due: now + dueOffsetMs },
+      grades: [{ id: `g-${id}`, at: new Date(now - 3_600_000).toISOString(), ok: true }],
+    });
+    const lesson = {
+      id: "l-days",
+      title: "Bài các ngày",
+      createdAt: new Date(now - 86_400_000).toISOString(),
+      pairs: [
+        mk("p-over", "Overdue sentence.", -3_600_000),
+        mk("p-today", "Later today sentence.", 2 * 3_600_000),
+        mk("p-tomorrow", "Tomorrow sentence.", 86_400_000),
+      ],
+      currentIndex: 0,
+      completed: false,
+    };
+    localStorage.setItem("pimsleur.custom-lessons.v1", JSON.stringify({ version: 1, lessons: [lesson] }));
+    localStorage.setItem("kwankii.schedule.v1", JSON.stringify({ enabled: true }));
+  });
+  await page.goto("/schedule");
+  // Mặc định: hôm nay được chọn sẵn trên dải tuần, chỉ quá hạn + hôm nay.
+  await expect(page.locator(".wk button.on")).toContainText("Hôm nay");
+  await expect(page.getByText("Overdue sentence.")).toBeVisible();
+  await expect(page.getByText("Later today sentence.")).toBeVisible();
+  await expect(page.getByText("Tomorrow sentence.")).toBeHidden();
+  await expect(page.getByTestId("schedule-due-today")).toContainText(/câu đến hạn/);
+
+  const viewAll = page.getByTestId("schedule-view-all");
+  await expect(viewAll).toBeVisible();
+  const box = await viewAll.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.height).toBeGreaterThanOrEqual(48);
+  await viewAll.click();
+  await expect(page.getByText("Tomorrow sentence.")).toBeVisible();
+  await expect(page.locator(".wk button.on")).toHaveCount(0);
+  await expect(page.getByTestId("schedule-view-today")).toBeVisible();
+
+  // Chọn ngày mai trên dải tuần vẫn xem được ngày đó một mình.
+  await page.getByTestId("schedule-view-today").click();
+  await expect(page.getByText("Tomorrow sentence.")).toBeHidden();
+  await page.locator(".wk button").nth(1).click();
+  await expect(page.getByText("Tomorrow sentence.")).toBeVisible();
+  await expect(page.getByText("Later today sentence.")).toBeHidden();
+});
+
 test("reminders switch toggles in place on /schedule and data stays visible when off", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/schedule");
