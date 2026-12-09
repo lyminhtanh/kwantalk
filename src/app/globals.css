@@ -95,6 +95,18 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .rate-picker-backdrop { position: fixed; inset: 0; z-index: 61; border: 0; background: transparent; }
 .rate-picker { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(100% + var(--kt-space-2, 8px)); z-index: 62; display: flex; flex-direction: column; gap: var(--kt-space-1, 4px); background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: var(--kt-space-2, 8px); box-shadow: var(--shadow); min-width: calc(var(--kt-touch-min) * 3); }
 .rate-picker-option { min-width: var(--kt-touch-min); min-height: var(--kt-touch-min); width: 100%; white-space: nowrap; }
+/* ADR 0063: the mini picker anchors to the wrap's right edge (the close
+   button sits just right of the chip) so its 3×touch-min width never
+   overflows the 390px viewport; it opens upward like the stage picker and
+   stays below the guide FAB, which clears the wrapped mini by ~320px. */
+.mini-rate-picker { left: auto; right: 0; transform: none; }
+/* ADR 0063: while the mini picker is open it rises ~180px above the chip
+   into the guide FAB's zone, so the FAB lifts by that much (same offset
+   pattern as `.guide-above-mini` at narrow widths, PR73). */
+.mini-rate-picker-open .guide-fab { bottom: calc(156px + var(--kt-touch-min) + 196px + env(safe-area-inset-bottom)); }
+@media (max-width: 559px) {
+  .mini-rate-picker-open .guide-above-mini .guide-fab { bottom: calc(320px + var(--kt-touch-min) + 196px + env(safe-area-inset-bottom)); }
+}
 
 /* ---------- cards & lists ---------- */
 .card { position: relative; border: 1px solid var(--line); background: var(--surface); border-radius: 18px; padding: 16px; margin-bottom: 14px; }

@@ -180,6 +180,10 @@ for (const scheme of ["light", "dark"] as const) {
     test(`PO-4: mini-player and guide never overlap the tabbar at 390px (${scheme}, schedule ${scheduleOn ? "on" : "off"})`, async ({ page }) => {
       // ADR 0050: the mini regains the speed cycler (media standard) — this
       // geometry check covers the resulting button row at 390px.
+      // ADR 0063: the mini speed chip now also opens a hold-picker upward;
+      // its 390px fit (no FAB/tabbar overlap) is asserted in
+      // player-mini.spec.ts, and this gate still covers the mini/FAB/tabbar
+      // geometry with the picker closed.
       await prepare(page, { scheduleOn, scheme });
       await page.goto("/");
       await page.getByTestId("sample-lesson").locator("button.play-fab").click();
