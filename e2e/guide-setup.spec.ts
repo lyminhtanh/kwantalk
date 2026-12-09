@@ -63,7 +63,7 @@ async function toAddressStep(page: Page, features: string[] = ["Giọng đám m�
   await expect(card(page)).toHaveAttribute("data-step", "url");
 }
 
-const addressField = (page: Page): Locator => card(page).getByLabel("Địa chỉ Worker");
+const addressField = (page: Page): Locator => card(page).getByLabel("Địa chỉ chỗ lưu trên mạng (Worker)");
 
 test("the Cloudflare flow makes a key on this device, checks the Worker and saves its address", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -232,7 +232,7 @@ test("the script path walks device, download with SHA, run and paste back, then 
 
   await press(page, "Script chạy xong, tiếp tục");
   await expect(card(page)).toHaveAttribute("data-step", "paste");
-  await card(page).getByLabel("Địa chỉ Worker").fill("https://script-test.workers.dev");
+  await card(page).getByLabel("Địa chỉ chỗ lưu trên mạng (Worker)").fill("https://script-test.workers.dev");
   await card(page).getByLabel("App key từ script").fill("script-key-123456");
   await press(page, "Kiểm tra Worker");
   await expect(card(page)).toHaveAttribute("data-step", "done");
@@ -255,7 +255,7 @@ test("the script path shows the WSL command first, a refused key can be fixed in
 
   await press(page, "Mã khớp, tiếp tục");
   await press(page, "Script chạy xong, tiếp tục");
-  await card(page).getByLabel("Địa chỉ Worker").fill("https://bad-script.workers.dev");
+  await card(page).getByLabel("Địa chỉ chỗ lưu trên mạng (Worker)").fill("https://bad-script.workers.dev");
   await card(page).getByLabel("App key từ script").fill("wrong-key-123456");
   await press(page, "Kiểm tra Worker");
   await expect(card(page)).toHaveAttribute("data-step", "failed");

@@ -41,8 +41,15 @@ async function open(page: Page, config: { enabled: boolean } | null = { enabled:
   await openAssistant(page);
 }
 const ask = async (page: Page, text: string) => {
-  await page.getByLabel("Câu hỏi cho trợ lý").fill(text);
-  await page.getByRole("button", { name: "Hỏi", exact: true }).click();
+  const box = page.getByLabel("Câu hỏi cho trợ lý");
+  // The assistant ignores a send while the previous answer is still thinking; retry until the box clears.
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    await box.fill(text);
+    await page.getByRole("button", { name: "Hỏi", exact: true }).click();
+    if ((await box.inputValue().catch(() => text)) === "") return;
+    await page.waitForTimeout(250);
+  }
+  throw new Error(`guide did not accept question: ${text}`);
 };
 const answerBox = (page: Page) => page.getByTestId("guide-ai-answer");
 
@@ -185,7 +192,7 @@ test("several matches show titles only, a title tap opens that page in full, and
   await expect(page.getByText(/Chủ đề hướng dẫn/)).toHaveCount(0);
 
   await backup.click();
-  await expect(page.getByTestId("guide-backup").last()).toContainText("Bản sao lưu của bạn");
+  await expect(page.getByTestId("guide-backup").last()).toContainText("Bản sao bài học của bạn để giữ riêng (sao lưu)");
 });
 
 test("related pages appear as follow-up chips under a single-match answer", async ({ page }) => {
@@ -252,6 +259,6 @@ test("a question the guide cannot answer never reaches the model", async ({ page
   const seen = await fakeWorker(page, () => ({ status: 200, body: { answer: "x", used: [] } }));
   await open(page);
   await ask(page, "xyzzy plugh");
-  await expect(page.getByText(/chưa có hướng dẫn cho câu này/)).toBeVisible();
+  await expect(page.getByText(/chưa có hướng dẫn cho câu này/)).toBeVisible({ timeout: 15_000 });
   expect(seen).toEqual([]);
 });

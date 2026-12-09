@@ -746,7 +746,7 @@ function PomodoroSettings() {
       <div className="setting-row">
         <div className="label-group">
           <label htmlFor="pomodoro-enabled">{uiLang === "vi" ? "Pomodoro (hẹn giờ học)" : "Pomodoro (study timer)"}</label>
-          <span className="row-desc">{uiLang === "vi" ? "Mặc định tắt; chunk chỉ tải khi bật." : "Off by default; its chunk loads only when on."}</span>
+          <span className="row-desc">{uiLang === "vi" ? "Mặc định tắt; chưa bật thì chưa tải phần này về máy." : "Off by default; nothing downloads until you turn it on."}</span>
         </div>
         <input id="pomodoro-enabled" className="switch-input" type="checkbox" role="switch" aria-checked={on} checked={on} onChange={(e) => { const next = e.target.checked; setOn(next); writePomodoroEnabled(next); }} />
       </div>
