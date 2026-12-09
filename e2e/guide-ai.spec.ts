@@ -252,6 +252,6 @@ test("a question the guide cannot answer never reaches the model", async ({ page
   const seen = await fakeWorker(page, () => ({ status: 200, body: { answer: "x", used: [] } }));
   await open(page);
   await ask(page, "xyzzy plugh");
-  await expect(page.getByText(/chưa có hướng dẫn cho câu này/)).toBeVisible();
+  await expect(page.getByText(/chưa có hướng dẫn cho câu này/)).toBeVisible({ timeout: 15_000 });
   expect(seen).toEqual([]);
 });

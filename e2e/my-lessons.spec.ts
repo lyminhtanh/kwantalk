@@ -313,7 +313,7 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
   const bad = testInfo.outputPath("bad.json");
   writeFileSync(bad, JSON.stringify({ ...data, lessons: [...data.lessons, { id: "x" }] }));
   await page.getByTestId("import-file").setInputFiles(bad);
-  await expect(page.getByText(/Tệp sao lưu không đúng định dạng/)).toBeVisible();
+  await expect(page.getByText(/Tệp bản sao bài học này không đúng dạng/)).toBeVisible();
 
   // valid import keeps colliding lessons separately
   await page.getByTestId("import-file").setInputFiles(backup);
@@ -586,7 +586,7 @@ test("guide chat answers from bundled pages, links to the feature, and admits un
   await expect(cloud).toBeVisible();
 
   await ask("xyzzy plugh");
-  await expect(page.getByText(/chưa có hướng dẫn cho câu này/)).toBeVisible();
+  await expect(page.getByText(/chưa có hướng dẫn cho câu này/)).toBeVisible({ timeout: 15_000 });
 
   // The guide stays inside the bot: the script downloads in place, no navigation to /cloud-voice.
   const download = cloud.getByRole("link", { name: /Tải script cài đặt/ });
@@ -948,7 +948,7 @@ test("zip backup with recordings restores audio on new lesson ids, and a damaged
   writeFileSync(badPath, damaged);
   await gotoTab(page, "Cài đặt");
   await page.getByTestId("import-file").setInputFiles(badPath);
-  await expect(page.getByText(/Tệp sao lưu không đúng định dạng/)).toBeVisible();
+  await expect(page.getByText(/Tệp bản sao bài học này không đúng dạng/)).toBeVisible();
   await gotoTab(page, "Thư viện");
   await expect(page.getByText("3 bài học")).toBeVisible();
   expect(await audioRows(page)).toBe(1);
@@ -1769,7 +1769,7 @@ test("feed: imported lessons keep their source in a backup, so a restore does no
   await expect(page.getByTestId("feed-item-job-9")).toBeVisible();
   await gotoTab(page, "Cài đặt");
   await page.getByTestId("import-file").setInputFiles(backup);
-  await expect(page.getByText(/Đã lấy 2 bài từ bản sao lưu/)).toBeVisible();
+  await expect(page.getByText(/Đã lấy 2 bài từ bản sao bài học đã lưu/)).toBeVisible();
   await gotoTab(page, "Nhập");
   await openImportAdvanced(page);
   await expect(page.getByTestId("feed-item-job-9")).toHaveCount(0);

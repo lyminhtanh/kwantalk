@@ -206,7 +206,7 @@ test("mặc định thu hẹp ở Hôm nay; Xem tất cả các ngày mở toàn
       createdAt: new Date(now - 86_400_000).toISOString(),
       pairs: [
         mk("p-over", "Overdue sentence.", -3_600_000),
-        mk("p-today", "Later today sentence.", 2 * 3_600_000),
+        mk("p-today", "Later today sentence.", (() => { const d = new Date(); d.setHours(23, 59, 0, 0); return Math.max(d.getTime() - now, 60_000); })()),
         mk("p-tomorrow", "Tomorrow sentence.", 86_400_000),
       ],
       currentIndex: 0,
