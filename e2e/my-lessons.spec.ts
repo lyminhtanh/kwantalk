@@ -302,7 +302,7 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
   await gotoTab(page, "Cài đặt");
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: "Tải bản sao lưu (bài và tiến độ)" }).click(),
+    page.getByRole("button", { name: "Tải một bản sao bài học xuống máy (gồm bài và tiến độ)" }).click(),
   ]);
   const backup = testInfo.outputPath("backup.json");
   await download.saveAs(backup);
@@ -912,11 +912,11 @@ test("zip backup with recordings restores audio on new lesson ids, and a damaged
   await gotoTab(page, "Cài đặt");
 
   // without the options the backup is plain JSON
-  const [plain] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Tải bản sao lưu (bài và tiến độ)" }).click()]);
+  const [plain] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Tải một bản sao bài học xuống máy (gồm bài và tiến độ)" }).click()]);
   expect(plain.suggestedFilename()).toMatch(/\.json$/);
 
   await page.getByLabel("Kèm bản ghi âm của các bài").check();
-  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Tải bản sao lưu (bài và tiến độ)" }).click()]);
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Tải một bản sao bài học xuống máy (gồm bài và tiến độ)" }).click()]);
   expect(download.suggestedFilename()).toMatch(/\.zip$/);
   const zipPath = testInfo.outputPath("backup.zip");
   await download.saveAs(zipPath);
@@ -1036,7 +1036,7 @@ test("voice store: saves spoken sentences, prefetches a lesson, stops at the quo
   // the voice store goes into a zip and back
   await gotoTab(page, "Cài đặt");
   await page.getByLabel("Kèm cả câu giọng đọc trên mạng đã lưu").check();
-  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Tải bản sao lưu (bài và tiến độ)" }).click()]);
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Tải một bản sao bài học xuống máy (gồm bài và tiến độ)" }).click()]);
   const zipPath = testInfo.outputPath("voice.zip");
   await download.saveAs(zipPath);
   expect(readFileSync(zipPath).includes(Buffer.from("audio/voice/00001.mp3"))).toBe(true);
@@ -1367,7 +1367,7 @@ test("a phone without a Worker plays stored voice from a zip, even offline, with
   expect(desktopCalls).toEqual(["luna", "luna"]);
   await gotoTab(page, "Cài đặt");
   await page.getByLabel("Kèm cả câu giọng đọc trên mạng đã lưu").check();
-  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Tải bản sao lưu (bài và tiến độ)" }).click()]);
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Tải một bản sao bài học xuống máy (gồm bài và tiến độ)" }).click()]);
   const zipPath = testInfo.outputPath("trip.zip");
   await download.saveAs(zipPath);
 
@@ -1753,7 +1753,7 @@ test("feed: imported lessons keep their source in a backup, so a restore does no
   await openImportAdvanced(page);
   await page.getByTestId("feed-item-job-9").getByRole("button", { name: "Thêm vào thư viện" }).click();
   await gotoTab(page, "Cài đặt");
-  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Tải bản sao lưu (bài và tiến độ)" }).click()]);
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Tải một bản sao bài học xuống máy (gồm bài và tiến độ)" }).click()]);
   const backup = testInfo.outputPath("feed-backup.json");
   await download.saveAs(backup);
   const restored = JSON.parse(readFileSync(backup, "utf8")) as { lessons: { source?: unknown }[] };
