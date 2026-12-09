@@ -1,4 +1,4 @@
-# 0047 — Group the Library card menu, slim the mini player, label sync state
+# 0049 — Group the Library card menu, slim the mini player, label sync state
 
 ## Context
 

@@ -107,7 +107,7 @@ export default function SchedulePage() {
           <small>{t(uiLang, "schedule.lessonLabel")}: {item.lessonTitle}. {t(uiLang, "schedule.gradesTitle")}</small>
           <div className="hs">
             {grades.map((grade) => (
-              <i key={grade.id} className={grade.ok ? "ok" : ""} title={dayLabel(Date.parse(grade.at), uiLang)} />
+              <i key={grade.id} className={grade.ok ? "ok" : ""} title={dayLabel(Date.parse(grade.at), uiLang)}><span className="visually-hidden">{t(uiLang, grade.ok ? "schedule.gradeOk" : "schedule.gradeNo")}</span></i>
             ))}
           </div>
         </div>
@@ -117,9 +117,12 @@ export default function SchedulePage() {
 
   function dots(item: ScheduleItem) {
     return (
-      <span className="dots" aria-hidden="true">
-        {REVIEW_INTERVALS_MS.map((_, index) => <i key={index} className={index <= item.level ? "on" : ""} />)}
-      </span>
+      <>
+        <span className="dots" aria-hidden="true">
+          {REVIEW_INTERVALS_MS.map((_, index) => <i key={index} className={index <= item.level ? "on" : ""} />)}
+        </span>
+        <span className="visually-hidden">{tx(uiLang, "schedule.levelDots", { done: item.level + 1, total: REVIEW_INTERVALS_MS.length })}</span>
+      </>
     );
   }
 
@@ -186,7 +189,7 @@ export default function SchedulePage() {
           <div className="tl">
             {groups.map((groupItems, group) => groupItems.length > 0 && (
               <div key={group}>
-                <div className={`sh${group === 0 ? " hot" : ""}`}><span className="nd" /><b>{t(uiLang, GROUP_KEYS[group])}</b><small>{tx(uiLang, "schedule.countSentences", { count: groupItems.length })}</small></div>
+                <div className={`sh${group === 0 ? " hot" : ""}`}><span className="nd" aria-hidden="true" /><b>{t(uiLang, GROUP_KEYS[group])}</b><small>{tx(uiLang, "schedule.countSentences", { count: groupItems.length })}</small></div>
                 {groupItems.map((item) => upcomingCard(item))}
               </div>
             ))}

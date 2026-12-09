@@ -18,7 +18,7 @@ test("mini-player: prev/next and progress only; rate/pause live in player settin
   await expect(mini.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "2");
   await mini.getByRole("button", { name: "Câu trước" }).click();
   await expect(mini).toContainText("1/4");
-  // rate and pause chips are gone from the mini player (ADR 0047)
+  // rate and pause chips are gone from the mini player (ADR 0049)
   await expect(mini.getByRole("button", { name: /Tốc độ/ })).toHaveCount(0);
   await expect(mini.getByRole("button", { name: /khoảng nói/ })).toHaveCount(0);
   await expect(mini.getByRole("button")).toHaveCount(4); // open, prev, next, play/pause

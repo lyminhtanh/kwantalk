@@ -165,11 +165,11 @@ export function createPomodoroPanel(ports: PomodoroPorts): ComponentType<{ lang:
         </div>
         <div className="setting-row">
           <label htmlFor="pomodoro-sound">{t.sound}</label>
-          <input id="pomodoro-sound" className="switch-input" type="checkbox" checked={settings.sound} onChange={(e) => updateSettings({ ...settings, sound: e.target.checked })} />
+          <input id="pomodoro-sound" className="switch-input" type="checkbox" role="switch" aria-checked={settings.sound} checked={settings.sound} onChange={(e) => updateSettings({ ...settings, sound: e.target.checked })} />
         </div>
         <div className="setting-row">
           <label htmlFor="pomodoro-vibrate">{t.vibrate}</label>
-          <input id="pomodoro-vibrate" className="switch-input" type="checkbox" checked={settings.vibrate} onChange={(e) => updateSettings({ ...settings, vibrate: e.target.checked })} />
+          <input id="pomodoro-vibrate" className="switch-input" type="checkbox" role="switch" aria-checked={settings.vibrate} checked={settings.vibrate} onChange={(e) => updateSettings({ ...settings, vibrate: e.target.checked })} />
         </div>
         <p className="section-sub" data-testid="pomodoro-sessions">{t.sessions}: {stored.sessions.length}</p>
       </div>

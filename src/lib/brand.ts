@@ -48,7 +48,7 @@ export const BRAND_PALETTES: Record<"light" | "dark" | "contrast", BrandPalette>
     muted: "rgba(11, 11, 11, 0.62)",
     line: "rgba(11, 11, 11, 0.08)",
     lineStrong: "#767676",
-    primary: "#1C9C85",
+    primary: "#0F766E",
     primaryInk: "#0F766E",
     focusRing: "#0F766E",
     onPrimary: "#FFFFFF",
@@ -119,4 +119,5 @@ export const BRAND_FONT = {
   caption: "14px",
   meta: "12px",
   input: "16px",
+  countdown: "40px",
 } as const;

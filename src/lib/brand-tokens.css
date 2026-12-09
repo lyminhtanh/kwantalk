@@ -9,7 +9,7 @@
   --muted: rgba(11, 11, 11, 0.62);
   --line: rgba(11, 11, 11, 0.08);
   --line-strong: #767676;
-  --green: #1C9C85;
+  --green: #0F766E;
   --primary-ink: #0F766E;
   --focus-ring: #0F766E;
   --on-green: #FFFFFF;
@@ -19,7 +19,7 @@
   --warning: #8A5E0B;
   --shadow: 0 8px 30px rgb(11 11 11 / 0.12);
   --kt-mint: #8FE3CF;
-  --kt-deep-mint: #1C9C85;
+  --kt-deep-mint: #0F766E;
   --kt-blush: #FFB3C7;
   --kt-lavender: #C4B5FD;
   --kt-horn: #FFD98A;
@@ -37,6 +37,7 @@
   --kt-font-caption: 14px;
   --kt-font-meta: 12px;
   --kt-font-input: 16px;
+  --kt-font-countdown: 40px;
 }
 
 :root[data-theme="dark"] {
