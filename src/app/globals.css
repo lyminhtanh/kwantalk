@@ -222,6 +222,9 @@ label.btn { display: inline-grid; align-items: center; cursor: pointer; }
 .speaking-level.correct { color: var(--green); }
 .speaking-level.close { color: var(--ink); }
 .speaking-level.wrong { color: var(--danger); }
+.speaking-level.silent { color: var(--muted); }
+.speaking-level.mic-error { color: var(--danger); }
+.mic-retry { min-height: var(--kt-touch-min); margin-top: 8px; }
 .speaking-words .ok { color: var(--green); }
 .speaking-words .miss { color: var(--danger); text-decoration: underline; }
 .speaking-summary { font-weight: 700; }

@@ -15,18 +15,34 @@ import { GRADE_WINDOW_MS, RATES, useLessons } from "./providers";
 const LEVEL_LABEL: Record<string, TKey> = { correct: "level.correct", close: "level.close", wrong: "level.wrong", silent: "level.silent" };
 
 function SpeakingFeedback({ lessonId, index }: { lessonId: string; index: number }) {
-  const { store, attempt, summary, speaking, uiLang } = useLessons();
+  const { store, attempt, summary, speaking, micFailure, retryMic, uiLang } = useLessons();
+  const [retrying, setRetrying] = useState(false);
   const lesson = store.lessons.find((item) => item.id === lessonId);
   const pair = lesson?.pairs[index];
   if (!lesson || !pair) return null;
   const shown = attempt && attempt.lessonId === lessonId && attempt.pairIndex === index ? attempt.result : null;
-  if (speaking === "off" && !summary && !pair.stats && !shown) return null;
+  const micFailed = micFailure && micFailure.lessonId === lessonId && micFailure.pairIndex === index ? micFailure : null;
+  if (speaking === "off" && !summary && !pair.stats && !shown && !micFailed) return null;
   return (
     <div className="speaking" data-testid="speaking-feedback">
       {lesson.completed && summary && <p className="speaking-summary" data-testid="speaking-summary">{tx(uiLang, "player.speakingSummary", { correct: summary.correct, total: summary.total })}</p>}
+      {micFailed && (
+        <div data-testid="mic-failure-feedback">
+          <p className="speaking-level mic-error" role="status">{t(uiLang, "player.micError")}</p>
+          <p className="hint">{t(uiLang, "player.micErrorHint")}</p>
+          <button
+            type="button"
+            className="btn mic-retry"
+            data-testid="mic-retry"
+            disabled={retrying || speaking !== "off"}
+            onClick={() => { setRetrying(true); void retryMic().finally(() => setRetrying(false)); }}
+          >{t(uiLang, "player.retryMic")}</button>
+        </div>
+      )}
       {shown && (
         <>
           <p className={`speaking-level ${shown.level}`}>{t(uiLang, LEVEL_LABEL[shown.level])}</p>
+          {shown.level === "silent" && <p className="hint" data-testid="silent-hint">{t(uiLang, "player.silentHint")}</p>}
           {shown.level !== "silent" && <p>{tx(uiLang, "player.machineHeard", { heard: shown.heard })}</p>}
           <p className="speaking-words" aria-label={t(uiLang, "player.correctWordsAria")}>
             {shown.marks.map((mark, position) => <span key={position} className={mark.ok ? "ok" : "miss"}>{mark.word} </span>)}
