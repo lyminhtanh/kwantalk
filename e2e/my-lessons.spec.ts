@@ -183,9 +183,8 @@ async function openAdvanced(page: Page) {
   }
 }
 
-/** Recording sources now live behind the import source tabs (ADR 0024). */
+/** Recording sources are peer tabs on the main import path (ADR 0056) — reached without opening “Tuỳ chọn nâng cao”. */
 async function openMoreWays(page: Page) {
-  await openImportAdvanced(page);
   await page.getByRole("tab", { name: "Ghi âm bằng micro" }).click();
 }
 
@@ -1730,13 +1729,14 @@ test("feed: imported lessons keep their source in a backup, so a restore does no
   await clearLessonStore(page);
   await page.reload();
   await gotoTab(page, "Nhập");
-  await openMoreWays(page);
+  // FeedSection is a technical tool: it stays behind “Tuỳ chọn nâng cao” (ADR 0056), unlike the source tabs.
+  await openImportAdvanced(page);
   await expect(page.getByTestId("feed-item-job-9")).toBeVisible();
   await gotoTab(page, "Cài đặt");
   await page.getByTestId("import-file").setInputFiles(backup);
   await expect(page.getByText(/Đã nhập 2 bài/)).toBeVisible();
   await gotoTab(page, "Nhập");
-  await openMoreWays(page);
+  await openImportAdvanced(page);
   await expect(page.getByTestId("feed-item-job-9")).toHaveCount(0);
 });
 
