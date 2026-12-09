@@ -11,6 +11,8 @@ export default function Home() {
   const difficultCount = difficultLessons.reduce((total, lesson) => total + lesson.pairs.filter((pair) => pair.difficult).length, 0);
   const sample = store.lessons.find((lesson) => lesson.sample);
   const recent = [...store.lessons].reverse().filter((lesson) => !lesson.sample).slice(0, 3);
+  // ADR 0052: newest own Bài still in progress (store order is newest-last; there is no updatedAt).
+  const resumeLesson = [...store.lessons].reverse().find((lesson) => !lesson.sample && !lesson.completed && lesson.currentIndex > 0 && lesson.pairs.length > 0);
 
   function startSample() {
     if (!sample) return;
@@ -65,6 +67,14 @@ export default function Home() {
             </div>
             <button type="button" className="play-fab" onClick={startSample} aria-label={t(uiLang, "voice.preview")}>▶</button>
           </div>
+        </article>
+      )}
+
+      {hydrated && resumeLesson && (
+        <article className="card" data-testid="home-continue" aria-label={t(uiLang, "home.continueLearning")}>
+          <h3>{resumeLesson.title}</h3>
+          <p>{tx(uiLang, "home.continueProgress", { n: resumeLesson.currentIndex + 1, total: resumeLesson.pairs.length })}</p>
+          <button type="button" className="btn primary home-first-cta" onClick={() => startRecent(resumeLesson)}>{t(uiLang, "home.continueLearning")}</button>
         </article>
       )}
 

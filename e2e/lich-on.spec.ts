@@ -48,7 +48,10 @@ test("the assistant turns the schedule tab on and grades land on today", async (
   await stage.getByRole("button", { name: "Thoát" }).click();
 
   await page.getByRole("link", { name: "Lịch ôn" }).click();
-  await expect(page.getByTestId("schedule-due-today")).toContainText(/câu đến hạn/);
+  // Mới (ADR 0052): mở trang chỉ nổi dòng hôm nay + nút mở; câu nằm sau nút mở.
+  await expect(page.getByTestId("schedule-due-today")).toContainText(/Hôm nay không còn câu nào cần ôn|Hôm nay còn/);
+  await expect(page.getByText("I would like a cup of coffee.")).toBeHidden();
+  await page.getByTestId("schedule-show-all").click();
   await expect(page.getByText("Chưa có câu cần ôn")).toBeVisible();
   await expect(page.getByText("I would like a cup of coffee.")).toBeVisible();
   await expect(page.getByText("Could I see the menu, please?")).toBeVisible();
@@ -81,9 +84,14 @@ test("Ôn ngay plays a due sentence as a real round and grades it", async ({ pag
     localStorage.setItem("kwankii.schedule.v1", JSON.stringify({ enabled: true }));
   });
   await page.goto("/schedule");
-  await expect(page.getByText("1 câu cần ôn ngay")).toBeVisible();
-  await expect(page.getByText("Hello there.")).toBeVisible();
-  await page.getByRole("button", { name: "Ôn ngay" }).click();
+  // Mới (ADR 0052): dòng đầu trang lấy số thật từ review queue; thẻ ẩn sau nút mở.
+  await expect(page.getByTestId("schedule-due-today")).toContainText("Hôm nay còn 1 câu. Bấm Ôn ngay.");
+  await expect(page.getByText("Hello there.")).toBeHidden();
+  const heroBtn = page.getByTestId("schedule-review-now-hero");
+  const heroBox = await heroBtn.boundingBox();
+  expect(heroBox).not.toBeNull();
+  expect(heroBox!.height).toBeGreaterThanOrEqual(52);
+  await heroBtn.click();
   const stage = page.getByRole("dialog");
   await stage.getByTestId("self-grade").getByRole("button", { name: "Ổn", exact: true }).click({ timeout: 20_000 });
   await expect(stage.getByText(/1 câu ổn/)).toBeVisible({ timeout: 15_000 });
@@ -117,13 +125,16 @@ test("mặc định thu hẹp ở Hôm nay; Xem tất cả các ngày mở toàn
     localStorage.setItem("kwankii.schedule.v1", JSON.stringify({ enabled: true }));
   });
   await page.goto("/schedule");
-  // Mặc định: hôm nay được chọn sẵn trên dải tuần, chỉ quá hạn + hôm nay.
+  // Mới (ADR 0052): chưa mở thì chỉ thấy dòng hôm nay; thẻ/dải tuần ẩn sau nút mở.
+  await expect(page.getByTestId("schedule-due-today")).toContainText(/Hôm nay còn \d+ câu\. Bấm Ôn ngay\./);
+  await expect(page.getByText("Overdue sentence.")).toBeHidden();
+  await expect(page.getByTestId("schedule-show-all")).toHaveText("Xem tất cả các ngày");
+  await page.getByTestId("schedule-show-all").click();
+  // Sau khi mở: mặc định hôm nay được chọn sẵn trên dải tuần, chỉ quá hạn + hôm nay.
   await expect(page.locator(".wk button.on")).toContainText("Hôm nay");
   await expect(page.getByText("Overdue sentence.")).toBeVisible();
   await expect(page.getByText("Later today sentence.")).toBeVisible();
   await expect(page.getByText("Tomorrow sentence.")).toBeHidden();
-  await expect(page.getByTestId("schedule-due-today")).toContainText(/câu đến hạn/);
-
   const viewAll = page.getByTestId("schedule-view-all");
   await expect(viewAll).toBeVisible();
   await expect(viewAll).toHaveText("Xem tất cả các ngày");
@@ -151,13 +162,15 @@ test("mặc định thu hẹp ở Hôm nay; Xem tất cả các ngày mở toàn
 test("reminders switch toggles in place on /schedule and data stays visible when off", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/schedule");
+  // Mới (ADR 0052): công tắc Nhắc ôn nằm trong phần thu gọn — mở trước khi dùng.
+  await page.getByTestId("schedule-show-all").click();
   const sw = page.getByRole("switch", { name: "Nhắc ôn" });
   await expect(sw).toBeVisible();
   await expect(sw).not.toBeChecked();
   const box = await sw.boundingBox();
   expect(box).not.toBeNull();
   expect(Math.max(box!.height, 48)).toBeGreaterThanOrEqual(48);
-  await expect(page.getByTestId("schedule-due-today")).toContainText(/câu đến hạn/);
+  await expect(page.getByTestId("schedule-due-today")).toContainText(/Hôm nay/);
   await sw.check();
   await expect(sw).toBeChecked();
   expect(await page.evaluate(() => localStorage.getItem("kwankii.schedule.v1"))).toContain('"enabled":true');

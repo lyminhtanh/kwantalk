@@ -112,7 +112,7 @@ function rateLabel(uiLang: UiLang, rate: number) {
 }
 
 function PlayerStage() {
-  const { store, activeId, playing, playPhase, pauseMsCurrent, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, setSheetOpen, playLesson, stopPlayback, goTo, rate, setRate, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, pauseScale, setPauseScale, uiLang, difficultHintPairId } = useLessons();
+  const { store, activeId, playing, playPhase, pauseMsCurrent, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, setSheetOpen, playLesson, playOne, stopPlayback, goTo, rate, setRate, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, pauseScale, setPauseScale, uiLang, difficultHintPairId } = useLessons();
   const holdTimer = useRef<number | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const lesson = store.lessons.find((item) => item.id === activeId);
@@ -154,6 +154,13 @@ function PlayerStage() {
   );
   // ADR 0051: speed chip lives on the stage transport beside play (like the
   // mini's mini-rate), always visible; the settings sheet keeps its copy.
+  // ADR 0052: one-touch replay of the CURRENT sentence, always on the stage
+  // transport next to play/pause. While playing it re-speaks the current pair
+  // at the current rate/mode without moving the index (replayCurrent); stopped
+  // it plays just this pair via playOne. No auto-loop toggle/state.
+  const replaySentenceButton = (
+    <button type="button" className="icon-btn" data-testid="stage-replay-sentence" aria-label={t(uiLang, "player.replaySentence")} onClick={() => (playing ? replayCurrent() : playOne(lesson, index))}>↻</button>
+  );
   const rateButton = (
     <button type="button" className="chip stage-rate" data-testid="stage-rate" aria-label={tx(uiLang, "player.rateLabel", { rate })} onClick={cycleRate}>{rateLabel(uiLang, rate)}</button>
   );
@@ -237,7 +244,7 @@ function PlayerStage() {
             <p className="hold-hint" data-testid="hold-hint">{t(uiLang, "player.holdHint")}</p>
             <div className="player-transport" data-testid="reveal-transport">
               {prevButton}
-              <button type="button" className="icon-btn" aria-label={t(uiLang, "player.replay")} onClick={replayCurrent}>↻</button>
+              {replaySentenceButton}
               {nextButton}
               {rateButton}
             </div>
@@ -250,6 +257,7 @@ function PlayerStage() {
           <div className="player-transport" data-testid="player-transport">
             {prevButton}
             <button type="button" className="play-fab" aria-label={lesson.completed ? t(uiLang, "card.playAgain") : t(uiLang, "player.play")} onClick={() => playLesson(lesson)}>▶</button>
+            {replaySentenceButton}
             {nextButton}
             {rateButton}
             {pauseStepper}
@@ -274,6 +282,7 @@ function PlayerStage() {
         <div className="player-transport" data-testid="player-transport">
           {prevButton}
           <button type="button" className="icon-btn" aria-label={t(uiLang, "player.quickPause")} onClick={stopPlayback}>❚❚</button>
+          {replaySentenceButton}
           {nextButton}
           {rateButton}
           {pauseStepper}
@@ -325,7 +334,7 @@ function PlayerStage() {
 }
 
 function MiniPlayer() {
-  const { store, activeId, playing, sheetOpen, setSheetOpen, playLesson, stopPlayback, goTo, rate, setRate, uiLang } = useLessons();
+  const { store, activeId, playing, sheetOpen, setSheetOpen, playLesson, playOne, replayCurrent, stopPlayback, goTo, rate, setRate, uiLang } = useLessons();
   const lesson = store.lessons.find((item) => item.id === activeId);
   if (!lesson || sheetOpen) return null;
   const isPlaying = playing?.kind === "lesson" && playing.lessonId === lesson.id;
@@ -345,6 +354,7 @@ function MiniPlayer() {
         : <button className="icon-btn" aria-label={t(uiLang, "player.quickPlay")} onClick={() => playLesson(lesson)}>▶</button>}
       {/* Media-standard mini (ADR 0050): play/pause + sentence step + speed only.
           Pause-length steppers live on the full stage and in its settings sheet. */}
+      <button type="button" className="icon-btn" data-testid="mini-replay-sentence" aria-label={t(uiLang, "player.replaySentence")} onClick={() => (isPlaying ? replayCurrent() : playOne(lesson, index))}>↻</button>
       <button type="button" className="chip mini-rate" data-testid="mini-rate" aria-label={tx(uiLang, "player.rateLabel", { rate })} onClick={() => setRate(RATES[(RATES.indexOf(rate as (typeof RATES)[number]) + 1) % RATES.length])}>{rateLabel(uiLang, rate)}</button>
     </div>
   );

@@ -23,7 +23,9 @@ test("mini-player: play/pause, prev/next, seek and speed only; pause steppers li
   // the full stage. Speed is on the mini and cycles; pause chips are not.
   await expect(mini.getByTestId("mini-rate")).toBeVisible();
   await expect(mini.getByRole("button", { name: /khoảng nói/ })).toHaveCount(0);
-  await expect(mini.getByRole("button")).toHaveCount(5); // open, prev, next, play/pause, rate
+  await expect(mini.getByRole("button")).toHaveCount(6); // open, prev, next, play/pause, replay sentence, rate (ADR 0052)
+  await expect(mini.getByTestId("mini-replay-sentence")).toBeVisible();
+  await expect(mini.getByRole("button", { name: "Nghe lại câu này" })).toBeVisible();
   for (const btn of await mini.getByRole("button").all()) {
     const box = await btn.boundingBox();
     expect(box!.height).toBeGreaterThanOrEqual(48);
@@ -96,6 +98,12 @@ test("stage transport: prev/next flank play while stopped and show while playing
     expect(box!.height).toBeGreaterThanOrEqual(48);
     expect(box!.width).toBeGreaterThanOrEqual(48);
   }
+  // ADR 0052: one-touch replay of the current sentence sits on the transport;
+  // clicking it replays without leaving câu 1/4.
+  await expect(transport.getByTestId("stage-replay-sentence")).toBeVisible();
+  await expect(transport.getByRole("button", { name: "Nghe lại câu này" })).toBeVisible();
+  await transport.getByTestId("stage-replay-sentence").click();
+  await expect(stage.getByRole("heading", { name: "câu 1/4" })).toBeVisible();
   await transport.getByTestId("stage-next").click();
   await expect(stage.getByRole("heading", { name: "câu 2/4" })).toBeVisible({ timeout: 15_000 });
   await stage.getByRole("button", { name: "Thoát" }).click();
@@ -104,6 +112,7 @@ test("stage transport: prev/next flank play while stopped and show while playing
   await mini.getByRole("button", { name: /Mở trình phát/ }).click();
   const stopped = page.getByRole("dialog");
   const row = stopped.getByTestId("player-transport");
+  await expect(row.getByTestId("stage-replay-sentence")).toBeVisible();
   await expect(row.getByTestId("stage-prev")).toBeVisible();
   await expect(row.locator("button.play-fab")).toBeVisible();
   await row.getByTestId("stage-next").click();
@@ -131,6 +140,7 @@ test("reveal phase: prev/next stay beside replay and the speed chip, instead of 
   await expect(reveal.getByTestId("stage-prev")).toBeVisible();
   await expect(reveal.getByTestId("stage-next")).toBeVisible();
   await expect(reveal.getByRole("button", { name: /nghe lại/i })).toBeVisible();
+  await expect(reveal.getByTestId("stage-replay-sentence")).toBeVisible();
   await expect(reveal.getByTestId("stage-rate")).toBeVisible();
   await expect(stage.getByTestId("player-transport")).toHaveCount(0);
   for (const btn of await reveal.getByRole("button").all()) {

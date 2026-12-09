@@ -33,6 +33,8 @@ export default function SchedulePage() {
   // Opens narrowed to today (offset 0 also catches overdue items: dayOffset clamps past days to 0).
   const [selectedDay, setSelectedDay] = useState<number | null>(0);
   const [openKey, setOpenKey] = useState<string | null>(null);
+  // Opens with only today's line + Ôn ngay prominent; everything else behind this toggle (closed by default).
+  const [showAll, setShowAll] = useState(false);
 
   useEffect(() => {
     const read = () => setEnabled(readSchedulePrefs().enabled);
@@ -58,7 +60,6 @@ export default function SchedulePage() {
   const nowMs = now.getTime();
   const queue = dueQueue(items, nowMs);
   const todayCount = items.filter((item) => dueGroup(item.dueMs, nowMs) === 1).length;
-  const dueTodayCount = items.filter((item) => item.dueMs <= new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime() - 1).length;
   const masteredCount = items.filter((item) => item.level === REVIEW_INTERVALS_MS.length - 1).length;
   const nextItem = items.filter((item) => !item.unscheduled).sort((a, b) => a.dueMs - b.dueMs)[0];
 
@@ -143,7 +144,14 @@ export default function SchedulePage() {
   return (
     <>
       <h1 className="page-title">{t(uiLang, "schedule.title")}</h1>
-      <p className="section-sub" data-testid="schedule-due-today" role="status">{tx(uiLang, "schedule.dueTodayCount", { count: dueTodayCount })}</p>
+      <div className="sched-hero">
+        <p className="sched-hero-line" data-testid="schedule-due-today" role="status">{queue.length ? tx(uiLang, "schedule.todayRemaining", { count: queue.length }) : t(uiLang, "schedule.todayRemainingNone")}</p>
+        {queue.length > 0 && (
+          <button type="button" className="btn primary sched-hero-btn" data-testid="schedule-review-now-hero" onClick={() => playReviewItems(queue.map((item) => ({ lessonId: item.lessonId, pairId: item.pair.id })))}>{t(uiLang, "schedule.reviewNow")}</button>
+        )}
+        <button type="button" className="btn sched-show-all" data-testid="schedule-show-all" aria-expanded={showAll} onClick={() => setShowAll((v) => !v)}>{showAll ? t(uiLang, "schedule.showLess") : t(uiLang, "schedule.viewAll")}</button>
+      </div>
+      {showAll && (<>
       <p className="section-sub">{t(uiLang, "schedule.sub")}</p>
       <div className="setting-row" style={{ minHeight: "var(--kt-touch-min)" }}>
         <label htmlFor="schedule-reminders">{t(uiLang, "schedule.reminders")}</label>
@@ -243,6 +251,7 @@ export default function SchedulePage() {
           </div>
         </>
       )}
+      </>)}
     </>
   );
 }
