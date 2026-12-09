@@ -271,12 +271,31 @@ test("mini-player: labelled loop toggle fits 390px with ≥48px targets and clea
   await expect(loop).toContainText("Đang lặp câu này");
 });
 
-test("sleep timer: settings presets arm a visible cancelable status; sentence-end stops at the boundary (ADR 0061)", async ({ page }) => {
+test("sleep timer: stage chip presets arm a visible cancelable status; settings copy stays; sentence-end stops at the boundary (ADR 0061/0062)", async ({ page }) => {
   await stubSpeech(page);
   await page.goto("/");
   await page.getByTestId("sample-lesson").locator("button.play-fab").click();
   const stage = page.getByRole("dialog");
   await expect(stage.getByText("Nói thành lời")).toBeVisible({ timeout: 15_000 });
+  // ADR 0062: the stage chip is the primary entry — visible preset label,
+  // tap opens the picker, a choice applies immediately and closes.
+  const chip = stage.getByTestId("stage-sleep");
+  await expect(chip).toContainText("Hẹn giờ: Tắt");
+  const chipBox = (await chip.boundingBox())!;
+  expect(chipBox.height).toBeGreaterThanOrEqual(48);
+  await chip.click();
+  await expect(stage.getByTestId("stage-sleep-picker")).toBeVisible();
+  await stage.getByTestId("stage-sleep-option-10").click();
+  await expect(stage.getByTestId("stage-sleep-picker")).toHaveCount(0);
+  await expect(chip).toContainText("Hẹn giờ: 10 phút");
+  await expect(stage.getByTestId("sleep-status")).toContainText(/Hẹn giờ tắt: còn (9|10):\d\d/);
+  await stage.getByTestId("sleep-cancel").click();
+  await expect(stage.getByTestId("sleep-status")).toHaveCount(0);
+  await expect(chip).toContainText("Hẹn giờ: Tắt");
+  // Esc closes an open picker without applying.
+  await chip.click();
+  await page.keyboard.press("Escape");
+  await expect(stage.getByTestId("stage-sleep-picker")).toHaveCount(0);
   await stage.getByRole("button", { name: "Thoát" }).click();
   const mini = page.getByTestId("mini-player");
   await mini.getByRole("button", { name: /Mở trình phát/ }).click();
