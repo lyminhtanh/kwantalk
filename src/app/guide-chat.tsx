@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { GUIDE_PAGES, GuidePage, answerGuide, answerPassages, guidePageByTitle, relatedGuide } from "@/lib/guide/search";
 import { aiGuideAvailable, askGuideModel } from "@/lib/guide/ai-guide";
@@ -12,14 +13,11 @@ import { matchCommunityIntent, matchDriveSyncIntent, matchScheduleIntent, matchV
 import { VAULT_STORAGE_KEY, loadVault, saveVault } from "@/lib/guide/flow/vault-storage";
 import { INITIAL_VAULT, type VaultEvent, type VaultState } from "@/lib/guide/flow/vault-flow";
 import { readVaultPrefs, writeVaultPrefs } from "@/lib/vaults";
-import { DRIVE_STORAGE_KEY, loadDrive, saveDrive } from "@/lib/guide/flow/drive-storage";
-import { INITIAL_DRIVE, type DriveEvent, type DriveState } from "@/lib/guide/flow/drive-flow";
-import { readSyncPreferences, writeSyncPreferences } from "@/lib/sync";
+import { DRIVE_STORAGE_KEY, loadDrive, saveDrive } from "@/lib/guide/drive/drive-storage";
+import { INITIAL_DRIVE, type DriveEvent, type DriveState } from "@/lib/guide/drive/drive-flow";
 import { SCHEDULE_FLOW_STORAGE_KEY, loadScheduleFlow, saveScheduleFlow } from "@/lib/guide/flow/schedule-storage";
 import { INITIAL_SCHEDULE_FLOW, type ScheduleFlowEvent, type ScheduleFlowState } from "@/lib/guide/flow/schedule-flow";
 import { readSchedulePrefs, writeSchedulePrefs } from "@/lib/review-schedule";
-import { isDriveOriginSupported, isGoogleDriveConfigured, signInWithGoogle, getDriveToken } from "@/lib/drive/auth";
-import { ensureDriveFolders } from "@/lib/drive/drive";
 import { browserCommunityServices, browserSetupServices, readAppKey } from "@/lib/guide/flow/services";
 import { SETUP_STORAGE_KEY, loadSetup, saveSetup } from "@/lib/guide/flow/storage";
 import { INITIAL_SETUP, type SetupEvent, type SetupState, isWorkerAddress } from "@/lib/guide/flow/types";
@@ -28,7 +26,6 @@ import { publishReadiness } from "@/lib/community-api";
 import { readCloudConfig } from "@/lib/speech/cloud";
 import { CommunityCard } from "./guide-community-card";
 import { VaultCard } from "./guide-vault-card";
-import { DriveCard } from "./guide-drive-card";
 import { ScheduleCard } from "./guide-schedule-card";
 import { SetupCard } from "./guide-setup-card";
 import { BrandMark } from "./brand-mark";
@@ -41,6 +38,9 @@ type AiAnswer =
 type Message = { id: number; from: "user" | "guide"; text: string; pages?: GuidePage[]; suggestions?: GuidePage[]; offerSetup?: boolean; ai?: AiAnswer };
 
 export const GUIDE_EVENT = "kwankii:guide";
+
+/** Drive card loads with the drive package chunk, not in the initial guide-chat chunk (ADR 0041). */
+const DriveCard = dynamic(() => import("@/lib/guide/drive/card").then((m) => m.DriveCard), { ssr: false });
 const SOUND_STORAGE_KEY = "kwankii.guide-sound.v1";
 const THINKING_MIN_MS = 700;
 
@@ -232,22 +232,11 @@ export function GuideChat() {
     busyRef.current = true;
     setBusy(true);
     try {
-      const { runDrive } = await import("@/lib/guide/flow/drive-flow");
-      const services = {
-        configured: () => isGoogleDriveConfigured(),
-        originSupported: () => isDriveOriginSupported(),
-        active: () => {
-          const prefs = readSyncPreferences();
-          return { enabled: prefs.backend === "google-drive", email: prefs.driveEmail ?? "" };
-        },
-        signIn: async () => (await signInWithGoogle()).email,
-        enable: async (email: string) => {
-          const token = await getDriveToken();
-          await ensureDriveFolders(token);
-          writeSyncPreferences({ backend: "google-drive", audioEnabled: true, driveEmail: email });
-        },
-        syncNow: async () => syncNow("grant"),
-      };
+      const [{ runDrive }, { browserDriveServices }] = await Promise.all([
+        import("@/lib/guide/drive/drive-flow"),
+        import("@/lib/guide/drive/browser"),
+      ]);
+      const services = browserDriveServices({ syncNow: (trigger) => syncNow(trigger) });
       updateDrive(await runDrive(driveRef.current, event, services));
     } catch (error) {
       console.error("Drive sync flow failed", error);
@@ -678,7 +667,7 @@ export function GuideChat() {
             )}
             {drive.step !== "idle" && (
               <div className="guide-bubble flow">
-                <DriveCard state={drive} busy={busy} onEvent={(event) => void sendDrive(event)} />
+                <DriveCard state={drive} host={{ busy, onEvent: (event) => void sendDrive(event) }} />
               </div>
             )}
             {scheduleFlow.step !== "idle" && (

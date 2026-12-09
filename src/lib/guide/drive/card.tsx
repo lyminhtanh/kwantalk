@@ -1,10 +1,12 @@
 "use client";
 
 import { t } from "@/lib/i18n";
-import type { DriveEvent, DriveState } from "@/lib/guide/flow/drive-flow";
-import { useLessons } from "./providers";
+import type { DriveState } from "./drive-flow.ts";
+import type { CardHost } from "./ports.ts";
+import { useLessons } from "@/app/providers";
 
-export function DriveCard({ state, busy, onEvent }: { state: DriveState; busy: boolean; onEvent: (event: DriveEvent) => void }) {
+export function DriveCard({ state, host }: { state: DriveState; host: CardHost }) {
+  const { busy, onEvent } = host;
   const { uiLang } = useLessons();
   if (state.step === "idle") return null;
 
