@@ -11,6 +11,7 @@
     "sync:guide": "node scripts/build-guide.mjs",
     "prebuild": "node --experimental-strip-types scripts/sync-brand.mjs && node scripts/sync-cloud-voice.mjs && node scripts/build-feed-setup.mjs && node scripts/build-guide.mjs && node scripts/build-pwa.mjs",
     "build": "next build",
+    "perf:budget": "node scripts/perf-budget.mjs",
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",

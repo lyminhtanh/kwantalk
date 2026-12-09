@@ -29,6 +29,10 @@ jobs:
       - run: npm run typecheck
       - run: npm run test:unit
       - run: npm run test:worker
+      - name: Perf gate — home initial JS budget (ADR 0046)
+        run: |
+          PAGES_STATIC=1 PAGES_BASE_PATH=/kwantalk npm run build
+          node scripts/perf-budget.mjs
       - run: npx playwright install --with-deps chromium
       - run: npm test
       - uses: actions/upload-artifact@v4
