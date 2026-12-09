@@ -455,7 +455,9 @@ body:has(.shell-library) { background: var(--bg); }
 .lib-tile { width: 36px; height: 36px; border-radius: 12px; background: var(--chip); border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; color: var(--ink); flex: none; margin-top: 2px; }
 .lib-card-main { flex: 1; min-width: 0; }
 .lib-title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.lib-title { flex: 1; min-width: 0; font-size: var(--kt-font-body); font-weight: 500; line-height: 1.35; color: var(--ink); text-overflow: ellipsis; }
+.lib-title { flex: 1; min-width: 0; font-size: var(--kt-font-body); font-weight: 500; line-height: 1.35; color: var(--ink); text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.lib-title-btn { text-align: left; background: none; border: 0; padding: 0; cursor: pointer; font-family: inherit; }
+.lib-title-btn:disabled { cursor: default; }
 .lib-title-actions { display: flex; align-items: center; gap: 12px; flex: none; }
 .lib-play { min-height: var(--kt-touch-primary); height: var(--kt-touch-primary); padding: 0 14px; border-radius: 999px; font-size: var(--kt-font-caption); font-weight: 500; border: 1px solid transparent; background: var(--chip); color: var(--ink); white-space: nowrap; }
 .lib-play:hover { background: var(--chip); }
