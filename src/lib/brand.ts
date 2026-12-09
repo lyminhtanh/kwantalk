@@ -21,8 +21,14 @@ export type BrandPalette = {
   ink: string;
   muted: string;
   line: string;
+  /** Stronger border for inputs/selects/buttons; meets 3:1 against the theme background (WCAG 1.4.11). */
+  lineStrong: string;
   /** Deep mint: the primary accent in this theme. */
   primary: string;
+  /** Primary colour darkened/lightened for text on the theme background; meets 4.5:1 (WCAG 1.4.3). */
+  primaryInk: string;
+  /** Focus indicator colour, semantically separate from the primary accent. */
+  focusRing: string;
   onPrimary: string;
   highlightBg: string;
   highlightInk: string;
@@ -39,7 +45,10 @@ export const BRAND_PALETTES: Record<"light" | "dark" | "contrast", BrandPalette>
     ink: "#0B0B0B",
     muted: "rgba(11, 11, 11, 0.62)",
     line: "rgba(11, 11, 11, 0.08)",
+    lineStrong: "#767676",
     primary: "#1C9C85",
+    primaryInk: "#0F766E",
+    focusRing: "#0F766E",
     onPrimary: "#FFFFFF",
     highlightBg: "#DCF5EE",
     highlightInk: "#0B0B0B",
@@ -54,7 +63,10 @@ export const BRAND_PALETTES: Record<"light" | "dark" | "contrast", BrandPalette>
     ink: "#F4F5F4",
     muted: "rgba(244, 245, 244, 0.68)",
     line: "rgba(244, 245, 244, 0.12)",
+    lineStrong: "#8E9793",
     primary: "#6EE7CF",
+    primaryInk: "#6EE7CF",
+    focusRing: "#6EE7CF",
     onPrimary: "#06231C",
     highlightBg: "#173B33",
     highlightInk: "#F4F5F4",
@@ -69,7 +81,10 @@ export const BRAND_PALETTES: Record<"light" | "dark" | "contrast", BrandPalette>
     ink: "#000000",
     muted: "#222222",
     line: "#000000",
+    lineStrong: "#404040",
     primary: "#0F766E",
+    primaryInk: "#0F766E",
+    focusRing: "#0F766E",
     onPrimary: "#FFFFFF",
     highlightBg: "#E6F4F1",
     highlightInk: "#000000",
