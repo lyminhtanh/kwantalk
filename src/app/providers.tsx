@@ -33,6 +33,7 @@ export const GRADE_WINDOW_MS = 4000;
 const SETTINGS_KEY = "kwankii.settings.v1";
 export type SpeakingMode = "off" | "local" | "network";
 export type AttemptView = { lessonId: string; pairIndex: number; result: Attempt };
+export type MicFailure = { lessonId: string; pairIndex: number; kind: "denied" | "fail" };
 export type Summary = { correct: number; total: number };
 export type PlayPhase = "listen" | "speak" | "reveal";
 export type PlayEnded = { ok: number; no: number; skipped: number; kind: "lesson" | "difficult" | "pair" | "practice"; lessonId: string; pairIndex: number };
@@ -83,6 +84,8 @@ type Api = {
   setKeepAwake: (value: boolean) => void;
   speaking: SpeakingMode;
   setSpeaking: (mode: SpeakingMode) => void;
+  micFailure: MicFailure | null;
+  retryMic: () => Promise<boolean>;
   attempt: AttemptView | null;
   summary: Summary | null;
   voices: VoicePrefs;
@@ -144,6 +147,8 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const [speaking, setSpeaking] = useState<SpeakingMode>("off");
   const [keepAwake, setKeepAwake] = useState(true);
   const [attempt, setAttempt] = useState<AttemptView | null>(null);
+  const [micFailure, setMicFailure] = useState<MicFailure | null>(null);
+  const micPrevMode = useRef<Exclude<SpeakingMode, "off">>("local");
   const [summary, setSummary] = useState<Summary | null>(null);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>({ state: "off", message: "" });
   const [syncBackend, setSyncBackend] = useState<SyncPreferences["backend"]>("off");
@@ -274,9 +279,11 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!notice) return;
+    // A microphone-failure notice stays while the learner is still on the failed sentence, so it can be acted on.
+    if (micFailure) return;
     const timer = window.setTimeout(() => setNotice(""), 6000);
     return () => window.clearTimeout(timer);
-  }, [notice]);
+  }, [notice, micFailure]);
 
   useEffect(() => {
     if (!removed) return;
@@ -659,6 +666,24 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     setRevealed(false);
     setPlayPhase(null);
     setPlayEnded(null);
+    setMicFailure(null);
+  }, []);
+
+  const retryMic = useCallback(async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream.getTracks().forEach((track) => track.stop());
+    } catch (error) {
+      console.error("Microphone permission was not given", error);
+      setNotice(tx(uiLangRef.current, "speaking.micFail", {}));
+      return false;
+    }
+    // Speaking was already enabled (with its consent) before the failure turned it off, so restore that mode.
+    setSpeaking(micPrevMode.current);
+    speakingRef.current = micPrevMode.current;
+    setMicFailure(null);
+    setNotice(tx(uiLangRef.current, "player.micRestored", {}));
+    return true;
   }, []);
 
   const playPairs = useCallback(async (kind: "lesson" | "difficult" | "pair" | "practice", lessonId: string, items: PlayItem[], resumePhase?: PlayPhase) => {
@@ -681,6 +706,8 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
       for (const item of items) {
         if (runId.current !== myRun) return;
         currentItem.current = item;
+        let micFailedForItem = false;
+        setMicFailure(null);
         setPlaying({ kind, lessonId: item.lessonId, pairIndex: item.index });
         const firstOfRun = item === items[0];
         if (kind === "lesson") patchLesson(item.lessonId, (lesson) => ({ ...lesson, currentIndex: item.index, completed: false, playPhase: firstOfRun && resumePhase ? resumePhase : "listen" }));
@@ -729,8 +756,18 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
             if (outcome.cancelled) {
               // skipped via "Xong rồi": fall through to the reveal without scoring
             } else if (outcome.error) {
+              // A mic failure must not silently drop this sentence's grade: force the sheet open (even from
+              // mini mode) so the self-grade loop below runs for exactly this pair, and keep the notice up.
+              micFailedForItem = true;
+              const currentMode: string = speakingRef.current;
+              if (currentMode !== "off") micPrevMode.current = currentMode as Exclude<SpeakingMode, "off">;
               setSpeaking("off");
-              setNotice(tx(uiLangRef.current, outcome.error === "not-allowed" || outcome.error === "service-not-allowed" ? "notice.micDenied" : "notice.micFail", {}));
+              speakingRef.current = "off";
+              const kind = outcome.error === "not-allowed" || outcome.error === "service-not-allowed" ? "denied" : "fail";
+              setMicFailure({ lessonId: item.lessonId, pairIndex: item.index, kind });
+              setNotice(tx(uiLangRef.current, "practice.micFailSwitch", {}));
+              sheetOpenRef.current = true;
+              setSheetOpen(true);
             } else {
               const result = scoreAttempt(item.pair.english, outcome.heard);
               setAttempt({ lessonId: item.lessonId, pairIndex: item.index, result });
@@ -749,7 +786,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
           }
           if (runId.current !== myRun) return;
         }
-        if (sheetOpenRef.current && runId.current === myRun) {
+        if ((sheetOpenRef.current || micFailedForItem) && runId.current === myRun) {
           let graded: boolean | null = null;
           let remaining = GRADE_WINDOW_MS;
           setGradeHeld(false);
@@ -959,7 +996,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
 
   const value: Api = {
     store, hydrated, setStore, patchLesson, notice, setNotice, removed, removePair, undoRemove, deleteLesson,
-    playing, revealed, playPhase, pauseMsCurrent, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, speakVi, setSpeakVi, uiLang, setUiLang, rate, setRate, speechSupported, keepAwake, setKeepAwake, speaking, setSpeaking, attempt, summary, voices, setVoice, speakText, prefetchVoiceClips,
+    playing, revealed, playPhase, pauseMsCurrent, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, speakVi, setSpeakVi, uiLang, setUiLang, rate, setRate, speechSupported, keepAwake, setKeepAwake, speaking, setSpeaking, micFailure, retryMic, attempt, summary, voices, setVoice, speakText, prefetchVoiceClips,
     playLesson, openLesson, stopPlayback, goTo, skip, playOne, playDifficult, playReviewItems, syncStatus, syncNow, syncBackend, syncDirty, eodPending,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
