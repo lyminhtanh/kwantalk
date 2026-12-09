@@ -1110,6 +1110,11 @@ test("speaking mode scores a wrong answer, shows what was heard, saves stats, an
   await expect(page.getByTestId("speaking-summary")).toContainText("0/1");
   await expect(feedback.getByRole("button", { name: "Đánh dấu khó" })).toHaveCount(0);
 
+  // the grade persists to IndexedDB asynchronously; wait for it to land before reloading
+  await expect.poll(async () => {
+    const store = await readLessonStore(page) as { lessons: { title: string; pairs: { difficult: boolean }[] }[] };
+    return store.lessons.find((lesson) => lesson.title === "Say")?.pairs[0].difficult === true;
+  }).toBe(true);
   await page.reload();
   await gotoTab(page, "Thư viện");
   await expect(page.getByText("Câu khó 1")).toBeVisible();
