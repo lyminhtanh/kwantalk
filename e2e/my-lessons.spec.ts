@@ -323,13 +323,13 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
   await expect(page.getByTestId(/^lesson-Cafe/).last()).toBeVisible();
 
   // delete whole lesson asks confirmation
-  page.once("dialog", (d) => d.dismiss());
   await openLessonMenu(first);
   await first.getByRole("button", { name: "Xóa bài" }).click();
+  await first.getByTestId("delete-confirm").getByRole("button", { name: "Không xoá" }).click();
   await expect(page.getByText("6 bài học")).toBeVisible();
-  page.once("dialog", (d) => d.accept());
   await openLessonMenu(first);
   await first.getByRole("button", { name: "Xóa bài" }).click();
+  await first.getByTestId("delete-confirm").getByRole("button", { name: "Xóa bài" }).click();
   await expect(page.getByText("5 bài học")).toBeVisible();
 });
 
@@ -703,9 +703,9 @@ test("record a tab, review sentences, keep the audio, play it back, and delete i
   await expect(card.getByRole("button", { name: "Dừng bản gốc" })).toBeVisible();
   await card.getByRole("button", { name: "Dừng bản gốc" }).click();
 
-  page.once("dialog", (dialog) => dialog.accept());
   await openLessonMenu(card);
   await card.getByRole("button", { name: "Xóa âm thanh" }).click();
+  await card.getByTestId("delete-confirm").getByRole("button", { name: "Xóa âm thanh" }).click();
   await expect(card.getByRole("button", { name: "Nghe bản gốc" })).toHaveCount(0);
   expect(await audioRows(page)).toBe(0);
   await expect(card).toContainText("3 câu");
@@ -793,9 +793,9 @@ test("deleting a lesson also deletes its recording", async ({ page }) => {
   await save(page).click();
   await expect.poll(() => audioRows(page)).toBe(1);
   await gotoTab(page, "Thư viện");
-  page.once("dialog", (dialog) => dialog.accept());
   await openLessonMenu(page.getByTestId(/^lesson-Ghi âm/));
   await page.getByTestId(/^lesson-Ghi âm/).getByRole("button", { name: "Xóa bài" }).click();
+  await page.getByTestId(/^lesson-Ghi âm/).getByTestId("delete-confirm").getByRole("button", { name: "Xóa bài" }).click();
   await expect.poll(() => audioRows(page)).toBe(0);
 });
 
@@ -869,9 +869,9 @@ test("media session shows the lesson, follows playback, and handles lock-screen 
   await expect.poll(media).toMatchObject({ state: "playing" });
 
   await page.getByRole("dialog").getByRole("button", { name: "Thoát" }).click();
-  page.once("dialog", (dialog) => dialog.accept());
   await openLessonMenu(page.getByTestId("lesson-Media"));
   await page.getByTestId("lesson-Media").getByRole("button", { name: "Xóa bài" }).click();
+  await page.getByTestId("lesson-Media").getByTestId("delete-confirm").getByRole("button", { name: "Xóa bài" }).click();
   await expect.poll(media).toMatchObject({ title: null, state: "none" });
 });
 
@@ -936,8 +936,8 @@ test("zip backup with recordings restores audio on new lesson ids, and a damaged
   await expect(page.getByTestId(/^lesson-Ghi âm/).first().getByRole("button", { name: "Nghe bản gốc" })).toBeVisible();
 
   // deleting the original leaves the imported copy playable
-  page.once("dialog", (dialog) => dialog.accept());
   await page.getByTestId(/^lesson-Ghi âm/).first().getByRole("button", { name: "Xóa bài" }).click();
+  await page.getByTestId(/^lesson-Ghi âm/).first().getByTestId("delete-confirm").getByRole("button", { name: "Xóa bài" }).click();
   await expect.poll(() => audioRows(page)).toBe(1);
   await openLessonMenu(page.getByTestId(/^lesson-Ghi âm/).first());
   await expect(page.getByTestId(/^lesson-Ghi âm/).first().getByRole("button", { name: "Nghe bản gốc" })).toBeVisible();
@@ -1667,9 +1667,9 @@ test("feed: add a source from a link, import lessons by choice, never twice, and
   await expect(page.getByTestId("feed-item-job-1")).toHaveCount(0);
 
   // deleting the lesson does not bring the feed item back, even after a refresh
-  page.once("dialog", (dialog) => dialog.accept());
   await openLessonMenu(lesson);
   await lesson.getByRole("button", { name: "Xóa bài" }).click();
+  await lesson.getByTestId("delete-confirm").getByRole("button", { name: "Xóa bài" }).click();
   await gotoTab(page, "Nhập");
   await openMoreWays(page);
   await page.getByRole("button", { name: "Làm mới" }).click();
@@ -2258,13 +2258,30 @@ test("library card menu is grouped, export is one entry, tags stay on the card, 
   await menu.getByRole("button", { name: "Xuất bài…" }).click();
   await expect(menu.getByRole("button", { name: /Xuất bài \(JSON\)/ })).toBeVisible();
   await expect(menu.getByRole("button", { name: /Xuất bài kèm ghi âm \(ZIP\)/ })).toBeVisible();
-  // danger group is separated and last
+  // danger group is separated and last, with a clear gap above it and danger-coloured text
   const items = await menu.locator(".lib-menu-item:visible").allTextContents();
   expect(items.at(-1)).toContain("Xóa bài");
+  const dangerStyle = await menu.locator(".lib-menu-danger").evaluate((el) => ({ marginTop: parseFloat(getComputedStyle(el).marginTop), paddingTop: parseFloat(getComputedStyle(el).paddingTop) }));
+  expect(dangerStyle.marginTop + dangerStyle.paddingTop).toBeGreaterThanOrEqual(24);
+  const dangerColor = await menu.getByRole("button", { name: "Xóa bài" }).evaluate((el) => getComputedStyle(el).color);
+  const normalColor = await menu.getByRole("button", { name: "Nhân bản bài" }).evaluate((el) => getComputedStyle(el).color);
+  expect(dangerColor).not.toEqual(normalColor);
   // menu does not cover the bottom tabbar
   const navBox = await page.getByRole("navigation", { name: "Điều hướng chính" }).boundingBox();
   const menuBox = await menu.boundingBox();
   expect(menuBox!.y + menuBox!.height).toBeLessThanOrEqual(navBox!.y + 1);
+  // deleting a lesson asks in a large readable in-app confirmation naming the lesson and the consequence
+  await menu.getByRole("button", { name: "Xóa bài" }).click();
+  const confirm = card.getByTestId("delete-confirm");
+  await expect(confirm).toBeVisible();
+  await expect(confirm).toContainText("Grouped");
+  await expect(confirm).toContainText("tiến độ của bài này sẽ bị xoá");
+  await expect(confirm).toContainText("không hoàn tác được");
+  const cancelBox = await confirm.getByRole("button", { name: "Không xoá" }).boundingBox();
+  expect(cancelBox!.height).toBeGreaterThanOrEqual(48);
+  await confirm.getByRole("button", { name: "Không xoá" }).click();
+  await expect(card.getByTestId("delete-confirm")).toHaveCount(0);
+  await expect(card).toBeVisible();
 });
 
 test("library renders capped batches over full-store filters, with cheap completed/difficult pills", async ({ page }) => {

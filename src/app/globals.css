@@ -506,12 +506,19 @@ body:has(.shell-library) { background: var(--bg); }
 .lib-menu { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 20px; font-size: var(--kt-font-meta); }
 .lib-menu-group { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
 .lib-menu-heading { font-size: var(--kt-font-meta); font-weight: 700; color: var(--muted); padding: 4px 8px; text-transform: uppercase; letter-spacing: 0.04em; }
-.lib-menu-danger { border-top: 1px solid var(--line); padding-top: 8px; width: 100%; }
+.lib-menu-danger { border-top: 1px solid var(--line); margin-top: calc(var(--kt-touch-min) / 2); padding-top: calc(var(--kt-touch-min) / 2); width: 100%; }
 .lib-export-sheet { display: flex; flex-direction: column; align-items: flex-start; background: var(--chip); border: 1px solid var(--line); border-radius: var(--kt-radius-card); padding: 4px; }
 .lib-menu-item { min-height: var(--kt-touch-min); border: 0; background: none; padding: 12px 8px; color: var(--muted); font-size: var(--kt-font-caption); }
 .lib-menu-item:hover:not(:disabled) { color: var(--ink); }
 .lib-menu-item:disabled { opacity: 0.45; }
+.lib-menu-item.danger { color: var(--danger); }
 .lib-menu-item.danger:hover { color: var(--danger); }
+.lib-delete-confirm { margin-top: calc(var(--kt-touch-min) / 2); padding: calc(var(--kt-touch-min) / 2); border: 2px solid var(--danger); border-radius: var(--kt-radius-card); background: var(--surface); display: flex; flex-direction: column; gap: calc(var(--kt-touch-min) / 4); }
+.lib-delete-confirm h3 { margin: 0; font-size: var(--kt-font-body); color: var(--danger); }
+.lib-delete-confirm p { margin: 0; font-size: var(--kt-font-body); line-height: 1.4; color: var(--ink); }
+.lib-delete-confirm-actions { display: flex; flex-wrap: wrap; gap: calc(var(--kt-touch-min) / 4); }
+.lib-delete-confirm-actions .btn { flex: 1 1 auto; min-height: var(--kt-touch-primary); font-size: var(--kt-font-body); }
+.lib-delete-confirm-yes { background: var(--danger); border-color: var(--danger); color: var(--surface); }
 .lib-editing { margin-top: 12px; }
 .lib-empty { text-align: center; padding: 32px 16px; }
 .lib-empty p { margin: 0; font-size: 14px; color: var(--ink); }
