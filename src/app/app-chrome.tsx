@@ -38,6 +38,26 @@ function SpeakingFeedback({ lessonId, index }: { lessonId: string; index: number
   );
 }
 
+function SpeakCountdown({ pauseMs, ringKey }: { pauseMs: number; ringKey: string }) {
+  const { uiLang } = useLessons();
+  const [startedAt] = useState(() => Date.now());
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 200);
+    return () => window.clearInterval(id);
+  }, []);
+  const seconds = Math.max(0, Math.ceil((pauseMs - (now - startedAt)) / 1000));
+  return (
+    <div className="countdown-wrap">
+      <svg key={ringKey} className="countdown-ring" viewBox="0 0 120 120" aria-hidden="true">
+        <circle className="trk" cx="60" cy="60" r="52" />
+        <circle className="prg" cx="60" cy="60" r="52" style={{ animationDuration: `${pauseMs}ms` }} />
+      </svg>
+      <p className="countdown-seconds" data-testid="speak-seconds-left" role="status">{tx(uiLang, "player.secondsLeft", { n: seconds })}</p>
+    </div>
+  );
+}
+
 function PlayerStage() {
   const { store, activeId, playing, playPhase, pauseMsCurrent, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, setSheetOpen, playLesson, stopPlayback, rate, setRate, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, pauseScale, setPauseScale, uiLang } = useLessons();
   const holdTimer = useRef<number | null>(null);
@@ -102,10 +122,7 @@ function PlayerStage() {
   } else if (isPlaying && playPhase === "speak") {
     body = (
       <>
-        <svg key={`${lesson.id}-${index}`} className="countdown-ring" viewBox="0 0 120 120" aria-hidden="true">
-          <circle className="trk" cx="60" cy="60" r="52" />
-          <circle className="prg" cx="60" cy="60" r="52" style={{ animationDuration: `${pauseMsCurrent}ms` }} />
-        </svg>
+        <SpeakCountdown key={`${lesson.id}-${index}-${pauseMsCurrent}`} ringKey={`${lesson.id}-${index}`} pauseMs={pauseMsCurrent} />
         {promptVisible && promptText && <p className="stage-prompt" data-testid="prompt-text">{promptText}</p>}
         <p className="muted">{t(uiLang, "player.speakingNow")}</p>
         <button type="button" className="btn" style={{ width: "auto", padding: "10px 24px" }} onClick={skipPause}>{t(uiLang, "player.done")}</button>
@@ -133,12 +150,12 @@ function PlayerStage() {
               <circle className="trk" cx="60" cy="60" r="52" />
               <circle className="prg" cx="60" cy="60" r="52" style={{ animationDuration: `${GRADE_WINDOW_MS}ms`, animationPlayState: gradeHeld ? "paused" : "running" }} />
             </svg>
+            <p className="hold-hint" data-testid="hold-hint">{t(uiLang, "player.holdHint")}</p>
             <button type="button" className="icon-btn" aria-label={t(uiLang, "player.replay")} onClick={replayCurrent}>↻</button>
             <div className="card-actions self-grade-row" data-testid="self-grade">
               <button type="button" className="btn" onClick={() => gradeCurrent(false)}>{t(uiLang, "player.notOk")}</button>
               <button type="button" className="btn primary" onClick={() => gradeCurrent(true)}>{t(uiLang, "player.ok")}</button>
             </div>
-            <p className="muted hold-hint">{t(uiLang, "player.holdHint")}</p>
           </>
         ) : (
           <button type="button" className="play-fab" aria-label={lesson.completed ? t(uiLang, "card.playAgain") : t(uiLang, "player.play")} onClick={() => playLesson(lesson)}>▶</button>
