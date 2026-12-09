@@ -1479,6 +1479,15 @@ test("practice with speaking mode: retries, model answer, schedule, and the queu
   await expect(page.getByTestId("hard-count")).toHaveText("Ôn 2 câu khó");
   await gotoTab(page, "Cài đặt");
   await openAdvanced(page);
+  // ADR 0057: fake recognizer answers in ~200ms, so seconds line exists briefly during listening — observe it.
+  await page.evaluate(() => {
+    const w = window as unknown as { __seenSeconds: string[] };
+    w.__seenSeconds = [];
+    new MutationObserver(() => {
+      const el = document.querySelector('[data-testid="practice-seconds-left"]');
+      if (el?.textContent && !w.__seenSeconds.includes(el.textContent)) w.__seenSeconds.push(el.textContent);
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
   await page.getByRole("button", { name: "Bắt đầu ôn tập" }).click();
   const session = page.getByRole("dialog", { name: "Ôn tập" });
   await expect(session.getByText("Chào buổi sáng.")).toBeVisible();
@@ -1491,6 +1500,9 @@ test("practice with speaking mode: retries, model answer, schedule, and the queu
   const english = (await spoken(page)).filter((line) => line.startsWith("en-US"));
   expect(english).toEqual(["en-US:Good morning.", "en-US:See you soon."]);
   const pairs = await storedPairs(page);
+  // ADR 0057: plain-words seconds were shown while listening (observed above).
+  const seenSeconds = await page.evaluate(() => (window as unknown as { __seenSeconds: string[] }).__seenSeconds);
+  expect(seenSeconds.some((text) => /^Còn \d+ giây$/.test(text))).toBe(true);
   const now = Date.now();
   expect(pairs[0].review?.step).toBe(1);
   expect(pairs[0].stats?.attempts).toBe(2);
