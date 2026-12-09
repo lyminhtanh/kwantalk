@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { useOnline } from "@/lib/online";
 import { langLabel, lessonLangPair, neighbourPauseScale, PAUSE_PRESETS } from "@/lib/lessons";
-import { t, tx, type TKey } from "@/lib/i18n";
+import { t, tx, type TKey, type UiLang } from "@/lib/i18n";
 import { GuideChat } from "./guide-chat";
 import { SegmentedRadio } from "./segmented-radio";
 import { useDialogFocus } from "./use-dialog-focus";
@@ -103,6 +103,14 @@ function SentenceSeek({ index, total, disabled, onSeek, testId }: { index: numbe
   );
 }
 
+// ADR 0052: visible rate label leads with the plain word (Chậm/Vừa/Nhanh)
+// and keeps the small × value behind it for media-habituated users. The
+// RATES cycle itself (0.75/1/1.25 in providers.tsx) is unchanged.
+const RATE_WORDS: Record<number, TKey> = { 0.75: "player.rateSlow", 1: "player.rateNormal", 1.25: "player.rateFast" };
+function rateLabel(uiLang: UiLang, rate: number) {
+  return `${t(uiLang, RATE_WORDS[rate] ?? "player.rateNormal")} · ${rate}×`;
+}
+
 function PlayerStage() {
   const { store, activeId, playing, playPhase, pauseMsCurrent, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, setSheetOpen, playLesson, stopPlayback, goTo, rate, setRate, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, pauseScale, setPauseScale, uiLang, difficultHintPairId } = useLessons();
   const holdTimer = useRef<number | null>(null);
@@ -147,7 +155,7 @@ function PlayerStage() {
   // ADR 0051: speed chip lives on the stage transport beside play (like the
   // mini's mini-rate), always visible; the settings sheet keeps its copy.
   const rateButton = (
-    <button type="button" className="chip stage-rate" data-testid="stage-rate" aria-label={tx(uiLang, "player.rateLabel", { rate })} onClick={cycleRate}>{rate}×</button>
+    <button type="button" className="chip stage-rate" data-testid="stage-rate" aria-label={tx(uiLang, "player.rateLabel", { rate })} onClick={cycleRate}>{rateLabel(uiLang, rate)}</button>
   );
 
   function exit() {
@@ -305,7 +313,7 @@ function PlayerStage() {
             <SegmentedRadio label={t(uiLang, "player.pauseLabel")} value={String(pauseScale)} onChange={(v) => setPauseScale(Number(v))} leading={<span className="muted" aria-hidden="true">{t(uiLang, "player.pauseLabel")}</span>} options={PAUSE_PRESETS.map((value, presetIndex) => ({ value: String(value), label: t(uiLang, pauseLabels[presetIndex]) }))} />
             <div className="player-ctl-actions">
               <button type="button" className="chip" aria-pressed={showPromptText} onClick={() => setShowPromptText(!showPromptText)}>{t(uiLang, "player.showText")}</button>
-              <button type="button" className="chip" aria-label={tx(uiLang, "player.rateLabel", { rate })} onClick={cycleRate}>{rate}×</button>
+              <button type="button" className="chip" aria-label={tx(uiLang, "player.rateLabel", { rate })} onClick={cycleRate}>{rateLabel(uiLang, rate)}</button>
                     </div>
           </div>
           </>
@@ -337,7 +345,7 @@ function MiniPlayer() {
         : <button className="icon-btn" aria-label={t(uiLang, "player.quickPlay")} onClick={() => playLesson(lesson)}>▶</button>}
       {/* Media-standard mini (ADR 0050): play/pause + sentence step + speed only.
           Pause-length steppers live on the full stage and in its settings sheet. */}
-      <button type="button" className="chip mini-rate" data-testid="mini-rate" aria-label={tx(uiLang, "player.rateLabel", { rate })} onClick={() => setRate(RATES[(RATES.indexOf(rate as (typeof RATES)[number]) + 1) % RATES.length])}>{rate}×</button>
+      <button type="button" className="chip mini-rate" data-testid="mini-rate" aria-label={tx(uiLang, "player.rateLabel", { rate })} onClick={() => setRate(RATES[(RATES.indexOf(rate as (typeof RATES)[number]) + 1) % RATES.length])}>{rateLabel(uiLang, rate)}</button>
     </div>
   );
 }
