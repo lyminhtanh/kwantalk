@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { useOnline } from "@/lib/online";
-import { langLabel, lessonLangPair, PAUSE_PRESETS } from "@/lib/lessons";
+import { langLabel, lessonLangPair, neighbourPauseScale, PAUSE_PRESETS } from "@/lib/lessons";
 import { t, tx, type TKey } from "@/lib/i18n";
 import { GuideChat } from "./guide-chat";
 import { SegmentedRadio } from "./segmented-radio";
@@ -125,6 +125,25 @@ function PlayerStage() {
     .filter((item) => item.id !== lesson.id && !item.completed && !item.sample && item.pairs.length > 0)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
   const pauseLabels: TKey[] = ["player.pauseShort", "player.pauseMid", "player.pauseLong"];
+  const pausePresetIndex = PAUSE_PRESETS.indexOf(pauseScale as (typeof PAUSE_PRESETS)[number]);
+
+  // Media-standard transport (ADR 0050): previous/next sentence flank the play
+  // control on the full-screen stage in every state, and the pause-length
+  // steppers live here too — the settings sheet keeps the same control, so
+  // neither feature is lost. Touch targets come from tokens (icon-btn/chip).
+  const pauseStepper = (
+    <span className="player-pause-stepper" data-testid="stage-pause-stepper">
+      <button type="button" className="chip" data-testid="pause-dec" aria-label={t(uiLang, "player.pauseDec")} disabled={pausePresetIndex <= 0} onClick={() => setPauseScale(neighbourPauseScale(pauseScale, -1))}>−</button>
+      <span className="muted" aria-hidden="true">{t(uiLang, "player.pauseLabel")} · {t(uiLang, pauseLabels[Math.max(0, pausePresetIndex)])}</span>
+      <button type="button" className="chip" data-testid="pause-inc" aria-label={t(uiLang, "player.pauseInc")} disabled={pausePresetIndex >= PAUSE_PRESETS.length - 1} onClick={() => setPauseScale(neighbourPauseScale(pauseScale, 1))}>+</button>
+    </span>
+  );
+  const prevButton = (
+    <button type="button" className="icon-btn" data-testid="stage-prev" aria-label={t(uiLang, "player.prev")} disabled={!seekable || index <= 0} onClick={() => goTo(index - 1)}>⏮</button>
+  );
+  const nextButton = (
+    <button type="button" className="icon-btn" data-testid="stage-next" aria-label={t(uiLang, "player.next")} disabled={!seekable || index >= lesson.pairs.length - 1} onClick={() => goTo(index + 1)}>⏭</button>
+  );
 
   function exit() {
     stopPlayback();
@@ -210,7 +229,12 @@ function PlayerStage() {
             </div>
           </>
         ) : (
-          <button type="button" className="play-fab" aria-label={lesson.completed ? t(uiLang, "card.playAgain") : t(uiLang, "player.play")} onClick={() => playLesson(lesson)}>▶</button>
+          <div className="player-transport" data-testid="player-transport">
+            {prevButton}
+            <button type="button" className="play-fab" aria-label={lesson.completed ? t(uiLang, "card.playAgain") : t(uiLang, "player.play")} onClick={() => playLesson(lesson)}>▶</button>
+            {nextButton}
+            {pauseStepper}
+          </div>
         )}
       </>
     );
@@ -227,6 +251,14 @@ function PlayerStage() {
         <SentenceSeek index={index} total={lesson.pairs.length} disabled={!seekable} onSeek={goTo} testId="stage-seek" />
       )}
       <div className="player-body">{body}</div>
+      {isPlaying && !ended && pair && (
+        <div className="player-transport" data-testid="player-transport">
+          {prevButton}
+          <button type="button" className="icon-btn" aria-label={t(uiLang, "player.quickPause")} onClick={stopPlayback}>❚❚</button>
+          {nextButton}
+          {pauseStepper}
+        </div>
+      )}
       {difficultHintPairId && <p className="hint difficult-hint" role="status" data-testid="difficult-hint">{t(uiLang, "difficult.justAdded")}</p>}
       {ended && ended.kind === "lesson" && lesson.sample ? (
         <>
@@ -273,7 +305,7 @@ function PlayerStage() {
 }
 
 function MiniPlayer() {
-  const { store, activeId, playing, sheetOpen, setSheetOpen, playLesson, stopPlayback, goTo, uiLang } = useLessons();
+  const { store, activeId, playing, sheetOpen, setSheetOpen, playLesson, stopPlayback, goTo, rate, setRate, uiLang } = useLessons();
   const lesson = store.lessons.find((item) => item.id === activeId);
   if (!lesson || sheetOpen) return null;
   const isPlaying = playing?.kind === "lesson" && playing.lessonId === lesson.id;
@@ -291,6 +323,9 @@ function MiniPlayer() {
       {isPlaying
         ? <button className="icon-btn" aria-label={t(uiLang, "player.quickPause")} onClick={stopPlayback}>❚❚</button>
         : <button className="icon-btn" aria-label={t(uiLang, "player.quickPlay")} onClick={() => playLesson(lesson)}>▶</button>}
+      {/* Media-standard mini (ADR 0050): play/pause + sentence step + speed only.
+          Pause-length steppers live on the full stage and in its settings sheet. */}
+      <button type="button" className="chip mini-rate" data-testid="mini-rate" aria-label={tx(uiLang, "player.rateLabel", { rate })} onClick={() => setRate(RATES[(RATES.indexOf(rate as (typeof RATES)[number]) + 1) % RATES.length])}>{rate}×</button>
     </div>
   );
 }
