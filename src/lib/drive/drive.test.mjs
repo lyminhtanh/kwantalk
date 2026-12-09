@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isDriveOriginSupported, isGoogleDriveConfigured, parseStoredDriveToken } from "./auth.ts";
+import { isDriveOriginSupported, isGoogleDriveConfigured, isStoredTokenUsable, parseStoredDriveToken } from "./auth.ts";
 import { parseRecordingFileName, recordingFileName, revisionFileName, revisionKeyFromFileName, voiceFileName } from "./drive.ts";
 
 test("revision file names round-trip the sync key", () => {
@@ -27,11 +27,20 @@ test("only the production domain and local hosts may sign in with Google", () =>
   assert.equal(isDriveOriginSupported("example.com"), false);
 });
 
-test("stored drive token is reused with no expiry check", () => {
+test("stored drive token parses without the legacy email field", () => {
   const value = JSON.stringify({ token: "tok", expiresAt: 1, email: "a@b.c" });
-  assert.deepEqual(parseStoredDriveToken(value), { token: "tok", expiresAt: 1, email: "a@b.c" });
-  assert.deepEqual(parseStoredDriveToken(JSON.stringify({ token: "tok" })), { token: "tok", expiresAt: 0, email: "" });
+  assert.deepEqual(parseStoredDriveToken(value), { token: "tok", expiresAt: 1 });
+  assert.deepEqual(parseStoredDriveToken(JSON.stringify({ token: "tok" })), { token: "tok", expiresAt: 0 });
   assert.equal(parseStoredDriveToken(null), null);
   assert.equal(parseStoredDriveToken("nope"), null);
   assert.equal(parseStoredDriveToken(JSON.stringify({ expiresAt: 1 })), null);
+});
+
+test("stored drive token is only usable well inside its lifetime", () => {
+  const now = 1_700_000_000_000;
+  assert.equal(isStoredTokenUsable({ token: "tok", expiresAt: now + 3_600_000 }, now), true);
+  assert.equal(isStoredTokenUsable({ token: "tok", expiresAt: now + 30_000 }, now), false);
+  assert.equal(isStoredTokenUsable({ token: "tok", expiresAt: now - 1 }, now), false);
+  assert.equal(isStoredTokenUsable({ token: "tok", expiresAt: 0 }, now), false);
+  assert.equal(isStoredTokenUsable(null, now), false);
 });
