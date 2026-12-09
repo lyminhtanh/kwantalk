@@ -70,3 +70,14 @@ export function toTimedSentences(segments: Segment[], totalMs: number, translati
   }
   return out;
 }
+
+/** Chunk a >22-word sentence for playback: clause split first, else even word chunks (~10 words). */
+export function chunksForSpeech(text: string): string[] {
+  const parts = splitLongSentence(text);
+  if (parts.length > 1) return parts;
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length <= MAX_SENTENCE_WORDS) return parts;
+  const out: string[] = [];
+  for (let i = 0; i < words.length; i += 10) out.push(words.slice(i, i + 10).join(" "));
+  return out.length ? out : parts;
+}

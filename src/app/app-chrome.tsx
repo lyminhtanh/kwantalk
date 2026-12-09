@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { useOnline } from "@/lib/online";
-import { langLabel, lessonLangPair, PAUSE_PRESETS } from "@/lib/lessons";
+import { langLabel, lessonLangPair, neighbourPauseScale, PAUSE_PRESETS } from "@/lib/lessons";
 import { t, tx, type TKey } from "@/lib/i18n";
 import { readSchedulePrefs, SCHEDULE_PREFS_EVENT } from "@/lib/review-schedule";
 import { GuideChat } from "./guide-chat";
@@ -41,6 +41,7 @@ function SpeakingFeedback({ lessonId, index }: { lessonId: string; index: number
 function PlayerStage() {
   const { store, activeId, playing, playPhase, pauseMsCurrent, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, setSheetOpen, playLesson, stopPlayback, rate, setRate, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, pauseScale, setPauseScale, uiLang } = useLessons();
   const holdTimer = useRef<number | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const lesson = store.lessons.find((item) => item.id === activeId);
   const dialogRef = useDialogFocus(Boolean(lesson), () => { stopPlayback(); setSheetOpen(false); });
   if (!lesson) return null;
@@ -164,8 +165,11 @@ function PlayerStage() {
       {ended && ended.kind === "lesson" && (
         <button type="button" className="btn loop-cta" onClick={() => playLesson(lesson, 0)}>{t(uiLang, "player.listenAgainFromStart")}</button>
       )}
-      {!ended && (
+      {!ended && !isPlaying && (
         <>
+          <button type="button" className="chip" aria-expanded={settingsOpen} onClick={() => setSettingsOpen((v) => !v)}>{t(uiLang, "player.settings")}</button>
+          {settingsOpen && (
+          <>
           <SegmentedRadio className="chips player-mode" label={t(uiLang, "player.orderLabel")} value={hasVietnamese && practiceOrder === "vi-first" ? "vi-first" : "en-first"} onChange={(v) => setPracticeOrder(v)} options={[
             { value: "vi-first", label: tx(uiLang, "player.firstLabel", { lang: langLabel(langPair.meaning, uiLang) }), disabled: !hasVietnamese },
             { value: "en-first", label: tx(uiLang, "player.firstLabel", { lang: langLabel(langPair.practice, uiLang) }) },
@@ -177,6 +181,8 @@ function PlayerStage() {
               <button type="button" className="chip" aria-label={tx(uiLang, "player.rateLabel", { rate })} onClick={cycleRate}>{rate}×</button>
             </div>
           </div>
+          </>
+          )}
         </>
       )}
     </section>
@@ -184,20 +190,28 @@ function PlayerStage() {
 }
 
 function MiniPlayer() {
-  const { store, activeId, playing, sheetOpen, setSheetOpen, playLesson, stopPlayback, uiLang } = useLessons();
+  const { store, activeId, playing, sheetOpen, setSheetOpen, playLesson, stopPlayback, goTo, rate, setRate, pauseScale, setPauseScale, uiLang } = useLessons();
   const lesson = store.lessons.find((item) => item.id === activeId);
   if (!lesson || sheetOpen) return null;
   const isPlaying = playing?.kind === "lesson" && playing.lessonId === lesson.id;
   const index = isPlaying ? playing.pairIndex : lesson.currentIndex;
+  const total = lesson.pairs.length;
+  const cycleRate = () => setRate(RATES[(RATES.indexOf(rate as (typeof RATES)[number]) + 1) % RATES.length]);
   return (
     <div className="mini" data-testid="mini-player">
       <button className="mini-open" aria-label={tx(uiLang, "player.openPlayerLabel", { title: lesson.title })} onClick={() => setSheetOpen(true)}>
         <span className="cover">{lesson.title.trim().charAt(0).toUpperCase() || "K"}</span>
-        <span className="mini-text"><strong>{lesson.title}</strong><small>{tx(uiLang, "media.detail", { n: index + 1, total: lesson.pairs.length })}</small></span>
+        <span className="mini-text"><strong>{lesson.title}</strong><small>{tx(uiLang, "media.detail", { n: index + 1, total })}</small></span>
       </button>
+      <div className="mini-progress" role="progressbar" aria-label={tx(uiLang, "player.progress", { n: index + 1, total })} aria-valuemin={0} aria-valuemax={total} aria-valuenow={index + 1}><span style={{ width: `${total ? ((index + 1) / total) * 100 : 0}%` }} /></div>
+      <button type="button" className="icon-btn" aria-label={t(uiLang, "player.prev")} disabled={index <= 0} onClick={() => goTo(index - 1)}>⏮</button>
+      <button type="button" className="icon-btn" aria-label={t(uiLang, "player.next")} disabled={index >= total - 1} onClick={() => goTo(index + 1)}>⏭</button>
       {isPlaying
         ? <button className="icon-btn" aria-label={t(uiLang, "player.quickPause")} onClick={stopPlayback}>❚❚</button>
         : <button className="icon-btn" aria-label={t(uiLang, "player.quickPlay")} onClick={() => playLesson(lesson)}>▶</button>}
+      <button type="button" className="chip" aria-label={tx(uiLang, "player.rateLabel", { rate })} onClick={cycleRate}>{rate}×</button>
+      <button type="button" className="chip" aria-label={t(uiLang, "player.pauseDec")} disabled={pauseScale <= PAUSE_PRESETS[0]} onClick={() => setPauseScale(neighbourPauseScale(pauseScale, -1))}>−</button>
+      <button type="button" className="chip" aria-label={t(uiLang, "player.pauseInc")} disabled={pauseScale >= PAUSE_PRESETS[PAUSE_PRESETS.length - 1]} onClick={() => setPauseScale(neighbourPauseScale(pauseScale, 1))}>+</button>
     </div>
   );
 }

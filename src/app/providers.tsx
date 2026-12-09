@@ -16,6 +16,7 @@ import { isStoreDirtyForBackend, readSyncMeta, readSyncPreferences, SYNC_PREFS_E
 import { flushDirectoryPending } from "@/lib/community-api";
 import { stopSourceAudio } from "@/lib/source-audio";
 import { ClipMissError, CLOUD_CONFIG_EVENT, ENGINES, normalizeWorkerUrl, PrefetchResult, readCloudConfig, readVoicePrefs, registerEngine, speakWithFallback, unregisterEngine, voiceKey, VoicePrefs, voiceOffered, writeVoicePrefs } from "@/lib/speech";
+import { chunksForSpeech } from "@/lib/sentences";
 import { lessonLangPair, ttsLang, withAttempt, withGrade, type LangPair } from "@/lib/lessons";
 import { tx, type UiLang } from "@/lib/i18n";
 import { buildSampleLesson, emptyStore, isLessonStore, Lesson, LessonStore, type PracticeOrder, promptTextForPair, SAMPLE_LESSON_ID, SentencePair, snapPauseScale, STORAGE_KEY, stepsForPair } from "@/lib/lessons";
@@ -621,7 +622,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     cancelSpeech();
     const run = runId.current;
     const lang = ttsLang(item.langPair.practice);
-    void speakWithFallback(ENGINES, item.pair.english, { lang, rate: rateRef.current, voiceId: voicesRef.current[voiceKey(lang)] }, () => runId.current === run, notifyFallback).catch(() => {});
+    void (async () => { for (const c of chunksForSpeech(item.pair.english)) { if (runId.current !== run) return; await speakWithFallback(ENGINES, c, { lang, rate: rateRef.current, voiceId: voicesRef.current[voiceKey(lang)] }, () => runId.current === run, notifyFallback); await sleep(300); } })().catch(() => {});
   }, [notifyFallback]);
 
   const stopPlayback = useCallback(() => {
@@ -643,7 +644,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     setPlayEnded(null);
   }, []);
 
-  const playPairs = useCallback(async (kind: "lesson" | "difficult" | "pair" | "practice", lessonId: string, items: PlayItem[]) => {
+  const playPairs = useCallback(async (kind: "lesson" | "difficult" | "pair" | "practice", lessonId: string, items: PlayItem[], resumePhase?: PlayPhase) => {
     if (!("speechSynthesis" in window)) {
       setNotice(tx(uiLangRef.current, "notice.speechUnsupported", {}));
       return;
@@ -664,7 +665,8 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         if (runId.current !== myRun) return;
         currentItem.current = item;
         setPlaying({ kind, lessonId: item.lessonId, pairIndex: item.index });
-        if (kind === "lesson") patchLesson(item.lessonId, (lesson) => ({ ...lesson, currentIndex: item.index, completed: false }));
+        const firstOfRun = item === items[0];
+        if (kind === "lesson") patchLesson(item.lessonId, (lesson) => ({ ...lesson, currentIndex: item.index, completed: false, playPhase: firstOfRun && resumePhase ? resumePhase : "listen" }));
         setRevealed(false);
         setPlayPhase("listen");
         setPromptText(promptTextForPair(item.pair, orderRef.current));
@@ -674,13 +676,28 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
           if (step.kind === "reveal") {
             setRevealed(true);
             setPlayPhase("reveal");
+            if (kind === "lesson") patchLesson(item.lessonId, (l) => ({ ...l, playPhase: "reveal" }));
             continue;
           }
-          setPlayPhase("listen");
-          await speakWithFallback(ENGINES, step.text, { lang: step.lang, rate: rateRef.current, voiceId: voicesRef.current[voiceKey(step.lang)] }, () => runId.current === myRun, notifyFallback);
+          const resumeThis = firstOfRun && resumePhase === "speak" && step.listen;
+          if (firstOfRun && resumePhase === "reveal") { setRevealed(true); setPlayPhase("reveal"); break; }
+          if (resumeThis) {
+            setPlayPhase("speak");
+            if (kind === "lesson") patchLesson(item.lessonId, (l) => ({ ...l, playPhase: "speak" }));
+          } else {
+            setPlayPhase("listen");
+            const chunks = chunksForSpeech(step.text);
+            for (const [ci, chunk] of chunks.entries()) {
+              if (runId.current !== myRun) return;
+              await speakWithFallback(ENGINES, chunk, { lang: step.lang, rate: rateRef.current, voiceId: voicesRef.current[voiceKey(step.lang)] }, () => runId.current === myRun, notifyFallback);
+              if (runId.current !== myRun) return;
+              if (ci < chunks.length - 1) await sleep(300);
+            }
+          }
           if (runId.current !== myRun) return;
           if (step.listen) {
             setPlayPhase("speak");
+            if (kind === "lesson") patchLesson(item.lessonId, (l) => ({ ...l, playPhase: "speak" }));
             setPauseMsCurrent(step.pauseAfterMs);
           }
           if (step.listen && speakingRef.current !== "off" && item.langPair.practice === "en") {
@@ -783,7 +800,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         }
       }
       if (kind === "lesson") {
-        patchLesson(lessonId, (lesson) => ({ ...lesson, currentIndex: 0, completed: true }));
+        patchLesson(lessonId, (lesson) => ({ ...lesson, currentIndex: 0, completed: true, playPhase: undefined }));
         if (tally.current.total > 0) {
           setSummary({ ...tally.current });
           setNotice(tx(uiLangRef.current, "notice.lessonDoneSpeaking", { correct: tally.current.correct, total: tally.current.total }));
@@ -813,9 +830,10 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
       setNotice(tx(uiLangRef.current, "notice.noPracticeSentence", {}));
       return;
     }
+    const resuming = from === undefined && !lesson.completed;
     const start = from ?? (lesson.completed ? 0 : Math.min(lesson.currentIndex, items.length - 1));
     setActiveId(lesson.id);
-    void playPairs("lesson", lesson.id, items.slice(start));
+    void playPairs("lesson", lesson.id, items.slice(start), resuming ? lesson.playPhase : undefined);
   }, [downloadRecording, playPairs]);
 
   const openLesson = useCallback((lesson: Lesson) => {

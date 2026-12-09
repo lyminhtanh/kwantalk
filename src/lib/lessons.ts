@@ -60,6 +60,8 @@ export type Lesson = {
   pairs: SentencePair[];
   currentIndex: number;
   completed: boolean;
+  /** Phase to resume at when reopened mid-sentence (ADR 0044). Absent on older stores. */
+  playPhase?: "listen" | "speak" | "reveal";
   /** The Ngăn bài this Bài belongs to. Absent on older Bài, which are English–Vietnamese. */
   langPair?: LangPair;
   /** Free-form Nhãn on this Bài. Absent on older Bài. */
@@ -147,7 +149,8 @@ function isLesson(value: unknown): value is Lesson {
     (lesson.tags === undefined || (Array.isArray(lesson.tags) && lesson.tags.every((tag) => typeof tag === "string"))) &&
     (lesson.source === undefined || (typeof lesson.source === "object" && lesson.source !== null && typeof lesson.source.feed === "string" && typeof lesson.source.item === "string")) &&
     (lesson.published === undefined || (typeof lesson.published === "object" && lesson.published !== null && typeof lesson.published.at === "string")) &&
-    (lesson.sample === undefined || typeof lesson.sample === "boolean")
+    (lesson.sample === undefined || typeof lesson.sample === "boolean") &&
+    (lesson.playPhase === undefined || lesson.playPhase === "listen" || lesson.playPhase === "speak" || lesson.playPhase === "reveal")
   );
 }
 
@@ -191,6 +194,11 @@ export function mergeImport(current: LessonStore, imported: LessonStore, makeId:
 
 export const PAUSE_PRESETS = [0.7, 1.1, 1.8] as const;
 export type PausePreset = (typeof PAUSE_PRESETS)[number];
+
+export function neighbourPauseScale(scale: number, dir: -1 | 1): PausePreset {
+  const i = PAUSE_PRESETS.indexOf(snapPauseScale(scale));
+  return PAUSE_PRESETS[Math.min(PAUSE_PRESETS.length - 1, Math.max(0, i + dir))];
+}
 
 export function snapPauseScale(scale: number): PausePreset {
   if (!Number.isFinite(scale)) return 1.1;
