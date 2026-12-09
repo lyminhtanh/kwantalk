@@ -202,6 +202,8 @@ for (const scheme of ["light", "dark"] as const) {
         const fabBox = await fab.boundingBox();
         expect(fabBox, `guide fab on ${path}`).not.toBeNull();
         expect(fabBox!.y + fabBox!.height).toBeLessThanOrEqual(navBox!.y + 1);
+        // ADR 0053: the taller mini (close button) must not reach the guide FAB.
+        expect(fabBox!.y + fabBox!.height, `guide fab above mini on ${path}`).toBeLessThanOrEqual(miniBox!.y + 1);
 
         await fab.click();
         const panel = page.locator(".guide-panel");

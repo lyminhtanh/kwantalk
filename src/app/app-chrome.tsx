@@ -334,7 +334,7 @@ function PlayerStage() {
 }
 
 function MiniPlayer() {
-  const { store, activeId, playing, sheetOpen, setSheetOpen, playLesson, playOne, replayCurrent, stopPlayback, goTo, rate, setRate, uiLang } = useLessons();
+  const { store, activeId, playing, sheetOpen, setSheetOpen, playLesson, playOne, replayCurrent, stopPlayback, closeActiveLesson, goTo, rate, setRate, uiLang } = useLessons();
   const lesson = store.lessons.find((item) => item.id === activeId);
   if (!lesson || sheetOpen) return null;
   const isPlaying = playing?.kind === "lesson" && playing.lessonId === lesson.id;
@@ -356,6 +356,7 @@ function MiniPlayer() {
           Pause-length steppers live on the full stage and in its settings sheet. */}
       <button type="button" className="icon-btn" data-testid="mini-replay-sentence" aria-label={t(uiLang, "player.replaySentence")} onClick={() => (isPlaying ? replayCurrent() : playOne(lesson, index))}>↻</button>
       <button type="button" className="chip mini-rate" data-testid="mini-rate" aria-label={tx(uiLang, "player.rateLabel", { rate })} onClick={() => setRate(RATES[(RATES.indexOf(rate as (typeof RATES)[number]) + 1) % RATES.length])}>{rateLabel(uiLang, rate)}</button>
+      <button type="button" className="icon-btn mini-close" data-testid="mini-close" aria-label={t(uiLang, "player.closeMini")} onClick={closeActiveLesson}>✕</button>
     </div>
   );
 }

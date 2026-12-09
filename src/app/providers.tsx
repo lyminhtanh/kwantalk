@@ -97,6 +97,7 @@ type Api = {
   playLesson: (lesson: Lesson, from?: number) => void;
   openLesson: (lesson: Lesson) => void;
   stopPlayback: () => void;
+  closeActiveLesson: () => void;
   goTo: (index: number) => void;
   skip: (direction: -1 | 1) => void;
   playOne: (lesson: Lesson, index: number) => void;
@@ -679,6 +680,12 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     setMicFailure(null);
   }, []);
 
+  const closeActiveLesson = useCallback(() => {
+    stopPlayback();
+    setActiveId(null);
+    setSheetOpen(false);
+  }, [stopPlayback]);
+
   const retryMic = useCallback(async () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -1008,7 +1015,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const value: Api = {
     store, hydrated, setStore, patchLesson, notice, setNotice, removed, removePair, undoRemove, deleteLesson,
     playing, revealed, playPhase, pauseMsCurrent, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, difficultHintPairId, showDifficultHint, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, speakVi, setSpeakVi, uiLang, setUiLang, rate, setRate, speechSupported, keepAwake, setKeepAwake, speaking, setSpeaking, micFailure, retryMic, attempt, summary, voices, setVoice, speakText, prefetchVoiceClips,
-    playLesson, openLesson, stopPlayback, goTo, skip, playOne, playDifficult, playReviewItems, syncStatus, syncNow, syncBackend, syncDirty, eodPending,
+    playLesson, openLesson, stopPlayback, closeActiveLesson, goTo, skip, playOne, playDifficult, playReviewItems, syncStatus, syncNow, syncBackend, syncDirty, eodPending,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

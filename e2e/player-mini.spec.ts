@@ -23,7 +23,7 @@ test("mini-player: play/pause, prev/next, seek and speed only; pause steppers li
   // the full stage. Speed is on the mini and cycles; pause chips are not.
   await expect(mini.getByTestId("mini-rate")).toBeVisible();
   await expect(mini.getByRole("button", { name: /khoảng nói/ })).toHaveCount(0);
-  await expect(mini.getByRole("button")).toHaveCount(6); // open, prev, next, play/pause, replay sentence, rate (ADR 0052)
+  await expect(mini.getByRole("button")).toHaveCount(7); // open, prev, next, play/pause, replay sentence, rate (ADR 0052), close (ADR 0053)
   await expect(mini.getByTestId("mini-replay-sentence")).toBeVisible();
   await expect(mini.getByRole("button", { name: "Nghe lại câu này" })).toBeVisible();
   for (const btn of await mini.getByRole("button").all()) {
@@ -41,6 +41,30 @@ test("mini-player: play/pause, prev/next, seek and speed only; pause steppers li
   await dialog.getByRole("button", { name: "Cài đặt phát" }).click();
   await expect(dialog.getByRole("button", { name: /Tốc độ/ })).toHaveCount(2); // stage transport + settings sheet (ADR 0051)
   await expect(dialog.getByText("Khoảng nói", { exact: true }).first()).toBeVisible();
+});
+
+test("mini-player: ✕ stops playback and hides the mini without opening the stage (ADR 0053)", async ({ page }) => {
+  await stubSpeech(page);
+  await page.goto("/");
+  await page.getByTestId("sample-lesson").locator("button.play-fab").click();
+  const stage = page.getByRole("dialog");
+  await expect(stage.getByText("Nói thành lời")).toBeVisible({ timeout: 15_000 });
+  await stage.getByRole("button", { name: "Thoát" }).click();
+  const mini = page.getByTestId("mini-player");
+  await expect(mini).toBeVisible();
+  // Resume from the mini so playback is actually running when ✕ is tapped.
+  await mini.getByRole("button", { name: "Phát nhanh" }).click();
+  await expect(mini.getByRole("button", { name: "Tạm dừng nhanh" })).toBeVisible({ timeout: 15_000 });
+  const close = mini.getByTestId("mini-close");
+  await expect(close).toBeVisible();
+  await expect(close).toHaveText("✕");
+  await expect(mini.getByRole("button", { name: "Đóng trình phát nhỏ" })).toBeVisible();
+  const box = await close.boundingBox();
+  expect(box!.height).toBeGreaterThanOrEqual(48);
+  expect(box!.width).toBeGreaterThanOrEqual(48);
+  await close.click();
+  await expect(page.getByTestId("mini-player")).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
 test("sentence seek: dragging the mini and stage sliders lands on that sentence (ADR 0049)", async ({ page }) => {
