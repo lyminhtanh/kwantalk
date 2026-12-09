@@ -1197,6 +1197,8 @@ test("a microphone failure mid-lesson forces self-grading for that sentence and 
   // The failed sentence gets the self-grade row instead of drifting past ungraded, and says why.
   await expect(page.getByTestId("self-grade")).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId("mic-failure-feedback")).toContainText("Lỗi micro — chưa chấm được");
+  // ADR 0056: one plain sentence at the self-grade block says what to tap.
+  await expect(page.getByTestId("mic-failure-feedback")).toContainText("Máy không nghe được. Bạn tự bấm Ổn nếu thấy mình nói đúng, bấm Chưa ổn nếu chưa đúng.");
   await expect(page.getByTestId("speaking-feedback")).not.toContainText("Máy nghe");
   await expect(page.locator(".toast")).toContainText("Lượt này chuyển sang tự chấm");
 

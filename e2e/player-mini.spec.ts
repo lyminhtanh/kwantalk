@@ -160,6 +160,9 @@ test("reveal phase: prev/next stay beside replay and the speed chip, instead of 
   const stage = page.getByRole("dialog");
   // Listen → speak pause expires → reveal (self-grade).
   await expect(stage.getByTestId("self-grade")).toBeVisible({ timeout: 30_000 });
+  // Hold hint names the real gesture (ADR 0056): holding the sentence ~500ms
+  // stops the grade countdown (holdGrade), then Ổn/Chưa ổn settles it.
+  await expect(stage.getByTestId("hold-hint")).toHaveText("Muốn dừng đếm để tự chấm: giữ tay lên câu khoảng nửa giây, rồi bấm Ổn hoặc Chưa ổn");
   const reveal = stage.getByTestId("reveal-transport");
   await expect(reveal.getByTestId("stage-prev")).toBeVisible();
   await expect(reveal.getByTestId("stage-next")).toBeVisible();
