@@ -1,4 +1,4 @@
-# 0061 — Plain words for the deep settings tiers, with the next step beside each limit
+# 0063 — Plain words for the deep settings tiers, with the next step beside each limit
 
 Status: accepted (2026-12-09)
 

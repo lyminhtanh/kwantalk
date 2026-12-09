@@ -119,6 +119,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .bar > span { display: block; height: 100%; background: var(--green); }
 .empty { text-align: center; color: var(--muted); padding: 32px 12px; }
 .home-first-cta { display: flex; width: 100%; margin-top: 14px; font-size: var(--kt-font-body); }
+.home-today { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 16px; margin-top: 14px; }
+.home-today-line { margin: 0 0 12px; font-size: calc(var(--kt-font-body) * 1.5); font-weight: 700; line-height: 1.35; }
+.home-today-btn { width: 100%; min-height: var(--kt-touch-primary); }
 .home-recent-details { display: inline-flex; align-items: center; min-height: var(--kt-touch-min); font-size: var(--kt-font-caption); }
 .title-input { width: 100%; border: 0; background: none; font-size: 17px; font-weight: 600; padding: 0; }
 
@@ -238,6 +241,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
    it. Single-row minis stay at 156px. */
 @media (max-width: 559px) {
   .guide-above-mini .guide-fab { bottom: calc(320px + var(--kt-touch-min) + env(safe-area-inset-bottom)); }
+  /* ADR 0061: the full loop/speed words wrap the mini onto one more row at
+     narrow widths, so the shell's bottom padding gains two touch rows or
+     the last card can no longer scroll clear of the taller mini. */
+  .shell { padding-bottom: calc(210px + (var(--kt-touch-min) * 3) + calc(var(--kt-touch-min) / 4) + env(safe-area-inset-bottom)); }
 }
 .guide-close { flex: none; min-width: var(--kt-touch-min); min-height: var(--kt-touch-min); width: var(--kt-touch-min); height: var(--kt-touch-min); border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 15px; }
 .guide-send { flex: none; min-width: var(--kt-touch-min); min-height: var(--kt-touch-min); width: var(--kt-touch-min); height: var(--kt-touch-min); border-radius: 50%; border: 0; background: var(--ink); color: var(--bg); font-size: 18px; }
@@ -370,6 +377,7 @@ details.more-ways > summary, details.tips > summary { cursor: pointer; padding: 
 .grade-ring { width: 64px; height: 64px; }
 .holdable { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: pan-y; }
 .hold-hint { font-size: var(--kt-font-body); line-height: 1.4; margin: 0; max-width: 20rem; }
+.hold-hint-early { font-size: var(--kt-font-body); line-height: 1.4; margin: 0; max-width: 20rem; text-align: center; }
 .loop-cta { margin-top: 10px; }
 .countdown-ring .trk { fill: none; stroke: var(--line); stroke-width: 7; }
 .countdown-ring .prg { fill: none; stroke: var(--green); stroke-width: 7; stroke-linecap: round; stroke-dasharray: 327; stroke-dashoffset: 327; transform: rotate(-90deg); transform-box: fill-box; transform-origin: center; animation: ringfill linear forwards; }

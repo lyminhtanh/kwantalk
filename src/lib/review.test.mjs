@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DAY_MS, needsReview, nextReview, reviewQueue } from "./review.ts";
+import { DAY_MS, REVIEW_INTERVALS_MS, needsReview, nextReview, reviewQueue } from "./review.ts";
+import { t } from "./i18n.ts";
 
 const now = Date.UTC(2026, 11, 4);
 
@@ -19,6 +20,22 @@ test("a wrong answer goes back to 10 minutes from any step", () => {
   assert.deepEqual(nextReview(far, false, now), { step: 0, due: now + 600_000 });
   assert.deepEqual(nextReview(undefined, false, now), { step: 0, due: now + 600_000 });
   assert.equal(nextReview(nextReview(far, false, now), true, now).due - now, 3_600_000);
+});
+
+test("practice hint and schedule ladder name the real intervals (ADR 0062)", () => {
+  const fmt = (ms, lang) => {
+    if (ms % DAY_MS === 0) return `${ms / DAY_MS} ${lang === "vi" ? "ngày" : ms === DAY_MS ? "day" : "days"}`;
+    if (ms % 3_600_000 === 0) return `${ms / 3_600_000} ${lang === "vi" ? "giờ" : ms === 3_600_000 ? "hour" : "hours"}`;
+    return `${ms / 60_000} ${lang === "vi" ? "phút" : "minutes"}`;
+  };
+  for (const lang of ["vi", "en"]) {
+    const labels = REVIEW_INTERVALS_MS.map((ms) => fmt(ms, lang));
+    const hint = t(lang, "practice.scheduleHint");
+    for (const label of labels) assert.ok(hint.includes(label), `${lang} hint must name "${label}": ${hint}`);
+    REVIEW_INTERVALS_MS.forEach((ms, i) => assert.equal(t(lang, `schedule.iv${i}`), labels[i]));
+    assert.equal(nextReview(undefined, false, 0).due, REVIEW_INTERVALS_MS[0]);
+    assert.ok(hint.includes(fmt(REVIEW_INTERVALS_MS[0], lang)));
+  }
 });
 
 test("the queue holds due sentences and flagged ones without a schedule", () => {

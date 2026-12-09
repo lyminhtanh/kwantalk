@@ -22,6 +22,8 @@ test("mini-player: play/pause, prev/next, seek and speed only; pause steppers li
   // the media standard (play/pause + skip + speed); pause-length chips move to
   // the full stage. Speed is on the mini and cycles; pause chips are not.
   await expect(mini.getByTestId("mini-rate")).toBeVisible();
+  // ADR 0061: mini speed names the action visibly ("Tốc độ: Vừa"); tap-cycle stays (ADR 0059, no picker on mini).
+  await expect(mini.getByTestId("mini-rate")).toHaveText("Tốc độ: Vừa");
   await expect(mini.getByRole("button", { name: /khoảng nói/ })).toHaveCount(0);
   await expect(mini.getByRole("button")).toHaveCount(8); // open, prev, next, play/pause, replay sentence + labelled loop (ADR 0052/0057), rate, close (ADR 0053)
   await expect(mini.getByTestId("mini-replay-sentence")).toBeVisible();
@@ -214,6 +216,8 @@ test("auto-loop: labelled stage toggle beside replay, aria-pressed on/off, clear
   await page.getByTestId("sample-lesson").locator("button.play-fab").click();
   const stage = page.getByRole("dialog");
   await expect(stage.getByText("Nói thành lời")).toBeVisible({ timeout: 15_000 });
+  // ADR 0061: early hold hint visible from speak phase, before reveal.
+  await expect(stage.getByTestId("hold-hint-early")).toHaveText("Giữ tay lên câu khoảng nửa giây để dừng đếm và tự bấm Ổn hoặc Chưa ổn.");
   const transport = stage.getByTestId("player-transport");
   const loop = transport.getByTestId("stage-loop-sentence");
   await expect(loop).toBeVisible();
@@ -221,18 +225,18 @@ test("auto-loop: labelled stage toggle beside replay, aria-pressed on/off, clear
   await expect(loop).toHaveAttribute("aria-label", "Tự lặp câu này");
   // ADR 0057: a short visible word sits beside the glyph so the control is
   // recognisable without relying on 🔁 alone; on-state swaps the word.
-  await expect(loop).toContainText("Tự lặp");
+  await expect(loop).toContainText("Tự lặp câu này");
   const box = (await loop.boundingBox())!;
   expect(box.height).toBeGreaterThanOrEqual(48);
   expect(box.width).toBeGreaterThanOrEqual(48);
   await loop.click();
   await expect(loop).toHaveAttribute("aria-pressed", "true");
-  await expect(loop).toContainText("Đang lặp");
+  await expect(loop).toContainText("Đang lặp câu này");
   // Changing sentence turns the loop off (ADR 0054 stop condition).
   await transport.getByTestId("stage-next").click();
   await expect(stage.getByRole("heading", { name: "câu 2/4" })).toBeVisible({ timeout: 15_000 });
   await expect(stage.getByTestId("player-transport").getByTestId("stage-loop-sentence")).toHaveAttribute("aria-pressed", "false");
-  await expect(stage.getByTestId("player-transport").getByTestId("stage-loop-sentence")).toContainText("Tự lặp");
+  await expect(stage.getByTestId("player-transport").getByTestId("stage-loop-sentence")).toContainText("Tự lặp câu này");
 });
 
 test("mini-player: labelled loop toggle fits 390px with ≥48px targets and clears the tab bar (ADR 0057)", async ({ page }) => {
@@ -247,7 +251,7 @@ test("mini-player: labelled loop toggle fits 390px with ≥48px targets and clea
   await expect(mini).toBeVisible();
   const loop = mini.getByTestId("mini-loop-sentence");
   await expect(loop).toBeVisible();
-  await expect(loop).toContainText("Tự lặp");
+  await expect(loop).toContainText("Tự lặp câu này");
   await expect(loop).toHaveAttribute("aria-label", "Tự lặp câu này");
   // The ADR 0057 gate: adding the labelled chip must not push any button
   // past the 390px viewport edge or shrink targets below the token floor.
@@ -264,15 +268,34 @@ test("mini-player: labelled loop toggle fits 390px with ≥48px targets and clea
   expect(miniBox!.y + miniBox!.height).toBeLessThanOrEqual(tabBox!.y + 1);
   await loop.click();
   await expect(loop).toHaveAttribute("aria-pressed", "true");
-  await expect(loop).toContainText("Đang lặp");
+  await expect(loop).toContainText("Đang lặp câu này");
 });
 
-test("sleep timer: settings presets arm a visible cancelable status; sentence-end stops at the boundary (ADR 0060)", async ({ page }) => {
+test("sleep timer: stage chip presets arm a visible cancelable status; settings copy stays; sentence-end stops at the boundary (ADR 0061/0062)", async ({ page }) => {
   await stubSpeech(page);
   await page.goto("/");
   await page.getByTestId("sample-lesson").locator("button.play-fab").click();
   const stage = page.getByRole("dialog");
   await expect(stage.getByText("Nói thành lời")).toBeVisible({ timeout: 15_000 });
+  // ADR 0062: the stage chip is the primary entry — visible preset label,
+  // tap opens the picker, a choice applies immediately and closes.
+  const chip = stage.getByTestId("stage-sleep");
+  await expect(chip).toContainText("Hẹn giờ: Tắt");
+  const chipBox = (await chip.boundingBox())!;
+  expect(chipBox.height).toBeGreaterThanOrEqual(48);
+  await chip.click();
+  await expect(stage.getByTestId("stage-sleep-picker")).toBeVisible();
+  await stage.getByTestId("stage-sleep-option-10").click();
+  await expect(stage.getByTestId("stage-sleep-picker")).toHaveCount(0);
+  await expect(chip).toContainText("Hẹn giờ: 10 phút");
+  await expect(stage.getByTestId("sleep-status")).toContainText(/Hẹn giờ tắt: còn (9|10):\d\d/);
+  await stage.getByTestId("sleep-cancel").click();
+  await expect(stage.getByTestId("sleep-status")).toHaveCount(0);
+  await expect(chip).toContainText("Hẹn giờ: Tắt");
+  // Esc closes an open picker without applying.
+  await chip.click();
+  await page.keyboard.press("Escape");
+  await expect(stage.getByTestId("stage-sleep-picker")).toHaveCount(0);
   await stage.getByRole("button", { name: "Thoát" }).click();
   const mini = page.getByTestId("mini-player");
   await mini.getByRole("button", { name: /Mở trình phát/ }).click();

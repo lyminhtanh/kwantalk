@@ -9,7 +9,7 @@ import { t, tx, type TKey, type UiLang } from "@/lib/i18n";
 import { GuideChat } from "./guide-chat";
 import { SegmentedRadio } from "./segmented-radio";
 import { useDialogFocus } from "./use-dialog-focus";
-import { GRADE_WINDOW_MS, RATES, useLessons } from "./providers";
+import { GRADE_WINDOW_MS, RATES, useLessons, type SleepTimerOption } from "./providers";
 import { dueCount } from "@/lib/review-schedule";
 
 const LEVEL_LABEL: Record<string, TKey> = { correct: "level.correct", close: "level.close", wrong: "level.wrong", silent: "level.silent" };
@@ -112,7 +112,7 @@ function rateLabel(uiLang: UiLang, rate: number) {
   return `${t(uiLang, RATE_WORDS[rate] ?? "player.rateNormal")} · ${rate}×`;
 }
 
-// ADR 0060: visible sleep-timer status on the stage with an immediate cancel.
+// ADR 0061: visible sleep-timer status on the stage with an immediate cancel.
 // The mini gets no new button (it already wraps to the 390px token floor);
 // the status here is the at-a-glance proof a timer is armed.
 function SleepTimerStatus() {
@@ -144,13 +144,14 @@ function PlayerStage() {
   const rateHoldTimer = useRef<number | null>(null);
   const rateHeldRef = useRef(false);
   const [ratePickerOpen, setRatePickerOpen] = useState(false);
+  const [sleepPickerOpen, setSleepPickerOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   useEffect(() => {
-    if (!ratePickerOpen) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setRatePickerOpen(false); } };
+    if (!ratePickerOpen && !sleepPickerOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setRatePickerOpen(false); setSleepPickerOpen(false); } };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [ratePickerOpen]);
+  }, [ratePickerOpen, sleepPickerOpen]);
   const lesson = store.lessons.find((item) => item.id === activeId);
   const dialogRef = useDialogFocus(Boolean(lesson), () => { stopPlayback(); setSheetOpen(false); });
   if (!lesson) return null;
@@ -204,7 +205,34 @@ function PlayerStage() {
   // until toggled off, the sentence changes, or the player closes
   // (providers clears loopRef in goTo/stopPlayback). Mechanism unchanged.
   const loopSentenceButton = (
-    <button type="button" className="chip loop-btn" data-testid="stage-loop-sentence" aria-label={t(uiLang, "player.loopSentence")} aria-pressed={loopCurrent} onClick={() => setLoopCurrent(!loopCurrent)}><span aria-hidden="true">🔁</span><span>{t(uiLang, loopCurrent ? "player.loopOn" : "player.loopShort")}</span></button>
+    <button type="button" className="chip loop-btn" data-testid="stage-loop-sentence" aria-label={t(uiLang, "player.loopSentence")} aria-pressed={loopCurrent} onClick={() => setLoopCurrent(!loopCurrent)}><span aria-hidden="true">🔁</span><span>{t(uiLang, loopCurrent ? "player.loopVisibleOn" : "player.loopVisibleOff")}</span></button>
+  );
+  // ADR 0062: sleep preset on the stage transport beside speed/loop (the mini
+  // keeps no sleep control per ADR 0038/0059). One compact chip names the
+  // current preset; tapping opens the same preset list as the settings sheet,
+  // a choice applies immediately, Esc or an outside tap closes. The mechanism
+  // (sentence-boundary stop, ADR 0060) and the settings copy are unchanged.
+  const sleepOptions: { value: SleepTimerOption; label: string }[] = [
+    { value: "off", label: t(uiLang, "player.sleepOff") },
+    { value: "5", label: tx(uiLang, "player.sleepMinutes", { n: 5 }) },
+    { value: "10", label: tx(uiLang, "player.sleepMinutes", { n: 10 }) },
+    { value: "20", label: tx(uiLang, "player.sleepMinutes", { n: 20 }) },
+    { value: "sentence-end", label: t(uiLang, "player.sleepEndSentence") },
+  ];
+  const sleepButton = (
+    <span className="rate-picker-wrap">
+      <button type="button" className="chip sleep-chip" data-testid="stage-sleep" aria-haspopup="true" aria-expanded={sleepPickerOpen} aria-label={tx(uiLang, "player.sleepChip", { state: sleepOptions.find((o) => o.value === sleepTimer)?.label ?? "" })} onClick={() => { setSleepPickerOpen((v) => !v); setRatePickerOpen(false); }}><span aria-hidden="true">🌙</span><span>{tx(uiLang, "player.sleepChip", { state: sleepOptions.find((o) => o.value === sleepTimer)?.label ?? "" })}</span></button>
+      {sleepPickerOpen && (
+        <>
+          <button type="button" className="rate-picker-backdrop" data-testid="stage-sleep-backdrop" aria-label={t(uiLang, "player.rateClose")} onClick={() => setSleepPickerOpen(false)} />
+          <div className="rate-picker" data-testid="stage-sleep-picker" role="group" aria-label={t(uiLang, "player.sleepPick")}>
+            {sleepOptions.map((o) => (
+              <button key={o.value} type="button" className="chip rate-picker-option" data-testid={`stage-sleep-option-${o.value}`} aria-pressed={o.value === sleepTimer} onClick={() => { setSleepTimer(o.value); setSleepPickerOpen(false); }}>{o.label}</button>
+            ))}
+          </div>
+        </>
+      )}
+    </span>
   );
   const rateButton = (
     <span className="rate-picker-wrap">
@@ -268,6 +296,7 @@ function PlayerStage() {
         <div className="wave" aria-hidden="true"><i /><i /><i /><i /><i /></div>
         {promptVisible && promptText && <p className="stage-prompt" data-testid="prompt-text">{promptText}</p>}
         <p className="muted">{t(uiLang, "player.listening")}</p>
+        <p className="hint hold-hint-early" data-testid="hold-hint-early">{t(uiLang, "player.holdHintEarly")}</p>
         {/* The model sentence playing here is the "hear the result" moment, so the speaking grade belongs on this screen too, as soon as the attempt has been scored. */}
         <SpeakingFeedback lessonId={lesson.id} index={index} />
       </>
@@ -278,6 +307,7 @@ function PlayerStage() {
         <SpeakCountdown key={`${lesson.id}-${index}-${pauseMsCurrent}`} ringKey={`${lesson.id}-${index}`} pauseMs={pauseMsCurrent} />
         {promptVisible && promptText && <p className="stage-prompt" data-testid="prompt-text">{promptText}</p>}
         <p className="muted">{t(uiLang, "player.speakingNow")}</p>
+        <p className="hint hold-hint-early" data-testid="hold-hint-early">{t(uiLang, "player.holdHintEarly")}</p>
         <button type="button" className="btn" style={{ width: "auto", padding: "10px 24px" }} onClick={skipPause}>{t(uiLang, "player.done")}</button>
       </>
     );
@@ -310,6 +340,8 @@ function PlayerStage() {
               {loopSentenceButton}
               {nextButton}
               {rateButton}
+              {sleepButton}
+
             </div>
             <div className="card-actions self-grade-row" data-testid="self-grade">
               <button type="button" className="btn" onClick={() => gradeCurrent(false)}>{t(uiLang, "player.notOk")}</button>
@@ -324,6 +356,8 @@ function PlayerStage() {
               {loopSentenceButton}
             {nextButton}
             {rateButton}
+            {sleepButton}
+
             {pauseStepper}
           </div>
         )}
@@ -351,6 +385,8 @@ function PlayerStage() {
               {loopSentenceButton}
           {nextButton}
           {rateButton}
+          {sleepButton}
+
           {pauseStepper}
         </div>
       )}
@@ -384,13 +420,7 @@ function PlayerStage() {
             { value: "vi-first", label: tx(uiLang, "player.firstLabel", { lang: langLabel(langPair.meaning, uiLang) }), disabled: !hasVietnamese },
             { value: "en-first", label: tx(uiLang, "player.firstLabel", { lang: langLabel(langPair.practice, uiLang) }) },
           ]} />
-          <SegmentedRadio className="chips player-mode" label={t(uiLang, "player.sleepLabel")} value={sleepTimer} onChange={setSleepTimer} leading={<span className="muted" aria-hidden="true">🌙 {t(uiLang, "player.sleepLabel")}</span>} options={[
-            { value: "off", label: t(uiLang, "player.sleepOff") },
-            { value: "5", label: tx(uiLang, "player.sleepMinutes", { n: 5 }) },
-            { value: "10", label: tx(uiLang, "player.sleepMinutes", { n: 10 }) },
-            { value: "20", label: tx(uiLang, "player.sleepMinutes", { n: 20 }) },
-            { value: "sentence-end", label: t(uiLang, "player.sleepEndSentence") },
-          ]} />
+          <SegmentedRadio className="chips player-mode" label={t(uiLang, "player.sleepLabel")} value={sleepTimer} onChange={setSleepTimer} leading={<span className="muted" aria-hidden="true">🌙 {t(uiLang, "player.sleepLabel")}</span>} options={sleepOptions} />
           <div className="player-ctl">
             <SegmentedRadio label={t(uiLang, "player.pauseLabel")} value={String(pauseScale)} onChange={(v) => setPauseScale(Number(v))} leading={<span className="muted" aria-hidden="true">{t(uiLang, "player.pauseLabel")}</span>} options={PAUSE_PRESETS.map((value, presetIndex) => ({ value: String(value), label: t(uiLang, pauseLabels[presetIndex]) }))} />
             <div className="player-ctl-actions">
@@ -429,9 +459,11 @@ function MiniPlayer() {
           Pause-length steppers live on the full stage and in its settings sheet. */}
       <button type="button" className="icon-btn" data-testid="mini-replay-sentence" aria-label={t(uiLang, "player.replaySentence")} onClick={() => (isPlaying ? replayCurrent() : playOne(lesson, index))}>↻</button>
       {/* ADR 0057: same labelled loop toggle as the stage; the mini wraps, so
-          it stays within the 390px width measured in player-mini.spec. */}
-      <button type="button" className="chip loop-btn" data-testid="mini-loop-sentence" aria-label={t(uiLang, "player.loopSentence")} aria-pressed={loopCurrent} onClick={() => setLoopCurrent(!loopCurrent)}><span aria-hidden="true">🔁</span><span>{t(uiLang, loopCurrent ? "player.loopOn" : "player.loopShort")}</span></button>
-      <button type="button" className="chip mini-rate" data-testid="mini-rate" aria-label={tx(uiLang, "player.rateLabel", { rate })} onClick={() => setRate(RATES[(RATES.indexOf(rate as (typeof RATES)[number]) + 1) % RATES.length])}>{rateLabel(uiLang, rate)}</button>
+          it stays within the 390px width measured in player-mini.spec.
+          ADR 0062: no sleep chip on the mini — it stays minimal per ADR 0038/0059;
+          the stage chip is the discoverable entry point. */}
+      <button type="button" className="chip loop-btn" data-testid="mini-loop-sentence" aria-label={t(uiLang, "player.loopSentence")} aria-pressed={loopCurrent} onClick={() => setLoopCurrent(!loopCurrent)}><span aria-hidden="true">🔁</span><span>{t(uiLang, loopCurrent ? "player.loopVisibleOn" : "player.loopVisibleOff")}</span></button>
+      <button type="button" className="chip mini-rate" data-testid="mini-rate" aria-label={tx(uiLang, "player.rateLabel", { rate })} title={tx(uiLang, "player.rateLabel", { rate })} onClick={() => setRate(RATES[(RATES.indexOf(rate as (typeof RATES)[number]) + 1) % RATES.length])}>{tx(uiLang, "player.rateSpeedWord", { word: t(uiLang, RATE_WORDS[rate] ?? "player.rateNormal") })}</button>
       <button type="button" className="icon-btn mini-close" data-testid="mini-close" aria-label={t(uiLang, "player.closeMini")} onClick={closeActiveLesson}>✕</button>
     </div>
   );
