@@ -148,6 +148,17 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
     }
   }
 
+  // Skip moves on without grading: no withGrade, no tally, no new attempt.
+  // Any in-flight listening/speech run is cancelled first so it cannot
+  // record a late attempt or grade the skipped sentence.
+  function skip() {
+    run.current += 1;
+    ear.current?.cancel();
+    ear.current = null;
+    cancelSpeech();
+    advance();
+  }
+
   function grade(remembered: boolean) {
     const item = items[position];
     if (!item) return;
@@ -165,10 +176,15 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
   const dialogRef = useDialogFocus(true, close);
 
   const effectiveSelfGrade = selfGrade || (current ? lessonLangPair(current.lesson).practice !== "en" : false);
+  const completed = phase === "done" ? items.length : Math.min(position + 1, items.length);
+  const progressPct = items.length ? Math.round((completed / items.length) * 100) : 0;
 
   return (
     <section ref={dialogRef} className="sheet" role="dialog" aria-modal="true" aria-label={t(uiLang, "practice.dialogLabel")}>
       <div className="sheet-inner">
+        <div className="practice-progress-bar" role="progressbar" aria-label={t(uiLang, "practice.progressLabel")} aria-valuemin={0} aria-valuemax={items.length} aria-valuenow={completed} aria-valuetext={phase === "done" ? t(uiLang, "practice.doneShort") : tx(uiLang, "media.detail", { n: completed, total: items.length })} data-testid="practice-progress-bar">
+          <span style={{ width: `${progressPct}%` }} />
+        </div>
         <div className="sheet-top">
           <button className="icon-btn" aria-label={t(uiLang, "practice.close")} onClick={close}>⌄</button>
           <span className="muted" data-testid="practice-progress">{phase === "done" ? t(uiLang, "practice.doneShort") : tx(uiLang, "media.detail", { n: Math.min(position + 1, items.length), total: items.length })}</span>
@@ -214,6 +230,7 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
               </>
             )}
             {!effectiveSelfGrade && <p className="hint">{t(uiLang, "practice.sayHint")}</p>}
+            <button className="btn practice-skip" data-testid="practice-skip" onClick={skip}>{t(uiLang, "practice.skip")}</button>
           </div>
         )}
       </div>

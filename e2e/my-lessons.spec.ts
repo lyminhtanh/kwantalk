@@ -1560,6 +1560,45 @@ test("practice without speaking mode: reveal, hear the model, and grade yourself
   await expect(page.getByRole("dialog", { name: "Ôn tập" }).getByText("Chúc ngủ ngon.")).toBeVisible();
 });
 
+test("practice skip: progress bar advances without grading or recording an attempt for the skipped sentence", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await stubBrowser(page);
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  await createLesson(page, "Skip", "Good night. | Chúc ngủ ngon.\nWelcome. | Chào mừng.");
+  await save(page).click();
+  await gotoTab(page, "Thư viện");
+  await markDifficult(page, "Skip", 2);
+  await gotoTab(page, "Cài đặt");
+  await openAdvanced(page);
+  await page.getByRole("button", { name: "Bắt đầu ôn tập" }).click();
+  const session = page.getByRole("dialog", { name: "Ôn tập" });
+
+  await expect(session.getByText("Chúc ngủ ngon.")).toBeVisible();
+  const bar = session.getByTestId("practice-progress-bar");
+  await expect(bar).toHaveAttribute("aria-valuenow", "1");
+  await expect(bar).toHaveAttribute("aria-valuemax", "2");
+  await expect(session.getByTestId("practice-progress")).toHaveText("Câu 1/2");
+  const skip = session.getByTestId("practice-skip");
+  await expect(skip).toBeVisible();
+  const box = await skip.boundingBox();
+  expect(box?.height).toBeGreaterThanOrEqual(48);
+
+  await skip.click();
+  await expect(session.getByText("Chào mừng.")).toBeVisible({ timeout: 10_000 });
+  await expect(bar).toHaveAttribute("aria-valuenow", "2");
+  await expect(session.getByTestId("practice-progress")).toHaveText("Câu 2/2");
+
+  await session.getByRole("button", { name: "Xem đáp án" }).click();
+  await session.getByRole("button", { name: "Ổn", exact: true }).click();
+  await expect(session.getByTestId("practice-summary")).toHaveText("Đã ôn 1 câu · đúng 1", { timeout: 10_000 });
+  await expect(bar).toHaveAttribute("aria-valuenow", "2");
+  const pairs = await storedPairs(page);
+  expect(pairs[0].review).toBeUndefined();
+  expect(pairs[0].stats).toBeUndefined();
+  expect(pairs[1].review?.step).toBe(1);
+});
+
 type FeedState = { items: object[]; etag: string; status: number; requests: { auth: string; ifNoneMatch: string | null }[] };
 
 async function fakeFeed(page: Page, state: FeedState) {
