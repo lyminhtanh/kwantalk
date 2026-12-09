@@ -21,6 +21,10 @@ test("prompt text shows during the speaking pause by default", async ({ page }) 
   // playing, below the body — it must not displace prompt text or countdown.
   await expect(stage.getByTestId("player-transport")).toBeVisible();
   await expect(stage.getByTestId("stage-next")).toBeVisible();
+  // ADR 0057: the transport that shares this screen now labels the loop
+  // toggle with a visible word ("Tự lặp"), so prompt text and the named
+  // loop control are both readable without opening anything else.
+  await expect(stage.getByTestId("stage-loop-sentence")).toContainText("Tự lặp");
 });
 
 test("the show-text toggle is not offered while playing; it appears when stopped", async ({ page }) => {

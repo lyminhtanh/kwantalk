@@ -23,7 +23,7 @@ test("mini-player: play/pause, prev/next, seek and speed only; pause steppers li
   // the full stage. Speed is on the mini and cycles; pause chips are not.
   await expect(mini.getByTestId("mini-rate")).toBeVisible();
   await expect(mini.getByRole("button", { name: /khoảng nói/ })).toHaveCount(0);
-  await expect(mini.getByRole("button")).toHaveCount(7); // open, prev, next, play/pause, replay sentence, rate (ADR 0052), close (ADR 0053)
+  await expect(mini.getByRole("button")).toHaveCount(8); // open, prev, next, play/pause, replay sentence + labelled loop (ADR 0052/0057), rate, close (ADR 0053)
   await expect(mini.getByTestId("mini-replay-sentence")).toBeVisible();
   await expect(mini.getByRole("button", { name: "Nghe lại câu này" })).toBeVisible();
   for (const btn of await mini.getByRole("button").all()) {
@@ -179,7 +179,7 @@ test("reveal phase: prev/next stay beside replay and the speed chip, instead of 
   await expect(stage.getByRole("heading", { name: "câu 2/4" })).toBeVisible({ timeout: 15_000 });
 });
 
-test("auto-loop: stage toggle beside replay, aria-pressed on/off, cleared by next sentence (ADR 0054)", async ({ page }) => {
+test("auto-loop: labelled stage toggle beside replay, aria-pressed on/off, cleared by next sentence (ADR 0054/0057)", async ({ page }) => {
   await stubSpeech(page);
   await page.goto("/");
   await page.getByTestId("sample-lesson").locator("button.play-fab").click();
@@ -190,15 +190,52 @@ test("auto-loop: stage toggle beside replay, aria-pressed on/off, cleared by nex
   await expect(loop).toBeVisible();
   await expect(loop).toHaveAttribute("aria-pressed", "false");
   await expect(loop).toHaveAttribute("aria-label", "Tự lặp câu này");
+  // ADR 0057: a short visible word sits beside the glyph so the control is
+  // recognisable without relying on 🔁 alone; on-state swaps the word.
+  await expect(loop).toContainText("Tự lặp");
   const box = (await loop.boundingBox())!;
   expect(box.height).toBeGreaterThanOrEqual(48);
   expect(box.width).toBeGreaterThanOrEqual(48);
   await loop.click();
   await expect(loop).toHaveAttribute("aria-pressed", "true");
+  await expect(loop).toContainText("Đang lặp");
   // Changing sentence turns the loop off (ADR 0054 stop condition).
   await transport.getByTestId("stage-next").click();
   await expect(stage.getByRole("heading", { name: "câu 2/4" })).toBeVisible({ timeout: 15_000 });
   await expect(stage.getByTestId("player-transport").getByTestId("stage-loop-sentence")).toHaveAttribute("aria-pressed", "false");
+  await expect(stage.getByTestId("player-transport").getByTestId("stage-loop-sentence")).toContainText("Tự lặp");
+});
+
+test("mini-player: labelled loop toggle fits 390px with ≥48px targets and clears the tab bar (ADR 0057)", async ({ page }) => {
+  await stubSpeech(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByTestId("sample-lesson").locator("button.play-fab").click();
+  const stage = page.getByRole("dialog");
+  await expect(stage.getByText("Nói thành lời")).toBeVisible({ timeout: 15_000 });
+  await stage.getByRole("button", { name: "Thoát" }).click();
+  const mini = page.getByTestId("mini-player");
+  await expect(mini).toBeVisible();
+  const loop = mini.getByTestId("mini-loop-sentence");
+  await expect(loop).toBeVisible();
+  await expect(loop).toContainText("Tự lặp");
+  await expect(loop).toHaveAttribute("aria-label", "Tự lặp câu này");
+  // The ADR 0057 gate: adding the labelled chip must not push any button
+  // past the 390px viewport edge or shrink targets below the token floor.
+  for (const btn of await mini.getByRole("button").all()) {
+    const b = (await btn.boundingBox())!;
+    expect(b.height).toBeGreaterThanOrEqual(48);
+    expect(b.width).toBeGreaterThanOrEqual(48);
+    expect(b.x).toBeGreaterThanOrEqual(0);
+    expect(b.x + b.width).toBeLessThanOrEqual(390);
+  }
+  const [miniBox, tabBox] = await Promise.all([mini.boundingBox(), page.locator(".tabbar").boundingBox()]);
+  expect(miniBox!.x).toBeGreaterThanOrEqual(0);
+  expect(miniBox!.x + miniBox!.width).toBeLessThanOrEqual(390);
+  expect(miniBox!.y + miniBox!.height).toBeLessThanOrEqual(tabBox!.y + 1);
+  await loop.click();
+  await expect(loop).toHaveAttribute("aria-pressed", "true");
+  await expect(loop).toContainText("Đang lặp");
 });
 
 test("resume phase: stopping during the speaking pause persists playPhase=speak", async ({ page }) => {
