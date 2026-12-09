@@ -1,3 +1,5 @@
+import type { OnChooseCloudflare, SyncTrigger } from "./ports.ts";
+
 export const DRIVE_STEPS = ["idle", "choose", "confirm", "working", "done", "failed"] as const;
 export type DriveStep = (typeof DRIVE_STEPS)[number];
 
@@ -26,7 +28,8 @@ export type DriveServices = {
   active: () => { enabled: boolean; email: string };
   signIn: () => Promise<string>;
   enable: (email: string) => Promise<void>;
-  syncNow: () => Promise<boolean>;
+  syncNow: (trigger: SyncTrigger) => Promise<boolean>;
+  onChooseCloudflare?: OnChooseCloudflare;
 };
 
 export const INITIAL_DRIVE: DriveState = { v: 1, step: "idle", enabled: false, email: "", viaCloudflare: false, error: "" };
@@ -39,7 +42,7 @@ async function connect(state: DriveState, services: DriveServices): Promise<Driv
     const email = await services.signIn();
     await services.enable(email);
     // PO-D1: exactly one first sync after the grant; the card only reaches done when it succeeds. A sync failure keeps the token and backend, and retry only syncs again.
-    const synced = await services.syncNow();
+    const synced = await services.syncNow("grant");
     if (!synced) {
       return { ...working, step: "failed", enabled: true, email, viaCloudflare: false, error: "Đã đăng nhập nhưng đồng bộ lần đầu chưa xong. Kiểm tra mạng rồi thử lại — không cần đăng nhập lại." };
     }
@@ -61,6 +64,7 @@ export async function runDrive(state: DriveState, event: DriveEvent, services: D
       return { ...state, step: "confirm", viaCloudflare: false, error: "", ...services.active() };
     case "CHOOSE_CLOUDFLARE":
       if (state.step !== "choose") return state;
+      services.onChooseCloudflare?.();
       return { ...state, step: "done", enabled: false, viaCloudflare: true, error: "" };
     case "CONNECT":
       if (state.step !== "confirm" && state.step !== "failed") return state;
@@ -69,7 +73,7 @@ export async function runDrive(state: DriveState, event: DriveEvent, services: D
       if (state.step !== "confirm" || !state.enabled) return state;
       const working: DriveState = { ...state, step: "working", error: "" };
       try {
-        const synced = await services.syncNow();
+        const synced = await services.syncNow("manual");
         if (!synced) return { ...working, step: "failed", error: "Đồng bộ chưa xong. Kiểm tra mạng rồi thử lại." };
         return { ...working, step: "done" };
       } catch (error) {
@@ -84,7 +88,7 @@ export async function runDrive(state: DriveState, event: DriveEvent, services: D
       if (!active.enabled) return { ...state, step: "confirm", error: "", ...active };
       const working: DriveState = { ...state, step: "working", error: "", enabled: true, email: active.email || state.email, viaCloudflare: false };
       try {
-        const synced = await services.syncNow();
+        const synced = await services.syncNow("grant");
         if (!synced) return { ...working, step: "failed", error: "Đồng bộ chưa xong. Kiểm tra mạng rồi thử lại — không cần đăng nhập lại." };
         return { ...working, step: "done" };
       } catch (error) {

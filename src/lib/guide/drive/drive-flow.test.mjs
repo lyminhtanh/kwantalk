@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { INITIAL_DRIVE, runDrive } from "./drive-flow.ts";
-import { matchDriveSyncIntent } from "./intents.ts";
+import { matchDriveSyncIntent } from "../flow/intents.ts";
 
 function fakeServices(overrides = {}) {
   const calls = [];
