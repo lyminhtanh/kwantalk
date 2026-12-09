@@ -267,6 +267,38 @@ test("mini-player: labelled loop toggle fits 390px with ≥48px targets and clea
   await expect(loop).toContainText("Đang lặp");
 });
 
+test("sleep timer: settings presets arm a visible cancelable status; sentence-end stops at the boundary (ADR 0060)", async ({ page }) => {
+  await stubSpeech(page);
+  await page.goto("/");
+  await page.getByTestId("sample-lesson").locator("button.play-fab").click();
+  const stage = page.getByRole("dialog");
+  await expect(stage.getByText("Nói thành lời")).toBeVisible({ timeout: 15_000 });
+  await stage.getByRole("button", { name: "Thoát" }).click();
+  const mini = page.getByTestId("mini-player");
+  await mini.getByRole("button", { name: /Mở trình phát/ }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Cài đặt phát" }).click();
+  // Presets live in the settings sheet as a radiogroup.
+  await expect(dialog.getByRole("radio", { name: "5 phút" })).toBeVisible();
+  await expect(dialog.getByRole("radio", { name: "Cuối câu này" })).toBeVisible();
+  await dialog.getByRole("radio", { name: "5 phút" }).click();
+  await expect(dialog.getByTestId("sleep-status")).toContainText(/Hẹn giờ tắt: còn [45]:\d\d/);
+  const cancel = dialog.getByTestId("sleep-cancel");
+  const box = (await cancel.boundingBox())!;
+  expect(box.height).toBeGreaterThanOrEqual(48);
+  expect(box.width).toBeGreaterThanOrEqual(48);
+  await cancel.click();
+  await expect(dialog.getByTestId("sleep-status")).toHaveCount(0);
+  // Sentence-end: arm it, play, and playback must stop after câu 1 without
+  // advancing to câu 2 (never mid-sentence).
+  await dialog.getByRole("radio", { name: "Cuối câu này" }).click();
+  await expect(dialog.getByTestId("sleep-status")).toContainText("dừng sau câu này");
+  await dialog.locator("button.play-fab").click();
+  await expect(dialog.getByRole("button", { name: "Cài đặt phát" })).toBeVisible({ timeout: 30_000 });
+  await expect(dialog.getByRole("heading", { name: "câu 1/4" })).toBeVisible();
+  await expect(dialog.getByTestId("sleep-status")).toHaveCount(0);
+});
+
 test("resume phase: stopping during the speaking pause persists playPhase=speak", async ({ page }) => {
   await stubHeldSpeech(page);
   await page.goto("/");

@@ -86,6 +86,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 /* ADR 0057: labelled auto-loop toggle — icon plus a short visible word so the
    control is recognisable without relying on the glyph alone. */
 .loop-btn { display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--kt-touch-min) / 6); min-width: var(--kt-touch-min); min-height: var(--kt-touch-min); font-size: var(--kt-font-body); font-weight: 600; white-space: nowrap; }
+/* ADR 0060: armed sleep-timer status on the stage — visible countdown text plus
+   an immediate-cancel chip, both on the token touch floor. */
+.sleep-status { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--kt-touch-min) / 4); min-height: var(--kt-touch-min); padding: calc(var(--kt-touch-min) / 6) calc(var(--kt-touch-min) / 3); border-radius: var(--kt-radius-card); background: var(--chip); color: var(--ink); font-size: var(--kt-font-body); font-weight: 600; }
 /* ADR 0059: stage speed picker — tap cycles (fast path), hold opens this panel;
    mini keeps tap-cycle only (its 390px row is already full, see ADR). */
 .rate-picker-wrap { position: relative; display: inline-flex; }
