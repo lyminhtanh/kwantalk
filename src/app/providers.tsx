@@ -62,6 +62,8 @@ type Api = {
   holdGrade: () => void;
   skipPause: () => void;
   replayCurrent: () => void;
+  loopCurrent: boolean;
+  setLoopCurrent: (on: boolean) => void;
   activeId: string | null;
   sheetOpen: boolean;
   setSheetOpen: (open: boolean) => void;
@@ -135,6 +137,11 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const [pauseMsCurrent, setPauseMsCurrent] = useState(0);
   const [gradeHeld, setGradeHeld] = useState(false);
   const [gradeCycle, setGradeCycle] = useState(0);
+  // ADR 0054: auto-loop of the current sentence (stage toggle). Loop state is
+  // playback-local, never persisted; stopPlayback/goTo turn it off.
+  const [loopCurrent, setLoopCurrentState] = useState(false);
+  const loopRef = useRef(false);
+  const setLoopCurrent = useCallback((on: boolean) => { loopRef.current = on; setLoopCurrentState(on); }, []);
   const [playEnded, setPlayEnded] = useState<PlayEnded | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -662,6 +669,8 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
 
   const stopPlayback = useCallback(() => {
     runId.current += 1;
+    loopRef.current = false;
+    setLoopCurrentState(false);
     skipFlag.current = false;
     replayRequested.current = false;
     gradeResolve.current?.(null);
@@ -732,6 +741,12 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         setPlayPhase("listen");
         setPromptText(promptTextForPair(item.pair, orderRef.current));
         setPromptVisible(showPromptRef.current);
+        // ADR 0054 auto-loop: when on, the whole listen→speak cycle of THIS
+        // pair repeats (same rate/mode) until the toggle is switched off,
+        // the sentence changes (goTo) or playback stops (stopPlayback) —
+        // both clear loopRef. The self-grade below still runs once, after
+        // the loop exits. Seek/score timing inside a cycle is unchanged.
+        for (;;) {
         for (const step of stepsForPair(item.pair, item.index, scaleRef.current, orderRef.current, speakViRef.current, item.langPair)) {
           if (runId.current !== myRun) return;
           if (step.kind === "reveal") {
@@ -802,6 +817,9 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
             skipFlag.current = false;
           }
           if (runId.current !== myRun) return;
+        }
+        if (loopRef.current) { setPlayPhase("listen"); setRevealed(false); continue; }
+        break;
         }
         if ((sheetOpenRef.current || micFailedForItem) && runId.current === myRun) {
           let graded: boolean | null = null;
@@ -917,6 +935,8 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   }, [downloadRecording]);
 
   const goTo = useCallback((index: number) => {
+    loopRef.current = false;
+    setLoopCurrentState(false);
     const lesson = storeRef.current.lessons.find((item) => item.id === activeRef.current);
     if (!lesson || !lesson.pairs.length) return;
     const next = Math.min(lesson.pairs.length - 1, Math.max(0, index));
@@ -1014,7 +1034,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
 
   const value: Api = {
     store, hydrated, setStore, patchLesson, notice, setNotice, removed, removePair, undoRemove, deleteLesson,
-    playing, revealed, playPhase, pauseMsCurrent, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, difficultHintPairId, showDifficultHint, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, speakVi, setSpeakVi, uiLang, setUiLang, rate, setRate, speechSupported, keepAwake, setKeepAwake, speaking, setSpeaking, micFailure, retryMic, attempt, summary, voices, setVoice, speakText, prefetchVoiceClips,
+    playing, revealed, playPhase, pauseMsCurrent, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, difficultHintPairId, showDifficultHint, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, speakVi, setSpeakVi, uiLang, setUiLang, rate, setRate, speechSupported, keepAwake, setKeepAwake, speaking, setSpeaking, micFailure, retryMic, attempt, summary, voices, setVoice, speakText, prefetchVoiceClips,
     playLesson, openLesson, stopPlayback, closeActiveLesson, goTo, skip, playOne, playDifficult, playReviewItems, syncStatus, syncNow, syncBackend, syncDirty, eodPending,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

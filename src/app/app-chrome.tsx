@@ -112,7 +112,7 @@ function rateLabel(uiLang: UiLang, rate: number) {
 }
 
 function PlayerStage() {
-  const { store, activeId, playing, playPhase, pauseMsCurrent, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, setSheetOpen, playLesson, playOne, stopPlayback, goTo, rate, setRate, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, pauseScale, setPauseScale, uiLang, difficultHintPairId } = useLessons();
+  const { store, activeId, playing, playPhase, pauseMsCurrent, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, setSheetOpen, playLesson, playOne, stopPlayback, goTo, rate, setRate, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, pauseScale, setPauseScale, uiLang, difficultHintPairId } = useLessons();
   const holdTimer = useRef<number | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const lesson = store.lessons.find((item) => item.id === activeId);
@@ -160,6 +160,14 @@ function PlayerStage() {
   // it plays just this pair via playOne. No auto-loop toggle/state.
   const replaySentenceButton = (
     <button type="button" className="icon-btn" data-testid="stage-replay-sentence" aria-label={t(uiLang, "player.replaySentence")} onClick={() => (playing ? replayCurrent() : playOne(lesson, index))}>↻</button>
+  );
+  // ADR 0054: auto-loop toggle beside replay (stage only — the mini row is
+  // already full at 390px). On = this sentence repeats at the current
+  // rate/mode after each cycle until toggled off, the sentence changes, or
+  // the player closes (providers clears loopRef in goTo/stopPlayback).
+  // Visible on-state: aria-pressed drives the token ink background in CSS.
+  const loopSentenceButton = (
+    <button type="button" className="icon-btn" data-testid="stage-loop-sentence" aria-label={t(uiLang, "player.loopSentence")} aria-pressed={loopCurrent} onClick={() => setLoopCurrent(!loopCurrent)}>🔁</button>
   );
   const rateButton = (
     <button type="button" className="chip stage-rate" data-testid="stage-rate" aria-label={tx(uiLang, "player.rateLabel", { rate })} onClick={cycleRate}>{rateLabel(uiLang, rate)}</button>
@@ -234,6 +242,7 @@ function PlayerStage() {
           <div className="stage-en">{pair.english}</div>
           <div className="stage-vi">{pair.vietnamese.trim() ? pair.vietnamese : <small>{t(uiLang, "library.noTranslation")}</small>}</div>
         </div>
+        {isPlaying && playPhase === "reveal" && <p className="hold-hint" data-testid="hold-hint">{t(uiLang, "player.holdHint")}</p>}
         <SpeakingFeedback lessonId={lesson.id} index={index} />
         {isPlaying && playPhase === "reveal" ? (
           <>
@@ -241,10 +250,10 @@ function PlayerStage() {
               <circle className="trk" cx="60" cy="60" r="52" />
               <circle className="prg" cx="60" cy="60" r="52" style={{ animationDuration: `${GRADE_WINDOW_MS}ms`, animationPlayState: gradeHeld ? "paused" : "running" }} />
             </svg>
-            <p className="hold-hint" data-testid="hold-hint">{t(uiLang, "player.holdHint")}</p>
             <div className="player-transport" data-testid="reveal-transport">
               {prevButton}
               {replaySentenceButton}
+              {loopSentenceButton}
               {nextButton}
               {rateButton}
             </div>
@@ -258,6 +267,7 @@ function PlayerStage() {
             {prevButton}
             <button type="button" className="play-fab" aria-label={lesson.completed ? t(uiLang, "card.playAgain") : t(uiLang, "player.play")} onClick={() => playLesson(lesson)}>▶</button>
             {replaySentenceButton}
+              {loopSentenceButton}
             {nextButton}
             {rateButton}
             {pauseStepper}
@@ -283,6 +293,7 @@ function PlayerStage() {
           {prevButton}
           <button type="button" className="icon-btn" aria-label={t(uiLang, "player.quickPause")} onClick={stopPlayback}>❚❚</button>
           {replaySentenceButton}
+              {loopSentenceButton}
           {nextButton}
           {rateButton}
           {pauseStepper}

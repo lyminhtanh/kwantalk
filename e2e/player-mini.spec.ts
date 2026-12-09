@@ -176,6 +176,28 @@ test("reveal phase: prev/next stay beside replay and the speed chip, instead of 
   await expect(stage.getByRole("heading", { name: "câu 2/4" })).toBeVisible({ timeout: 15_000 });
 });
 
+test("auto-loop: stage toggle beside replay, aria-pressed on/off, cleared by next sentence (ADR 0054)", async ({ page }) => {
+  await stubSpeech(page);
+  await page.goto("/");
+  await page.getByTestId("sample-lesson").locator("button.play-fab").click();
+  const stage = page.getByRole("dialog");
+  await expect(stage.getByText("Nói thành lời")).toBeVisible({ timeout: 15_000 });
+  const transport = stage.getByTestId("player-transport");
+  const loop = transport.getByTestId("stage-loop-sentence");
+  await expect(loop).toBeVisible();
+  await expect(loop).toHaveAttribute("aria-pressed", "false");
+  await expect(loop).toHaveAttribute("aria-label", "Tự lặp câu này");
+  const box = (await loop.boundingBox())!;
+  expect(box.height).toBeGreaterThanOrEqual(48);
+  expect(box.width).toBeGreaterThanOrEqual(48);
+  await loop.click();
+  await expect(loop).toHaveAttribute("aria-pressed", "true");
+  // Changing sentence turns the loop off (ADR 0054 stop condition).
+  await transport.getByTestId("stage-next").click();
+  await expect(stage.getByRole("heading", { name: "câu 2/4" })).toBeVisible({ timeout: 15_000 });
+  await expect(stage.getByTestId("player-transport").getByTestId("stage-loop-sentence")).toHaveAttribute("aria-pressed", "false");
+});
+
 test("resume phase: stopping during the speaking pause persists playPhase=speak", async ({ page }) => {
   await stubHeldSpeech(page);
   await page.goto("/");
