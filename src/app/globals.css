@@ -40,7 +40,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .tab-icon svg { display: block; }
 /* ADR 0054: due-count badge pinned to the tab icon corner; absolute so the
    tabbar height never changes. Tokens only (danger/surface/font-meta). */
-.tab-badge { position: absolute; top: -6px; right: -12px; min-width: 18px; padding: 1px 4px; border-radius: 999px; background: var(--danger); color: var(--surface); font-size: var(--kt-font-meta); font-weight: 700; line-height: 1.2; text-align: center; }
+.tab-badge { position: absolute; top: -6px; right: -12px; white-space: nowrap; min-width: 18px; padding: 1px 4px; border-radius: 999px; background: var(--danger); color: var(--surface); font-size: var(--kt-font-meta); font-weight: 700; line-height: 1.2; text-align: center; }
 .tab[aria-current="page"] { background: var(--chip); color: var(--ink); font-weight: 600; }
 
 .mini { flex-wrap: wrap; position: fixed; left: 12px; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 25; max-width: 696px; margin: 0 auto; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 18px; background: var(--surface); box-shadow: var(--shadow); border: 1px solid var(--line); }

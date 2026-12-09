@@ -163,6 +163,8 @@ export default function SchedulePage() {
         <button type="button" role="tab" aria-selected={tab === "hi"} className="chip" onClick={() => { setTab("hi"); setOpenKey(null); }}>{t(uiLang, "schedule.tabHistory")}</button>
       </div>
 
+      <p className="section-sub" data-testid="schedule-dots-legend">{t(uiLang, "schedule.dotsExplain")}</p>
+
       {tab === "up" ? (
         <>
           <div className={`sched-sum${queue.length ? " hot" : ""}`}>
