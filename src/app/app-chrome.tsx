@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { useOnline } from "@/lib/online";
-import { langLabel, lessonLangPair, neighbourPauseScale, PAUSE_PRESETS } from "@/lib/lessons";
+import { langLabel, lessonLangPair, PAUSE_PRESETS } from "@/lib/lessons";
 import { t, tx, type TKey } from "@/lib/i18n";
 import { readSchedulePrefs, SCHEDULE_PREFS_EVENT } from "@/lib/review-schedule";
 import { GuideChat } from "./guide-chat";
@@ -179,7 +179,7 @@ function PlayerStage() {
             <div className="player-ctl-actions">
               <button type="button" className="chip" aria-pressed={showPromptText} onClick={() => setShowPromptText(!showPromptText)}>{t(uiLang, "player.showText")}</button>
               <button type="button" className="chip" aria-label={tx(uiLang, "player.rateLabel", { rate })} onClick={cycleRate}>{rate}×</button>
-            </div>
+                    </div>
           </div>
           </>
           )}
@@ -190,13 +190,12 @@ function PlayerStage() {
 }
 
 function MiniPlayer() {
-  const { store, activeId, playing, sheetOpen, setSheetOpen, playLesson, stopPlayback, goTo, rate, setRate, pauseScale, setPauseScale, uiLang } = useLessons();
+  const { store, activeId, playing, sheetOpen, setSheetOpen, playLesson, stopPlayback, goTo, uiLang } = useLessons();
   const lesson = store.lessons.find((item) => item.id === activeId);
   if (!lesson || sheetOpen) return null;
   const isPlaying = playing?.kind === "lesson" && playing.lessonId === lesson.id;
   const index = isPlaying ? playing.pairIndex : lesson.currentIndex;
   const total = lesson.pairs.length;
-  const cycleRate = () => setRate(RATES[(RATES.indexOf(rate as (typeof RATES)[number]) + 1) % RATES.length]);
   return (
     <div className="mini" data-testid="mini-player">
       <button className="mini-open" aria-label={tx(uiLang, "player.openPlayerLabel", { title: lesson.title })} onClick={() => setSheetOpen(true)}>
@@ -209,9 +208,6 @@ function MiniPlayer() {
       {isPlaying
         ? <button className="icon-btn" aria-label={t(uiLang, "player.quickPause")} onClick={stopPlayback}>❚❚</button>
         : <button className="icon-btn" aria-label={t(uiLang, "player.quickPlay")} onClick={() => playLesson(lesson)}>▶</button>}
-      <button type="button" className="chip" aria-label={tx(uiLang, "player.rateLabel", { rate })} onClick={cycleRate}>{rate}×</button>
-      <button type="button" className="chip" aria-label={t(uiLang, "player.pauseDec")} disabled={pauseScale <= PAUSE_PRESETS[0]} onClick={() => setPauseScale(neighbourPauseScale(pauseScale, -1))}>−</button>
-      <button type="button" className="chip" aria-label={t(uiLang, "player.pauseInc")} disabled={pauseScale >= PAUSE_PRESETS[PAUSE_PRESETS.length - 1]} onClick={() => setPauseScale(neighbourPauseScale(pauseScale, 1))}>+</button>
     </div>
   );
 }
@@ -255,6 +251,8 @@ export function AppChrome({ children }: { children: ReactNode }) {
   const driveCloudState = syncStatus.state === "syncing" ? "syncing" : !online ? "offline" : syncStatus.state === "error" ? "error" : eodPending ? "pending" : syncDirty ? "dirty" : "clean";
   const driveCloudLabel = driveCloudState === "syncing" ? t(uiLang, "sync.cloudSyncing") : driveCloudState === "offline" ? t(uiLang, "sync.cloudOffline") : driveCloudState === "error" ? t(uiLang, "sync.cloudError") : driveCloudState === "pending" ? t(uiLang, "sync.eodPending") : driveCloudState === "dirty" ? t(uiLang, "sync.cloudDirty") : t(uiLang, "sync.cloudClean");
 
+  const driveCloudShort = driveCloudState === "syncing" ? t(uiLang, "sync.cloudShortSyncing") : driveCloudState === "offline" ? t(uiLang, "sync.cloudShortOffline") : driveCloudState === "error" ? t(uiLang, "sync.cloudShortError") : driveCloudState === "pending" || driveCloudState === "dirty" ? t(uiLang, "sync.cloudShortPending") : t(uiLang, "sync.cloudShortClean");
+
   const tabs = [
     { href: "/", label: t(uiLang, "nav.learn"), icon: "⌂" },
     ...(scheduleOn ? [{ href: "/schedule", label: t(uiLang, "nav.schedule"), icon: (<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>) }] : []),
@@ -269,8 +267,8 @@ export function AppChrome({ children }: { children: ReactNode }) {
         <div className="topbar">
           {pathname !== "/import" && <Link className="btn" href="/import">{t(uiLang, "nav.addLesson")}</Link>}
           {syncBackend === "google-drive" && (driveCloudState === "error"
-            ? <Link className="icon-btn sync-cloud" href="/settings" aria-label={driveCloudLabel} data-testid="drive-cloud">☁</Link>
-            : <button type="button" className={`icon-btn sync-cloud${driveCloudState === "dirty" || driveCloudState === "pending" ? " sync-cloud-dirty" : ""}`} data-testid="drive-cloud" aria-label={driveCloudLabel} aria-busy={driveCloudState === "syncing"} disabled={driveCloudState === "syncing" || driveCloudState === "offline"} onClick={() => void syncNow("manual")}>☁</button>)}
+            ? <Link className="sync-cloud" href="/settings" aria-label={driveCloudLabel} data-testid="drive-cloud"><span className="sync-cloud-icon" aria-hidden="true">☁</span><span className={`sync-dot sync-dot-${driveCloudState}`} aria-hidden="true" /><span className="sync-cloud-label">{driveCloudShort}</span></Link>
+            : <button type="button" className={`sync-cloud${driveCloudState === "dirty" || driveCloudState === "pending" ? " sync-cloud-dirty" : ""}`} data-testid="drive-cloud" aria-label={driveCloudLabel} aria-busy={driveCloudState === "syncing"} disabled={driveCloudState === "syncing" || driveCloudState === "offline"} onClick={() => void syncNow("manual")}><span className="sync-cloud-icon" aria-hidden="true">☁</span><span className={`sync-dot sync-dot-${driveCloudState}`} aria-hidden="true" /><span className="sync-cloud-label">{driveCloudShort}</span></button>)}
         </div>
         {children}
       </main>

@@ -58,6 +58,7 @@ function LessonCard({ lesson, hasAudio, onFilterTag, onAudioRemoved, onAudioAdde
   const { setNotice, voices, uiLang, prefetchVoiceClips } = useLessons();
   const [canPrefetch, setCanPrefetch] = useState(false);
   const [prefetchProgress, setPrefetchProgress] = useState("");
+  const [exportOpen, setExportOpen] = useState(false);
   const [tagOpen, setTagOpen] = useState(false);
   const [tagDraft, setTagDraft] = useState("");
   const tags = lesson.tags ?? [];
@@ -106,7 +107,7 @@ function LessonCard({ lesson, hasAudio, onFilterTag, onAudioRemoved, onAudioAdde
     };
   }, [menuOpen]);
 
-  const closeMenu = () => setMenuOpen(false);
+  const closeMenu = () => { setMenuOpen(false); setExportOpen(false); };
 
   async function playSource(clip?: { startMs: number; endMs: number }) {
     try {
@@ -192,6 +193,7 @@ function LessonCard({ lesson, hasAudio, onFilterTag, onAudioRemoved, onAudioAdde
   }
 
   function resetProgress() {
+    if (!window.confirm(t(uiLang, "card.resetConfirm"))) return;
     patchLesson(lesson.id, (item) => ({ ...item, currentIndex: 0, completed: false }));
   }
 
@@ -278,20 +280,36 @@ function LessonCard({ lesson, hasAudio, onFilterTag, onAudioRemoved, onAudioAdde
         </div>
       </div>
       {menuOpen && (
-        <div className="lib-menu">
-          {started && !active && <button type="button" className="lib-menu-item" onClick={() => { closeMenu(); resetProgress(); }}>{t(uiLang, "card.resetProgress")}</button>}
-          {hasAudio && (sourcePlaying
-            ? <button type="button" className="lib-menu-item" onClick={() => { closeMenu(); stopSource(); }}>{t(uiLang, "card.stopOriginal")}</button>
-            : <button type="button" className="lib-menu-item" onClick={() => { closeMenu(); void playSource(); }}>{t(uiLang, "card.listenOriginal")}</button>)}
-          {canPrefetch && <button type="button" className="lib-menu-item" disabled={Boolean(prefetchProgress)} onClick={() => { closeMenu(); void prefetchVoice(); }}>{prefetchProgress ? tx(uiLang, "card.prefetching", { progress: prefetchProgress }) : t(uiLang, "card.prefetch")}</button>}
-          <button type="button" className="lib-menu-item" aria-expanded={editing} onClick={() => { closeMenu(); setEditing((value) => !value); }}>{editing ? t(uiLang, "card.done") : t(uiLang, "card.edit")}</button>
-          <button type="button" className="lib-menu-item" onClick={() => { closeMenu(); setTagOpen((value) => !value); }}>{t(uiLang, "card.manageTags")}</button>
-          <button type="button" className="lib-menu-item" onClick={() => { closeMenu(); openLesson(lesson); }}>{t(uiLang, "card.openPlayer")}</button>
-          <button type="button" className="lib-menu-item" onClick={() => { closeMenu(); void duplicate(); }}>{t(uiLang, "card.duplicate")}</button>
-          <button type="button" className="lib-menu-item" onClick={() => { closeMenu(); void exportLesson(false); }}>{t(uiLang, "card.exportJson")}</button>
-          <button type="button" className="lib-menu-item" onClick={() => { closeMenu(); void exportLesson(true); }}>{t(uiLang, "card.exportZip")}</button>
-          {hasAudio && <button type="button" className="lib-menu-item danger" onClick={() => { closeMenu(); void removeAudio(); }}>{t(uiLang, "card.deleteAudio")}</button>}
-          <button type="button" className="lib-menu-item danger" onClick={() => { closeMenu(); deleteLesson(lesson); }}>{t(uiLang, "card.deleteLesson")}</button>
+        <div className="lib-menu" data-testid="lesson-menu">
+          <div className="lib-menu-group">
+            <span className="lib-menu-heading">{t(uiLang, "card.groupLearn")}</span>
+            <button type="button" className="lib-menu-item" onClick={() => { closeMenu(); openLesson(lesson); }}>{t(uiLang, "card.openPlayer")}</button>
+            {hasAudio && (sourcePlaying
+              ? <button type="button" className="lib-menu-item" onClick={() => { closeMenu(); stopSource(); }}>{t(uiLang, "card.stopOriginal")}</button>
+              : <button type="button" className="lib-menu-item" onClick={() => { closeMenu(); void playSource(); }}>{t(uiLang, "card.listenOriginal")}</button>)}
+            {canPrefetch && <button type="button" className="lib-menu-item" disabled={Boolean(prefetchProgress)} onClick={() => { closeMenu(); void prefetchVoice(); }}>{prefetchProgress ? tx(uiLang, "card.prefetching", { progress: prefetchProgress }) : t(uiLang, "card.prefetch")}</button>}
+          </div>
+          <div className="lib-menu-group">
+            <span className="lib-menu-heading">{t(uiLang, "card.groupEdit")}</span>
+            <button type="button" className="lib-menu-item" aria-expanded={editing} onClick={() => { closeMenu(); setEditing((value) => !value); }}>{editing ? t(uiLang, "card.done") : t(uiLang, "card.edit")}</button>
+            <button type="button" className="lib-menu-item" onClick={() => { closeMenu(); void duplicate(); }}>{t(uiLang, "card.duplicate")}</button>
+            {started && !active && <button type="button" className="lib-menu-item" onClick={() => { closeMenu(); resetProgress(); }}>{t(uiLang, "card.resetProgress")}</button>}
+          </div>
+          <div className="lib-menu-group">
+            <span className="lib-menu-heading">{t(uiLang, "card.groupShare")}</span>
+            <button type="button" className="lib-menu-item" aria-expanded={exportOpen} aria-haspopup="true" onClick={() => setExportOpen((value) => !value)}>{t(uiLang, "card.exportLesson")}</button>
+            {exportOpen && (
+              <span className="lib-export-sheet" role="group" aria-label={t(uiLang, "card.exportFormat")}>
+                <button type="button" className="lib-menu-item" onClick={() => { closeMenu(); void exportLesson(false); }}>{t(uiLang, "card.exportJson")}</button>
+                <button type="button" className="lib-menu-item" onClick={() => { closeMenu(); void exportLesson(true); }}>{t(uiLang, "card.exportZip")}</button>
+              </span>
+            )}
+          </div>
+          <div className="lib-menu-group lib-menu-danger">
+            <span className="lib-menu-heading">{t(uiLang, "card.groupDanger")}</span>
+            {hasAudio && <button type="button" className="lib-menu-item danger" onClick={() => { closeMenu(); void removeAudio(); }}>{t(uiLang, "card.deleteAudio")}</button>}
+            <button type="button" className="lib-menu-item danger" onClick={() => { closeMenu(); deleteLesson(lesson); }}>{t(uiLang, "card.deleteLesson")}</button>
+          </div>
         </div>
       )}
 

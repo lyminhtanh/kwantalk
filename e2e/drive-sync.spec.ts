@@ -176,6 +176,8 @@ async function enableDrive(page: Page) {
   await expect(card.getByText(/đồng bộ lần đầu xong/)).toBeVisible({ timeout: 15_000 });
   await page.goto("/");
   await expect(page.getByTestId(CLOUD)).toHaveAttribute("aria-label", /đã đồng bộ\. Bấm để đồng bộ ngay/, { timeout: 15_000 });
+  await expect(page.getByTestId(CLOUD)).toContainText("Đã đồng bộ");
+  await expect(page.getByTestId(CLOUD).locator(".sync-dot-clean")).toBeVisible();
 }
 
 async function readDriveMeta(page: Page) {
@@ -336,6 +338,8 @@ test("PO-D2: a due end-of-day run syncs once, then same-day foreground events st
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect.poll(() => syncLists, { timeout: 15_000 }).toBe(before + 1);
   await expect(page.getByTestId(CLOUD)).toHaveAttribute("aria-label", /đã đồng bộ\. Bấm để đồng bộ ngay/, { timeout: 15_000 });
+  await expect(page.getByTestId(CLOUD)).toContainText("Đã đồng bộ");
+  await expect(page.getByTestId(CLOUD).locator(".sync-dot-clean")).toBeVisible();
 
   await fireForegroundEvents(page);
   await page.waitForTimeout(1_500);
