@@ -36,7 +36,8 @@ test("mini-player: play/pause, prev/next, seek and speed only; pause steppers li
   await mini.getByRole("button", { name: /Mở trình phát/ }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByTestId("stage-rate")).toBeVisible();
-  await expect(dialog.getByTestId("stage-rate")).toHaveText("1×");
+  // ADR 0052: rate chip shows the plain word first (Vừa/Chậm/Nhanh), × value kept small behind it.
+  await expect(dialog.getByTestId("stage-rate")).toHaveText("Vừa · 1×");
   await dialog.getByRole("button", { name: "Cài đặt phát" }).click();
   await expect(dialog.getByRole("button", { name: /Tốc độ/ })).toHaveCount(2); // stage transport + settings sheet (ADR 0051)
   await expect(dialog.getByText("Khoảng nói", { exact: true }).first()).toBeVisible();
@@ -83,15 +84,15 @@ test("stage transport: prev/next flank play while stopped and show while playing
   await expect(transport.getByTestId("stage-prev")).toBeVisible();
   await expect(transport.getByTestId("stage-next")).toBeVisible();
   await expect(transport.getByTestId("pause-inc")).toBeVisible();
-  // ADR 0051: speed chip sits on the stage transport beside play, cycles like mini.
+  // ADR 0051+0052: speed chip sits on the stage transport beside play, cycles like mini; label is the plain word · × value.
   await expect(transport.getByTestId("stage-rate")).toBeVisible();
-  await expect(transport.getByTestId("stage-rate")).toHaveText("1×");
+  await expect(transport.getByTestId("stage-rate")).toHaveText("Vừa · 1×");
   await transport.getByTestId("stage-rate").click();
-  await expect(transport.getByTestId("stage-rate")).toHaveText("1.25×");
+  await expect(transport.getByTestId("stage-rate")).toHaveText("Nhanh · 1.25×");
   await transport.getByTestId("stage-rate").click();
-  await expect(transport.getByTestId("stage-rate")).toHaveText("0.75×");
+  await expect(transport.getByTestId("stage-rate")).toHaveText("Chậm · 0.75×");
   await transport.getByTestId("stage-rate").click();
-  await expect(transport.getByTestId("stage-rate")).toHaveText("1×");
+  await expect(transport.getByTestId("stage-rate")).toHaveText("Vừa · 1×");
   for (const btn of await transport.getByRole("button").all()) {
     const box = await btn.boundingBox();
     expect(box!.height).toBeGreaterThanOrEqual(48);
