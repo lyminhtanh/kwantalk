@@ -470,8 +470,8 @@ const vi = {
   "player.replay": "Nghe lại",
   "player.replaySentence": "Nghe lại câu này",
   "player.loopSentence": "Tự lặp câu này",
-  "player.loopShort": "Tự lặp",
-  "player.loopOn": "Đang lặp",
+  "player.loopVisibleOff": "Tự lặp câu này",
+  "player.loopVisibleOn": "Đang lặp câu này",
   "player.sleepLabel": "Hẹn giờ tắt",
   "player.sleepOff": "Tắt",
   "player.sleepMinutes": "{n} phút",
@@ -483,6 +483,7 @@ const vi = {
   "player.notOk": "Chưa ổn",
   "player.ok": "Ổn",
   "player.holdHint": "Muốn dừng đếm để tự chấm: giữ tay lên câu khoảng nửa giây, rồi bấm Ổn hoặc Chưa ổn",
+  "player.holdHintEarly": "Giữ tay lên câu khoảng nửa giây để dừng đếm và tự bấm Ổn hoặc Chưa ổn.",
   "player.play": "Phát",
   "player.dialogLabel": "Trình phát: {title}",
   "player.exit": "Thoát",
@@ -499,6 +500,7 @@ const vi = {
   "player.pauseLong": "Dài",
   "player.showText": "Hiện chữ",
   "player.rateLabel": "Tốc độ {rate}x",
+  "player.rateSpeedWord": "Tốc độ: {word}",
   "player.ratePick": "Chọn tốc độ",
   "player.rateClose": "Đóng chọn tốc độ",
   "player.rateSlow": "Chậm",
@@ -555,7 +557,7 @@ const vi = {
   "practice.skip": "Bỏ qua câu này",
   "practice.progressLabel": "Tiến độ phiên ôn",
   "practice.sayHint": "Nói câu tiếng Anh sau khi nghe câu tiếng Việt. Nên dùng tai nghe.",
-  "practice.micFailSwitch": "Không nghe được qua micro. Lượt này chuyển sang tự chấm.",
+  "practice.micFailSwitch": "Không nghe được qua micro. Lượt này chuyển sang tự chấm. Bạn tự bấm Ổn hoặc Chưa ổn ở dưới.",
 } as const;
 
 const en: Record<keyof typeof vi, string> = {
@@ -1028,8 +1030,8 @@ const en: Record<keyof typeof vi, string> = {
   "player.replay": "Listen again",
   "player.replaySentence": "Replay this sentence",
   "player.loopSentence": "Loop this sentence automatically",
-  "player.loopShort": "Loop",
-  "player.loopOn": "Looping",
+  "player.loopVisibleOff": "Loop this sentence",
+  "player.loopVisibleOn": "Looping this sentence",
   "player.sleepLabel": "Sleep timer",
   "player.sleepOff": "Off",
   "player.sleepMinutes": "{n} min",
@@ -1041,6 +1043,7 @@ const en: Record<keyof typeof vi, string> = {
   "player.notOk": "Not yet",
   "player.ok": "Got it",
   "player.holdHint": "To pause the countdown and grade yourself: press and hold the sentence for about half a second, then tap Got it or Not yet",
+  "player.holdHintEarly": "Press and hold the sentence for about half a second to stop the countdown and grade yourself.",
   "player.play": "Play",
   "player.dialogLabel": "Player: {title}",
   "player.exit": "Exit",
@@ -1057,6 +1060,7 @@ const en: Record<keyof typeof vi, string> = {
   "player.pauseLong": "Long",
   "player.showText": "Show text",
   "player.rateLabel": "Speed {rate}x",
+  "player.rateSpeedWord": "Speed: {word}",
   "player.ratePick": "Choose speed",
   "player.rateClose": "Close speed picker",
   "player.rateSlow": "Slow",
@@ -1113,7 +1117,7 @@ const en: Record<keyof typeof vi, string> = {
   "practice.skip": "Skip this sentence",
   "practice.progressLabel": "Review session progress",
   "practice.sayHint": "Say the English sentence after hearing the Vietnamese one. Headphones help.",
-  "practice.micFailSwitch": "Could not hear you through the microphone. This round switches to self-grading.",
+  "practice.micFailSwitch": "Could not hear you through the microphone. This round switches to self-grading. Tap Got it or Not yet below.",
 };
 
 export type TKey = keyof typeof vi;

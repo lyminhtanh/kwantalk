@@ -112,7 +112,7 @@ function rateLabel(uiLang: UiLang, rate: number) {
   return `${t(uiLang, RATE_WORDS[rate] ?? "player.rateNormal")} · ${rate}×`;
 }
 
-// ADR 0060: visible sleep-timer status on the stage with an immediate cancel.
+// ADR 0061: visible sleep-timer status on the stage with an immediate cancel.
 // The mini gets no new button (it already wraps to the 390px token floor);
 // the status here is the at-a-glance proof a timer is armed.
 function SleepTimerStatus() {
@@ -204,7 +204,7 @@ function PlayerStage() {
   // until toggled off, the sentence changes, or the player closes
   // (providers clears loopRef in goTo/stopPlayback). Mechanism unchanged.
   const loopSentenceButton = (
-    <button type="button" className="chip loop-btn" data-testid="stage-loop-sentence" aria-label={t(uiLang, "player.loopSentence")} aria-pressed={loopCurrent} onClick={() => setLoopCurrent(!loopCurrent)}><span aria-hidden="true">🔁</span><span>{t(uiLang, loopCurrent ? "player.loopOn" : "player.loopShort")}</span></button>
+    <button type="button" className="chip loop-btn" data-testid="stage-loop-sentence" aria-label={t(uiLang, "player.loopSentence")} aria-pressed={loopCurrent} onClick={() => setLoopCurrent(!loopCurrent)}><span aria-hidden="true">🔁</span><span>{t(uiLang, loopCurrent ? "player.loopVisibleOn" : "player.loopVisibleOff")}</span></button>
   );
   const rateButton = (
     <span className="rate-picker-wrap">
@@ -268,6 +268,7 @@ function PlayerStage() {
         <div className="wave" aria-hidden="true"><i /><i /><i /><i /><i /></div>
         {promptVisible && promptText && <p className="stage-prompt" data-testid="prompt-text">{promptText}</p>}
         <p className="muted">{t(uiLang, "player.listening")}</p>
+        <p className="hint hold-hint-early" data-testid="hold-hint-early">{t(uiLang, "player.holdHintEarly")}</p>
         {/* The model sentence playing here is the "hear the result" moment, so the speaking grade belongs on this screen too, as soon as the attempt has been scored. */}
         <SpeakingFeedback lessonId={lesson.id} index={index} />
       </>
@@ -278,6 +279,7 @@ function PlayerStage() {
         <SpeakCountdown key={`${lesson.id}-${index}-${pauseMsCurrent}`} ringKey={`${lesson.id}-${index}`} pauseMs={pauseMsCurrent} />
         {promptVisible && promptText && <p className="stage-prompt" data-testid="prompt-text">{promptText}</p>}
         <p className="muted">{t(uiLang, "player.speakingNow")}</p>
+        <p className="hint hold-hint-early" data-testid="hold-hint-early">{t(uiLang, "player.holdHintEarly")}</p>
         <button type="button" className="btn" style={{ width: "auto", padding: "10px 24px" }} onClick={skipPause}>{t(uiLang, "player.done")}</button>
       </>
     );
@@ -430,8 +432,8 @@ function MiniPlayer() {
       <button type="button" className="icon-btn" data-testid="mini-replay-sentence" aria-label={t(uiLang, "player.replaySentence")} onClick={() => (isPlaying ? replayCurrent() : playOne(lesson, index))}>↻</button>
       {/* ADR 0057: same labelled loop toggle as the stage; the mini wraps, so
           it stays within the 390px width measured in player-mini.spec. */}
-      <button type="button" className="chip loop-btn" data-testid="mini-loop-sentence" aria-label={t(uiLang, "player.loopSentence")} aria-pressed={loopCurrent} onClick={() => setLoopCurrent(!loopCurrent)}><span aria-hidden="true">🔁</span><span>{t(uiLang, loopCurrent ? "player.loopOn" : "player.loopShort")}</span></button>
-      <button type="button" className="chip mini-rate" data-testid="mini-rate" aria-label={tx(uiLang, "player.rateLabel", { rate })} onClick={() => setRate(RATES[(RATES.indexOf(rate as (typeof RATES)[number]) + 1) % RATES.length])}>{rateLabel(uiLang, rate)}</button>
+      <button type="button" className="chip loop-btn" data-testid="mini-loop-sentence" aria-label={t(uiLang, "player.loopSentence")} aria-pressed={loopCurrent} onClick={() => setLoopCurrent(!loopCurrent)}><span aria-hidden="true">🔁</span><span>{t(uiLang, loopCurrent ? "player.loopVisibleOn" : "player.loopVisibleOff")}</span></button>
+      <button type="button" className="chip mini-rate" data-testid="mini-rate" aria-label={tx(uiLang, "player.rateLabel", { rate })} title={tx(uiLang, "player.rateLabel", { rate })} onClick={() => setRate(RATES[(RATES.indexOf(rate as (typeof RATES)[number]) + 1) % RATES.length])}>{tx(uiLang, "player.rateSpeedWord", { word: t(uiLang, RATE_WORDS[rate] ?? "player.rateNormal") })}</button>
       <button type="button" className="icon-btn mini-close" data-testid="mini-close" aria-label={t(uiLang, "player.closeMini")} onClick={closeActiveLesson}>✕</button>
     </div>
   );

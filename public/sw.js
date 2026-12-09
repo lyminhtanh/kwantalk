@@ -7,7 +7,7 @@
 // is derived from this worker's own scope, never hardcoded to "/" (ADR 0043). CACHE_NAME carries the
 // build version stamped by scripts/build-pwa.mjs at build time, so a new deploy's activate step
 // deletes the previous deploy's cache instead of leaving it to compete with the new shell.
-const CACHE_NAME = "kwantalk-shell-e76c11603d6e";
+const CACHE_NAME = "kwantalk-shell-45eebf28e03b";
 const SCOPE = new URL(self.registration?.scope ?? self.location.href).pathname;
 const BASE = SCOPE.endsWith("/") ? SCOPE.slice(0, -1) : SCOPE;
 const at = (path) => `${BASE}${path.startsWith("/") ? path : `/${path}`}`;
