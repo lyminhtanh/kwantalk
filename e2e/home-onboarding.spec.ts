@@ -7,13 +7,14 @@ test("after sample completes, Home shows the prominent create-first CTA instead 
   await stubSpeech(page);
   await page.goto("/");
   await expect(page.getByTestId("sample-lesson")).toBeVisible();
+  await expect.poll(async () => page.evaluate((key) => (localStorage.getItem(key) ?? "").includes('"sample":true'), KEY), { timeout: 15_000 }).toBe(true);
   await page.evaluate((key) => {
     const store = JSON.parse(localStorage.getItem(key) ?? "{}");
     for (const l of store.lessons ?? []) if (l.sample) l.completed = true;
     localStorage.setItem(key, JSON.stringify(store));
   }, KEY);
   await page.reload();
-  await expect(page.getByTestId("sample-lesson")).toHaveCount(0);
+  await expect(page.getByTestId("sample-lesson")).toHaveCount(0, { timeout: 15_000 });
   const cta = page.getByTestId("sample-done-cta");
   await expect(cta).toBeVisible();
   await expect(cta.getByText("Tạo bài đầu tiên của bạn")).toBeVisible();
@@ -27,6 +28,7 @@ test("recent lesson on Home plays immediately on its play button, details link k
   await stubSpeech(page);
   await page.goto("/");
   await expect(page.getByTestId("sample-lesson")).toBeVisible();
+  await expect.poll(async () => page.evaluate((key) => (localStorage.getItem(key) ?? "").includes('"sample":true'), KEY), { timeout: 15_000 }).toBe(true);
   await page.evaluate((key) => {
     const store = JSON.parse(localStorage.getItem(key) ?? "{}");
     const sample = (store.lessons ?? []).find((l: { sample?: boolean }) => l.sample);
