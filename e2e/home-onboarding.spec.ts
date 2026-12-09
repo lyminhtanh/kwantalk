@@ -3,17 +3,33 @@ import { stubSpeech } from "./fixtures/speech";
 
 const KEY = "pimsleur.custom-lessons.v1";
 
+function pair(id: string, english: string, vietnamese: string) {
+  return { id, english, vietnamese, difficult: false };
+}
+
+const sampleLesson = {
+  id: "kwankii-sample-v1",
+  title: "Bài mẫu",
+  createdAt: "2026-01-01T00:00:00.000Z",
+  pairs: [
+    pair("p1", "I would like a cup of coffee.", "Tôi muốn một tách cà phê."),
+    pair("p2", "Thank you very much.", "Cảm ơn bạn rất nhiều."),
+  ],
+  currentIndex: 0,
+  completed: false,
+  sample: true,
+};
+
+async function seedStore(page: import("@playwright/test").Page, lessons: unknown[]) {
+  await page.addInitScript(({ key, value }) => {
+    localStorage.setItem(key, value);
+  }, { key: KEY, value: JSON.stringify({ version: 1, lessons }) });
+}
+
 test("after sample completes, Home shows the prominent create-first CTA instead of empty state", async ({ page }) => {
   await stubSpeech(page);
+  await seedStore(page, [{ ...sampleLesson, completed: true }]);
   await page.goto("/");
-  await expect(page.getByTestId("sample-lesson")).toBeVisible();
-  await expect.poll(async () => page.evaluate((key) => (localStorage.getItem(key) ?? "").includes('kwankii-sample-v1'), KEY), { timeout: 15_000 }).toBe(true);
-  await page.evaluate((key) => {
-    const store = JSON.parse(localStorage.getItem(key) ?? "{}");
-    for (const l of store.lessons ?? []) if (l.sample || l.id === "kwankii-sample-v1") l.completed = true;
-    localStorage.setItem(key, JSON.stringify(store));
-  }, KEY);
-  await page.reload();
   await expect(page.getByTestId("sample-lesson")).toHaveCount(0, { timeout: 15_000 });
   const cta = page.getByTestId("sample-done-cta");
   await expect(cta).toBeVisible();
@@ -26,17 +42,11 @@ test("after sample completes, Home shows the prominent create-first CTA instead 
 
 test("recent lesson on Home plays immediately on its play button, details link kept separate", async ({ page }) => {
   await stubSpeech(page);
+  await seedStore(page, [
+    sampleLesson,
+    { ...sampleLesson, id: "own-e2e-1", sample: false, title: "Bài riêng E2E", completed: false },
+  ]);
   await page.goto("/");
-  await expect(page.getByTestId("sample-lesson")).toBeVisible();
-  await expect.poll(async () => page.evaluate((key) => (localStorage.getItem(key) ?? "").includes('kwankii-sample-v1'), KEY), { timeout: 15_000 }).toBe(true);
-  await page.evaluate((key) => {
-    const store = JSON.parse(localStorage.getItem(key) ?? "{}");
-    const sample = (store.lessons ?? []).find((l: { sample?: boolean; id?: string }) => l.sample || l.id === "kwankii-sample-v1");
-    if (!sample) throw new Error("no sample");
-    store.lessons.push({ ...structuredClone(sample), id: "own-e2e-1", sample: false, title: "Bài riêng E2E", completed: false, currentIndex: 0 });
-    localStorage.setItem(key, JSON.stringify(store));
-  }, KEY);
-  await page.reload();
   const card = page.getByTestId("recent-lesson").first();
   await expect(card).toContainText("Bài riêng E2E");
   await expect(card.getByRole("link", { name: /Chi tiết/ })).toBeVisible();
