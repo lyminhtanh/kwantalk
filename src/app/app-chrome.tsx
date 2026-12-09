@@ -438,6 +438,21 @@ function PlayerStage() {
 
 function MiniPlayer() {
   const { store, activeId, playing, sheetOpen, setSheetOpen, playLesson, playOne, replayCurrent, loopCurrent, setLoopCurrent, stopPlayback, closeActiveLesson, goTo, rate, setRate, uiLang } = useLessons();
+  // ADR 0063: holding the mini speed chip (≈500ms, same idiom as the stage
+  // chip in ADR 0059) opens the same direct picker; a short tap still cycles.
+  const miniRateHoldTimer = useRef<number | null>(null);
+  const miniRateHeldRef = useRef(false);
+  const [miniRatePickerOpen, setMiniRatePickerOpen] = useState(false);
+  useEffect(() => {
+    if (!miniRatePickerOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setMiniRatePickerOpen(false); } };
+    window.addEventListener("keydown", onKey, true);
+    // ADR 0063: the picker opens upward from the mini chip, into the guide
+    // FAB's zone — lift the FAB by the picker height while it is open
+    // (globals.css `.mini-rate-picker-open .guide-fab`, PR73-style offset).
+    document.body.classList.add("mini-rate-picker-open");
+    return () => { window.removeEventListener("keydown", onKey, true); document.body.classList.remove("mini-rate-picker-open"); };
+  }, [miniRatePickerOpen]);
   const lesson = store.lessons.find((item) => item.id === activeId);
   if (!lesson || sheetOpen) return null;
   const isPlaying = playing?.kind === "lesson" && playing.lessonId === lesson.id;
@@ -463,7 +478,24 @@ function MiniPlayer() {
           ADR 0062: no sleep chip on the mini — it stays minimal per ADR 0038/0059;
           the stage chip is the discoverable entry point. */}
       <button type="button" className="chip loop-btn" data-testid="mini-loop-sentence" aria-label={t(uiLang, "player.loopSentence")} aria-pressed={loopCurrent} onClick={() => setLoopCurrent(!loopCurrent)}><span aria-hidden="true">🔁</span><span>{t(uiLang, loopCurrent ? "player.loopVisibleOn" : "player.loopVisibleOff")}</span></button>
-      <button type="button" className="chip mini-rate" data-testid="mini-rate" aria-label={tx(uiLang, "player.rateLabel", { rate })} title={tx(uiLang, "player.rateLabel", { rate })} onClick={() => setRate(RATES[(RATES.indexOf(rate as (typeof RATES)[number]) + 1) % RATES.length])}>{tx(uiLang, "player.rateSpeedWord", { word: t(uiLang, RATE_WORDS[rate] ?? "player.rateNormal") })}</button>
+      <span className="rate-picker-wrap mini-rate-picker-wrap">
+        <button type="button" className="chip mini-rate" data-testid="mini-rate" aria-haspopup="true" aria-expanded={miniRatePickerOpen} aria-label={tx(uiLang, "player.rateLabel", { rate })} title={tx(uiLang, "player.rateLabel", { rate })}
+          onPointerDown={() => { miniRateHeldRef.current = false; miniRateHoldTimer.current = window.setTimeout(() => { miniRateHeldRef.current = true; setMiniRatePickerOpen(true); }, 500); }}
+          onPointerUp={() => { if (miniRateHoldTimer.current !== null) { window.clearTimeout(miniRateHoldTimer.current); miniRateHoldTimer.current = null; } }}
+          onPointerLeave={() => { if (miniRateHoldTimer.current !== null) { window.clearTimeout(miniRateHoldTimer.current); miniRateHoldTimer.current = null; } }}
+          onContextMenu={(e) => e.preventDefault()}
+          onClick={() => { if (!miniRateHeldRef.current) setRate(RATES[(RATES.indexOf(rate as (typeof RATES)[number]) + 1) % RATES.length]); miniRateHeldRef.current = false; }}>{tx(uiLang, "player.rateSpeedWord", { word: t(uiLang, RATE_WORDS[rate] ?? "player.rateNormal") })}</button>
+        {miniRatePickerOpen && (
+          <>
+            <button type="button" className="rate-picker-backdrop" data-testid="mini-rate-backdrop" aria-label={t(uiLang, "player.rateClose")} onClick={() => setMiniRatePickerOpen(false)} />
+            <div className="rate-picker mini-rate-picker" data-testid="mini-rate-picker" role="group" aria-label={t(uiLang, "player.ratePick")}>
+              {RATES.map((r) => (
+                <button key={r} type="button" className="chip rate-picker-option" data-testid={`mini-rate-option-${r}`} aria-pressed={r === rate} onClick={() => { setRate(r); setMiniRatePickerOpen(false); }}>{rateLabel(uiLang, r)}</button>
+              ))}
+            </div>
+          </>
+        )}
+      </span>
       <button type="button" className="icon-btn mini-close" data-testid="mini-close" aria-label={t(uiLang, "player.closeMini")} onClick={closeActiveLesson}>✕</button>
     </div>
   );

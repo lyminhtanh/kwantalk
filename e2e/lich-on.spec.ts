@@ -206,7 +206,9 @@ test("mặc định thu hẹp ở Hôm nay; Xem tất cả các ngày mở toàn
       createdAt: new Date(now - 86_400_000).toISOString(),
       pairs: [
         mk("p-over", "Overdue sentence.", -3_600_000),
-        mk("p-today", "Later today sentence.", 2 * 3_600_000),
+        // Due later today but never past midnight: a fixed +2h seed crossed
+        // into tomorrow in the 22:00–24:00 window and failed CI there.
+        mk("p-today", "Later today sentence.", Math.min(2 * 3_600_000, Math.max(60_000, new Date(now).setHours(23, 59, 59, 999) - now))),
         mk("p-tomorrow", "Tomorrow sentence.", 86_400_000),
       ],
       currentIndex: 0,

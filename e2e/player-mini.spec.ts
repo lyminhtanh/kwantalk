@@ -22,7 +22,8 @@ test("mini-player: play/pause, prev/next, seek and speed only; pause steppers li
   // the media standard (play/pause + skip + speed); pause-length chips move to
   // the full stage. Speed is on the mini and cycles; pause chips are not.
   await expect(mini.getByTestId("mini-rate")).toBeVisible();
-  // ADR 0061: mini speed names the action visibly ("Tốc độ: Vừa"); tap-cycle stays (ADR 0059, no picker on mini).
+  // ADR 0061: mini speed names the action visibly ("Tốc độ: Vừa"); tap-cycle
+  // stays (ADR 0059 fast path), and ADR 0063 adds hold-to-pick on the mini.
   await expect(mini.getByTestId("mini-rate")).toHaveText("Tốc độ: Vừa");
   await expect(mini.getByRole("button", { name: /khoảng nói/ })).toHaveCount(0);
   await expect(mini.getByRole("button")).toHaveCount(8); // open, prev, next, play/pause, replay sentence + labelled loop (ADR 0052/0057), rate, close (ADR 0053)
@@ -121,8 +122,8 @@ test("stage transport: prev/next flank play while stopped and show while playing
   await expect(transport.getByTestId("stage-rate")).toHaveText("Vừa · 1×");
   // ADR 0059: holding the stage chip opens the direct picker (tap still cycles
   // above); the current rate is marked, picking applies + closes, and Esc /
-  // tapping outside close without changing the rate. The mini keeps tap-cycle
-  // only — its 390px row is already full (asserted in the mini test above).
+  // tapping outside close without changing the rate. The mini gained the same
+  // hold-to-pick in ADR 0063 (its own test below); its 390px fit is asserted there.
   await transport.getByTestId("stage-rate").click({ delay: 700 });
   const picker = stage.getByTestId("stage-rate-picker");
   await expect(picker).toBeVisible();
@@ -344,4 +345,64 @@ test("resume phase: stopping during the speaking pause persists playPhase=speak"
     const raw = store !== undefined ? JSON.stringify(store) : (localStorage.getItem("pimsleur.custom-lessons.v1") ?? "");
     return raw.includes('"playPhase":"speak"');
   }), { timeout: 15_000 }).toBe(true);
+});
+
+test("mini-player: holding the speed chip opens the direct picker; tap still cycles; fits 390px clear of FAB/tabbar (ADR 0063)", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await stubSpeech(page);
+  await page.goto("/");
+  await page.getByTestId("sample-lesson").locator("button.play-fab").click();
+  await page.getByRole("dialog").getByRole("button", { name: "Thoát" }).click();
+  const mini = page.getByTestId("mini-player");
+  await expect(mini).toBeVisible();
+  const rate = mini.getByTestId("mini-rate");
+  await expect(rate).toHaveText("Tốc độ: Vừa");
+  // Short tap still cycles (ADR 0059 fast path), picker stays closed.
+  await rate.click();
+  await expect(rate).toHaveText("Tốc độ: Nhanh");
+  await expect(mini.getByTestId("mini-rate-picker")).toHaveCount(0);
+  // Hold ≈500ms opens the same 3-level picker as the stage (ADR 0059/0063).
+  await rate.click({ delay: 700 });
+  const picker = mini.getByTestId("mini-rate-picker");
+  await expect(picker).toBeVisible();
+  await expect(rate).toHaveText("Tốc độ: Nhanh"); // hold must not also cycle
+  await expect(mini.getByTestId("mini-rate-option-0.75")).toHaveText("Chậm · 0.75×");
+  await expect(mini.getByTestId("mini-rate-option-1")).toHaveText("Vừa · 1×");
+  await expect(mini.getByTestId("mini-rate-option-1.25")).toHaveAttribute("aria-pressed", "true");
+  for (const opt of ["mini-rate-option-0.75", "mini-rate-option-1", "mini-rate-option-1.25"]) {
+    const box = await mini.getByTestId(opt).boundingBox();
+    expect(box!.height).toBeGreaterThanOrEqual(48);
+    expect(box!.width).toBeGreaterThanOrEqual(48);
+  }
+  // 390px geometry: picker inside the viewport and clear of the guide FAB
+  // and the tab bar (the FAB already clears the wrapped mini; the picker
+  // opens upward from the chip, right-anchored so it cannot overflow).
+  const pickerBox = await picker.boundingBox();
+  expect(pickerBox).not.toBeNull();
+  expect(pickerBox!.x).toBeGreaterThanOrEqual(0);
+  expect(pickerBox!.x + pickerBox!.width).toBeLessThanOrEqual(391);
+  const fabBox = await page.getByRole("button", { name: "Mở trợ lý hướng dẫn" }).boundingBox();
+  expect(fabBox).not.toBeNull();
+  const overlaps = (a: NonNullable<typeof pickerBox>, b: NonNullable<typeof fabBox>) =>
+    a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  expect(overlaps(pickerBox!, fabBox!)).toBe(false);
+  const navBox = await page.getByRole("navigation", { name: "Điều hướng chính" }).boundingBox();
+  expect(navBox).not.toBeNull();
+  expect(pickerBox!.y + pickerBox!.height).toBeLessThanOrEqual(navBox!.y + 1);
+  // Direct pick applies immediately and closes.
+  await mini.getByTestId("mini-rate-option-0.75").click();
+  await expect(picker).toHaveCount(0);
+  await expect(rate).toHaveText("Tốc độ: Chậm");
+  // Esc closes without changing the rate.
+  await rate.click({ delay: 700 });
+  await expect(picker).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(picker).toHaveCount(0);
+  await expect(rate).toHaveText("Tốc độ: Chậm");
+  // Outside tap closes without changing the rate.
+  await rate.click({ delay: 700 });
+  await expect(picker).toBeVisible();
+  await mini.getByTestId("mini-rate-backdrop").click({ position: { x: 5, y: 5 } });
+  await expect(picker).toHaveCount(0);
+  await expect(rate).toHaveText("Tốc độ: Chậm");
 });
