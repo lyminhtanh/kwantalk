@@ -185,7 +185,7 @@ test("several matches show titles only, a title tap opens that page in full, and
   await expect(page.getByText(/Chủ đề hướng dẫn/)).toHaveCount(0);
 
   await backup.click();
-  await expect(page.getByTestId("guide-backup").last()).toContainText("mục Sao lưu");
+  await expect(page.getByTestId("guide-backup").last()).toContainText("Bản sao lưu của bạn");
 });
 
 test("related pages appear as follow-up chips under a single-match answer", async ({ page }) => {

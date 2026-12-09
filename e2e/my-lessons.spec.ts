@@ -303,7 +303,7 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
   await gotoTab(page, "Cài đặt");
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: "Xuất bài và tiến độ" }).click(),
+    page.getByRole("button", { name: "Tải bản sao lưu (bài và tiến độ)" }).click(),
   ]);
   const backup = testInfo.outputPath("backup.json");
   await download.saveAs(backup);
@@ -314,7 +314,7 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
   const bad = testInfo.outputPath("bad.json");
   writeFileSync(bad, JSON.stringify({ ...data, lessons: [...data.lessons, { id: "x" }] }));
   await page.getByTestId("import-file").setInputFiles(bad);
-  await expect(page.getByText(/File sao lưu không hợp lệ/)).toBeVisible();
+  await expect(page.getByText(/Tệp sao lưu không đúng định dạng/)).toBeVisible();
 
   // valid import keeps colliding lessons separately
   await page.getByTestId("import-file").setInputFiles(backup);
@@ -416,16 +416,16 @@ test("sync settings use the configured Worker, expose progress, and keep audio s
 
   await page.goto("/settings");
   await openAdvanced(page);
-  await page.getByLabel("Bật đồng bộ bài học và tiến độ").check();
+  await page.getByLabel("Bật sao chép bài và tiến độ sang máy khác").check();
   await expect(page.getByRole("status")).toContainText("Đã đồng bộ");
   await expect.poll(() => syncReads).toBeGreaterThan(0);
   await expect.poll(() => uploaded.map((item) => item.kind)).toEqual(expect.arrayContaining(["lesson", "progress"]));
   const lessonRevision = uploaded.find((item) => item.kind === "lesson");
   expect(lessonRevision?.lesson).not.toHaveProperty("published");
-  await expect(page.getByRole("button", { name: "Khôi phục bản sao" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Lấy bài từ bản sao cũ" })).toBeVisible();
   await expect.poll(() => audioReads).toBe(0);
 
-  await page.getByLabel("Đồng bộ bản ghi và câu giọng đám mây").check();
+  await page.getByLabel("Sao chép bản ghi âm và câu giọng đọc trên mạng").check();
   await expect.poll(() => audioReads).toBeGreaterThan(0);
   await page.getByRole("button", { name: "Đồng bộ ngay" }).click();
   await expect(page.getByRole("status")).toContainText("Đã đồng bộ");
@@ -447,11 +447,11 @@ test("cloudflare section disables the toggle whose feature the Worker lacks", as
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
   await openAdvanced(page);
-  await expect(page.getByText("Cloudflare của bạn", { exact: true })).toBeVisible();
-  await expect(page.getByText(/Giọng đám mây: chưa có trên Worker/)).toBeVisible();
-  await expect(page.getByText(/Đồng bộ thiết bị: sẵn sàng trên Worker/)).toBeVisible();
-  await expect(page.getByLabel("Bật giọng đám mây")).toBeDisabled();
-  await expect(page.getByLabel("Bật đồng bộ bài học và tiến độ")).toBeEnabled();
+  await expect(page.getByText("Phần lưu trên mạng của bạn (Cloudflare)", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Giọng đọc trên mạng: máy chủ chưa có/)).toBeVisible();
+  await expect(page.getByText(/Sao chép bài sang máy khác: đã sẵn sàng trên máy chủ/)).toBeVisible();
+  await expect(page.getByLabel("Bật giọng đọc trên mạng")).toBeDisabled();
+  await expect(page.getByLabel("Bật sao chép bài và tiến độ sang máy khác")).toBeEnabled();
 });
 
 test("voice picker saves a voice per language and uses it for speech", async ({ page }) => {
@@ -504,7 +504,7 @@ test("cloud voice speaks English through the worker, caches audio, and falls bac
   await page.waitForLoadState("networkidle");
   await openAdvanced(page);
   await page.getByLabel("Địa chỉ Worker").fill("https://voice.test");
-  await page.getByLabel("App key").fill("secret-key");
+  await page.getByLabel("Mã app (app key)").fill("secret-key");
   await page.getByRole("button", { name: "Thử kết nối" }).click();
   await openAdvanced(page);
   await expect(page.getByText(/Kết nối được/)).toBeVisible();
@@ -514,7 +514,7 @@ test("cloud voice speaks English through the worker, caches audio, and falls bac
   await expect.poll(async () => (await spoken(page)).length).toBe(1);
   expect(calls).toBe(0);
 
-  await page.getByLabel("Bật giọng đám mây").check();
+  await page.getByLabel("Bật giọng đọc trên mạng").check();
   await expect(page.getByLabel("Giọng tiếng Anh").locator("option")).toHaveCount(3 + 12);
   await page.getByRole("button", { name: "Nghe thử" }).first().click();
   await expect.poll(() => calls).toBe(1);
@@ -540,7 +540,7 @@ test("cloud voice speaks English through the worker, caches audio, and falls bac
 
   // quota error on a sentence that is not stored: falls back to the browser voice and tells the learner
   page.once("dialog", (dialog) => dialog.accept());
-  await page.getByRole("button", { name: "Xóa bộ nhớ giọng" }).click();
+  await page.getByRole("button", { name: "Xóa câu giọng đã giữ" }).click();
   await expect(page.getByTestId("voice-store")).toContainText("Đã lưu 0 câu", { timeout: 10_000 });
   const before = (await spoken(page)).length;
   await page.getByRole("button", { name: "Nghe thử" }).first().click();
@@ -580,7 +580,7 @@ test("guide chat answers from bundled pages, links to the feature, and admits un
   await expect(backup).toBeVisible();
   // Several matches show titles only (ADR 0026); tapping the title asks again and opens that page in full.
   await backup.click();
-  await expect(page.getByTestId("guide-backup").last()).toContainText("mục Sao lưu");
+  await expect(page.getByTestId("guide-backup").last()).toContainText("Bản sao lưu của bạn");
 
   await ask("muốn dùng giọng cloudflare miễn phí");
   const cloud = page.getByTestId("guide-cloud-voice").last();
@@ -913,11 +913,11 @@ test("zip backup with recordings restores audio on new lesson ids, and a damaged
   await gotoTab(page, "Cài đặt");
 
   // without the options the backup is plain JSON
-  const [plain] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Xuất bài và tiến độ" }).click()]);
+  const [plain] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Tải bản sao lưu (bài và tiến độ)" }).click()]);
   expect(plain.suggestedFilename()).toMatch(/\.json$/);
 
   await page.getByLabel("Kèm bản ghi âm của các bài").check();
-  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Xuất bài và tiến độ" }).click()]);
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Tải bản sao lưu (bài và tiến độ)" }).click()]);
   expect(download.suggestedFilename()).toMatch(/\.zip$/);
   const zipPath = testInfo.outputPath("backup.zip");
   await download.saveAs(zipPath);
@@ -949,7 +949,7 @@ test("zip backup with recordings restores audio on new lesson ids, and a damaged
   writeFileSync(badPath, damaged);
   await gotoTab(page, "Cài đặt");
   await page.getByTestId("import-file").setInputFiles(badPath);
-  await expect(page.getByText(/File sao lưu không hợp lệ/)).toBeVisible();
+  await expect(page.getByText(/Tệp sao lưu không đúng định dạng/)).toBeVisible();
   await gotoTab(page, "Thư viện");
   await expect(page.getByText("3 bài học")).toBeVisible();
   expect(await audioRows(page)).toBe(1);
@@ -984,8 +984,8 @@ test("voice store: saves spoken sentences, prefetches a lesson, stops at the quo
   await page.waitForLoadState("networkidle");
   await openAdvanced(page);
   await page.getByLabel("Địa chỉ Worker").fill("https://voice.test");
-  await page.getByLabel("App key").fill("secret-key");
-  await page.getByLabel("Bật giọng đám mây").check();
+  await page.getByLabel("Mã app (app key)").fill("secret-key");
+  await page.getByLabel("Bật giọng đọc trên mạng").check();
   await expect(page.getByTestId("voice-store")).toContainText("Đã lưu 0 câu");
 
   // switching the store off means every play asks the worker
@@ -1013,7 +1013,7 @@ test("voice store: saves spoken sentences, prefetches a lesson, stops at the quo
   await expect(page.getByTestId("voice-store")).toContainText(/Đã lưu \d+ câu/, { timeout: 10_000 });
   if (!(await page.getByTestId("voice-store").innerText()).includes("Đã lưu 0 câu")) {
     page.once("dialog", (dialog) => dialog.accept());
-    await page.getByRole("button", { name: "Xóa bộ nhớ giọng" }).click();
+    await page.getByRole("button", { name: "Xóa câu giọng đã giữ" }).click();
     await expect(page.getByTestId("voice-store")).toContainText("Đã lưu 0 câu", { timeout: 10_000 });
   }
   requested.length = 0;
@@ -1036,18 +1036,18 @@ test("voice store: saves spoken sentences, prefetches a lesson, stops at the quo
 
   // the voice store goes into a zip and back
   await gotoTab(page, "Cài đặt");
-  await page.getByLabel("Kèm giọng đám mây đã lưu").check();
-  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Xuất bài và tiến độ" }).click()]);
+  await page.getByLabel("Kèm cả câu giọng đọc trên mạng đã lưu").check();
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Tải bản sao lưu (bài và tiến độ)" }).click()]);
   const zipPath = testInfo.outputPath("voice.zip");
   await download.saveAs(zipPath);
   expect(readFileSync(zipPath).includes(Buffer.from("audio/voice/00001.mp3"))).toBe(true);
 
   await openAdvanced(page);
   page.once("dialog", (dialog) => dialog.accept());
-  await page.getByRole("button", { name: "Xóa bộ nhớ giọng" }).click();
+  await page.getByRole("button", { name: "Xóa câu giọng đã giữ" }).click();
   await expect(page.getByTestId("voice-store")).toContainText("Đã lưu 0 câu", { timeout: 10_000 });
   await page.getByTestId("import-file").setInputFiles(zipPath);
-  await expect(page.getByRole("status").filter({ hasText: /câu giọng đám mây/ })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: /câu giọng đọc trên mạng/ })).toBeVisible();
   await expect(page.getByTestId("voice-store")).toContainText(/Đã lưu [1-9]\d* câu/, { timeout: 10_000 });
 });
 
@@ -1345,8 +1345,8 @@ test("a phone without a Worker plays stored voice from a zip, even offline, with
   await page.waitForLoadState("networkidle");
   await openAdvanced(page);
   await page.getByLabel("Địa chỉ Worker").fill("https://voice.test");
-  await page.getByLabel("App key").fill("secret-key");
-  await page.getByLabel("Bật giọng đám mây").check();
+  await page.getByLabel("Mã app (app key)").fill("secret-key");
+  await page.getByLabel("Bật giọng đọc trên mạng").check();
   await page.getByLabel("Giọng tiếng Anh").selectOption({ label: "Luna (đám mây) (en-US)" });
   await setPauseScale(page, "0.1");
   await createLesson(page, "Trip", "Good morning. | Chào buổi sáng.\nSee you soon. | Hẹn gặp lại.");
@@ -1357,7 +1357,7 @@ test("a phone without a Worker plays stored voice from a zip, even offline, with
   await expect(page.getByTestId("voice-store")).toContainText(/Đã lưu \d+ câu/, { timeout: 10_000 });
   if (!(await page.getByTestId("voice-store").innerText()).includes("Đã lưu 0 câu")) {
     page.once("dialog", (dialog) => dialog.accept());
-    await page.getByRole("button", { name: "Xóa bộ nhớ giọng" }).click();
+    await page.getByRole("button", { name: "Xóa câu giọng đã giữ" }).click();
     await expect(page.getByTestId("voice-store")).toContainText("Đã lưu 0 câu", { timeout: 10_000 });
   }
   desktopCalls.length = 0;
@@ -1367,8 +1367,8 @@ test("a phone without a Worker plays stored voice from a zip, even offline, with
   await expect(page.getByText(/Đã tải 2 câu/)).toBeVisible();
   expect(desktopCalls).toEqual(["luna", "luna"]);
   await gotoTab(page, "Cài đặt");
-  await page.getByLabel("Kèm giọng đám mây đã lưu").check();
-  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Xuất bài và tiến độ" }).click()]);
+  await page.getByLabel("Kèm cả câu giọng đọc trên mạng đã lưu").check();
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Tải bản sao lưu (bài và tiến độ)" }).click()]);
   const zipPath = testInfo.outputPath("trip.zip");
   await download.saveAs(zipPath);
 
@@ -1382,7 +1382,7 @@ test("a phone without a Worker plays stored voice from a zip, even offline, with
   await mobile.goto("/settings");
   await mobile.waitForLoadState("networkidle");
   await mobile.getByTestId("import-file").setInputFiles(zipPath);
-  await expect(mobile.getByText(/Kèm 0 bản ghi và 2 câu giọng đám mây/)).toBeVisible();
+  await expect(mobile.getByText(/Kèm 0 bản ghi âm và 2 câu giọng đọc trên mạng/)).toBeVisible();
 
   await mobile.goto("/settings");
   await mobile.waitForLoadState("networkidle");
@@ -1438,8 +1438,8 @@ test("the Worker moves to a phone through a QR link, after asking, and the secre
   await mobile.goto("/");
   await mobile.goto(`/settings#cloud=${fragment}`);
   await expect(mobile.getByLabel("Địa chỉ Worker")).toHaveValue("https://voice.test");
-  await expect(mobile.getByLabel("App key")).toHaveValue("secret-key");
-  await expect(mobile.getByLabel("Bật giọng đám mây")).toBeChecked();
+  await expect(mobile.getByLabel("Mã app (app key)")).toHaveValue("secret-key");
+  await expect(mobile.getByLabel("Bật giọng đọc trên mạng")).toBeChecked();
   expect(await mobile.evaluate(() => window.location.href)).not.toContain("secret");
 
   // a broken link is ignored
@@ -1721,7 +1721,7 @@ test("feed: imported lessons keep their source in a backup, so a restore does no
   await openImportAdvanced(page);
   await page.getByTestId("feed-item-job-9").getByRole("button", { name: "Thêm vào thư viện" }).click();
   await gotoTab(page, "Cài đặt");
-  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Xuất bài và tiến độ" }).click()]);
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Tải bản sao lưu (bài và tiến độ)" }).click()]);
   const backup = testInfo.outputPath("feed-backup.json");
   await download.saveAs(backup);
   const restored = JSON.parse(readFileSync(backup, "utf8")) as { lessons: { source?: unknown }[] };
@@ -1736,7 +1736,7 @@ test("feed: imported lessons keep their source in a backup, so a restore does no
   await expect(page.getByTestId("feed-item-job-9")).toBeVisible();
   await gotoTab(page, "Cài đặt");
   await page.getByTestId("import-file").setInputFiles(backup);
-  await expect(page.getByText(/Đã nhập 2 bài/)).toBeVisible();
+  await expect(page.getByText(/Đã lấy 2 bài từ bản sao lưu/)).toBeVisible();
   await gotoTab(page, "Nhập");
   await openMoreWays(page);
   await expect(page.getByTestId("feed-item-job-9")).toHaveCount(0);
@@ -1859,8 +1859,8 @@ async function turnOnCloud(page: Page) {
   await page.waitForLoadState("networkidle");
   await openAdvanced(page);
   await page.getByLabel("Địa chỉ Worker").fill("https://voice.test");
-  await page.getByLabel("App key").fill("secret-key");
-  await page.getByLabel("Bật giọng đám mây").check();
+  await page.getByLabel("Mã app (app key)").fill("secret-key");
+  await page.getByLabel("Bật giọng đọc trên mạng").check();
 }
 
 test("pasting the Discord lesson is split and cleaned by rules alone, with no AI button when the cloud voice is off", async ({ page }) => {
@@ -1973,7 +1973,7 @@ test("AI review explains each way it can fail, and stays available when the clou
   // turn the cloud voice off: the button stays, because the Worker still offers the review (ADR 0013 as amended)
   await gotoTab(page, "Cài đặt");
   await openAdvanced(page);
-  await page.getByLabel("Bật giọng đám mây").uncheck();
+  await page.getByLabel("Bật giọng đọc trên mạng").uncheck();
   await gotoTab(page, "Nhập");
   await page.getByLabel("Câu cần học").fill("Good morning. | Chào buổi sáng.");
   await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
@@ -1992,7 +1992,7 @@ test("preview rows delete a sentence and polish one with AI, even with the cloud
   await turnOnCloud(page);
   await gotoTab(page, "Cài đặt");
   await openAdvanced(page);
-  await page.getByLabel("Bật giọng đám mây").uncheck();
+  await page.getByLabel("Bật giọng đọc trên mạng").uncheck();
 
   await gotoTab(page, "Nhập");
   await page.getByLabel("Câu cần học").fill("I very hungry. | Tôi rất đói.\nGood night. | Chúc ngủ ngon.");
