@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { lessonLangPair, SentencePair, ttsLang, withAttempt, withGrade } from "@/lib/lessons";
 import { listen, Listening } from "@/lib/listen";
 import { reviewQueue, SESSION_SIZE } from "@/lib/review";
@@ -24,7 +25,8 @@ const cancelSpeech = () => ENGINES.forEach((engine) => engine.cancel());
 /** A practice session: answer each sentence before hearing the model (ADR 0011). */
 export function PracticeSession({ onClose }: { onClose: () => void }) {
   const { store, patchLesson, speakText, speaking, setNotice, uiLang, difficultHintPairId, showDifficultHint } = useLessons();
-  const [items] = useState<Item[]>(() => reviewQueue(store.lessons, Date.now()).slice(0, SESSION_SIZE).map((item) => ({ lessonId: item.lessonId, pairId: item.pair.id })));
+  const router = useRouter();
+  const [items, setItems] = useState<Item[]>(() => reviewQueue(store.lessons, Date.now()).slice(0, SESSION_SIZE).map((item) => ({ lessonId: item.lessonId, pairId: item.pair.id })));
   const [position, setPosition] = useState(0);
   const [phase, setPhase] = useState<Phase>("prompt");
   const [tries, setTries] = useState(0);
@@ -173,9 +175,34 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
     onClose();
   }
 
+  // Start a fresh session from whatever is really still due (ADR 0056):
+  // graded sentences now carry a future due date, skipped/overflow ones remain.
+  function restart() {
+    run.current += 1;
+    ear.current?.cancel();
+    ear.current = null;
+    cancelSpeech();
+    setItems(reviewQueue(storeRef.current.lessons, Date.now()).slice(0, SESSION_SIZE).map((item) => ({ lessonId: item.lessonId, pairId: item.pair.id })));
+    setPosition(0);
+    setTries(0);
+    setLast(null);
+    setTally({ correct: 0, total: 0 });
+    setPhase("prompt");
+  }
+
+  function goHome() {
+    close();
+    router.push("/");
+  }
+
   const dialogRef = useDialogFocus(true, close);
 
   const effectiveSelfGrade = selfGrade || (current ? lessonLangPair(current.lesson).practice !== "en" : false);
+  const [remainingDue, setRemainingDue] = useState(0);
+  useEffect(() => {
+    if (phase !== "done") return;
+    setRemainingDue(reviewQueue(storeRef.current.lessons, Date.now()).length);
+  }, [phase, store]);
   const completed = phase === "done" ? items.length : Math.min(position + 1, items.length);
   const progressPct = items.length ? Math.round((completed / items.length) * 100) : 0;
 
@@ -195,7 +222,13 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
             <h2>{t(uiLang, "practice.doneTitle")}</h2>
             <p data-testid="practice-summary">{tx(uiLang, "practice.summary", { total: tally.total, correct: tally.correct })}</p>
             <p className="hint">{t(uiLang, "practice.scheduleHint")}</p>
-            <button className="btn primary" onClick={close}>{t(uiLang, "practice.doneButton")}</button>
+            {remainingDue > 0 && <p className="hint" data-testid="practice-remaining-due">{tx(uiLang, "practice.remainingDue", { n: remainingDue })}</p>}
+            {remainingDue > 0 ? (
+              <button type="button" className="btn primary" data-testid="practice-continue-cta" onClick={restart}>{t(uiLang, "practice.moreDue")}</button>
+            ) : (
+              <button type="button" className="btn primary" data-testid="practice-continue-cta" onClick={goHome}>{t(uiLang, "player.backHome")}</button>
+            )}
+            <button type="button" className="btn" onClick={close}>{t(uiLang, "practice.doneButton")}</button>
           </div>
         ) : (
           <div className="practice-body">
