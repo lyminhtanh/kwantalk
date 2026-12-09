@@ -62,7 +62,7 @@ test("PO-T1: a fresh profile sees only the core cards", async ({ page }) => {
   }
 
   // nothing feature-specific: no Advanced tier, no Cloudflare card, QR, Worker sync, Drive, feed, or remote-delete row
-  await expect(page.getByRole("heading", { name: "Cài đặt nâng cao" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Phần cài thêm — dành cho người muốn thêm thứ khác; không bấm cũng học bình thường" })).toHaveCount(0);
   await expect(cfToggle(page)).toHaveCount(0);
   await expect(qrButton(page)).toHaveCount(0);
   await expect(workerSyncToggle(page)).toHaveCount(0);
@@ -89,14 +89,14 @@ for (const { name, cloud, valid } of cloudCases) {
 
     if (valid) {
       await expect(cfToggle(page)).toBeVisible();
-      await expect(page.getByRole("heading", { name: "Cài đặt nâng cao" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Phần cài thêm — dành cho người muốn thêm thứ khác; không bấm cũng học bình thường" })).toBeVisible();
       await expect(qrButton(page)).toBeVisible();
       await expect(workerSyncToggle(page)).toBeVisible();
       await expect(workerSyncToggle(page)).not.toBeChecked();
       await expect(page.getByText("Xóa bản đã sao chép trên chỗ lưu trên mạng (Worker) của bạn trên Cloudflare")).toBeVisible();
     } else {
       await expect(cfToggle(page)).toHaveCount(0);
-      await expect(page.getByRole("heading", { name: "Cài đặt nâng cao" })).toHaveCount(0);
+      await expect(page.getByRole("heading", { name: "Phần cài thêm — dành cho người muốn thêm thứ khác; không bấm cũng học bình thường" })).toHaveCount(0);
       await expect(qrButton(page)).toHaveCount(0);
       await expect(workerSyncToggle(page)).toHaveCount(0);
       await expect(page.getByText("Xóa bản đã sao chép trên chỗ lưu trên mạng (Worker) của bạn trên Cloudflare")).toHaveCount(0);
@@ -145,7 +145,7 @@ test("PO-T2: a #cloud= link still lands while the Cloudflare card is hidden", as
 
   await expect(cfToggle(page)).toBeVisible();
   await expect(page.getByLabel("Địa chỉ chỗ lưu trên mạng (Worker)")).toHaveValue("https://worker.test");
-  await expect(page.getByLabel("Mã app (app key)")).toHaveValue("link-key");
+  await expect(page.getByLabel("Mã của app (app key — mã riêng của bạn, đừng chia sẻ)")).toHaveValue("link-key");
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("kwankii.cloudvoice.v1") ?? "null") as { url: string; key: string });
   expect(saved).toEqual({ enabled: true, url: "https://worker.test", key: "link-key", storeClips: true });
 });

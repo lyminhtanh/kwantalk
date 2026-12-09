@@ -294,7 +294,7 @@ const vi = {
   "cf.collapse": "Thu gọn",
   "cf.qrTitle": "Chuyển nhanh sang điện thoại",
   "sync.heading": "Sao chép bài sang máy khác",
-  "sync.sub": "Dùng chỗ lưu trên mạng (Worker) trên Cloudflare của bạn để sao chép bài học và tiến độ sang máy khác. Bản chính vẫn là bản trong app trên máy này. Dữ liệu ở chỗ lưu trên mạng không được khóa bảo mật, nên ai có mã của app cũng đọc được. Trước lần sao chép đầu tiên, app giữ một bản sao bài trên máy này trong 7 ngày. Chưa cài thì bấm “Xem hướng dẫn cài từng bước” ở mục Cài đặt nâng cao ở trên.",
+  "sync.sub": "Dùng chỗ lưu trên mạng (Worker) trên Cloudflare của bạn để sao chép bài học và tiến độ sang máy khác. Bản chính vẫn là bản trong app trên máy này. Dữ liệu ở chỗ lưu trên mạng không được khóa bảo mật, nên ai có mã của app cũng đọc được. Trước lần sao chép đầu tiên, app giữ một bản sao bài trên máy này trong 7 ngày. Chưa cài thì bấm “Xem hướng dẫn cài từng bước” ở mục cài thêm phía trên.",
   "sync.missing": "Máy chủ Worker chưa có phần sao chép bài sang máy khác. Hãy chạy lại bước cài đặt rồi bấm “Thử kết nối”.",
   "sync.toggle": "Bật sao chép bài và tiến độ sang máy khác",
   "sync.audioToggle": "Sao chép bản ghi âm và câu giọng đọc trên mạng",
