@@ -5,7 +5,7 @@ import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { hasAudioStorage, MAX_TOTAL_BYTES, requestPersistence, saveAudio, totalAudioBytes } from "@/lib/audio-store";
 import { aiReviewAvailable, REVIEW_MESSAGES, reviewLines, Suggestion } from "@/lib/ai-review";
 import { createBrowserTranslator, TranslatorInstance, translatorApiPresent, translatorAvailability, translatorSecure } from "@/lib/browser-translate";
-import { cleanPaste } from "@/lib/clean";
+import { cleanPaste, stripSubtitleCues } from "@/lib/clean";
 import { findNonEnglish } from "@/lib/language";
 import { DEFAULT_LANG_PAIR, langLabel, LANGS, parseLines, pairKey, sameLangPair, ttsLang, uniqueTitle, type LangCode, type LangPair, type ParseError, type SentencePair } from "@/lib/lessons";
 import { chunkTexts, clipsForRefined, pipeLeftTexts, readStripFillers, refineAvailable, refineChunk, smartSplitText, writeStripFillers, type RefineStatus } from "@/lib/refine";
@@ -144,7 +144,7 @@ export default function ImportPage() {
     setNotice("");
     // Rule-based cleanup first: it drops headings and splits "English. Vietnamese." lines, with no model involved.
     // It only understands the English–Vietnamese pair, so other vaults paste as written.
-    const cleaned = literalPair ? cleanPaste(text) : { text, summary: { split: 0, dropped: [] as string[], vietnameseOnly: 0 } };
+    const cleaned = literalPair ? cleanPaste(text) : { text: stripSubtitleCues(text), summary: { split: 0, dropped: [] as string[], vietnameseOnly: 0 } };
     if (cleaned.text !== text) setInput(cleaned.text);
     const parts = [
       cleaned.summary.split ? tx(uiLang, "import.cleanSplit", { count: cleaned.summary.split }) : "",
@@ -560,6 +560,7 @@ export default function ImportPage() {
             </div>
             <label className="field-label" htmlFor="lesson-lines">{t(uiLang, "import.linesLabel")}</label>
             <textarea id="lesson-lines" className="textarea" value={input} onChange={(event) => setInput(event.target.value)} placeholder={"I would like a cup of coffee.\nCould I see the menu?"} />
+            <p className="hint">{t(uiLang, "import.subtitleHint")}</p>
             <div className="card-actions import-listen-row">
               <button className="btn primary import-listen-btn" type="submit" disabled={previewPlaying}>{t(uiLang, "import.listen")}</button>
               {previewPlaying && <button type="button" className="btn" onClick={stopDraft}>{t(uiLang, "import.stopListen")}</button>}

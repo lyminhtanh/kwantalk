@@ -39,8 +39,31 @@ export function splitLine(line: string): { en: string; vi: string } | null {
   return null;
 }
 
+const TIMESTAMP_LINE = /-->/;
+const CUE_INDEX = /^\d+$/;
+
+/** Strips SRT/VTT furniture (ADR 0055): WEBVTT header, cue numbers and `-->` timestamp lines, and HTML tags inside cues. Cues broken mid-sentence are joined to the next cue before sentence splitting. Non-subtitle text is returned unchanged. Local only: no fetch, no Worker. */
+export function stripSubtitleCues(input: string): string {
+  if (!TIMESTAMP_LINE.test(input) && !/^WEBVTT/m.test(input)) return input;
+  const blocks = input.split(/\r?\n\s*\r?\n/);
+  const cues: string[] = [];
+  for (const block of blocks) {
+    const lines = block.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const textLines = lines.filter(
+      (l) => !/^WEBVTT/i.test(l) && !TIMESTAMP_LINE.test(l) && !CUE_INDEX.test(l) && !/^NOTE\s/i.test(l),
+    );
+    const text = textLines.join(" ").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+    if (!text) continue;
+    const prev = cues[cues.length - 1];
+    if (prev && !SENTENCE_END.test(prev)) cues[cues.length - 1] = `${prev} ${text}`;
+    else cues.push(text);
+  }
+  return cues.join("\n");
+}
+
 /** Returns text in the "English | Tiếng Việt" form the importer reads, plus what was changed. */
 export function cleanPaste(input: string): { text: string; summary: CleanSummary } {
+  input = stripSubtitleCues(input);
   const summary: CleanSummary = { split: 0, dropped: [], vietnameseOnly: 0 };
   const out: string[] = [];
   for (const raw of input.split(/\r?\n/)) {
