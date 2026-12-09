@@ -47,6 +47,10 @@ test("recent lesson on Home plays immediately on its play button, details link k
     { ...sampleLesson, id: "own-e2e-1", sample: false, title: "Bài riêng E2E", completed: false },
   ]);
   await page.goto("/");
+  // ADR 0051: nhãn ở Học nói rõ đích đến là Thư viện bài học, khác khoá với Lịch ôn.
+  const viewAllLessons = page.getByRole("link", { name: "Xem tất cả bài học" });
+  await expect(viewAllLessons).toBeVisible();
+  await expect(viewAllLessons).toHaveAttribute("href", "/my-lessons");
   const card = page.getByTestId("recent-lesson").first();
   await expect(card).toContainText("Bài riêng E2E");
   await expect(card.getByRole("link", { name: /Chi tiết/ })).toBeVisible();
