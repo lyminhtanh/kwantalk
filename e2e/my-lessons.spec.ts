@@ -203,14 +203,15 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
   await sheet(page).getByRole("button", { name: "Thoát" }).click();
   await expect(page.getByText("Câu khó 1")).toBeVisible();
 
-  // whole-lesson playback order from the second pair: vi, then en twice
+  // Resume lands on the saved reveal phase of pair 1 (ADR 0045): it is graded without re-speaking,
+  // so the spoken log starts at pair 2.
   await page.evaluate(() => ((window as unknown as { __spoken: string[] }).__spoken.length = 0));
   await first.getByRole("button", { name: /Tiếp tục/ }).click();
   await gradeOk(page, 2);
   await expect(sheet(page).getByText("Xong rồi")).toBeVisible({ timeout: 15_000 });
   const log = await spoken(page);
-  expect(log.slice(0, 3)).toEqual(["vi-VN:VI(Hello there.)", "en-US:Hello there.", "en-US:Hello there."]);
-  expect(log).toHaveLength(6);
+  expect(log.slice(0, 3)).toEqual(["en-US:Hello there.", "en-US:Hello there.", "vi-VN:Cảm ơn."]);
+  expect(log).toHaveLength(5);
   await sheet(page).getByRole("button", { name: "Về trang Học" }).click();
   await expect(first.getByRole("button", { name: /Học lại/ })).toBeVisible();
 
@@ -791,7 +792,7 @@ test("media session shows the lesson, follows playback, and handles lock-screen 
 
   await press("pause");
   await expect.poll(media).toMatchObject({ title: "Media", state: "paused" });
-  await expect(page.getByRole("dialog").getByRole("button", { name: "Phát" })).toBeVisible();
+  await expect(page.getByRole("dialog").getByRole("button", { name: "Phát", exact: true })).toBeVisible();
 
   await press("play");
   await expect.poll(media).toMatchObject({ state: "playing" });
