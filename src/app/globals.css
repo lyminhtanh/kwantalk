@@ -18,7 +18,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* ---------- shell ---------- */
-.shell { max-width: 720px; margin: 0 auto; min-height: 100dvh; padding: calc(env(safe-area-inset-top) + 20px) 18px calc(210px + env(safe-area-inset-bottom)); }
+.shell { max-width: 720px; margin: 0 auto; min-height: 100dvh; padding: calc(env(safe-area-inset-top) + 20px) 18px calc(210px + var(--kt-touch-min) + calc(var(--kt-touch-min) / 4) + env(safe-area-inset-bottom)); }
 .page-title { margin: 8px 0 18px; font-size: 34px; font-weight: 500; letter-spacing: -0.5px; }
 .page-sub { margin: -10px 0 18px; color: var(--muted); font-size: var(--kt-font-body); }
 .section-head { display: flex; align-items: baseline; justify-content: space-between; margin: 26px 0 4px; }
