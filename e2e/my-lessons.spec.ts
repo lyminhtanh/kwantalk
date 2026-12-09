@@ -1923,7 +1923,8 @@ test("lesson cards keep the primaries on the card and the rest in the overflow m
 
   await openLessonMenu(card);
   await expect(card.getByRole("button", { name: "Sửa" })).toBeVisible();
-  await expect(card.getByRole("button", { name: "Quản lý nhãn" })).toBeVisible();
+  await expect(card.getByRole("button", { name: "Quản lý nhãn" })).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "+ Nhãn" })).toBeVisible();
   await expect(card.getByRole("button", { name: "Mở trình phát" })).toBeVisible();
   await expect(card.getByRole("button", { name: "Xóa bài" })).toBeVisible();
   await expect(card.getByRole("button", { name: "Nghe bản gốc" })).toHaveCount(0);
