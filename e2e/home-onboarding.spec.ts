@@ -71,6 +71,15 @@ test("home shows one Continue CTA above recent cards only for a mid-lesson Bài,
   await expect(cta).toBeVisible({ timeout: 15_000 });
   await expect(cta).toContainText("Bài dang dở");
   await expect(cta).toContainText("Câu 2/3");
+  const bar = cta.getByTestId("home-continue-progress-bar");
+  await expect(bar).toHaveAttribute("role", "progressbar");
+  await expect(bar).toHaveAttribute("aria-valuemin", "0");
+  await expect(bar).toHaveAttribute("aria-valuemax", "3");
+  await expect(bar).toHaveAttribute("aria-valuenow", "1");
+  await expect(bar).toHaveAttribute("aria-valuetext", "Câu 2/3");
+  const barBox = await bar.boundingBox();
+  const fillBox = await bar.locator("span").boundingBox();
+  expect(fillBox!.width / barBox!.width).toBeCloseTo(1 / 3, 1);
   await expect(cta.getByText(/đã hoàn thành|Bài đã xong.*Tiếp tục/)).toHaveCount(0);
   const box = await cta.locator("button.home-first-cta").boundingBox();
   expect(box?.height ?? 0).toBeGreaterThanOrEqual(52);

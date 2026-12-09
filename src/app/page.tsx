@@ -74,6 +74,9 @@ export default function Home() {
         <article className="card" data-testid="home-continue" aria-label={t(uiLang, "home.continueLearning")}>
           <h3>{resumeLesson.title}</h3>
           <p>{tx(uiLang, "home.continueProgress", { n: resumeLesson.currentIndex + 1, total: resumeLesson.pairs.length })}</p>
+          <div className="home-continue-progress-bar" role="progressbar" aria-label={t(uiLang, "home.continueProgressLabel")} aria-valuemin={0} aria-valuemax={resumeLesson.pairs.length} aria-valuenow={resumeLesson.currentIndex} aria-valuetext={tx(uiLang, "home.continueProgress", { n: resumeLesson.currentIndex + 1, total: resumeLesson.pairs.length })} data-testid="home-continue-progress-bar">
+            <span style={{ width: `${resumeLesson.pairs.length ? Math.round((resumeLesson.currentIndex / resumeLesson.pairs.length) * 100) : 0}%` }} />
+          </div>
           <button type="button" className="btn primary home-first-cta" onClick={() => startRecent(resumeLesson)}>{t(uiLang, "home.continueLearning")}</button>
         </article>
       )}
