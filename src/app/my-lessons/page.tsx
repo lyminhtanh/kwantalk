@@ -429,6 +429,19 @@ export default function LibraryPage() {
   const inSourceFilter = (lesson: Lesson) =>
     sourceFilter === "all" ||
     (sourceFilter === "recording" ? audioIds.has(lesson.id) : lesson.currentIndex > 0 && !lesson.completed);
+  const matchesSearch = (lesson: Lesson) => !searching || queryTokens.every((token) => haystacks.get(lesson.id)?.includes(token));
+  // Facet counts (ADR 0054): each pill counts lessons passing every OTHER active
+  // filter, before its own filter applies — so a pill always answers
+  // "how many would I get if I switched this on?" and never collapses to 0
+  // just because it is already on.
+  const facetBase = (lesson: Lesson) => inVault(lesson) && matchesSearch(lesson);
+  const completedCount = store.lessons.filter((lesson) => facetBase(lesson) && inSourceFilter(lesson) && (!difficultOnly || lesson.pairs.some((pair) => pair.difficult)) && lesson.completed).length;
+  const difficultCount = store.lessons.filter((lesson) => facetBase(lesson) && inSourceFilter(lesson) && (!completedOnly || lesson.completed) && lesson.pairs.some((pair) => pair.difficult)).length;
+  const sourceCount = (value: typeof sourceFilter) => store.lessons.filter((lesson) =>
+    facetBase(lesson) &&
+    (!completedOnly || lesson.completed) &&
+    (!difficultOnly || lesson.pairs.some((pair) => pair.difficult)) &&
+    (value === "all" || (value === "recording" ? audioIds.has(lesson.id) : lesson.currentIndex > 0 && !lesson.completed))).length;
   const filtered = store.lessons.filter((lesson) => inVault(lesson) && inSourceFilter(lesson) && (!completedOnly || lesson.completed) && (!difficultOnly || lesson.pairs.some((pair) => pair.difficult)) && (!searching || queryTokens.every((token) => haystacks.get(lesson.id)?.includes(token))));
   const visible = sortKey === "saved"
     ? filtered
@@ -510,13 +523,13 @@ export default function LibraryPage() {
               </div>
             )}
             <div className="lib-pills" role="radiogroup" aria-label={t(uiLang, "library.sourceFilterLabel")}>
-              <button type="button" role="radio" aria-label={t(uiLang, "library.filterAllAria")} aria-checked={sourceFilter === "all"} className="lib-pill" onClick={() => setSourceFilter("all")}>{t(uiLang, "library.filterAll")}</button>
-              <button type="button" role="radio" aria-checked={sourceFilter === "recording"} className="lib-pill" onClick={() => setSourceFilter("recording")}>{t(uiLang, "library.filterRecording")}</button>
-              <button type="button" role="radio" aria-checked={sourceFilter === "in-progress"} className="lib-pill" onClick={() => setSourceFilter("in-progress")}>{t(uiLang, "library.filterInProgress")}</button>
+              <button type="button" role="radio" aria-label={t(uiLang, "library.filterAllAria")} aria-checked={sourceFilter === "all"} className="lib-pill" onClick={() => setSourceFilter("all")}>{t(uiLang, "library.filterAll")}<span className="lib-pill-count" data-testid="count-source-all">{sourceCount("all")}</span></button>
+              <button type="button" role="radio" aria-checked={sourceFilter === "recording"} className="lib-pill" onClick={() => setSourceFilter("recording")}>{t(uiLang, "library.filterRecording")}<span className="lib-pill-count" data-testid="count-source-recording">{sourceCount("recording")}</span></button>
+              <button type="button" role="radio" aria-checked={sourceFilter === "in-progress"} className="lib-pill" onClick={() => setSourceFilter("in-progress")}>{t(uiLang, "library.filterInProgress")}<span className="lib-pill-count" data-testid="count-source-in-progress">{sourceCount("in-progress")}</span></button>
             </div>
             <div className="lib-pills" role="group" aria-label={t(uiLang, "library.extraFiltersLabel")}>
-              <button type="button" aria-pressed={completedOnly} className="lib-pill" onClick={() => setCompletedOnly((value) => !value)}>{t(uiLang, "library.filterCompleted")}</button>
-              <button type="button" aria-pressed={difficultOnly} className="lib-pill" onClick={() => setDifficultOnly((value) => !value)}>{t(uiLang, "library.filterHasDifficult")}</button>
+              <button type="button" aria-pressed={completedOnly} className="lib-pill" onClick={() => setCompletedOnly((value) => !value)}>{t(uiLang, "library.filterCompleted")}<span className="lib-pill-count" data-testid="count-completed">{completedCount}</span></button>
+              <button type="button" aria-pressed={difficultOnly} className="lib-pill" onClick={() => setDifficultOnly((value) => !value)}>{t(uiLang, "library.filterHasDifficult")}<span className="lib-pill-count" data-testid="count-difficult">{difficultCount}</span></button>
             </div>
             <select className="lib-sort" aria-label={t(uiLang, "library.sortLabel")} value={sortKey} onChange={(event) => setSortKey(event.target.value as typeof sortKey)}>
               <option value="saved">{t(uiLang, "library.sortSaved")}</option>
