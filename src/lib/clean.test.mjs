@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { cleanPaste, splitLine } from "./clean.ts";
+import { cleanPaste, splitLine, stripSubtitleCues } from "./clean.ts";
 
 // Pasted from a real JP Tutor Discord message: a heading, then English and Vietnamese run together.
 const DISCORD = `Các câu nổi bật (có trong flashcard)
@@ -54,4 +55,29 @@ test("blank lines and Windows line endings survive", () => {
 test("a long Vietnamese paragraph without punctuation is not mistaken for a heading", () => {
   const long = "Đây là một đoạn văn tiếng Việt rất dài không có dấu chấm nào cả nhưng có nhiều hơn mười hai từ trong đó";
   assert.deepEqual(cleanPaste(long).summary.dropped, []);
+});
+
+test("the sample SRT fixture: no cue numbers, no timestamps, no tags, broken cue merged (ADR 0055)", () => {
+  const srt = readFileSync(new URL("../../e2e/fixtures/sample.srt", import.meta.url), "utf8");
+  const lines = stripSubtitleCues(srt).split("\n").filter(Boolean);
+  assert.equal(lines.length, 60);
+  for (const line of lines) {
+    assert.ok(!line.includes("-->"), line);
+    assert.ok(!/^\d+$/.test(line), line);
+    assert.ok(!/<[^>]+>/.test(line), line);
+  }
+  // cue 10 was split mid-sentence ("...sentence number" / "10 for learning...")
+  const merged = lines.find((l) => l.includes("number 10"));
+  assert.ok(merged.includes("for learning practice today."));
+  const short = lines.filter((l) => l.trim().split(/\s+/).length <= 22).length;
+  assert.ok(short / lines.length >= 0.95, `${short}/${lines.length}`);
+  // offline preview path: cleanPaste over the same fixture stays clean
+  const { text } = cleanPaste(srt);
+  assert.ok(!text.includes("-->"));
+});
+
+test("VTT header and cue tags are dropped; plain text is untouched", () => {
+  const vtt = "WEBVTT\n\n00:00.000 --> 00:02.000\n<i>Hello</i> <b>world.</b>\n\n2\n00:02.000 --> 00:04.000\nSecond line here\ncontinues on.\n";
+  assert.equal(stripSubtitleCues(vtt), "Hello world.\nSecond line here continues on.");
+  assert.equal(stripSubtitleCues("Just a sentence.\n42\nAnother one."), "Just a sentence.\n42\nAnother one.");
 });

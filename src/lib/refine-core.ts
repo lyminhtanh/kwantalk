@@ -1,3 +1,4 @@
+import { stripSubtitleCues } from "./clean.ts";
 import { splitLongSentence, type TimedSentence } from "./sentences.ts";
 
 // Pure core of transcript refinement (ADR 0023, ADR 0024): chunking, clip mapping and the local
@@ -90,6 +91,7 @@ export function stripFillersAndStutters(text: string): string {
  * over 22 words at a clause boundary. Lines already paired with `|` pass through untouched, in place.
  */
 export function smartSplitText(input: string, stripFillers: boolean): string {
+  input = stripSubtitleCues(input);
   const out: string[] = [];
   let buffer: string[] = [];
   const flush = () => {
