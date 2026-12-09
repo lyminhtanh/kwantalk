@@ -446,8 +446,8 @@ test("cloudflare section disables the toggle whose feature the Worker lacks", as
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
   await openAdvanced(page);
-  await expect(page.getByText("Phần lưu trên mạng của bạn (Cloudflare)", { exact: true })).toBeVisible();
-  await expect(page.getByText(/Giọng đọc trên mạng: máy chủ chưa có/)).toBeVisible();
+  await expect(page.getByText("Chỗ lưu trên mạng của bạn (Cloudflare)", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Giọng đọc trên mạng: chỗ lưu trên mạng chưa có/)).toBeVisible();
   await expect(page.getByText(/Sao chép bài sang máy khác: đã sẵn sàng trên máy chủ/)).toBeVisible();
   await expect(page.getByLabel("Bật giọng đọc trên mạng")).toBeDisabled();
   await expect(page.getByLabel("Bật sao chép bài và tiến độ sang máy khác")).toBeEnabled();
@@ -503,7 +503,7 @@ test("cloud voice speaks English through the worker, caches audio, and falls bac
   await page.waitForLoadState("networkidle");
   await openAdvanced(page);
   await page.getByLabel("Địa chỉ chỗ lưu trên mạng (Worker)").fill("https://voice.test");
-  await page.getByLabel("Mã app (app key)").fill("secret-key");
+  await page.getByLabel("Mã của app (app key — mã riêng của bạn, đừng chia sẻ)").fill("secret-key");
   await page.getByRole("button", { name: "Thử kết nối" }).click();
   await openAdvanced(page);
   await expect(page.getByText(/Kết nối được/)).toBeVisible();
@@ -983,7 +983,7 @@ test("voice store: saves spoken sentences, prefetches a lesson, stops at the quo
   await page.waitForLoadState("networkidle");
   await openAdvanced(page);
   await page.getByLabel("Địa chỉ chỗ lưu trên mạng (Worker)").fill("https://voice.test");
-  await page.getByLabel("Mã app (app key)").fill("secret-key");
+  await page.getByLabel("Mã của app (app key — mã riêng của bạn, đừng chia sẻ)").fill("secret-key");
   await page.getByLabel("Bật giọng đọc trên mạng").check();
   await expect(page.getByTestId("voice-store")).toContainText("Đã lưu 0 câu");
 
@@ -1344,7 +1344,7 @@ test("a phone without a Worker plays stored voice from a zip, even offline, with
   await page.waitForLoadState("networkidle");
   await openAdvanced(page);
   await page.getByLabel("Địa chỉ chỗ lưu trên mạng (Worker)").fill("https://voice.test");
-  await page.getByLabel("Mã app (app key)").fill("secret-key");
+  await page.getByLabel("Mã của app (app key — mã riêng của bạn, đừng chia sẻ)").fill("secret-key");
   await page.getByLabel("Bật giọng đọc trên mạng").check();
   await page.getByLabel("Giọng tiếng Anh").selectOption({ label: "Luna (đám mây) (en-US)" });
   await setPauseScale(page, "0.1");
@@ -1437,7 +1437,7 @@ test("the Worker moves to a phone through a QR link, after asking, and the secre
   await mobile.goto("/");
   await mobile.goto(`/settings#cloud=${fragment}`);
   await expect(mobile.getByLabel("Địa chỉ chỗ lưu trên mạng (Worker)")).toHaveValue("https://voice.test");
-  await expect(mobile.getByLabel("Mã app (app key)")).toHaveValue("secret-key");
+  await expect(mobile.getByLabel("Mã của app (app key — mã riêng của bạn, đừng chia sẻ)")).toHaveValue("secret-key");
   await expect(mobile.getByLabel("Bật giọng đọc trên mạng")).toBeChecked();
   expect(await mobile.evaluate(() => window.location.href)).not.toContain("secret");
 
@@ -1892,7 +1892,7 @@ async function turnOnCloud(page: Page) {
   await page.waitForLoadState("networkidle");
   await openAdvanced(page);
   await page.getByLabel("Địa chỉ chỗ lưu trên mạng (Worker)").fill("https://voice.test");
-  await page.getByLabel("Mã app (app key)").fill("secret-key");
+  await page.getByLabel("Mã của app (app key — mã riêng của bạn, đừng chia sẻ)").fill("secret-key");
   await page.getByLabel("Bật giọng đọc trên mạng").check();
 }
 
