@@ -6,7 +6,6 @@ import { ReactNode, useEffect, useRef, useState } from "react";
 import { useOnline } from "@/lib/online";
 import { langLabel, lessonLangPair, neighbourPauseScale, PAUSE_PRESETS } from "@/lib/lessons";
 import { t, tx, type TKey } from "@/lib/i18n";
-import { readSchedulePrefs, SCHEDULE_PREFS_EVENT } from "@/lib/review-schedule";
 import { GuideChat } from "./guide-chat";
 import { SegmentedRadio } from "./segmented-radio";
 import { useDialogFocus } from "./use-dialog-focus";
@@ -257,27 +256,15 @@ export function AppChrome({ children }: { children: ReactNode }) {
     if (online) navigator.serviceWorker?.controller?.postMessage("refresh-shell");
   }, [online]);
 
-  const [scheduleOn, setScheduleOn] = useState(false);
-  useEffect(() => {
-    const read = () => setScheduleOn(readSchedulePrefs().enabled);
-    read();
-    window.addEventListener(SCHEDULE_PREFS_EVENT, read);
-    window.addEventListener("storage", read);
-    return () => {
-      window.removeEventListener(SCHEDULE_PREFS_EVENT, read);
-      window.removeEventListener("storage", read);
-    };
-  }, []);
-
-  const driveCloudState = syncStatus.state === "syncing" ? "syncing" : !online ? "offline" : syncStatus.state === "error" ? "error" : eodPending ? "pending" : syncDirty ? "dirty" : "clean";
-  const driveCloudLabel = driveCloudState === "syncing" ? t(uiLang, "sync.cloudSyncing") : driveCloudState === "offline" ? t(uiLang, "sync.cloudOffline") : driveCloudState === "error" ? t(uiLang, "sync.cloudError") : driveCloudState === "pending" ? t(uiLang, "sync.eodPending") : driveCloudState === "dirty" ? t(uiLang, "sync.cloudDirty") : t(uiLang, "sync.cloudClean");
-
   const tabs = [
     { href: "/", label: t(uiLang, "nav.learn"), icon: "⌂" },
-    ...(scheduleOn ? [{ href: "/schedule", label: t(uiLang, "nav.schedule"), icon: (<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>) }] : []),
+    { href: "/schedule", label: t(uiLang, "nav.schedule"), icon: (<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>) },
     { href: "/my-lessons", label: t(uiLang, "library.title"), icon: "☰" },
     { href: "/settings", label: t(uiLang, "settings.title"), icon: "⚙" },
   ];
+
+  const driveCloudState = syncStatus.state === "syncing" ? "syncing" : !online ? "offline" : syncStatus.state === "error" ? "error" : eodPending ? "pending" : syncDirty ? "dirty" : "clean";
+  const driveCloudLabel = driveCloudState === "syncing" ? t(uiLang, "sync.cloudSyncing") : driveCloudState === "offline" ? t(uiLang, "sync.cloudOffline") : driveCloudState === "error" ? t(uiLang, "sync.cloudError") : driveCloudState === "pending" ? t(uiLang, "sync.eodPending") : driveCloudState === "dirty" ? t(uiLang, "sync.cloudDirty") : t(uiLang, "sync.cloudClean");
 
   return (
     <>
