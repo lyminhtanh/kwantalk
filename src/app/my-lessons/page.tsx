@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { deleteAudio, listAudio } from "@/lib/audio-store";
+import { deleteAudio, getAudio, listAudio, MAX_TOTAL_BYTES, saveAudio, totalAudioBytes } from "@/lib/audio-store";
+import { buildLessonExport } from "@/lib/backup";
 import { readCloudConfig } from "@/lib/speech";
 import { playSourceAudio, stopSourceAudio } from "@/lib/source-audio";
-import { langLabel, lessonLangPair, pairKey, withGrade, type LangPair, type Lesson } from "@/lib/lessons";
+import { duplicateLesson, langLabel, lessonLangPair, pairKey, withGrade, type LangPair, type Lesson } from "@/lib/lessons";
 import { t, tx } from "@/lib/i18n";
 import { readVaultPrefs, readVaultSelected, vaultPairsOf, VAULTS_EVENT, writeVaultSelected } from "@/lib/vaults";
 import { BrandMark } from "../brand-mark";
@@ -47,8 +48,8 @@ function IconDots() {
   );
 }
 
-function LessonCard({ lesson, hasAudio, onFilterTag, onAudioRemoved }: { lesson: Lesson; hasAudio: boolean; onFilterTag: (tag: string) => void; onAudioRemoved: (lessonId: string) => void }) {
-  const { patchLesson, removePair, deleteLesson, playing, openLesson, playLesson, stopPlayback, playOne } = useLessons();
+function LessonCard({ lesson, hasAudio, onFilterTag, onAudioRemoved, onAudioAdded }: { lesson: Lesson; hasAudio: boolean; onFilterTag: (tag: string) => void; onAudioRemoved: (lessonId: string) => void; onAudioAdded: (lessonId: string) => void }) {
+  const { patchLesson, removePair, deleteLesson, playing, openLesson, playLesson, stopPlayback, playOne, setStore, store } = useLessons();
   const [editing, setEditing] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLElement>(null);
@@ -169,6 +170,27 @@ function LessonCard({ lesson, hasAudio, onFilterTag, onAudioRemoved }: { lesson:
         ? t(uiLang, "card.sourceFeed")
         : t(uiLang, "card.sourceText");
 
+  async function duplicate() {
+    const dup = duplicateLesson(lesson, store.lessons.map((item) => item.title));
+    let textOnly = false; let copied = false;
+    try {
+      const audio = await getAudio(lesson.id);
+      if (audio) {
+        if ((await totalAudioBytes()) + audio.blob.size <= MAX_TOTAL_BYTES) { await saveAudio({ lessonId: dup.id, blob: audio.blob, durationMs: audio.durationMs, createdAt: audio.createdAt }); copied = true; }
+        else textOnly = true;
+      }
+    } catch { textOnly = true; }
+    setStore((cur) => ({ version: 1, lessons: [...cur.lessons, dup] })); if (copied) onAudioAdded(dup.id);
+    setNotice(textOnly ? tx(uiLang, "card.duplicateTextOnly", { title: dup.title }) : tx(uiLang, "card.duplicateDone", { title: dup.title }));
+  }
+  async function exportLesson(withRecording: boolean) {
+    try {
+      const { blob, filename } = await buildLessonExport(lesson, withRecording);
+      const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setNotice(tx(uiLang, "card.exportDone", { title: lesson.title }));
+    } catch (error) { console.error("Could not export lesson", error); setNotice(t(uiLang, "card.prefetchFail")); }
+  }
+
   function resetProgress() {
     patchLesson(lesson.id, (item) => ({ ...item, currentIndex: 0, completed: false }));
   }
@@ -265,6 +287,9 @@ function LessonCard({ lesson, hasAudio, onFilterTag, onAudioRemoved }: { lesson:
           <button type="button" className="lib-menu-item" aria-expanded={editing} onClick={() => { closeMenu(); setEditing((value) => !value); }}>{editing ? t(uiLang, "card.done") : t(uiLang, "card.edit")}</button>
           <button type="button" className="lib-menu-item" onClick={() => { closeMenu(); setTagOpen((value) => !value); }}>{t(uiLang, "card.manageTags")}</button>
           <button type="button" className="lib-menu-item" onClick={() => { closeMenu(); openLesson(lesson); }}>{t(uiLang, "card.openPlayer")}</button>
+          <button type="button" className="lib-menu-item" onClick={() => { closeMenu(); void duplicate(); }}>{t(uiLang, "card.duplicate")}</button>
+          <button type="button" className="lib-menu-item" onClick={() => { closeMenu(); void exportLesson(false); }}>{t(uiLang, "card.exportJson")}</button>
+          <button type="button" className="lib-menu-item" onClick={() => { closeMenu(); void exportLesson(true); }}>{t(uiLang, "card.exportZip")}</button>
           {hasAudio && <button type="button" className="lib-menu-item danger" onClick={() => { closeMenu(); void removeAudio(); }}>{t(uiLang, "card.deleteAudio")}</button>}
           <button type="button" className="lib-menu-item danger" onClick={() => { closeMenu(); deleteLesson(lesson); }}>{t(uiLang, "card.deleteLesson")}</button>
         </div>
@@ -437,7 +462,7 @@ export default function LibraryPage() {
                 <button type="button" className="lib-clear" onClick={clearFilters}>{t(uiLang, "library.clearFilters")}</button>
               </div>
             )
-            : visible.map((lesson) => <LessonCard key={lesson.id} lesson={lesson} hasAudio={audioIds.has(lesson.id)} onFilterTag={filterTag} onAudioRemoved={audioRemoved} />)}
+            : visible.map((lesson) => <LessonCard key={lesson.id} lesson={lesson} hasAudio={audioIds.has(lesson.id)} onFilterTag={filterTag} onAudioRemoved={audioRemoved} onAudioAdded={(id) => setAudioIds((cur) => new Set(cur).add(id))} />)}
       </section>
 
       {difficult.length > 0 && (
