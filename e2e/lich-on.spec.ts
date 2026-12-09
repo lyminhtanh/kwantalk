@@ -269,3 +269,27 @@ test("reminders switch toggles in place on /schedule and data stays visible when
   await expect(sw).not.toBeChecked();
   await expect(page.getByTestId("schedule-due-today")).toBeVisible();
 });
+
+// ADR 0061 cross-check: with the same seed, Home's today line and the Lịch ôn
+// hero line must agree — both read dueCount (ADR 0054), never a recount.
+test("Home today count matches the Lịch ôn hero count for the same seed (ADR 0061)", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await stubSpeech(page);
+  await page.addInitScript(() => {
+    const now = Date.now();
+    const mk = (id: string) => ({
+      id, english: `Due ${id}.`, vietnamese: `Đến hạn ${id}.`, difficult: false,
+      review: { step: 1, due: now - 60_000 },
+      grades: [{ id: `g-${id}`, at: new Date(now - 3_600_000).toISOString(), ok: false }],
+    });
+    localStorage.setItem("pimsleur.custom-lessons.v1", JSON.stringify({ version: 1, lessons: [{
+      id: "l-home-hero", title: "Bài khớp số", createdAt: new Date(now - 86_400_000).toISOString(),
+      pairs: [mk("p1"), mk("p2"), mk("p3")], currentIndex: 0, completed: false,
+    }] }));
+    localStorage.setItem("kwankii.schedule.v1", JSON.stringify({ enabled: true }));
+  });
+  await page.goto("/");
+  await expect(page.getByTestId("home-today-line")).toContainText("Hôm nay còn 3 câu cần ôn", { timeout: 15_000 });
+  await page.goto("/schedule");
+  await expect(page.getByTestId("schedule-due-today")).toContainText("Hôm nay còn 3 câu. Bấm Ôn ngay.");
+});

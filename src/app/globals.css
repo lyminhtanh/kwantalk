@@ -119,6 +119,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .bar > span { display: block; height: 100%; background: var(--green); }
 .empty { text-align: center; color: var(--muted); padding: 32px 12px; }
 .home-first-cta { display: flex; width: 100%; margin-top: 14px; font-size: var(--kt-font-body); }
+.home-today { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 16px; margin-top: 14px; }
+.home-today-line { margin: 0 0 12px; font-size: calc(var(--kt-font-body) * 1.5); font-weight: 700; line-height: 1.35; }
+.home-today-btn { width: 100%; min-height: var(--kt-touch-primary); }
 .home-recent-details { display: inline-flex; align-items: center; min-height: var(--kt-touch-min); font-size: var(--kt-font-caption); }
 .title-input { width: 100%; border: 0; background: none; font-size: 17px; font-weight: 600; padding: 0; }
 
