@@ -1,4 +1,4 @@
-// Host-side Pomodoro toggle state (ADR 0041, PO-O5/O7). The core owns the
+// Host-side Pomodoro toggle state (ADR 0042, PO-O5/O7). The core owns the
 // storage key and its shape so the always-visible Settings toggle can read
 // `enabled` without loading the package chunk; the package reaches data
 // only through PomodoroPorts. Corrupt data resets to the off default.

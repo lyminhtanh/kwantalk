@@ -1,6 +1,6 @@
 "use client";
 
-// Pomodoro package panel (ADR 0041): a second opt-in feature package behind
+// Pomodoro package panel (ADR 0042): a second opt-in feature package behind
 // the registry. All host contact goes through PomodoroPorts; the pure
 // engine/storage modules own cycle and persistence rules (PO-O4/O6/O7).
 // Expiry creates only `pendingDoneLessonId` — the lesson is marked done

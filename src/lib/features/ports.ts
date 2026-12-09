@@ -63,7 +63,7 @@ export interface FeatureModule {
   create(ports: FeaturePorts): FeatureHandle;
 }
 
-// --- Pomodoro package ports (ADR 0041, PO-O3) ----------------------------
+// --- Pomodoro package ports (ADR 0042, PO-O3) ----------------------------
 // Narrow host ports for the second package. The package imports only these
 // types; the host (Settings) implements them over its own clock,
 // storage key and lesson store. No DOM, network or direct store access.

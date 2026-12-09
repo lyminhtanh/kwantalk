@@ -37,7 +37,7 @@ test("pomodoro toggle is always visible, chunk absent while off, panel loads whe
   await stubSpeech(page);
   await page.goto("/settings");
 
-  // Toggle always visible even though no feature is enabled (ADR 0041 exception).
+  // Toggle always visible even though no feature is enabled (ADR 0042 exception).
   const toggle = page.locator("#pomodoro-enabled");
   await expect(toggle).toBeVisible();
   await expect(toggle).not.toBeChecked();

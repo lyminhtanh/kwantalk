@@ -67,7 +67,7 @@ export const FEATURES: FeatureManifest[] = [
     },
   },
   {
-    // Second package (ADR 0041, PO-O1): opt-in, off by default, chunk loads
+    // Second package (ADR 0042, PO-O1): opt-in, off by default, chunk loads
     // only when the always-visible Settings toggle is on (PO-O5 exception
     // to ADR 0037). Turning it off loads nothing and deletes nothing.
     id: "pomodoro",

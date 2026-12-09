@@ -1,4 +1,4 @@
-// Pure storage shape (ADR 0041, PO-O7): one versioned key for the whole
+// Pure storage shape (ADR 0042, PO-O7): one versioned key for the whole
 // package. Corrupt or wrong-version data resets to defaults; a running
 // session is never persisted (only settings + completed sessions are).
 

@@ -1,4 +1,4 @@
-// Pure pomodoro engine (ADR 0041, PO-O4): phases advance by comparing `now`
+// Pure pomodoro engine (ADR 0042, PO-O4): phases advance by comparing `now`
 // against a stored end timestamp, never by counting ticks, so throttled
 // intervals or a sleeping tab cannot drift the timer. No storage, sound or
 // host calls live here; the controller adapts the transitions.
