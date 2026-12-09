@@ -86,6 +86,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .bar { height: 4px; border-radius: 2px; background: var(--chip); overflow: hidden; margin-top: 10px; }
 .bar > span { display: block; height: 100%; background: var(--green); }
 .empty { text-align: center; color: var(--muted); padding: 32px 12px; }
+.home-first-cta { display: flex; width: 100%; margin-top: 14px; font-size: var(--kt-font-body); }
+.home-recent-details { display: inline-flex; align-items: center; min-height: var(--kt-touch-min); font-size: var(--kt-font-caption); }
 .title-input { width: 100%; border: 0; background: none; font-size: 17px; font-weight: 600; padding: 0; }
 
 .field-label { display: block; margin: 18px 0 8px; font-size: 13px; font-weight: 600; }
