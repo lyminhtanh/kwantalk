@@ -43,8 +43,8 @@ async function seed(page: Page, opts: { cloud?: CloudSeed; sync?: SyncSeed } = {
 
 const cfToggle = (page: Page) => page.getByTestId("cf-toggle");
 const qrButton = (page: Page) => page.getByRole("button", { name: "Chuyển sang điện thoại bằng mã QR" });
-const workerSyncToggle = (page: Page) => page.getByLabel("Bật đồng bộ bài học và tiến độ");
-const driveAudioToggle = (page: Page) => page.getByLabel("Đồng bộ bản ghi và câu giọng đám mây");
+const workerSyncToggle = (page: Page) => page.getByLabel("Bật sao chép bài và tiến độ sang máy khác");
+const driveAudioToggle = (page: Page) => page.getByLabel("Sao chép bản ghi âm và câu giọng đọc trên mạng");
 const driveDisconnect = (page: Page) => page.getByRole("button", { name: "Ngắt kết nối Google Drive" });
 
 test("PO-T1: a fresh profile sees only the core cards", async ({ page }) => {
@@ -56,7 +56,7 @@ test("PO-T1: a fresh profile sees only the core cards", async ({ page }) => {
   await expect(page.getByLabel("Giọng tiếng Anh")).toBeVisible();
   await expect(page.getByRole("radio", { name: "Tối" })).toBeVisible();
   await expect(page.getByTestId("import-file")).toHaveCount(1);
-  await expect(page.getByRole("button", { name: "Xóa bộ nhớ giọng" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Xóa câu giọng đã giữ" })).toBeVisible();
   for (const heading of ["Học tập & Âm thanh", "Giao diện & Ứng dụng", "Dữ liệu của bạn", "Phần cần cẩn thận"]) {
     await expect(page.getByRole("heading", { name: heading })).toBeVisible();
   }
@@ -145,7 +145,7 @@ test("PO-T2: a #cloud= link still lands while the Cloudflare card is hidden", as
 
   await expect(cfToggle(page)).toBeVisible();
   await expect(page.getByLabel("Địa chỉ Worker")).toHaveValue("https://worker.test");
-  await expect(page.getByLabel("App key")).toHaveValue("link-key");
+  await expect(page.getByLabel("Mã app (app key)")).toHaveValue("link-key");
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("kwankii.cloudvoice.v1") ?? "null") as { url: string; key: string });
   expect(saved).toEqual({ enabled: true, url: "https://worker.test", key: "link-key", storeClips: true });
 });
