@@ -68,8 +68,8 @@ test("PO-T1: a fresh profile sees only the core cards", async ({ page }) => {
   await expect(workerSyncToggle(page)).toHaveCount(0);
   await expect(driveDisconnect(page)).toHaveCount(0);
   await expect(page.getByTestId("feed-setting")).toHaveCount(0);
-  await expect(page.getByText("Xóa dữ liệu đồng bộ trên Worker")).toHaveCount(0);
-  await expect(page.getByText("Xóa dữ liệu đồng bộ trên Drive")).toHaveCount(0);
+  await expect(page.getByText("Xóa bản đã sao chép trên máy chủ Worker")).toHaveCount(0);
+  await expect(page.getByText("Xóa bản đã sao chép trên Google Drive")).toHaveCount(0);
 });
 
 const cloudCases: { name: string; cloud: CloudSeed; valid: boolean }[] = [
@@ -93,13 +93,13 @@ for (const { name, cloud, valid } of cloudCases) {
       await expect(qrButton(page)).toBeVisible();
       await expect(workerSyncToggle(page)).toBeVisible();
       await expect(workerSyncToggle(page)).not.toBeChecked();
-      await expect(page.getByText("Xóa dữ liệu đồng bộ trên Worker")).toBeVisible();
+      await expect(page.getByText("Xóa bản đã sao chép trên máy chủ Worker")).toBeVisible();
     } else {
       await expect(cfToggle(page)).toHaveCount(0);
       await expect(page.getByRole("heading", { name: "Cài đặt nâng cao" })).toHaveCount(0);
       await expect(qrButton(page)).toHaveCount(0);
       await expect(workerSyncToggle(page)).toHaveCount(0);
-      await expect(page.getByText("Xóa dữ liệu đồng bộ trên Worker")).toHaveCount(0);
+      await expect(page.getByText("Xóa bản đã sao chép trên máy chủ Worker")).toHaveCount(0);
     }
     // Drive stays hidden in every cloud-only case, and the core never changes
     await expect(driveDisconnect(page)).toHaveCount(0);
@@ -120,8 +120,8 @@ test("PO-T3/T4: backend google-drive shows Drive and hides Worker sync, cloud ca
   await expect(workerSyncToggle(page)).toHaveCount(0);
   await expect(cfToggle(page)).toBeVisible();
   await expect(qrButton(page)).toBeVisible();
-  await expect(page.getByText("Xóa dữ liệu đồng bộ trên Drive")).toBeVisible();
-  await expect(page.getByText("Xóa dữ liệu đồng bộ trên Worker")).toBeVisible();
+  await expect(page.getByText("Xóa bản đã sao chép trên Google Drive")).toBeVisible();
+  await expect(page.getByText("Xóa bản đã sao chép trên máy chủ Worker")).toBeVisible();
 });
 
 test("PO-T4: backend cloudflare without a saved Worker still shows the broken Worker sync block, disabled", async ({ page }) => {
