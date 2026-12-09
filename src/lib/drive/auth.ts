@@ -36,21 +36,30 @@ let scriptPromise: Promise<GoogleIdentity> | null = null;
 const TOKEN_STORAGE_KEY = "kwankii.driveToken.v1";
 const TOKEN_EXPIRY_BUFFER_MS = 60_000;
 
-export type StoredDriveToken = { token: string; expiresAt: number; email: string };
+// The persisted form deliberately carries no email (ADR 0046): the account
+// email stays in memory only, so a stored copy never pairs identity with
+// the credential. Legacy values that still contain `email` parse fine and
+// the field is dropped on the next write.
+export type StoredDriveToken = { token: string; expiresAt: number };
 
 export function parseStoredDriveToken(value: string | null): StoredDriveToken | null {
   if (!value) return null;
   try {
-    const parsed = JSON.parse(value) as { token?: unknown; expiresAt?: unknown; email?: unknown };
+    const parsed = JSON.parse(value) as { token?: unknown; expiresAt?: unknown };
     if (typeof parsed.token !== "string" || !parsed.token) return null;
     return {
       token: parsed.token,
       expiresAt: typeof parsed.expiresAt === "number" ? parsed.expiresAt : 0,
-      email: typeof parsed.email === "string" ? parsed.email : "",
     };
   } catch {
     return null;
   }
+}
+
+// A stored token is only reused while it is comfortably inside its Google
+// lifetime; past that it is deleted rather than handed to a doomed sync.
+export function isStoredTokenUsable(stored: StoredDriveToken | null, now: number = Date.now()): boolean {
+  return stored !== null && stored.expiresAt > now + TOKEN_EXPIRY_BUFFER_MS;
 }
 
 function readStoredToken(): StoredDriveToken | null {
@@ -64,7 +73,7 @@ function readStoredToken(): StoredDriveToken | null {
 function storeToken(): void {
   if (!cached) return;
   try {
-    window.localStorage.setItem(TOKEN_STORAGE_KEY, JSON.stringify({ token: cached.token, expiresAt: cached.expiresAt, email: cachedEmail }));
+    window.localStorage.setItem(TOKEN_STORAGE_KEY, JSON.stringify({ token: cached.token, expiresAt: cached.expiresAt }));
   } catch {
     // Storage can be unavailable (private mode); the memory cache still works.
   }
@@ -115,11 +124,14 @@ function loadGis(): Promise<GoogleIdentity> {
 async function requestToken(interactive: boolean): Promise<string> {
   if (cached && cached.expiresAt > Date.now() + TOKEN_EXPIRY_BUFFER_MS) return cached.token;
   const stored = readStoredToken();
-  if (stored) {
+  if (stored && isStoredTokenUsable(stored)) {
     cached = { token: stored.token, expiresAt: stored.expiresAt };
-    if (stored.email) cachedEmail = stored.email;
+    // Rewriting drops any legacy `email` field from the persisted copy
+    // while leaving a still-valid session untouched (ADR 0028/0046).
+    storeToken();
     return stored.token;
   }
+  if (stored) clearStoredToken();
   const clientId = googleClientId();
   if (!clientId) throw new Error("Bản này chưa được cấu hình Google Drive.");
   if (!isDriveOriginSupported()) throw new Error("Đăng nhập Google chỉ chạy trên domain chính của KwanTalk.");
@@ -157,8 +169,8 @@ async function fetchEmail(token: string): Promise<string> {
     if (!response.ok) return "";
     const value = await response.json() as { email?: unknown };
     if (typeof value.email === "string") {
+      // Memory only — never persisted alongside the token (ADR 0046).
       cachedEmail = value.email;
-      storeToken();
     }
   } catch (error) {
     console.error("Could not read the Google account email", error);
