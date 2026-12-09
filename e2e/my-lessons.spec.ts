@@ -1164,6 +1164,8 @@ test("offline: tabs still switch, lessons still load and play", async ({ page, c
   await setPauseScale(page, "0.1");
   await createLesson(page, "Offline", "One. | Một.");
   await save(page).click();
+  // lessons persist to IndexedDB asynchronously; wait for the write to land before reloading
+  await expect.poll(async () => (await readLessonStore(page)).lessons.some((lesson) => lesson.title === "Offline")).toBe(true);
   // wait until the service worker controls the page and has finished its offline copy
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload();

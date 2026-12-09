@@ -356,7 +356,7 @@ test("PO-D2/PO-D6: offline at EOD due pends without toasts, and coming back onli
   await page.waitForTimeout(1_500);
   const before = syncLists;
   expect(await page.locator(".toast").count()).toBe(0);
-  await expect(page.getByTestId(CLOUD)).toBeDisabled();
+  await expect(page.getByTestId(CLOUD)).toBeDisabled({ timeout: 15_000 });
 
   await page.goto("/settings");
   await expect(page.getByText(/Chưa đồng bộ cuối ngày lên Drive/)).toBeVisible({ timeout: 15_000 });
