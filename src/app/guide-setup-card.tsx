@@ -77,7 +77,7 @@ export function SetupCard({ state, busy, appKey, onEvent }: Props) {
   );
   const workerFields = (withKey: boolean) => (
     <>
-      <input aria-label="Địa chỉ Worker" className="input" value={url} placeholder="https://tên-của-bạn.workers.dev" onChange={(event) => setUrl(event.target.value)} />
+      <input aria-label="Địa chỉ chỗ lưu trên mạng (Worker)" className="input" value={url} placeholder="https://tên-của-bạn.workers.dev" onChange={(event) => setUrl(event.target.value)} />
       {withKey && <input aria-label="App key từ script" type="password" className="input" autoComplete="off" placeholder="App key script in ở cuối Terminal" value={pastedKey} onChange={(event) => setPastedKey(event.target.value)} />}
     </>
   );

@@ -502,7 +502,7 @@ test("cloud voice speaks English through the worker, caches audio, and falls bac
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
   await openAdvanced(page);
-  await page.getByLabel("Địa chỉ Worker").fill("https://voice.test");
+  await page.getByLabel("Địa chỉ chỗ lưu trên mạng (Worker)").fill("https://voice.test");
   await page.getByLabel("Mã app (app key)").fill("secret-key");
   await page.getByRole("button", { name: "Thử kết nối" }).click();
   await openAdvanced(page);
@@ -539,7 +539,7 @@ test("cloud voice speaks English through the worker, caches audio, and falls bac
 
   // quota error on a sentence that is not stored: falls back to the browser voice and tells the learner
   page.once("dialog", (dialog) => dialog.accept());
-  await page.getByRole("button", { name: "Xóa câu giọng đã giữ" }).click();
+  await page.getByRole("button", { name: "Xóa các câu giọng đọc đã lưu trên máy này" }).click();
   await expect(page.getByTestId("voice-store")).toContainText("Đã lưu 0 câu", { timeout: 10_000 });
   const before = (await spoken(page)).length;
   await page.getByRole("button", { name: "Nghe thử" }).first().click();
@@ -579,7 +579,7 @@ test("guide chat answers from bundled pages, links to the feature, and admits un
   await expect(backup).toBeVisible();
   // Several matches show titles only (ADR 0026); tapping the title asks again and opens that page in full.
   await backup.click();
-  await expect(page.getByTestId("guide-backup").last()).toContainText("Bản sao lưu của bạn");
+  await expect(page.getByTestId("guide-backup").last()).toContainText("Bản sao bài học của bạn để giữ riêng (sao lưu)");
 
   await ask("muốn dùng giọng cloudflare miễn phí");
   const cloud = page.getByTestId("guide-cloud-voice").last();
@@ -982,7 +982,7 @@ test("voice store: saves spoken sentences, prefetches a lesson, stops at the quo
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
   await openAdvanced(page);
-  await page.getByLabel("Địa chỉ Worker").fill("https://voice.test");
+  await page.getByLabel("Địa chỉ chỗ lưu trên mạng (Worker)").fill("https://voice.test");
   await page.getByLabel("Mã app (app key)").fill("secret-key");
   await page.getByLabel("Bật giọng đọc trên mạng").check();
   await expect(page.getByTestId("voice-store")).toContainText("Đã lưu 0 câu");
@@ -1012,7 +1012,7 @@ test("voice store: saves spoken sentences, prefetches a lesson, stops at the quo
   await expect(page.getByTestId("voice-store")).toContainText(/Đã lưu \d+ câu/, { timeout: 10_000 });
   if (!(await page.getByTestId("voice-store").innerText()).includes("Đã lưu 0 câu")) {
     page.once("dialog", (dialog) => dialog.accept());
-    await page.getByRole("button", { name: "Xóa câu giọng đã giữ" }).click();
+    await page.getByRole("button", { name: "Xóa các câu giọng đọc đã lưu trên máy này" }).click();
     await expect(page.getByTestId("voice-store")).toContainText("Đã lưu 0 câu", { timeout: 10_000 });
   }
   requested.length = 0;
@@ -1043,7 +1043,7 @@ test("voice store: saves spoken sentences, prefetches a lesson, stops at the quo
 
   await openAdvanced(page);
   page.once("dialog", (dialog) => dialog.accept());
-  await page.getByRole("button", { name: "Xóa câu giọng đã giữ" }).click();
+  await page.getByRole("button", { name: "Xóa các câu giọng đọc đã lưu trên máy này" }).click();
   await expect(page.getByTestId("voice-store")).toContainText("Đã lưu 0 câu", { timeout: 10_000 });
   await page.getByTestId("import-file").setInputFiles(zipPath);
   await expect(page.getByRole("status").filter({ hasText: /câu giọng đọc trên mạng/ })).toBeVisible();
@@ -1343,7 +1343,7 @@ test("a phone without a Worker plays stored voice from a zip, even offline, with
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
   await openAdvanced(page);
-  await page.getByLabel("Địa chỉ Worker").fill("https://voice.test");
+  await page.getByLabel("Địa chỉ chỗ lưu trên mạng (Worker)").fill("https://voice.test");
   await page.getByLabel("Mã app (app key)").fill("secret-key");
   await page.getByLabel("Bật giọng đọc trên mạng").check();
   await page.getByLabel("Giọng tiếng Anh").selectOption({ label: "Luna (đám mây) (en-US)" });
@@ -1356,7 +1356,7 @@ test("a phone without a Worker plays stored voice from a zip, even offline, with
   await expect(page.getByTestId("voice-store")).toContainText(/Đã lưu \d+ câu/, { timeout: 10_000 });
   if (!(await page.getByTestId("voice-store").innerText()).includes("Đã lưu 0 câu")) {
     page.once("dialog", (dialog) => dialog.accept());
-    await page.getByRole("button", { name: "Xóa câu giọng đã giữ" }).click();
+    await page.getByRole("button", { name: "Xóa các câu giọng đọc đã lưu trên máy này" }).click();
     await expect(page.getByTestId("voice-store")).toContainText("Đã lưu 0 câu", { timeout: 10_000 });
   }
   desktopCalls.length = 0;
@@ -1436,7 +1436,7 @@ test("the Worker moves to a phone through a QR link, after asking, and the secre
   mobile.once("dialog", (dialog) => dialog.accept());
   await mobile.goto("/");
   await mobile.goto(`/settings#cloud=${fragment}`);
-  await expect(mobile.getByLabel("Địa chỉ Worker")).toHaveValue("https://voice.test");
+  await expect(mobile.getByLabel("Địa chỉ chỗ lưu trên mạng (Worker)")).toHaveValue("https://voice.test");
   await expect(mobile.getByLabel("Mã app (app key)")).toHaveValue("secret-key");
   await expect(mobile.getByLabel("Bật giọng đọc trên mạng")).toBeChecked();
   expect(await mobile.evaluate(() => window.location.href)).not.toContain("secret");
@@ -1891,7 +1891,7 @@ async function turnOnCloud(page: Page) {
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
   await openAdvanced(page);
-  await page.getByLabel("Địa chỉ Worker").fill("https://voice.test");
+  await page.getByLabel("Địa chỉ chỗ lưu trên mạng (Worker)").fill("https://voice.test");
   await page.getByLabel("Mã app (app key)").fill("secret-key");
   await page.getByLabel("Bật giọng đọc trên mạng").check();
 }

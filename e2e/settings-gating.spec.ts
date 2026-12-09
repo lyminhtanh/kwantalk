@@ -56,7 +56,7 @@ test("PO-T1: a fresh profile sees only the core cards", async ({ page }) => {
   await expect(page.getByLabel("Giọng tiếng Anh")).toBeVisible();
   await expect(page.getByRole("radio", { name: "Tối" })).toBeVisible();
   await expect(page.getByTestId("import-file")).toHaveCount(1);
-  await expect(page.getByRole("button", { name: "Xóa câu giọng đã giữ" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Xóa các câu giọng đọc đã lưu trên máy này" })).toBeVisible();
   for (const heading of ["Học tập & Âm thanh", "Giao diện & Ứng dụng", "Dữ liệu của bạn", "Phần cần cẩn thận"]) {
     await expect(page.getByRole("heading", { name: heading })).toBeVisible();
   }
@@ -68,7 +68,7 @@ test("PO-T1: a fresh profile sees only the core cards", async ({ page }) => {
   await expect(workerSyncToggle(page)).toHaveCount(0);
   await expect(driveDisconnect(page)).toHaveCount(0);
   await expect(page.getByTestId("feed-setting")).toHaveCount(0);
-  await expect(page.getByText("Xóa bản đã sao chép trên máy chủ Worker")).toHaveCount(0);
+  await expect(page.getByText("Xóa bản đã sao chép trên chỗ lưu trên mạng (Worker) của bạn trên Cloudflare")).toHaveCount(0);
   await expect(page.getByText("Xóa bản đã sao chép trên Google Drive")).toHaveCount(0);
 });
 
@@ -93,13 +93,13 @@ for (const { name, cloud, valid } of cloudCases) {
       await expect(qrButton(page)).toBeVisible();
       await expect(workerSyncToggle(page)).toBeVisible();
       await expect(workerSyncToggle(page)).not.toBeChecked();
-      await expect(page.getByText("Xóa bản đã sao chép trên máy chủ Worker")).toBeVisible();
+      await expect(page.getByText("Xóa bản đã sao chép trên chỗ lưu trên mạng (Worker) của bạn trên Cloudflare")).toBeVisible();
     } else {
       await expect(cfToggle(page)).toHaveCount(0);
       await expect(page.getByRole("heading", { name: "Cài đặt nâng cao" })).toHaveCount(0);
       await expect(qrButton(page)).toHaveCount(0);
       await expect(workerSyncToggle(page)).toHaveCount(0);
-      await expect(page.getByText("Xóa bản đã sao chép trên máy chủ Worker")).toHaveCount(0);
+      await expect(page.getByText("Xóa bản đã sao chép trên chỗ lưu trên mạng (Worker) của bạn trên Cloudflare")).toHaveCount(0);
     }
     // Drive stays hidden in every cloud-only case, and the core never changes
     await expect(driveDisconnect(page)).toHaveCount(0);
@@ -121,7 +121,7 @@ test("PO-T3/T4: backend google-drive shows Drive and hides Worker sync, cloud ca
   await expect(cfToggle(page)).toBeVisible();
   await expect(qrButton(page)).toBeVisible();
   await expect(page.getByText("Xóa bản đã sao chép trên Google Drive")).toBeVisible();
-  await expect(page.getByText("Xóa bản đã sao chép trên máy chủ Worker")).toBeVisible();
+  await expect(page.getByText("Xóa bản đã sao chép trên chỗ lưu trên mạng (Worker) của bạn trên Cloudflare")).toBeVisible();
 });
 
 test("PO-T4: backend cloudflare without a saved Worker still shows the broken Worker sync block, disabled", async ({ page }) => {
@@ -144,7 +144,7 @@ test("PO-T2: a #cloud= link still lands while the Cloudflare card is hidden", as
   await expect.poll(() => page.evaluate(() => window.location.hash)).toBe("");
 
   await expect(cfToggle(page)).toBeVisible();
-  await expect(page.getByLabel("Địa chỉ Worker")).toHaveValue("https://worker.test");
+  await expect(page.getByLabel("Địa chỉ chỗ lưu trên mạng (Worker)")).toHaveValue("https://worker.test");
   await expect(page.getByLabel("Mã app (app key)")).toHaveValue("link-key");
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("kwankii.cloudvoice.v1") ?? "null") as { url: string; key: string });
   expect(saved).toEqual({ enabled: true, url: "https://worker.test", key: "link-key", storeClips: true });
@@ -171,7 +171,7 @@ test("PO-T11: enabling Cloudflare and Drive while Settings is open shows the blo
     window.dispatchEvent(new Event("kwankii:cloud-config"));
   });
   await expect(cfToggle(page)).toBeVisible();
-  await expect(page.getByLabel("Địa chỉ Worker")).toHaveValue("https://worker.test");
+  await expect(page.getByLabel("Địa chỉ chỗ lưu trên mạng (Worker)")).toHaveValue("https://worker.test");
   await expect(workerSyncToggle(page)).toBeVisible();
 
   // the assistant turns Drive on through writeSyncPreferences, which dispatches kwankii:sync-preferences
