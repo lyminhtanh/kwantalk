@@ -53,9 +53,45 @@ test("recent lesson on Home plays immediately on its play button, details link k
   await expect(viewAllLessons).toHaveAttribute("href", "/my-lessons");
   const card = page.getByTestId("recent-lesson").first();
   await expect(card).toContainText("Bài riêng E2E");
-  await expect(card.getByRole("link", { name: /Chi tiết/ })).toBeVisible();
+  await expect(card.getByRole("link", { name: /Xem bài trong Thư viện/ })).toBeVisible();
   await card.locator("button.play-fab").click();
   await expect(page.getByRole("dialog", { name: /Bài riêng E2E/ })).toBeVisible({ timeout: 15_000 });
+});
+
+test("home shows one Continue CTA above recent cards only for a mid-lesson Bài, with real Câu n/m progress", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await stubSpeech(page);
+  await seedStore(page, [
+    sampleLesson,
+    { ...sampleLesson, id: "done-1", sample: false, title: "Bài đã xong", completed: true, currentIndex: 1 },
+    { ...sampleLesson, id: "resume-1", sample: false, title: "Bài dang dở", completed: false, currentIndex: 1, pairs: [pair("p1", "One.", "Một."), pair("p2", "Two.", "Hai."), pair("p3", "Three.", "Ba.")] },
+  ]);
+  await page.goto("/");
+  const cta = page.getByTestId("home-continue");
+  await expect(cta).toBeVisible({ timeout: 15_000 });
+  await expect(cta).toContainText("Bài dang dở");
+  await expect(cta).toContainText("Câu 2/3");
+  await expect(cta.getByText(/đã hoàn thành|Bài đã xong.*Tiếp tục/)).toHaveCount(0);
+  const box = await cta.locator("button.home-first-cta").boundingBox();
+  expect(box?.height ?? 0).toBeGreaterThanOrEqual(52);
+  const recentBox = await page.getByTestId("recent-lesson").first().boundingBox();
+  expect(box!.y).toBeLessThan(recentBox!.y);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+  await cta.locator("button.home-first-cta").click();
+  await expect(page.getByRole("dialog", { name: /Bài dang dở/ })).toBeVisible({ timeout: 15_000 });
+});
+
+test("home hides the Continue CTA when no Bài is mid-lesson", async ({ page }) => {
+  await stubSpeech(page);
+  await seedStore(page, [
+    sampleLesson,
+    { ...sampleLesson, id: "fresh-1", sample: false, title: "Chưa học", completed: false, currentIndex: 0 },
+    { ...sampleLesson, id: "done-2", sample: false, title: "Đã xong", completed: true, currentIndex: 1 },
+  ]);
+  await page.goto("/");
+  await expect(page.getByTestId("recent-lesson").first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId("home-continue")).toHaveCount(0);
 });
 
 test("home is usable at 390px: sample-seeded CTA flow has no horizontal overflow", async ({ page }) => {
