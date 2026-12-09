@@ -18,7 +18,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* ---------- shell ---------- */
-.shell { max-width: 720px; margin: 0 auto; min-height: 100dvh; padding: calc(env(safe-area-inset-top) + 20px) 18px calc(210px + env(safe-area-inset-bottom)); }
+.shell { max-width: 720px; margin: 0 auto; min-height: 100dvh; padding: calc(env(safe-area-inset-top) + 20px) 18px calc(210px + var(--kt-touch-min) + calc(var(--kt-touch-min) / 4) + env(safe-area-inset-bottom)); }
 .page-title { margin: 8px 0 18px; font-size: 34px; font-weight: 500; letter-spacing: -0.5px; }
 .page-sub { margin: -10px 0 18px; color: var(--muted); font-size: var(--kt-font-body); }
 .section-head { display: flex; align-items: baseline; justify-content: space-between; margin: 26px 0 4px; }
@@ -44,6 +44,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .mini { position: fixed; }
 .mini-progress { position: absolute; left: 12px; right: 12px; top: -10px; height: 6px; border-radius: 999px; background: var(--chip); overflow: hidden; }
 .mini-progress > span { display: block; height: 100%; background: var(--green); }
+.sentence-seek { display: flex; align-items: center; gap: calc(var(--kt-touch-min) / 4); min-height: var(--kt-touch-min); }
+.sentence-seek-input { flex: 1; min-width: 0; min-height: var(--kt-touch-min); accent-color: var(--green); margin: 0; }
+.sentence-seek-label { font-size: var(--kt-font-caption); color: var(--muted); white-space: nowrap; }
+.mini .sentence-seek { flex-basis: 100%; order: -1; }
+.player-stage .sentence-seek { padding: 0 2px; }
 .mini-text strong, .mini-text small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mini-text small { color: var(--muted); font-size: 12px; }
 
@@ -205,12 +210,12 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .steps pre { margin: 8px 0; padding: 10px 12px; border-radius: 10px; background: var(--chip); overflow-x: auto; font-size: 13px; }
 .steps code, .card code { word-break: break-all; }
 .guide-fab { position: fixed; right: 16px; bottom: calc(88px + env(safe-area-inset-bottom)); z-index: 24; flex: none; min-width: var(--kt-touch-primary); min-height: var(--kt-touch-primary); width: var(--kt-touch-primary); height: var(--kt-touch-primary); padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow); display: grid; place-items: center; cursor: pointer; }
-.guide-above-mini .guide-fab { bottom: calc(156px + env(safe-area-inset-bottom)); }
+.guide-above-mini .guide-fab { bottom: calc(156px + var(--kt-touch-min) + env(safe-area-inset-bottom)); }
 /* Narrow widths wrap the mini controls onto a second row (mini grows to
    ~130px tall, its progress rail sits 10px above it), so the FAB must clear
    that wrapped height or the mini covers it. Single-row minis stay at 156px. */
 @media (max-width: 559px) {
-  .guide-above-mini .guide-fab { bottom: calc(224px + env(safe-area-inset-bottom)); }
+  .guide-above-mini .guide-fab { bottom: calc(224px + var(--kt-touch-min) + env(safe-area-inset-bottom)); }
 }
 .guide-close { flex: none; min-width: var(--kt-touch-min); min-height: var(--kt-touch-min); width: var(--kt-touch-min); height: var(--kt-touch-min); border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 15px; }
 .guide-send { flex: none; min-width: var(--kt-touch-min); min-height: var(--kt-touch-min); width: var(--kt-touch-min); height: var(--kt-touch-min); border-radius: 50%; border: 0; background: var(--ink); color: var(--bg); font-size: 18px; }

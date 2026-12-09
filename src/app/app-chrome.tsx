@@ -73,8 +73,38 @@ function SpeakCountdown({ pauseMs, ringKey }: { pauseMs: number; ringKey: string
   );
 }
 
+// Sentence seek (ADR 0049): TTS has no time axis, so the slider steps by sentence
+// index and commits through goTo() on release — landing at that sentence's start,
+// exactly like tapping ⏮/⏭. While dragging it only previews "Câu n/total".
+function SentenceSeek({ index, total, disabled, onSeek, testId }: { index: number; total: number; disabled?: boolean; onSeek: (index: number) => void; testId?: string }) {
+  const { uiLang } = useLessons();
+  const [preview, setPreview] = useState<number | null>(null);
+  if (total <= 0) return null;
+  const shown = preview ?? index;
+  return (
+    <div className="sentence-seek">
+      <input
+        type="range"
+        className="sentence-seek-input"
+        data-testid={testId}
+        aria-label={t(uiLang, "player.seekLabel")}
+        aria-valuetext={tx(uiLang, "media.detail", { n: shown + 1, total })}
+        min={1}
+        max={total}
+        step={1}
+        value={shown + 1}
+        disabled={disabled}
+        onInput={(event) => setPreview(Number(event.currentTarget.value) - 1)}
+        onChange={(event) => { const next = Number(event.currentTarget.value) - 1; setPreview(null); onSeek(next); }}
+        onPointerUp={(event) => setPreview(null)}
+      />
+      <span className="sentence-seek-label" data-testid={testId ? `${testId}-label` : undefined}>{tx(uiLang, "media.detail", { n: shown + 1, total })}</span>
+    </div>
+  );
+}
+
 function PlayerStage() {
-  const { store, activeId, playing, playPhase, pauseMsCurrent, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, setSheetOpen, playLesson, stopPlayback, rate, setRate, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, pauseScale, setPauseScale, uiLang, difficultHintPairId } = useLessons();
+  const { store, activeId, playing, playPhase, pauseMsCurrent, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, setSheetOpen, playLesson, stopPlayback, goTo, rate, setRate, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, pauseScale, setPauseScale, uiLang, difficultHintPairId } = useLessons();
   const holdTimer = useRef<number | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const lesson = store.lessons.find((item) => item.id === activeId);
@@ -87,6 +117,13 @@ function PlayerStage() {
   const ended = playEnded && playEnded.lessonId === lesson.id && !playing ? playEnded : null;
   const hardLeft = store.lessons.reduce((total, item) => total + item.pairs.filter((itemPair) => itemPair.difficult).length, 0);
   const langPair = lessonLangPair(lesson);
+  const seekable = !playing || playing.kind === "lesson";
+  // Nearest unfinished lesson (newest first) other than this one — the single
+  // primary action on the end screen. No streak/XP is shown: no real streak
+  // data exists, so nothing is invented (ADR 0049).
+  const nextLesson = store.lessons
+    .filter((item) => item.id !== lesson.id && !item.completed && !item.sample && item.pairs.length > 0)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
   const pauseLabels: TKey[] = ["player.pauseShort", "player.pauseMid", "player.pauseLong"];
 
   function exit() {
@@ -117,7 +154,7 @@ function PlayerStage() {
   if (ended) {
     body = (
       <>
-        <h2 className="stage-done">{t(uiLang, "player.done")}</h2>
+        <h2 className="stage-done">{t(uiLang, "player.doneTitle")}</h2>
         <p className="muted">{tx(uiLang, "player.endedSummary", { ok: ended.ok, no: ended.no })}{ended.skipped > 0 ? tx(uiLang, "player.endedSkipped", { n: ended.skipped }) : ""}{ended.kind === "difficult" ? tx(uiLang, "player.endedHardLeft", { n: hardLeft }) : ""}</p>
         <SpeakingFeedback lessonId={lesson.id} index={ended.pairIndex} />
       </>
@@ -186,18 +223,31 @@ function PlayerStage() {
         <h2>{ended ? lesson.title : `${playing?.kind === "difficult" ? t(uiLang, "player.difficultPrefix") : ""}${tx(uiLang, "player.sentenceOf", { n: index + 1, total: lesson.pairs.length })}`}</h2>
         <span style={{ width: 40 }} aria-hidden="true" />
       </div>
+      {!ended && lesson.pairs.length > 1 && (
+        <SentenceSeek index={index} total={lesson.pairs.length} disabled={!seekable} onSeek={goTo} testId="stage-seek" />
+      )}
       <div className="player-body">{body}</div>
       {difficultHintPairId && <p className="hint difficult-hint" role="status" data-testid="difficult-hint">{t(uiLang, "difficult.justAdded")}</p>}
-      {ended && (
-        lesson.sample && ended.kind === "lesson" ? (
+      {ended && ended.kind === "lesson" && lesson.sample ? (
+        <>
           <Link className="btn primary" href="/import" onClick={() => setSheetOpen(false)}>{t(uiLang, "player.pasteYours")}</Link>
+          <button type="button" className="btn loop-cta" onClick={() => playLesson(lesson, 0)}>{t(uiLang, "player.listenAgainFromStart")}</button>
+        </>
+      ) : ended && ended.kind === "lesson" ? (
+        nextLesson ? (
+          <>
+            <button type="button" className="btn primary" onClick={() => playLesson(nextLesson)}>{t(uiLang, "player.nextLesson")}</button>
+            <button type="button" className="btn loop-cta" onClick={() => playLesson(lesson, 0)}>{t(uiLang, "player.listenAgainFromStart")}</button>
+          </>
         ) : (
-          <button type="button" className="btn primary" onClick={exit}>{t(uiLang, "player.backHome")}</button>
+          <>
+            <button type="button" className="btn primary" onClick={() => playLesson(lesson, 0)}>{t(uiLang, "player.listenAgainFromStart")}</button>
+            <button type="button" className="btn loop-cta" onClick={exit}>{t(uiLang, "player.backHome")}</button>
+          </>
         )
-      )}
-      {ended && ended.kind === "lesson" && (
-        <button type="button" className="btn loop-cta" onClick={() => playLesson(lesson, 0)}>{t(uiLang, "player.listenAgainFromStart")}</button>
-      )}
+      ) : ended ? (
+        <button type="button" className="btn primary" onClick={exit}>{t(uiLang, "player.backHome")}</button>
+      ) : null}
       {!ended && !isPlaying && (
         <>
           <button type="button" className="chip" aria-expanded={settingsOpen} onClick={() => setSettingsOpen((v) => !v)}>{t(uiLang, "player.settings")}</button>
@@ -235,7 +285,7 @@ function MiniPlayer() {
         <span className="cover">{lesson.title.trim().charAt(0).toUpperCase() || "K"}</span>
         <span className="mini-text"><strong>{lesson.title}</strong><small>{tx(uiLang, "media.detail", { n: index + 1, total })}</small></span>
       </button>
-      <div className="mini-progress" role="progressbar" aria-label={tx(uiLang, "player.progress", { n: index + 1, total })} aria-valuemin={0} aria-valuemax={total} aria-valuenow={index + 1}><span style={{ width: `${total ? ((index + 1) / total) * 100 : 0}%` }} /></div>
+      <SentenceSeek index={index} total={total} onSeek={goTo} testId="mini-seek" />
       <button type="button" className="icon-btn" aria-label={t(uiLang, "player.prev")} disabled={index <= 0} onClick={() => goTo(index - 1)}>⏮</button>
       <button type="button" className="icon-btn" aria-label={t(uiLang, "player.next")} disabled={index >= total - 1} onClick={() => goTo(index + 1)}>⏭</button>
       {isPlaying

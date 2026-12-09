@@ -275,11 +275,11 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
   await page.evaluate(() => ((window as unknown as { __spoken: string[] }).__spoken.length = 0));
   await first.getByRole("button", { name: /Tiếp tục/ }).click();
   await gradeOk(page, 2);
-  await expect(sheet(page).getByText("Xong rồi")).toBeVisible({ timeout: 15_000 });
+  await expect(sheet(page).getByText("Xong bài!")).toBeVisible({ timeout: 15_000 });
   const log = await spoken(page);
   expect(log.slice(0, 3)).toEqual(["en-US:Hello there.", "en-US:Hello there.", "vi-VN:Cảm ơn."]);
   expect(log).toHaveLength(5);
-  await sheet(page).getByRole("button", { name: "Về trang Học" }).click();
+  await sheet(page).getByRole("button", { name: "Thoát" }).click();
   await expect(first.getByRole("button", { name: /Học lại/ })).toBeVisible();
 
   // difficult review: each marked pair once
@@ -1264,7 +1264,7 @@ test("offline: tabs still switch, lessons still load and play", async ({ page, c
   await expect(page.getByTestId("lesson-Offline")).toBeVisible();
   await page.getByTestId("lesson-Offline").getByRole("button", { name: "Học", exact: true }).click();
   await gradeOk(page, 1);
-  await expect(page.getByRole("dialog").getByText("Xong rồi")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("dialog").getByText("Xong bài!")).toBeVisible({ timeout: 15_000 });
   await context.setOffline(false);
 });
 
@@ -1390,7 +1390,7 @@ test("a phone without a Worker plays stored voice from a zip, even offline, with
   await gotoTab(mobile, "Thư viện");
   await mobile.getByTestId("lesson-Trip").getByRole("button", { name: "Học", exact: true }).click();
   await gradeOk(mobile, 2);
-  await expect(mobile.getByRole("dialog").getByText("Xong rồi")).toBeVisible({ timeout: 15_000 });
+  await expect(mobile.getByRole("dialog").getByText("Xong bài!")).toBeVisible({ timeout: 15_000 });
   // 2 sentences x 2 English repeats, all from stored clips; the browser voice only spoke Vietnamese
   expect(await mobile.evaluate(() => (window as unknown as { __audioPlays: number }).__audioPlays)).toBe(4);
   expect((await spoken(mobile)).filter((line) => line.startsWith("en-US"))).toEqual([]);
@@ -1398,7 +1398,7 @@ test("a phone without a Worker plays stored voice from a zip, even offline, with
   await expect(mobile.getByText(/Giọng đám mây lỗi/)).toHaveCount(0);
 
   // a sentence that is not stored falls back to the browser voice without a warning
-  await mobile.getByRole("dialog").getByRole("button", { name: "Về trang Học" }).click();
+  await mobile.getByRole("dialog").getByRole("button", { name: "Thoát" }).click();
   await gotoTab(mobile, "Cài đặt");
   await mobile.getByRole("button", { name: "Nghe thử" }).first().click();
   await expect.poll(async () => (await spoken(mobile)).filter((line) => line.startsWith("en-US")).length).toBe(1);
