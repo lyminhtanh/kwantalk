@@ -3,6 +3,7 @@
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { FormEvent, useEffect, useRef, useState } from "react";
+import { useDialogFocus } from "./use-dialog-focus";
 import { GUIDE_PAGES, GuidePage, answerGuide, answerPassages, guidePageByTitle, relatedGuide } from "@/lib/guide/search";
 import { aiGuideAvailable, askGuideModel } from "@/lib/guide/ai-guide";
 import type { Passage } from "@/lib/guide/passages";
@@ -535,6 +536,8 @@ export function GuideChat() {
     box.style.height = `${box.scrollHeight}px`;
   }, [input, open]);
 
+  const guideDialogRef = useDialogFocus(open, () => setOpen(false));
+
   function submit(event: FormEvent) {
     event.preventDefault();
     ask(input);
@@ -550,7 +553,7 @@ export function GuideChat() {
         </button>
       )}
       {open && (
-        <section className="guide-panel" role="dialog" aria-label="Trợ lý hướng dẫn">
+        <section ref={guideDialogRef} className="guide-panel" role="dialog" aria-modal="true" aria-label="Trợ lý hướng dẫn">
           <div className="guide-head">
             <strong>Trợ lý hướng dẫn</strong>
             <span className="guide-head-actions">

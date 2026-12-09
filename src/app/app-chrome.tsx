@@ -8,6 +8,8 @@ import { langLabel, lessonLangPair, PAUSE_PRESETS } from "@/lib/lessons";
 import { t, tx, type TKey } from "@/lib/i18n";
 import { readSchedulePrefs, SCHEDULE_PREFS_EVENT } from "@/lib/review-schedule";
 import { GuideChat } from "./guide-chat";
+import { SegmentedRadio } from "./segmented-radio";
+import { useDialogFocus } from "./use-dialog-focus";
 import { GRADE_WINDOW_MS, RATES, useLessons } from "./providers";
 
 const LEVEL_LABEL: Record<string, TKey> = { correct: "level.correct", close: "level.close", wrong: "level.wrong", silent: "level.silent" };
@@ -40,6 +42,7 @@ function PlayerStage() {
   const { store, activeId, playing, playPhase, pauseMsCurrent, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, setSheetOpen, playLesson, stopPlayback, rate, setRate, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, pauseScale, setPauseScale, uiLang } = useLessons();
   const holdTimer = useRef<number | null>(null);
   const lesson = store.lessons.find((item) => item.id === activeId);
+  const dialogRef = useDialogFocus(Boolean(lesson), () => { stopPlayback(); setSheetOpen(false); });
   if (!lesson) return null;
   const isPlaying = Boolean(playing && playing.lessonId === lesson.id);
   const index = isPlaying && playing ? playing.pairIndex : lesson.currentIndex;
@@ -144,7 +147,7 @@ function PlayerStage() {
   }
 
   return (
-    <section className="player-stage" role="dialog" aria-label={tx(uiLang, "player.dialogLabel", { title: lesson.title })}>
+    <section ref={dialogRef} className="player-stage" role="dialog" aria-modal="true" aria-label={tx(uiLang, "player.dialogLabel", { title: lesson.title })}>
       <div className="player-head">
         <button type="button" className="icon-btn" aria-label={t(uiLang, "player.exit")} onClick={exit}>✕</button>
         <h2>{ended ? lesson.title : `${playing?.kind === "difficult" ? t(uiLang, "player.difficultPrefix") : ""}${tx(uiLang, "player.sentenceOf", { n: index + 1, total: lesson.pairs.length })}`}</h2>
@@ -163,17 +166,12 @@ function PlayerStage() {
       )}
       {!ended && (
         <>
-          <div className="chips player-mode" role="radiogroup" aria-label={t(uiLang, "player.orderLabel")}>
-            <button type="button" role="radio" aria-checked={practiceOrder === "vi-first" && hasVietnamese} disabled={!hasVietnamese} className="chip" onClick={() => setPracticeOrder("vi-first")}>{tx(uiLang, "player.firstLabel", { lang: langLabel(langPair.meaning, uiLang) })}</button>
-            <button type="button" role="radio" aria-checked={practiceOrder === "en-first" || !hasVietnamese} className="chip" onClick={() => setPracticeOrder("en-first")}>{tx(uiLang, "player.firstLabel", { lang: langLabel(langPair.practice, uiLang) })}</button>
-          </div>
+          <SegmentedRadio className="chips player-mode" label={t(uiLang, "player.orderLabel")} value={hasVietnamese && practiceOrder === "vi-first" ? "vi-first" : "en-first"} onChange={(v) => setPracticeOrder(v)} options={[
+            { value: "vi-first", label: tx(uiLang, "player.firstLabel", { lang: langLabel(langPair.meaning, uiLang) }), disabled: !hasVietnamese },
+            { value: "en-first", label: tx(uiLang, "player.firstLabel", { lang: langLabel(langPair.practice, uiLang) }) },
+          ]} />
           <div className="player-ctl">
-            <div className="chips" role="radiogroup" aria-label={t(uiLang, "player.pauseLabel")}>
-              <span className="muted" aria-hidden="true">{t(uiLang, "player.pauseLabel")}</span>
-              {PAUSE_PRESETS.map((value, presetIndex) => (
-                <button key={value} type="button" role="radio" aria-checked={pauseScale === value} className="chip" onClick={() => setPauseScale(value)}>{t(uiLang, pauseLabels[presetIndex])}</button>
-              ))}
-            </div>
+            <SegmentedRadio label={t(uiLang, "player.pauseLabel")} value={String(pauseScale)} onChange={(v) => setPauseScale(Number(v))} leading={<span className="muted" aria-hidden="true">{t(uiLang, "player.pauseLabel")}</span>} options={PAUSE_PRESETS.map((value, presetIndex) => ({ value: String(value), label: t(uiLang, pauseLabels[presetIndex]) }))} />
             <div className="player-ctl-actions">
               <button type="button" className="chip" aria-pressed={showPromptText} onClick={() => setShowPromptText(!showPromptText)}>{t(uiLang, "player.showText")}</button>
               <button type="button" className="chip" aria-label={tx(uiLang, "player.rateLabel", { rate })} onClick={cycleRate}>{rate}×</button>
