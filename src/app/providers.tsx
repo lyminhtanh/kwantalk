@@ -83,6 +83,8 @@ type Api = {
   setKeepAwake: (value: boolean) => void;
   speaking: SpeakingMode;
   setSpeaking: (mode: SpeakingMode) => void;
+  difficultHintPairId: string | null;
+  showDifficultHint: (pairId: string) => void;
   attempt: AttemptView | null;
   summary: Summary | null;
   voices: VoicePrefs;
@@ -120,6 +122,8 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const [store, setStoreState] = useState<LessonStore>(emptyStore);
   const [hydrated, setHydrated] = useState(false);
   const [notice, setNotice] = useState("");
+  const [difficultHintPairId, setDifficultHintPairId] = useState<string | null>(null);
+  const showDifficultHint = useCallback((pairId: string) => setDifficultHintPairId(pairId), []);
   const [removed, setRemoved] = useState<Removed | null>(null);
   const [playing, setPlaying] = useState<Playing>(null);
   const [revealed, setRevealed] = useState(false);
@@ -277,6 +281,12 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     const timer = window.setTimeout(() => setNotice(""), 6000);
     return () => window.clearTimeout(timer);
   }, [notice]);
+
+  useEffect(() => {
+    if (!difficultHintPairId) return;
+    const timer = window.setTimeout(() => setDifficultHintPairId(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [difficultHintPairId]);
 
   useEffect(() => {
     if (!removed) return;
@@ -811,6 +821,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
               ...lesson,
               pairs: lesson.pairs.map((pair) => (pair.id === item.pair.id ? withGrade(pair, graded, Date.now()) : pair)),
             }));
+            if (!graded) showDifficultHint(item.pair.id);
           } else {
             gradeCounts.current.skipped += 1;
           }
@@ -837,7 +848,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         setPlayPhase(null);
       }
     }
-  }, [patchLesson, notifyFallback, waitPause, ensureEnabledFeatures]);
+  }, [patchLesson, notifyFallback, waitPause, ensureEnabledFeatures, showDifficultHint]);
 
   const playLesson = useCallback((lesson: Lesson, from?: number) => {
     downloadRecording(lesson.id);
@@ -959,7 +970,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
 
   const value: Api = {
     store, hydrated, setStore, patchLesson, notice, setNotice, removed, removePair, undoRemove, deleteLesson,
-    playing, revealed, playPhase, pauseMsCurrent, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, speakVi, setSpeakVi, uiLang, setUiLang, rate, setRate, speechSupported, keepAwake, setKeepAwake, speaking, setSpeaking, attempt, summary, voices, setVoice, speakText, prefetchVoiceClips,
+    playing, revealed, playPhase, pauseMsCurrent, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, difficultHintPairId, showDifficultHint, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, speakVi, setSpeakVi, uiLang, setUiLang, rate, setRate, speechSupported, keepAwake, setKeepAwake, speaking, setSpeaking, attempt, summary, voices, setVoice, speakText, prefetchVoiceClips,
     playLesson, openLesson, stopPlayback, goTo, skip, playOne, playDifficult, playReviewItems, syncStatus, syncNow, syncBackend, syncDirty, eodPending,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

@@ -195,6 +195,7 @@ async function openLessonMenu(card: Locator) {
 const sheet = (page: Page) => page.getByRole("dialog");
 
 test("create, translate, save, edit, play, pause/resume, complete, export, import", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await stubBrowser(page);
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
@@ -251,8 +252,13 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
   // mark the first pair difficult by self-grading Chưa ổn after its reveal
   await first.getByRole("button", { name: "Học", exact: true }).click();
   await sheet(page).getByTestId("self-grade").getByRole("button", { name: "Chưa ổn", exact: true }).click();
+  await expect(sheet(page).getByTestId("difficult-hint")).toBeVisible();
+  await expect(sheet(page).getByTestId("difficult-hint")).toContainText("đã vào danh sách Câu khó");
   await sheet(page).getByRole("button", { name: "Thoát" }).click();
   await expect(page.getByText("Câu khó 1")).toBeVisible();
+  await expect(page.getByTestId("difficult-explain")).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId("difficult-explain")).toHaveCount(0);
 
   // Resume lands on the saved reveal phase of pair 1 (ADR 0045): it is graded without re-speaking,
   // so the spoken log starts at pair 2.
