@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { endNextUtterance, stubHeldSpeech, stubSpeech } from "./fixtures/speech";
 
-test("mini-player: prev/next and progress only; rate/pause live in player settings", async ({ page }) => {
+test("mini-player: play/pause, prev/next, seek and speed only; pause steppers live on the stage (ADR 0050)", async ({ page }) => {
   await stubSpeech(page);
   await page.goto("/");
   await page.getByTestId("sample-lesson").locator("button.play-fab").click();
@@ -11,17 +11,19 @@ test("mini-player: prev/next and progress only; rate/pause live in player settin
   await stage.getByRole("button", { name: "Thoát" }).click();
   const mini = page.getByTestId("mini-player");
   await expect(mini).toBeVisible();
-  await expect(mini.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "1");
+  await expect(mini.getByTestId("mini-seek")).toHaveValue("1");
   await expect(mini.getByRole("button", { name: "Câu trước" })).toBeDisabled();
   await mini.getByRole("button", { name: "Câu sau" }).click();
   await expect(mini).toContainText("2/4");
-  await expect(mini.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "2");
+  await expect(mini.getByTestId("mini-seek")).toHaveValue("2");
   await mini.getByRole("button", { name: "Câu trước" }).click();
   await expect(mini).toContainText("1/4");
-  // rate and pause chips are gone from the mini player (ADR 0049)
-  await expect(mini.getByRole("button", { name: /Tốc độ/ })).toHaveCount(0);
+  // ADR 0050 supersedes ADR 0049's "rate lives in settings": the mini follows
+  // the media standard (play/pause + skip + speed); pause-length chips move to
+  // the full stage. Speed is on the mini and cycles; pause chips are not.
+  await expect(mini.getByTestId("mini-rate")).toBeVisible();
   await expect(mini.getByRole("button", { name: /khoảng nói/ })).toHaveCount(0);
-  await expect(mini.getByRole("button")).toHaveCount(4); // open, prev, next, play/pause
+  await expect(mini.getByRole("button")).toHaveCount(5); // open, prev, next, play/pause, rate
   for (const btn of await mini.getByRole("button").all()) {
     const box = await btn.boundingBox();
     expect(box!.height).toBeGreaterThanOrEqual(48);
@@ -33,6 +35,76 @@ test("mini-player: prev/next and progress only; rate/pause live in player settin
   await dialog.getByRole("button", { name: "Cài đặt phát" }).click();
   await expect(dialog.getByRole("button", { name: /Tốc độ/ })).toBeVisible();
   await expect(dialog.getByText("Khoảng nói", { exact: true }).first()).toBeVisible();
+});
+
+test("sentence seek: dragging the mini and stage sliders lands on that sentence (ADR 0049)", async ({ page }) => {
+  await stubSpeech(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByTestId("sample-lesson").locator("button.play-fab").click();
+  const stage = page.getByRole("dialog");
+  await expect(stage.getByText("Nói thành lời")).toBeVisible({ timeout: 15_000 });
+  const stageSeek = stage.getByTestId("stage-seek");
+  await expect(stageSeek).toBeVisible();
+  const stageBox = (await stageSeek.boundingBox())!;
+  await page.mouse.move(stageBox.x + stageBox.width * 0.1, stageBox.y + stageBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(stageBox.x + stageBox.width * 0.75, stageBox.y + stageBox.height / 2);
+  await expect(stage.getByTestId("stage-seek-label")).toContainText("Câu 3/4");
+  await page.mouse.up();
+  await expect(stage.getByRole("heading", { name: "câu 3/4" })).toBeVisible({ timeout: 15_000 });
+  await stage.getByRole("button", { name: "Thoát" }).click();
+  const mini = page.getByTestId("mini-player");
+  await expect(mini).toBeVisible();
+  const miniSeek = mini.getByTestId("mini-seek");
+  await miniSeek.focus();
+  await page.keyboard.press("End");
+  await expect(mini).toContainText("4/4");
+  await expect(miniSeek).toHaveValue("4");
+  const tabbar = page.locator(".tabbar");
+  const [miniBox, tabBox] = await Promise.all([mini.boundingBox(), tabbar.boundingBox()]);
+  expect(miniBox!.y + miniBox!.height).toBeLessThanOrEqual(tabBox!.y + 1);
+});
+
+test("stage transport: prev/next flank play while stopped and show while playing; pause steppers adjust the preset (ADR 0050)", async ({ page }) => {
+  await stubSpeech(page);
+  await page.goto("/");
+  await page.getByTestId("sample-lesson").locator("button.play-fab").click();
+  const stage = page.getByRole("dialog");
+  await expect(stage.getByText("Nói thành lời")).toBeVisible({ timeout: 15_000 });
+  // While playing, the transport sits under the body: prev/next + pause +
+  // pause-length steppers, all reachable without collapsing to the mini.
+  const transport = stage.getByTestId("player-transport");
+  await expect(transport.getByTestId("stage-prev")).toBeVisible();
+  await expect(transport.getByTestId("stage-next")).toBeVisible();
+  await expect(transport.getByTestId("pause-inc")).toBeVisible();
+  for (const btn of await transport.getByRole("button").all()) {
+    const box = await btn.boundingBox();
+    expect(box!.height).toBeGreaterThanOrEqual(48);
+    expect(box!.width).toBeGreaterThanOrEqual(48);
+  }
+  await transport.getByTestId("stage-next").click();
+  await expect(stage.getByRole("heading", { name: "câu 2/4" })).toBeVisible({ timeout: 15_000 });
+  await stage.getByRole("button", { name: "Thoát" }).click();
+  // Reopened stopped, prev/next flank the play FAB and move the stored index.
+  const mini = page.getByTestId("mini-player");
+  await mini.getByRole("button", { name: /Mở trình phát/ }).click();
+  const stopped = page.getByRole("dialog");
+  const row = stopped.getByTestId("player-transport");
+  await expect(row.getByTestId("stage-prev")).toBeVisible();
+  await expect(row.locator("button.play-fab")).toBeVisible();
+  await row.getByTestId("stage-next").click();
+  await expect(stopped.getByRole("heading", { name: "câu 3/4" })).toBeVisible();
+  await row.getByTestId("stage-prev").click();
+  await expect(stopped.getByRole("heading", { name: "câu 2/4" })).toBeVisible();
+  // Pause stepper writes the same preset as the settings sheet control.
+  await row.getByTestId("pause-dec").click();
+  await expect(stopped.getByTestId("stage-pause-stepper")).toContainText("Ngắn");
+  await row.getByTestId("pause-inc").click();
+  await expect(stopped.getByTestId("stage-pause-stepper")).toContainText("Vừa");
+  // Settings sheet still exposes the named pause presets (nothing lost).
+  await stopped.getByRole("button", { name: "Cài đặt phát" }).click();
+  await expect(stopped.getByText("Khoảng nói", { exact: true }).first()).toBeVisible();
 });
 
 test("resume phase: stopping during the speaking pause persists playPhase=speak", async ({ page }) => {

@@ -176,6 +176,8 @@ test("PO-2/PO-5: tab labels render in English from the existing keys", async ({ 
 for (const scheme of ["light", "dark"] as const) {
   for (const scheduleOn of [true, false]) {
     test(`PO-4: mini-player and guide never overlap the tabbar at 390px (${scheme}, schedule ${scheduleOn ? "on" : "off"})`, async ({ page }) => {
+      // ADR 0050: the mini regains the speed cycler (media standard) — this
+      // geometry check covers the resulting button row at 390px.
       await prepare(page, { scheduleOn, scheme });
       await page.goto("/");
       await page.getByTestId("sample-lesson").locator("button.play-fab").click();
