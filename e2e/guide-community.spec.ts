@@ -202,6 +202,7 @@ test("publishing needs the tick, sends the lesson to the learner's own Worker, t
 
   await card(page).getByRole("button", { name: "Đóng" }).click();
   await expect(card(page)).toHaveCount(0);
+  await page.getByRole("button", { name: "Việc khác" }).click();
   await page.getByRole("button", { name: "Gỡ bài đã đăng" }).click();
   await card(page).getByRole("button", { name: "At the restaurant" }).click();
   await expect(card(page)).toContainText("Người đã thêm bài này giữ bản của họ");
