@@ -333,7 +333,7 @@ function matchesQuery(lesson: Lesson, query: string): boolean {
 }
 
 export default function LibraryPage() {
-  const { store, playing, playDifficult, playOne, stopPlayback, patchLesson, uiLang } = useLessons();
+  const { store, hydrated, playing, playDifficult, playOne, stopPlayback, patchLesson, uiLang } = useLessons();
   const [vaultOn, setVaultOn] = useState(false);
   const [vaultKeySel, setVaultKeySel] = useState("all");
   const [query, setQuery] = useState("");
@@ -453,7 +453,14 @@ export default function LibraryPage() {
       )}
 
       <section className="lib-list">
-        {store.lessons.length === 0
+        {!hydrated
+          ? (
+            <div data-testid="library-skeleton" aria-busy="true">
+              <div className="card lib-card skeleton-card" aria-hidden="true"><span className="skeleton-block skeleton-cover" /><span className="skeleton-lines"><span className="skeleton-block skeleton-line skeleton-line-title" /><span className="skeleton-block skeleton-line skeleton-line-sub" /></span></div>
+              <div className="card lib-card skeleton-card" aria-hidden="true"><span className="skeleton-block skeleton-cover" /><span className="skeleton-lines"><span className="skeleton-block skeleton-line skeleton-line-title" /><span className="skeleton-block skeleton-line skeleton-line-sub" /></span></div>
+            </div>
+          )
+          : store.lessons.length === 0
           ? <div className="card lib-card lib-empty"><BrandMark size={56} /><p>{t(uiLang, "library.empty")}</p></div>
           : visible.length === 0
             ? (

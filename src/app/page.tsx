@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { t, tx } from "@/lib/i18n";
 import { useLessons } from "./providers";
+import { SkeletonCard } from "./skeleton";
 
 export default function Home() {
   const { store, hydrated, openLesson, playLesson, playDifficult, uiLang } = useLessons();
@@ -28,6 +29,14 @@ export default function Home() {
     <>
       <h1 className="page-title">{t(uiLang, "nav.learn")}</h1>
       <p className="page-sub">{t(uiLang, "home.sub")}</p>
+
+      {!hydrated && (
+        <div className="home-skeleton" data-testid="home-skeleton" aria-busy="true">
+          <SkeletonCard />
+          <SkeletonCard />
+          <SkeletonCard />
+        </div>
+      )}
 
       {hydrated && difficultCount > 0 && (
         <button type="button" className="card practice-card" aria-label={t(uiLang, "home.reviewDifficultAria")} onClick={startDifficult}>
