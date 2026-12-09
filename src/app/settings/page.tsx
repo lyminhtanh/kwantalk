@@ -137,7 +137,7 @@ function SpeakingSettings() {
       )}
       <div className="setting-row">
         <label htmlFor="speaking-mode">{t(uiLang, "speaking.toggle")}</label>
-        <input id="speaking-mode" className="switch-input" type="checkbox" checked={speaking !== "off"} disabled={blocked && speaking === "off"} onChange={(event) => void toggle(event.target.checked)} />
+        <input id="speaking-mode" className="switch-input" type="checkbox" role="switch" aria-checked={speaking !== "off"} checked={speaking !== "off"} disabled={blocked && speaking === "off"} onChange={(event) => void toggle(event.target.checked)} />
       </div>
     </>
   );
@@ -154,7 +154,7 @@ function KeepAwakeSetting() {
     <>
       <div className="setting-row">
         <label htmlFor="keep-awake">{t(uiLang, "awake.label")}</label>
-        <input id="keep-awake" className="switch-input" type="checkbox" checked={keepAwake} disabled={!supported} onChange={(event) => setKeepAwake(event.target.checked)} />
+        <input id="keep-awake" className="switch-input" type="checkbox" role="switch" aria-checked={keepAwake} checked={keepAwake} disabled={!supported} onChange={(event) => setKeepAwake(event.target.checked)} />
       </div>
       <p className="section-sub">{supported ? t(uiLang, "awake.subOn") : t(uiLang, "awake.subOff")}</p>
     </>
@@ -372,12 +372,12 @@ function CloudflareSettings({ config, features, onChange }: { config: CloudConfi
           <p className="section-sub">{t(uiLang, "cf.voiceSub")}</p>
           <div className="setting-row">
             <label htmlFor="cloud-enabled">{t(uiLang, "cf.voiceToggle")}</label>
-            <input id="cloud-enabled" className="switch-input" type="checkbox" checked={config.enabled} disabled={!canConnect || voiceMissing} onChange={(event) => update({ ...config, enabled: event.target.checked })} />
+            <input id="cloud-enabled" className="switch-input" type="checkbox" role="switch" aria-checked={config.enabled} checked={config.enabled} disabled={!canConnect || voiceMissing} onChange={(event) => update({ ...config, enabled: event.target.checked })} />
           </div>
           {voiceMissing && <p className="hint">{t(uiLang, "cf.voiceMissing")}</p>}
           <div className="setting-row">
             <label htmlFor="cloud-store">{t(uiLang, "cf.storeClips")}</label>
-            <input id="cloud-store" className="switch-input" type="checkbox" checked={config.storeClips} onChange={(event) => update({ ...config, storeClips: event.target.checked })} />
+            <input id="cloud-store" className="switch-input" type="checkbox" role="switch" aria-checked={config.storeClips} checked={config.storeClips} onChange={(event) => update({ ...config, storeClips: event.target.checked })} />
           </div>
           <p className="section-sub">{t(uiLang, "cf.storeClipsSub")}</p>
           <VoiceStoreStatus />
@@ -402,11 +402,11 @@ function SyncSettings({ config, features, prefs, onPrefsChange }: { config: Clou
       {syncMissing && <p className="hint">{t(uiLang, "sync.missing")}</p>}
       <div className="setting-row">
         <label htmlFor="sync-enabled">{t(uiLang, "sync.toggle")}</label>
-        <input id="sync-enabled" className="switch-input" type="checkbox" checked={prefs.backend === "cloudflare"} disabled={!canSync || syncMissing} onChange={(event) => onPrefsChange({ ...prefs, backend: event.target.checked ? "cloudflare" : "off", audioEnabled: event.target.checked && prefs.audioEnabled })} />
+        <input id="sync-enabled" className="switch-input" type="checkbox" role="switch" aria-checked={prefs.backend === "cloudflare"} checked={prefs.backend === "cloudflare"} disabled={!canSync || syncMissing} onChange={(event) => onPrefsChange({ ...prefs, backend: event.target.checked ? "cloudflare" : "off", audioEnabled: event.target.checked && prefs.audioEnabled })} />
       </div>
       <div className="setting-row">
         <label htmlFor="sync-audio">{t(uiLang, "sync.audioToggle")}</label>
-        <input id="sync-audio" className="switch-input" type="checkbox" checked={prefs.audioEnabled} disabled={prefs.backend !== "cloudflare"} onChange={(event) => onPrefsChange({ ...prefs, audioEnabled: event.target.checked })} />
+        <input id="sync-audio" className="switch-input" type="checkbox" role="switch" aria-checked={prefs.audioEnabled} checked={prefs.audioEnabled} disabled={prefs.backend !== "cloudflare"} onChange={(event) => onPrefsChange({ ...prefs, audioEnabled: event.target.checked })} />
       </div>
       <p className="section-sub">{t(uiLang, "sync.audioSub")}</p>
       <div className="setting-row">
@@ -461,7 +461,7 @@ function DriveSyncSettings({ prefs, onPrefsChange }: { prefs: SyncPreferences; o
       <p className="section-sub">{t(uiLang, "sync.driveSub")}</p>
       <div className="setting-row">
         <label htmlFor="sync-drive-audio">{t(uiLang, "sync.audioToggle")}</label>
-        <input id="sync-drive-audio" className="switch-input" type="checkbox" checked={prefs.audioEnabled} onChange={(event) => onPrefsChange({ ...prefs, audioEnabled: event.target.checked })} />
+        <input id="sync-drive-audio" className="switch-input" type="checkbox" role="switch" aria-checked={prefs.audioEnabled} checked={prefs.audioEnabled} onChange={(event) => onPrefsChange({ ...prefs, audioEnabled: event.target.checked })} />
       </div>
       <p className="section-sub">{t(uiLang, "sync.driveAudioSub")}</p>
       <div className="setting-row">
@@ -748,7 +748,7 @@ function PomodoroSettings() {
           <label htmlFor="pomodoro-enabled">{uiLang === "vi" ? "Pomodoro (hẹn giờ học)" : "Pomodoro (study timer)"}</label>
           <span className="row-desc">{uiLang === "vi" ? "Mặc định tắt; chunk chỉ tải khi bật." : "Off by default; its chunk loads only when on."}</span>
         </div>
-        <input id="pomodoro-enabled" className="switch-input" type="checkbox" checked={on} onChange={(e) => { const next = e.target.checked; setOn(next); writePomodoroEnabled(next); }} />
+        <input id="pomodoro-enabled" className="switch-input" type="checkbox" role="switch" aria-checked={on} checked={on} onChange={(e) => { const next = e.target.checked; setOn(next); writePomodoroEnabled(next); }} />
       </div>
       {on && Panel && <Panel lang={uiLang} />}
     </>
