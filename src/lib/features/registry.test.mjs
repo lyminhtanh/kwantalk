@@ -57,9 +57,10 @@ test("core reaches the package only through the registry loader (PO-C3)", () => 
   for (const file of walk(srcRoot)) {
     if (!/\.(ts|tsx)$/.test(file) || file === registryPath) continue;
     const rel = relative(srcRoot, file);
-    if (rel.startsWith(join("features", "cloud-voice"))) continue;
+    if (rel.startsWith(join("features", "cloud-voice")) || rel.startsWith(join("features", "pomodoro"))) continue;
     const content = readFileSync(file, "utf8");
     assert.ok(!content.includes("features/cloud-voice"), `${rel} must not import the cloud-voice package directly`);
+    assert.ok(!content.includes('features/pomodoro"') || content.includes("features/pomodoro/"), `${rel} must not import the pomodoro package directly`);
   }
 });
 

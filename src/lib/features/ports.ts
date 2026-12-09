@@ -62,3 +62,43 @@ export interface FeatureHandle {
 export interface FeatureModule {
   create(ports: FeaturePorts): FeatureHandle;
 }
+
+// --- Pomodoro package ports (ADR 0042, PO-O3) ----------------------------
+// Narrow host ports for the second package. The package imports only these
+// types; the host (Settings) implements them over its own clock,
+// storage key and lesson store. No DOM, network or direct store access.
+
+export interface PomodoroSelection {
+  id: string;
+  text: string;
+}
+
+export type PomodoroWriteDoneResult = { ok: true } | { ok: false; reason: "missing" };
+
+export interface PomodoroPorts {
+  lesson: {
+    /** Lesson open at call time (snapshot), or null when none is open. */
+    selection(): PomodoroSelection | null;
+    /** Explicit mark-done through the host commit path (PO-O6). */
+    writeDone(lessonId: string, done: boolean): PomodoroWriteDoneResult;
+  };
+  clock: {
+    now(): number;
+    every(ms: number, cb: () => void): () => void;
+  };
+  storage: {
+    get(): unknown;
+    set(value: unknown): void;
+  };
+  notify(message: { vi: string; en: string }): void;
+}
+
+export interface PomodoroModule {
+  /** React panel component receiving host ports + UI language. */
+  Panel: unknown;
+  create(ports: PomodoroPorts): PomodoroHandle;
+}
+
+export interface PomodoroHandle {
+  dispose(): void;
+}
