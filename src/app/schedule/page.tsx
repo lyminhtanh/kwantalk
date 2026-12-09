@@ -89,7 +89,7 @@ export default function SchedulePage() {
       <div className="dt">
         <div>
           <small>{t(uiLang, "schedule.ladderTitle")}</small>
-          <div className="lad">
+          <div className="lad" data-testid="schedule-ladder">
             {IV_KEYS.map((key, index) => (
               <span key={key} className={index < item.level ? "on" : index === item.level ? "cur" : ""}>{t(uiLang, key)}</span>
             ))}
