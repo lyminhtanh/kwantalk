@@ -180,3 +180,24 @@ test("beginner path at 390px: paste, listen, prominent save; advanced stays clos
   await expect(page.getByRole("button", { name: "Tách câu thông minh" })).toBeVisible();
   await expect(page.getByRole("tab", { name: "Ghi âm bằng micro" })).toBeVisible();
 });
+
+// ADR 0058: the subtitle paste hint must sit directly above the textarea on
+// the main path (a novice walk missed it below the box), as a single merged
+// line — not duplicated above and below.
+test("import paste hint sits above the textarea as one merged line (ADR 0058)", async ({ page }) => {
+  await stubBrowser(page, { cloud: false });
+  await page.goto("/import");
+  await page.waitForLoadState("networkidle");
+
+  const hint = page.getByTestId("import-subtitle-hint");
+  await expect(hint).toHaveCount(1);
+  await expect(hint).toContainText("Dán cả đoạn phụ đề chép sẵn cũng được");
+  await expect(hint).toContainText("máy tự bỏ số thứ tự và giờ chạy");
+  const order = await page.evaluate(() => {
+    const h = document.querySelector('[data-testid="import-subtitle-hint"]');
+    const ta = document.querySelector("#lesson-lines");
+    if (!h || !ta) return null;
+    return !!(h.compareDocumentPosition(ta) & Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+  expect(order, "hint must precede the textarea in DOM order").toBe(true);
+});

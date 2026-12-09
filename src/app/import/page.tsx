@@ -558,8 +558,8 @@ export default function ImportPage() {
               <div className="import-toolbar-actions" />
             </div>
             <label className="field-label" htmlFor="lesson-lines">{t(uiLang, "import.linesLabel")}</label>
+            <p className="hint" data-testid="import-subtitle-hint">{t(uiLang, "import.subtitleHint")}</p>
             <textarea id="lesson-lines" className="textarea" value={input} onChange={(event) => setInput(event.target.value)} placeholder={"I would like a cup of coffee.\nCould I see the menu?"} />
-            <p className="hint">{t(uiLang, "import.subtitleHint")}</p>
             <div className="card-actions import-listen-row">
               <button className="btn primary import-listen-btn" type="submit" disabled={previewPlaying}>{t(uiLang, "import.listen")}</button>
               {previewPlaying && <button type="button" className="btn" onClick={stopDraft}>{t(uiLang, "import.stopListen")}</button>}
