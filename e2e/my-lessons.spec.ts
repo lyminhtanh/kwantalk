@@ -1,4 +1,55 @@
 import { expect, Locator, Page, test } from "@playwright/test";
+// Lessons live in IndexedDB since ADR 0021; these helpers read/write that store (legacy
+// localStorage copy is only a fallback for a store that has not migrated yet).
+async function readLessonStore(page: Page): Promise<{ lessons: Record<string, unknown>[] }> {
+  return page.evaluate(async () => {
+    const fromIdb = await new Promise<unknown>((resolve) => {
+      const req = indexedDB.open("kwankii-lessons", 1);
+      req.onupgradeneeded = () => req.result.createObjectStore("kv");
+      req.onsuccess = () => {
+        const get = req.result.transaction("kv").objectStore("kv").get("store");
+        get.onsuccess = () => resolve(get.result);
+        get.onerror = () => resolve(undefined);
+      };
+      req.onerror = () => resolve(undefined);
+    });
+    if (fromIdb !== undefined) return fromIdb as { lessons: Record<string, unknown>[] };
+    return JSON.parse(localStorage.getItem("pimsleur.custom-lessons.v1") ?? "{}") as { lessons: Record<string, unknown>[] };
+  });
+}
+
+async function putLessonStore(page: Page, store: unknown) {
+  await page.evaluate(async (value) => {
+    await new Promise<void>((resolve, reject) => {
+      const req = indexedDB.open("kwankii-lessons", 1);
+      req.onupgradeneeded = () => req.result.createObjectStore("kv");
+      req.onsuccess = () => {
+        const put = req.result.transaction("kv", "readwrite").objectStore("kv").put(value, "store");
+        put.onsuccess = () => resolve();
+        put.onerror = () => reject(put.error);
+      };
+      req.onerror = () => reject(req.error);
+    });
+    localStorage.removeItem("pimsleur.custom-lessons.v1");
+  }, store);
+}
+
+async function clearLessonStore(page: Page) {
+  await page.evaluate(async () => {
+    await new Promise<void>((resolve) => {
+      const req = indexedDB.open("kwankii-lessons", 1);
+      req.onupgradeneeded = () => req.result.createObjectStore("kv");
+      req.onsuccess = () => {
+        const del = req.result.transaction("kv", "readwrite").objectStore("kv").delete("store");
+        del.onsuccess = () => resolve();
+        del.onerror = () => resolve();
+      };
+      req.onerror = () => resolve();
+    });
+  });
+  await page.evaluate(() => localStorage.removeItem("pimsleur.custom-lessons.v1"));
+}
+
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -1059,6 +1110,11 @@ test("speaking mode scores a wrong answer, shows what was heard, saves stats, an
   await expect(page.getByTestId("speaking-summary")).toContainText("0/1");
   await expect(feedback.getByRole("button", { name: "Đánh dấu khó" })).toHaveCount(0);
 
+  // the grade persists to IndexedDB asynchronously; wait for it to land before reloading
+  await expect.poll(async () => {
+    const store = await readLessonStore(page) as { lessons: { title: string; pairs: { difficult: boolean }[] }[] };
+    return store.lessons.find((lesson) => lesson.title === "Say")?.pairs[0].difficult === true;
+  }).toBe(true);
   await page.reload();
   await gotoTab(page, "Thư viện");
   await expect(page.getByText("Câu khó 1")).toBeVisible();
@@ -1169,6 +1225,8 @@ test("offline: tabs still switch, lessons still load and play", async ({ page, c
   await setPauseScale(page, "0.1");
   await createLesson(page, "Offline", "One. | Một.");
   await save(page).click();
+  // lessons persist to IndexedDB asynchronously; wait for the write to land before reloading
+  await expect.poll(async () => (await readLessonStore(page)).lessons.some((lesson) => lesson.title === "Offline")).toBe(true);
   // wait until the service worker controls the page and has finished its offline copy
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload();
@@ -1369,19 +1427,18 @@ test("the Worker moves to a phone through a QR link, after asking, and the secre
 });
 
 async function markDifficult(page: Page, title: string, count: number) {
-  await page.evaluate(({ t, n }) => {
-    const key = "pimsleur.custom-lessons.v1";
-    const store = JSON.parse(localStorage.getItem(key) ?? "{}") as { lessons: { title: string; pairs: { difficult: boolean }[] }[] };
-    const lesson = store.lessons.find((item) => item.title === t);
-    if (lesson) lesson.pairs.forEach((pair, index) => { if (index < n) pair.difficult = true; });
-    localStorage.setItem(key, JSON.stringify(store));
-  }, { t: title, n: count });
+  const store = await readLessonStore(page) as { lessons: { title: string; pairs: { difficult: boolean }[] }[] };
+  const lesson = store.lessons.find((item) => item.title === title);
+  if (lesson) lesson.pairs.forEach((pair, index) => { if (index < count) pair.difficult = true; });
+  await putLessonStore(page, store);
   await page.reload();
   await gotoTab(page, "Thư viện");
 }
 
-const storedPairs = (page: Page) =>
-  page.evaluate(() => (JSON.parse(localStorage.getItem("pimsleur.custom-lessons.v1") ?? "{}") as { lessons: { sample?: boolean; pairs: { english: string; review?: { step: number; due: number }; stats?: { attempts: number } }[] }[] }).lessons.filter((lesson) => !lesson.sample).flatMap((lesson) => lesson.pairs));
+const storedPairs = async (page: Page) => {
+  const store = await readLessonStore(page) as { lessons: { sample?: boolean; pairs: { english: string; review?: { step: number; due: number }; stats?: { attempts: number } }[] }[] };
+  return (store.lessons ?? []).filter((lesson) => !lesson.sample).flatMap((lesson) => lesson.pairs);
+};
 
 test("practice with speaking mode: retries, model answer, schedule, and the queue comes back when due", async ({ page }) => {
   // first sentence: wrong, then right; second: wrong three times
@@ -1466,16 +1523,15 @@ test("practice without speaking mode: reveal, hear the model, and grade yourself
 
   // marking a scheduled sentence difficult again puts it straight back in the queue
   await session.getByRole("button", { name: "Xong" }).click();
-  await page.evaluate(() => {
-    const key = "pimsleur.custom-lessons.v1";
-    const store = JSON.parse(localStorage.getItem(key) ?? "{}") as { lessons: { title: string; pairs: { difficult: boolean; review?: unknown }[] }[] };
+  {
+    const store = await readLessonStore(page) as { lessons: { title: string; pairs: { difficult: boolean; review?: unknown }[] }[] };
     const lesson = store.lessons.find((item) => item.title === "Self");
     if (lesson) {
       lesson.pairs[0].difficult = true;
       delete lesson.pairs[0].review;
     }
-    localStorage.setItem(key, JSON.stringify(store));
-  });
+    await putLessonStore(page, store);
+  }
   await page.reload();
   await gotoTab(page, "Cài đặt");
   await openAdvanced(page);
@@ -1611,7 +1667,7 @@ test("feed: imported lessons keep their source in a backup, so a restore does no
 
   // a fresh browser that has the source but not the imported list: the restored lesson hides the item
   await page.evaluate(() => localStorage.removeItem("kwankii.feeds.imported.v1"));
-  await page.evaluate(() => localStorage.removeItem("pimsleur.custom-lessons.v1"));
+  await clearLessonStore(page);
   await page.reload();
   await gotoTab(page, "Nhập");
   await openMoreWays(page);
@@ -2108,10 +2164,8 @@ test("adding a lesson into a new Japanese vault stores its language pair", async
   await expect(page.getByRole("button", { name: "Lưu bài học" })).toBeVisible();
   await page.getByRole("button", { name: "Lưu bài học" }).click();
 
-  const saved = await page.evaluate(() => {
-    const store = JSON.parse(localStorage.getItem("pimsleur.custom-lessons.v1") ?? "{}") as { lessons: { langPair?: { practice: string; meaning: string }; pairs: { english: string }[] }[] };
-    return store.lessons.find((lesson) => lesson.langPair?.practice === "ja");
-  });
+  const savedStore = await readLessonStore(page) as { lessons: { langPair?: { practice: string; meaning: string }; pairs: { english: string }[] }[] };
+  const saved = (savedStore.lessons ?? []).find((lesson) => lesson.langPair?.practice === "ja");
   expect(saved?.langPair).toEqual({ practice: "ja", meaning: "vi" });
   expect(saved?.pairs[0].english).toContain("こんにちは");
 });

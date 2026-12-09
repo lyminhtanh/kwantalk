@@ -35,8 +35,18 @@ test("resume phase: stopping during the speaking pause persists playPhase=speak"
   await expect(stage.getByText("Nghe…", { exact: true })).toBeVisible({ timeout: 15_000 });
   await endNextUtterance(page);
   await expect(stage.getByText("Nói thành lời")).toBeVisible({ timeout: 15_000 });
-  await expect.poll(async () => page.evaluate(() => {
-    const raw = localStorage.getItem("pimsleur.custom-lessons.v1") ?? "";
+  await expect.poll(async () => page.evaluate(async () => {
+    const store = await new Promise<unknown>((resolve) => {
+      const req = indexedDB.open("kwankii-lessons", 1);
+      req.onupgradeneeded = () => req.result.createObjectStore("kv");
+      req.onsuccess = () => {
+        const get = req.result.transaction("kv").objectStore("kv").get("store");
+        get.onsuccess = () => resolve(get.result);
+        get.onerror = () => resolve(undefined);
+      };
+      req.onerror = () => resolve(undefined);
+    });
+    const raw = store !== undefined ? JSON.stringify(store) : (localStorage.getItem("pimsleur.custom-lessons.v1") ?? "");
     return raw.includes('"playPhase":"speak"');
   }), { timeout: 15_000 }).toBe(true);
 });

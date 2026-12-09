@@ -1,6 +1,40 @@
 import { expect, Page, test } from "@playwright/test";
 
 const LESSONS_KEY = "pimsleur.custom-lessons.v1";
+// Lessons live in IndexedDB since ADR 0021; read that store (legacy localStorage is a fallback).
+async function readLessonStore(page: Page): Promise<{ lessons: Record<string, unknown>[] }> {
+  return page.evaluate(async () => {
+    const fromIdb = await new Promise<unknown>((resolve) => {
+      const req = indexedDB.open("kwankii-lessons", 1);
+      req.onupgradeneeded = () => req.result.createObjectStore("kv");
+      req.onsuccess = () => {
+        const get = req.result.transaction("kv").objectStore("kv").get("store");
+        get.onsuccess = () => resolve(get.result);
+        get.onerror = () => resolve(undefined);
+      };
+      req.onerror = () => resolve(undefined);
+    });
+    if (fromIdb !== undefined) return fromIdb as { lessons: Record<string, unknown>[] };
+    return JSON.parse(localStorage.getItem("pimsleur.custom-lessons.v1") ?? "{}") as { lessons: Record<string, unknown>[] };
+  });
+}
+
+async function putLessonStore(page: Page, store: unknown) {
+  await page.evaluate(async (value) => {
+    await new Promise<void>((resolve, reject) => {
+      const req = indexedDB.open("kwankii-lessons", 1);
+      req.onupgradeneeded = () => req.result.createObjectStore("kv");
+      req.onsuccess = () => {
+        const put = req.result.transaction("kv", "readwrite").objectStore("kv").put(value, "store");
+        put.onsuccess = () => resolve();
+        put.onerror = () => reject(put.error);
+      };
+      req.onerror = () => reject(req.error);
+    });
+    localStorage.removeItem("pimsleur.custom-lessons.v1");
+  }, store);
+}
+
 const CLOUD_KEY = "kwankii.cloudvoice.v1";
 const DIRECTORY = "https://directory.test";
 const APP_KEY = "k".repeat(40);
@@ -127,7 +161,7 @@ const say = async (page: Page, text: string) => {
   await page.getByLabel("Câu hỏi cho trợ lý").fill(text);
   await page.getByRole("button", { name: "Hỏi", exact: true }).click();
 };
-const storedLessons = (page: Page) => page.evaluate((key) => (JSON.parse(localStorage.getItem(key) ?? "{}").lessons ?? []) as { id: string; title: string; published?: { at: string }; source?: { feed: string; item: string }; pairs: { english: string; vietnamese: string }[] }[], LESSONS_KEY);
+const storedLessons = async (page: Page) => ((await readLessonStore(page)).lessons ?? []) as unknown as { id: string; title: string; published?: { at: string }; source?: { feed: string; item: string }; pairs: { english: string; vietnamese: string }[] }[];
 
 test("publishing needs the tick, sends the lesson to the learner's own Worker, tells the Directory, and unpublishing reverses it", async ({ page }) => {
   const worker = await fakeOwnWorker(page);
@@ -249,11 +283,11 @@ test("searching by typing finds lessons, imports one as an ordinary lesson after
   await expect(card(page).getByRole("button", { name: "Xem thêm" })).toHaveCount(0);
 
   // Deleting the lesson does not bring the entry back as importable.
-  await page.evaluate(({ key, id }) => {
-    const store = JSON.parse(localStorage.getItem(key) ?? "{}");
-    store.lessons = store.lessons.filter((lesson: { source?: { item: string } }) => lesson.source?.item !== id);
-    localStorage.setItem(key, JSON.stringify(store));
-  }, { key: LESSONS_KEY, id: "lesson-0001" });
+  {
+    const store = await readLessonStore(page) as { lessons: { source?: { item: string } }[] };
+    store.lessons = store.lessons.filter((lesson) => lesson.source?.item !== "lesson-0001");
+    await putLessonStore(page, store);
+  }
   await page.reload();
   await openAssistant(page);
   await page.getByRole("button", { name: "Tìm bài cộng đồng" }).click();

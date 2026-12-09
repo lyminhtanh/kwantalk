@@ -1,4 +1,4 @@
-# 0047 — A microphone failure during a turn must fall back to self-grading for that sentence
+# 0048 — A microphone failure during a turn must fall back to self-grading for that sentence
 
 Status: accepted
 
