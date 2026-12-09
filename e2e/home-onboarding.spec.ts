@@ -111,3 +111,40 @@ test("home is usable at 390px: sample-seeded CTA flow has no horizontal overflow
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
 });
+
+// ADR 0061: Home today CTA — Duolingo habit — must show the real dueCount at
+// 390px (same source as tab badge/Lịch ôn hero), ≥52px button, straight to
+// /schedule; hidden entirely when nothing is due.
+test("home today CTA shows real due count at 390px and links to /schedule; hidden at 0", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await stubSpeech(page);
+  const now = Date.now();
+  const duePair = (id: string) => ({
+    id, english: `Due ${id}.`, vietnamese: `Đến hạn ${id}.`, difficult: false,
+    review: { step: 1, due: now - 60_000 },
+    grades: [{ id: `g-${id}`, at: new Date(now - 3_600_000).toISOString(), ok: false }],
+  });
+  await seedStore(page, [
+    { ...sampleLesson, id: "own-due", sample: false, title: "Bài đến hạn", completed: false, pairs: [duePair("p1"), duePair("p2")] },
+  ]);
+  await page.goto("/");
+  const today = page.getByTestId("home-today-due");
+  await expect(today).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId("home-today-line")).toContainText("Hôm nay còn 2 câu cần ôn");
+  const btn = page.getByTestId("home-today-review-now");
+  const box = await btn.boundingBox();
+  expect(box?.height ?? 0).toBeGreaterThanOrEqual(52);
+  await expect(btn).toHaveAttribute("href", "/schedule");
+  await btn.click();
+  await expect(page).toHaveURL(/\/schedule/);
+  await expect(page.getByTestId("schedule-due-today")).toContainText("Hôm nay còn 2 câu. Bấm Ôn ngay.");
+});
+
+test("home today CTA is absent when nothing is due", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await stubSpeech(page);
+  await seedStore(page, [sampleLesson]);
+  await page.goto("/");
+  await expect(page.getByTestId("sample-lesson")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId("home-today-due")).toHaveCount(0);
+});

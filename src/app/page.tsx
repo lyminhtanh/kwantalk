@@ -1,12 +1,24 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { t, tx } from "@/lib/i18n";
+import { dueCount } from "@/lib/review-schedule";
 import { useLessons } from "./providers";
 import { SkeletonCard } from "./skeleton";
 
 export default function Home() {
   const { store, hydrated, openLesson, playLesson, playDifficult, uiLang } = useLessons();
+  // ADR 0061: same dueCount/null source as the schedule tab badge (ADR 0054)
+  // and the Lịch ôn hero line (ADR 0052) — refreshed on the minute.
+  const [nowMs, setNowMs] = useState<number | null>(null);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- today is only known on the client
+    setNowMs(Date.now());
+    const id = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+  const todayDueCount = nowMs === null ? 0 : dueCount(store, nowMs);
   const difficultLessons = store.lessons.filter((lesson) => lesson.pairs.some((pair) => pair.difficult));
   const difficultCount = difficultLessons.reduce((total, lesson) => total + lesson.pairs.filter((pair) => pair.difficult).length, 0);
   const sample = store.lessons.find((lesson) => lesson.sample);
@@ -38,6 +50,13 @@ export default function Home() {
     <>
       <h1 className="page-title">{t(uiLang, "nav.learn")}</h1>
       <p className="page-sub">{t(uiLang, "home.sub")}</p>
+
+      {hydrated && todayDueCount > 0 && (
+        <section className="home-today" data-testid="home-today-due" aria-label={t(uiLang, "nav.schedule")}>
+          <p className="home-today-line" data-testid="home-today-line" role="status">{tx(uiLang, "home.todayDue", { count: todayDueCount })}</p>
+          <Link href="/schedule" className="btn primary home-today-btn" data-testid="home-today-review-now">{t(uiLang, "schedule.reviewNow")}</Link>
+        </section>
+      )}
 
       {!hydrated && (
         <div className="home-skeleton" data-testid="home-skeleton" aria-busy="true">
