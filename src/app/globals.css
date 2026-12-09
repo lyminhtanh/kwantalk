@@ -69,8 +69,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .play-fab { width: var(--kt-size-fab); height: var(--kt-size-fab); border-radius: 50%; border: 0; background: var(--ink); color: var(--bg); font-size: 28px; display: grid; place-items: center; }
 .player-transport { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: calc(var(--kt-touch-min) / 4); padding-top: calc(var(--kt-touch-min) / 4); }
 .player-pause-stepper { display: inline-flex; align-items: center; gap: calc(var(--kt-touch-min) / 6); font-size: var(--kt-font-caption); }
-.player-pause-stepper .chip, .mini-rate { min-width: var(--kt-touch-min); }
-.mini-rate { flex: 0 0 auto; }
+.player-pause-stepper .chip, .mini-rate, .stage-rate { min-width: var(--kt-touch-min); }
+.mini-rate, .stage-rate { flex: 0 0 auto; }
 .btn { min-height: var(--kt-touch-min); padding: 0 16px; border-radius: 20px; border: 1px solid var(--line); background: var(--chip); font-size: var(--kt-font-body); font-weight: 600; display: inline-flex; align-items: center; justify-content: center; text-align: center; }
 .btn.primary { min-height: var(--kt-touch-primary); background: var(--green); border-color: var(--green); color: var(--on-green); }
 .btn.danger { color: var(--danger); }

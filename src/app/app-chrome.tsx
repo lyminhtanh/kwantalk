@@ -144,6 +144,11 @@ function PlayerStage() {
   const nextButton = (
     <button type="button" className="icon-btn" data-testid="stage-next" aria-label={t(uiLang, "player.next")} disabled={!seekable || index >= lesson.pairs.length - 1} onClick={() => goTo(index + 1)}>⏭</button>
   );
+  // ADR 0051: speed chip lives on the stage transport beside play (like the
+  // mini's mini-rate), always visible; the settings sheet keeps its copy.
+  const rateButton = (
+    <button type="button" className="chip stage-rate" data-testid="stage-rate" aria-label={tx(uiLang, "player.rateLabel", { rate })} onClick={cycleRate}>{rate}×</button>
+  );
 
   function exit() {
     stopPlayback();
@@ -222,7 +227,12 @@ function PlayerStage() {
               <circle className="prg" cx="60" cy="60" r="52" style={{ animationDuration: `${GRADE_WINDOW_MS}ms`, animationPlayState: gradeHeld ? "paused" : "running" }} />
             </svg>
             <p className="hold-hint" data-testid="hold-hint">{t(uiLang, "player.holdHint")}</p>
-            <button type="button" className="icon-btn" aria-label={t(uiLang, "player.replay")} onClick={replayCurrent}>↻</button>
+            <div className="player-transport" data-testid="reveal-transport">
+              {prevButton}
+              <button type="button" className="icon-btn" aria-label={t(uiLang, "player.replay")} onClick={replayCurrent}>↻</button>
+              {nextButton}
+              {rateButton}
+            </div>
             <div className="card-actions self-grade-row" data-testid="self-grade">
               <button type="button" className="btn" onClick={() => gradeCurrent(false)}>{t(uiLang, "player.notOk")}</button>
               <button type="button" className="btn primary" onClick={() => gradeCurrent(true)}>{t(uiLang, "player.ok")}</button>
@@ -233,6 +243,7 @@ function PlayerStage() {
             {prevButton}
             <button type="button" className="play-fab" aria-label={lesson.completed ? t(uiLang, "card.playAgain") : t(uiLang, "player.play")} onClick={() => playLesson(lesson)}>▶</button>
             {nextButton}
+            {rateButton}
             {pauseStepper}
           </div>
         )}
@@ -251,11 +262,12 @@ function PlayerStage() {
         <SentenceSeek index={index} total={lesson.pairs.length} disabled={!seekable} onSeek={goTo} testId="stage-seek" />
       )}
       <div className="player-body">{body}</div>
-      {isPlaying && !ended && pair && (
+      {isPlaying && !ended && pair && playPhase !== "reveal" && (
         <div className="player-transport" data-testid="player-transport">
           {prevButton}
           <button type="button" className="icon-btn" aria-label={t(uiLang, "player.quickPause")} onClick={stopPlayback}>❚❚</button>
           {nextButton}
+          {rateButton}
           {pauseStepper}
         </div>
       )}
