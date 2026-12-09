@@ -240,7 +240,11 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
             ) : (
               <button type="button" className="btn primary" data-testid="practice-continue-cta" onClick={goHome}>{t(uiLang, "player.backHome")}</button>
             )}
-            <button type="button" className="btn" onClick={close}>{t(uiLang, "practice.doneButton")}</button>
+            {remainingDue > 0 ? (
+              <button type="button" className="btn" data-testid="practice-secondary-cta" onClick={goHome}>{t(uiLang, "player.backHome")}</button>
+            ) : (
+              <button type="button" className="btn" data-testid="practice-secondary-cta" onClick={close}>{t(uiLang, "practice.backToSettings")}</button>
+            )}
           </div>
         ) : (
           <div className="practice-body">

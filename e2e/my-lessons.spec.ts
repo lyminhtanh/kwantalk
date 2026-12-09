@@ -1494,7 +1494,7 @@ test("practice with speaking mode: retries, model answer, schedule, and the queu
   await expect(session.getByTestId("practice-feedback")).toContainText("✓ Máy nghe đúng", { timeout: 15_000 });
   await expect(session.getByText("Hẹn gặp lại.")).toBeVisible({ timeout: 10_000 });
   await expect(session.getByTestId("practice-feedback")).toContainText("lần 3/3", { timeout: 15_000 });
-  await expect(session.getByTestId("practice-summary")).toHaveText("Đã ôn 2 câu · đúng 1", { timeout: 15_000 });
+  await expect(session.getByTestId("practice-summary")).toHaveText("Đã ôn 2 câu · Ổn 1", { timeout: 15_000 });
 
   // the model answer was spoken after each sentence
   const english = (await spoken(page)).filter((line) => line.startsWith("en-US"));
@@ -1513,7 +1513,7 @@ test("practice with speaking mode: retries, model answer, schedule, and the queu
   expect(pairs[1].review!.due).toBeLessThan(now + 11 * 60_000);
   expect(pairs[2].review).toBeUndefined();
 
-  await session.getByRole("button", { name: "Xong" }).click();
+  await session.getByRole("button", { name: "Về Cài đặt" }).click();
   await gotoTab(page, "Học");
   await expect(page.getByTestId("hard-count")).toHaveText("Ôn 1 câu khó");
 
@@ -1550,14 +1550,14 @@ test("practice without speaking mode: reveal, hear the model, and grade yourself
   await expect(session.getByText("Chào mừng.")).toBeVisible();
   await session.getByRole("button", { name: "Xem đáp án" }).click();
   await session.getByRole("button", { name: "Chưa ổn" }).click();
-  await expect(session.getByTestId("practice-summary")).toHaveText("Đã ôn 2 câu · đúng 1");
+  await expect(session.getByTestId("practice-summary")).toHaveText("Đã ôn 2 câu · Ổn 1");
   await expect(session.getByTestId("practice-continue-cta")).toHaveText("Về trang Học");
   const pairs = await storedPairs(page);
   expect(pairs.map((pair) => pair.review?.step)).toEqual([1, 0]);
   expect(pairs.every((pair) => pair.stats === undefined)).toBe(true);
 
   // marking a scheduled sentence difficult again puts it straight back in the queue
-  await session.getByRole("button", { name: "Xong" }).click();
+  await session.getByRole("button", { name: "Về Cài đặt" }).click();
   {
     const store = await readLessonStore(page) as { lessons: { title: string; pairs: { difficult: boolean; review?: unknown }[] }[] };
     const lesson = store.lessons.find((item) => item.title === "Self");
@@ -1605,12 +1605,13 @@ test("practice skip: progress bar advances without grading or recording an attem
 
   await session.getByRole("button", { name: "Xem đáp án" }).click();
   await session.getByRole("button", { name: "Ổn", exact: true }).click();
-  await expect(session.getByTestId("practice-summary")).toHaveText("Đã ôn 1 câu · đúng 1", { timeout: 10_000 });
+  await expect(session.getByTestId("practice-summary")).toHaveText("Đã ôn 1 câu · Ổn 1", { timeout: 10_000 });
   await expect(bar).toHaveAttribute("aria-valuenow", "2");
   // the skipped sentence is still due: one contextual primary CTA continues into a fresh session from it
   await expect(session.getByTestId("practice-remaining-due")).toHaveText("Còn 1 câu khó đến hạn ôn.");
   const continueCta = session.getByTestId("practice-continue-cta");
   await expect(continueCta).toHaveText("Ôn tiếp câu khó");
+  await expect(session.getByTestId("practice-secondary-cta")).toHaveText("Về trang Học");
   const ctaBox = await continueCta.boundingBox();
   expect(ctaBox?.height).toBeGreaterThanOrEqual(52);
   await continueCta.click();
@@ -1620,10 +1621,10 @@ test("practice skip: progress bar advances without grading or recording an attem
   // grading the last due sentence leaves nothing due: the CTA becomes "Về trang Học"
   await session.getByRole("button", { name: "Xem đáp án" }).click();
   await session.getByRole("button", { name: "Ổn", exact: true }).click();
-  await expect(session.getByTestId("practice-summary")).toHaveText("Đã ôn 1 câu · đúng 1", { timeout: 10_000 });
+  await expect(session.getByTestId("practice-summary")).toHaveText("Đã ôn 1 câu · Ổn 1", { timeout: 10_000 });
   await expect(session.getByTestId("practice-continue-cta")).toHaveText("Về trang Học");
   // the close button stays as the secondary exit
-  await expect(session.getByRole("button", { name: "Xong" })).toBeVisible();
+  await expect(session.getByRole("button", { name: "Về Cài đặt" })).toBeVisible();
   await session.getByTestId("practice-continue-cta").click();
   await expect(page).toHaveURL("/", { timeout: 10_000 });
   const pairs = await storedPairs(page);
