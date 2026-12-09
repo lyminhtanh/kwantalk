@@ -17,9 +17,10 @@ import { flushDirectoryPending } from "@/lib/community-api";
 import { stopSourceAudio } from "@/lib/source-audio";
 import { ClipMissError, CLOUD_CONFIG_EVENT, ENGINES, normalizeWorkerUrl, PrefetchResult, readCloudConfig, readVoicePrefs, registerEngine, speakWithFallback, unregisterEngine, voiceKey, VoicePrefs, voiceOffered, writeVoicePrefs } from "@/lib/speech";
 import { chunksForSpeech } from "@/lib/sentences";
+import { loadLessonStore, saveLessonStore } from "@/lib/lessons-store";
 import { lessonLangPair, ttsLang, withAttempt, withGrade, type LangPair } from "@/lib/lessons";
 import { tx, type UiLang } from "@/lib/i18n";
-import { buildSampleLesson, emptyStore, isLessonStore, Lesson, LessonStore, type PracticeOrder, promptTextForPair, SAMPLE_LESSON_ID, SentencePair, snapPauseScale, STORAGE_KEY, stepsForPair } from "@/lib/lessons";
+import { buildSampleLesson, emptyStore, Lesson, LessonStore, type PracticeOrder, promptTextForPair, SAMPLE_LESSON_ID, SentencePair, snapPauseScale, stepsForPair } from "@/lib/lessons";
 
 export type { PracticeOrder };
 
@@ -174,6 +175,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const eodDueDuringRun = useRef(false);
   const eodPendingRef = useRef(false);
   const eodEvalTimer = useRef<number | null>(null);
+  const eodEvalInFlight = useRef<Promise<void> | null>(null);
   const triggerStateRef = useRef<TriggerState>({ ...initialTriggerState });
   const applyTrigger = useCallback((action: ReturnType<typeof decideTrigger>) => { triggerStateRef.current = action.state; if (action.state.eodPending !== eodPendingRef.current) { eodPendingRef.current = action.state.eodPending; setEodPending(action.state.eodPending); } return action; }, []);
 
@@ -212,35 +214,36 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- browser capability is only known on the client
     setSpeechSupported("speechSynthesis" in window);
     setVoices(readVoicePrefs());
-    try {
-      const settings = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null") as { pauseScale?: number; rate?: number; speaking?: SpeakingMode; keepAwake?: boolean; practiceOrder?: PracticeOrder; speakVi?: boolean; uiLang?: UiLang; sampleSeeded?: boolean; showPromptText?: boolean } | null;
-      let loaded: LessonStore = emptyStore;
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed: unknown = JSON.parse(saved);
-        if (isLessonStore(parsed)) loaded = parsed;
-        else setNotice(tx(settings?.uiLang === "en" ? "en" : "vi", "notice.dataBad", {}));
+    (async () => {
+      try {
+        const settings = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null") as { pauseScale?: number; rate?: number; speaking?: SpeakingMode; keepAwake?: boolean; practiceOrder?: PracticeOrder; speakVi?: boolean; uiLang?: UiLang; sampleSeeded?: boolean; showPromptText?: boolean } | null;
+        const lang = settings?.uiLang === "en" ? "en" : "vi";
+        // Reads IndexedDB first; a legacy localStorage copy is migrated there once (ADR 0021).
+        const loaded = await loadLessonStore();
+        let store0: LessonStore = loaded.store ?? emptyStore;
+        if (loaded.invalid) setNotice(tx(lang, "notice.dataBad", {}));
+        if (loaded.migrationFailed) setNotice(tx(lang, "notice.storageFull", {}));
+        const hasSample = store0.lessons.some((lesson) => lesson.id === SAMPLE_LESSON_ID);
+        if (!settings?.sampleSeeded && !hasSample) store0 = { ...store0, lessons: [buildSampleLesson(), ...store0.lessons] };
+        setSampleSeeded(true);
+        setStoreState(store0);
+        if (settings?.pauseScale && settings.pauseScale >= 0.1 && settings.pauseScale <= 3) setPauseScale(snapPauseScale(settings.pauseScale));
+        if (settings?.rate && (RATES as readonly number[]).includes(settings.rate)) setRate(settings.rate);
+        if (settings?.keepAwake === false) setKeepAwake(false);
+        if (settings?.speaking === "local" || settings?.speaking === "network") setSpeaking(settings.speaking);
+        if (settings?.practiceOrder === "en-first") setPracticeOrder("en-first");
+        if (settings?.showPromptText === false) setShowPromptText(false);
+        if (settings?.speakVi === true) setSpeakVi(true);
+        if (settings?.uiLang === "en") {
+          setUiLang("en");
+          uiLangRef.current = "en";
+        }
+      } catch (error) {
+        console.error("Could not read saved data", error);
+        setNotice(tx(uiLangRef.current, "notice.loadFail", {}));
       }
-      const hasSample = loaded.lessons.some((lesson) => lesson.id === SAMPLE_LESSON_ID);
-      if (!settings?.sampleSeeded && !hasSample) loaded = { ...loaded, lessons: [buildSampleLesson(), ...loaded.lessons] };
-      setSampleSeeded(true);
-      setStoreState(loaded);
-      if (settings?.pauseScale && settings.pauseScale >= 0.1 && settings.pauseScale <= 3) setPauseScale(snapPauseScale(settings.pauseScale));
-      if (settings?.rate && (RATES as readonly number[]).includes(settings.rate)) setRate(settings.rate);
-      if (settings?.keepAwake === false) setKeepAwake(false);
-      if (settings?.speaking === "local" || settings?.speaking === "network") setSpeaking(settings.speaking);
-      if (settings?.practiceOrder === "en-first") setPracticeOrder("en-first");
-      if (settings?.showPromptText === false) setShowPromptText(false);
-      if (settings?.speakVi === true) setSpeakVi(true);
-      if (settings?.uiLang === "en") {
-        setUiLang("en");
-        uiLangRef.current = "en";
-      }
-    } catch (error) {
-      console.error("Could not read saved data", error);
-      setNotice(tx(uiLangRef.current, "notice.loadFail", {}));
-    }
-    setHydrated(true);
+      setHydrated(true);
+    })();
     return () => {
       runId.current += 1;
       cancelSpeech();
@@ -249,12 +252,15 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!hydrated) return;
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
-    } catch (error) {
+    let cancelled = false;
+    void saveLessonStore(store).catch((error: unknown) => {
+      if (cancelled) return;
       console.error("Could not save lessons", error);
       setNotice(tx(uiLangRef.current, "notice.storageFull", {}));
-    }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [store, hydrated, syncDisabled]);
 
   useEffect(() => {
@@ -487,12 +493,23 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   // PO-D2: Drive syncs automatically only at end of the local calendar day (catch-up on the first foreground of a new session), or when a pending EOD run retries on an offline→online transition. All other Drive events only refresh dirty state and evaluate the due date.
   const evaluateDriveEod = useCallback(async (reason: "hydrate" | "foreground" | "store" | "interval" | "online") => {
     if (readSyncPreferences().backend !== "google-drive") return;
-    const meta = await readSyncMeta("google-drive").catch(() => undefined);
-    const decision = applyTrigger(decideTrigger({ type: "evaluate", reason, eodDue: isEodDue(meta?.lastSyncSuccessAt, Date.now()), online: navigator.onLine }, triggerStateRef.current));
-    // Mirror coalesce flags into legacy refs read by syncNow adapter.
-    drivePendingRun.current = triggerStateRef.current.pendingRun;
-    eodDueDuringRun.current = triggerStateRef.current.eodDueDuringRun;
-    if (decision.kind === "sync-eod") await syncNowRef.current("eod");
+    // Concurrent evaluations (online + foreground + store) must share one meta read and one
+    // decision; two racing reads can both see the pre-sync meta and start duplicate EOD runs.
+    if (eodEvalInFlight.current) return eodEvalInFlight.current;
+    const run = (async () => {
+      const meta = await readSyncMeta("google-drive").catch(() => undefined);
+      const decision = applyTrigger(decideTrigger({ type: "evaluate", reason, eodDue: isEodDue(meta?.lastSyncSuccessAt, Date.now()), online: navigator.onLine }, triggerStateRef.current));
+      // Mirror coalesce flags into legacy refs read by syncNow adapter.
+      drivePendingRun.current = triggerStateRef.current.pendingRun;
+      eodDueDuringRun.current = triggerStateRef.current.eodDueDuringRun;
+      if (decision.kind === "sync-eod") await syncNowRef.current("eod");
+    })();
+    eodEvalInFlight.current = run;
+    try {
+      await run;
+    } finally {
+      if (eodEvalInFlight.current === run) eodEvalInFlight.current = null;
+    }
   }, [applyTrigger]);
 
   const scheduleDriveEodEval = useCallback(() => {

@@ -1,4 +1,40 @@
 import { expect, Page, test } from "@playwright/test";
+// Lessons live in IndexedDB since ADR 0021; these helpers read/write that store (legacy
+// localStorage copy is only a fallback for a store that has not migrated yet).
+async function readLessonStore(page: Page): Promise<{ lessons: Record<string, unknown>[] }> {
+  return page.evaluate(async () => {
+    const fromIdb = await new Promise<unknown>((resolve) => {
+      const req = indexedDB.open("kwankii-lessons", 1);
+      req.onupgradeneeded = () => req.result.createObjectStore("kv");
+      req.onsuccess = () => {
+        const get = req.result.transaction("kv").objectStore("kv").get("store");
+        get.onsuccess = () => resolve(get.result);
+        get.onerror = () => resolve(undefined);
+      };
+      req.onerror = () => resolve(undefined);
+    });
+    if (fromIdb !== undefined) return fromIdb as { lessons: Record<string, unknown>[] };
+    return JSON.parse(localStorage.getItem("pimsleur.custom-lessons.v1") ?? "{}") as { lessons: Record<string, unknown>[] };
+  });
+}
+
+async function putLessonStore(page: Page, store: unknown) {
+  await page.evaluate(async (value) => {
+    await new Promise<void>((resolve, reject) => {
+      const req = indexedDB.open("kwankii-lessons", 1);
+      req.onupgradeneeded = () => req.result.createObjectStore("kv");
+      req.onsuccess = () => {
+        const put = req.result.transaction("kv", "readwrite").objectStore("kv").put(value, "store");
+        put.onsuccess = () => resolve();
+        put.onerror = () => reject(put.error);
+      };
+      req.onerror = () => reject(req.error);
+    });
+    localStorage.removeItem("pimsleur.custom-lessons.v1");
+  }, store);
+}
+
+
 
 type FakeFile = { id: string; name: string; mimeType: string; parents: string[]; content: Buffer; modifiedTime: string };
 
@@ -267,12 +303,11 @@ test("PO-D3/PO-D4: same-day edits mark the cloud dirty with no automatic Drive r
   await installFakeGoogle(page);
   await enableDrive(page);
 
-  await page.evaluate(() => {
-    const key = "pimsleur.custom-lessons.v1";
-    const store = JSON.parse(localStorage.getItem(key) ?? "{}") as { lessons: { completed: boolean }[] };
+  {
+    const store = await readLessonStore(page) as { lessons: { completed: boolean }[] };
     store.lessons[0].completed = true;
-    localStorage.setItem(key, JSON.stringify(store));
-  });
+    await putLessonStore(page, store);
+  }
   await page.goto("/");
   const cloud = page.getByTestId(CLOUD);
   await expect(cloud).toHaveAttribute("aria-label", /chưa đồng bộ\. Bấm để đồng bộ ngay/, { timeout: 15_000 });
@@ -321,7 +356,7 @@ test("PO-D2/PO-D6: offline at EOD due pends without toasts, and coming back onli
   await page.waitForTimeout(1_500);
   const before = syncLists;
   expect(await page.locator(".toast").count()).toBe(0);
-  await expect(page.getByTestId(CLOUD)).toBeDisabled();
+  await expect(page.getByTestId(CLOUD)).toBeDisabled({ timeout: 15_000 });
 
   await page.goto("/settings");
   await expect(page.getByText(/Chưa đồng bộ cuối ngày lên Drive/)).toBeVisible({ timeout: 15_000 });
