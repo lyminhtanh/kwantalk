@@ -160,9 +160,11 @@ test("beginner path at 390px: paste, listen, prominent save; advanced stays clos
   await page.goto("/import");
   await page.waitForLoadState("networkidle");
 
-  // default view: no advanced controls, no record tab, no clear-all near save
+  // default view (ADR 0056): source tabs are peer choices on the main path, but no advanced controls, no clear-all near save
   await expect(page.getByRole("button", { name: "Tách câu thông minh" })).toHaveCount(0);
-  await expect(page.getByRole("tab", { name: "Ghi âm bằng micro" })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Văn bản" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Ghi âm bằng micro" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Tải âm thanh" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Xóa hết" })).toHaveCount(0);
   await expect(page.getByLabel("Câu cần học")).toBeVisible();
 

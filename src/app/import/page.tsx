@@ -543,13 +543,12 @@ export default function ImportPage() {
         </div>
       )}
 
-      {advancedOpen && (
-        <nav className="import-tabs" aria-label={t(uiLang, "import.sourceTabsLabel")}>
-          {sourceTabs.map((sourceTab) => (
-            <button key={sourceTab.id} type="button" role="tab" aria-selected={tab === sourceTab.id} className="import-tab" onClick={() => setTab(sourceTab.id)}>{sourceTab.label}</button>
-          ))}
-        </nav>
-      )}
+      {/* Source tabs are peer choices on the main path (ADR 0056); only technical tools stay behind "Tuỳ chọn nâng cao". */}
+      <nav className="import-tabs" aria-label={t(uiLang, "import.sourceTabsLabel")}>
+        {sourceTabs.map((sourceTab) => (
+          <button key={sourceTab.id} type="button" role="tab" aria-selected={tab === sourceTab.id} className="import-tab" onClick={() => setTab(sourceTab.id)}>{sourceTab.label}</button>
+        ))}
+      </nav>
 
       {tab === "text" && (
         <>
