@@ -1,0 +1,72 @@
+import { expect, Page } from "@playwright/test";
+
+export async function stubSpeech(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>;
+    Object.defineProperty(window, "SpeechRecognition", { value: undefined, configurable: true, writable: true });
+    Object.defineProperty(window, "webkitSpeechRecognition", { value: undefined, configurable: true, writable: true });
+    class Utter {
+      text: string; lang = ""; voice: { voiceURI: string } | null = null; onend: (() => void) | null = null; onerror: (() => void) | null = null;
+      constructor(text: string) { this.text = text; }
+    }
+    w.SpeechSynthesisUtterance = Utter;
+    let pending: Utter | null = null;
+    Object.defineProperty(window, "speechSynthesis", {
+      value: {
+        speak(u: Utter) {
+          pending = u;
+          setTimeout(() => { if (pending === u) { pending = null; u.onend?.(); } }, 20);
+        },
+        cancel() { pending = null; },
+        getVoices: () => [
+          { voiceURI: "en-a", name: "Alice", lang: "en-US" },
+          { voiceURI: "vi-a", name: "Linh", lang: "vi-VN" },
+        ],
+        addEventListener() {},
+        removeEventListener() {},
+      },
+    });
+  });
+}
+
+// Like stubSpeech, but the utterance is held open until the test ends it, so the
+// listening phase (model sentence still "playing") can be asserted on screen.
+export async function stubHeldSpeech(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>;
+    Object.defineProperty(window, "SpeechRecognition", { value: undefined, configurable: true, writable: true });
+    Object.defineProperty(window, "webkitSpeechRecognition", { value: undefined, configurable: true, writable: true });
+    class Utter {
+      text: string; lang = ""; voice: { voiceURI: string } | null = null; onend: (() => void) | null = null; onerror: (() => void) | null = null;
+      constructor(text: string) { this.text = text; }
+    }
+    w.SpeechSynthesisUtterance = Utter;
+    let pending: Utter | null = null;
+    w.__hasPendingUtterance = () => pending !== null;
+    w.__endPendingUtterance = () => {
+      const utterance = pending;
+      if (!utterance) return false;
+      pending = null;
+      utterance.onend?.();
+      return true;
+    };
+    Object.defineProperty(window, "speechSynthesis", {
+      value: {
+        speak(u: Utter) { pending = u; },
+        cancel() { pending = null; },
+        getVoices: () => [
+          { voiceURI: "en-a", name: "Alice", lang: "en-US" },
+          { voiceURI: "vi-a", name: "Linh", lang: "vi-VN" },
+        ],
+        addEventListener() {},
+        removeEventListener() {},
+      },
+    });
+  });
+}
+
+export async function endNextUtterance(page: Page) {
+  await expect.poll(async () => page.evaluate(() => (window as unknown as Record<string, () => boolean>).__hasPendingUtterance?.() ?? false), { timeout: 15_000 }).toBe(true);
+  await page.evaluate(() => { (window as unknown as Record<string, () => boolean>).__endPendingUtterance?.(); });
+}
+

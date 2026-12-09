@@ -152,3 +152,31 @@ test("the prompt text is the line just heard in each order", () => {
   assert.equal(promptTextForPair(full, "en-first"), "I would like a cup of coffee.");
   assert.equal(promptTextForPair(pair("I would like a cup of coffee.", ""), "vi-first"), "I would like a cup of coffee.");
 });
+
+import { chunksForSpeech } from "./sentences.ts";
+import { neighbourPauseScale } from "./lessons.ts";
+
+test("chunksForSpeech splits a >22-word sentence without clause marks into word chunks", () => {
+  const long = Array.from({ length: 30 }, (_, i) => `word${i + 1}`).join(" ") + ".";
+  const chunks = chunksForSpeech(long);
+  assert.ok(chunks.length >= 3);
+  assert.equal(chunks.join(" ").split(/\s+/).length, 30);
+});
+
+test("chunksForSpeech keeps short sentences whole and splits claused long ones", () => {
+  assert.deepEqual(chunksForSpeech("Hello there."), ["Hello there."]);
+  const claused = `${Array.from({ length: 12 }, (_, i) => `a${i}`).join(" ")}, and ${Array.from({ length: 12 }, (_, i) => `b${i}`).join(" ")}.`;
+  assert.ok(chunksForSpeech(claused).length > 1);
+});
+
+test("neighbourPauseScale steps between presets and clamps", () => {
+  assert.equal(neighbourPauseScale(0.7, 1), 1.1);
+  assert.equal(neighbourPauseScale(1.8, 1), 1.8);
+  assert.equal(neighbourPauseScale(0.7, -1), 0.7);
+});
+
+test("a stored lesson accepts a resume playPhase and rejects bogus values", () => {
+  const base = { version: 1, lessons: [{ id: "l1", title: "T", createdAt: "", completed: false, currentIndex: 0, playPhase: "speak", pairs: [{ id: "p1", english: "Hi.", vietnamese: "", difficult: false }] }] };
+  assert.equal(isLessonStore(base), true);
+  assert.equal(isLessonStore({ ...base, lessons: [{ ...base.lessons[0], playPhase: "bogus" }] }), false);
+});
