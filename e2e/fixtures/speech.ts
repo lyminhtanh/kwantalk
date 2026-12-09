@@ -70,3 +70,28 @@ export async function endNextUtterance(page: Page) {
   await page.evaluate(() => { (window as unknown as Record<string, () => boolean>).__endPendingUtterance?.(); });
 }
 
+
+// A SpeechRecognition that "hears" one fixed phrase shortly after start(), for guide voice-input tests.
+export async function stubRecognition(page: Page, transcript: string) {
+  await page.addInitScript((text) => {
+    const w = window as unknown as Record<string, unknown>;
+    class Rec {
+      lang = ""; continuous = false; interimResults = false; processLocally?: boolean;
+      onresult: ((e: unknown) => void) | null = null;
+      onerror: ((e: { error: string }) => void) | null = null;
+      onend: (() => void) | null = null;
+      private stopped = false; private timer = 0;
+      start() {
+        this.timer = window.setTimeout(() => {
+          if (this.stopped) return;
+          this.onresult?.({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: text } }] });
+        }, 30);
+      }
+      stop() { this.stopped = true; window.clearTimeout(this.timer); this.onend?.(); }
+      abort() { this.stop(); }
+    }
+    Object.defineProperty(window, "SpeechRecognition", { value: Rec, configurable: true });
+    Object.defineProperty(window, "webkitSpeechRecognition", { value: Rec, configurable: true });
+    void w;
+  }, transcript);
+}

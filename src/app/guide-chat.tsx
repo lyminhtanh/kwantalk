@@ -25,6 +25,7 @@ import { INITIAL_SETUP, type SetupEvent, type SetupState, isWorkerAddress } from
 import { parseSearchQuery } from "@/lib/community";
 import { publishReadiness } from "@/lib/community-api";
 import { readCloudConfig } from "@/lib/speech/cloud";
+import { appendTranscript, voiceErrorNotice } from "@/lib/guide/voice-input";
 import { CommunityCard } from "./guide-community-card";
 import { VaultCard } from "./guide-vault-card";
 import { ScheduleCard } from "./guide-schedule-card";
@@ -84,6 +85,9 @@ export function GuideChat() {
   const [showAllTopics, setShowAllTopics] = useState(false);
   const [soundOn, setSoundOn] = useState(true);
   const [thinking, setThinking] = useState(false);
+  const [micSupported, setMicSupported] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [voiceNotice, setVoiceNotice] = useState("");
   const { store, setStore, patchLesson, syncNow } = useLessons();
   const nextId = useRef(1);
   const listRef = useRef<HTMLDivElement>(null);
@@ -101,6 +105,7 @@ export function GuideChat() {
   const lastFlowRef = useRef("");
   const audioRef = useRef<AudioContext | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const listenRef = useRef<{ cancel: () => void } | null>(null);
 
   /** Soft two-note chime, made in the browser: no sound file, and never while the tab is hidden. */
   function playChime() {
@@ -540,7 +545,36 @@ export function GuideChat() {
     box.style.height = `${box.scrollHeight}px`;
   }, [input, open]);
 
+  useEffect(() => {
+    const w = window as unknown as { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown };
+    queueMicrotask(() => setMicSupported(Boolean(w.SpeechRecognition ?? w.webkitSpeechRecognition)));
+    return () => listenRef.current?.cancel();
+  }, []);
+
   const guideDialogRef = useDialogFocus(open, () => setOpen(false));
+
+  /** One-shot voice input (ADR 0058): hears one utterance via the app's existing listen(), fills the box, never sends. */
+  async function toggleVoice() {
+    if (listening) { listenRef.current?.cancel(); return; }
+    setVoiceNotice("");
+    setListening(true);
+    try {
+      const { listen } = await import("@/lib/listen");
+      const session = listen({ lang: "vi-VN", allowNetwork: false, windowMs: 10000 });
+      listenRef.current = session;
+      const outcome = await session.done;
+      listenRef.current = null;
+      if (outcome.heard) setInput((current) => appendTranscript(current, outcome.heard));
+      if (outcome.error) setVoiceNotice(voiceErrorNotice(outcome.error));
+      else if (!outcome.heard && !outcome.cancelled) setVoiceNotice(voiceErrorNotice(undefined, true));
+      if (outcome.heard) inputRef.current?.focus();
+    } catch (error) {
+      console.error("Voice input failed", error);
+      setVoiceNotice(voiceErrorNotice("unsupported"));
+    } finally {
+      setListening(false);
+    }
+  }
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -693,6 +727,7 @@ export function GuideChat() {
               </div>
             )}
           </div>
+          {voiceNotice && <p className="guide-note guide-voice-notice" role="status">{voiceNotice}</p>}
           <form className="guide-form" onSubmit={submit}>
             <textarea
               ref={inputRef}
@@ -709,6 +744,13 @@ export function GuideChat() {
               }}
               placeholder="Ví dụ: làm sao chuyển bài sang máy khác?"
             />
+            {micSupported && (
+              <button type="button" className="guide-mic" aria-label={listening ? "Dừng nghe" : "Nhập câu hỏi bằng giọng nói"} aria-pressed={listening} onClick={() => void toggleVoice()}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0" /><path d="M12 18v3" />
+                </svg>
+              </button>
+            )}
             <button className="guide-send" type="submit" aria-label="Hỏi" disabled={!input.trim()}>↑</button>
           </form>
         </section>
