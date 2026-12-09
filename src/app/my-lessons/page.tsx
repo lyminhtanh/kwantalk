@@ -399,6 +399,14 @@ export default function LibraryPage() {
     [store.lessons, searching, vaultOn, vaultKeySel, sourceFilter, audioIds],
   );
 
+  const [difficultExplainSeen] = useState<boolean | null>(() =>
+    typeof window === "undefined" ? null : window.localStorage.getItem("kwankii.difficultHintSeen") === "1");
+  useEffect(() => {
+    if (difficult.length > 0 && difficultExplainSeen === false) {
+      try { window.localStorage.setItem("kwankii.difficultHintSeen", "1"); } catch { /* the line simply shows again next time */ }
+    }
+  }, [difficult.length, difficultExplainSeen]);
+
   /** Clicking a tag chip searches that tag; clicking the active tag clears the search again. */
   function filterTag(tag: string) {
     setQuery((current) => (current.trim() === tag ? "" : tag));
@@ -498,6 +506,7 @@ export default function LibraryPage() {
               ? <button type="button" className="btn" onClick={stopPlayback}>{t(uiLang, "library.stop")}</button>
               : <button type="button" className="btn" onClick={playDifficult}>{t(uiLang, "library.playDifficult")}</button>}
           </div>
+          {difficultExplainSeen === false && <p className="hint difficult-hint" data-testid="difficult-explain">{t(uiLang, "library.difficultExplain")}</p>}
           {difficult.map(({ lesson, pair }) => {
             const pairIndex = lesson.pairs.findIndex((value) => value.id === pair.id);
             return (

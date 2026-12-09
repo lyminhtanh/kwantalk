@@ -74,7 +74,7 @@ function SpeakCountdown({ pauseMs, ringKey }: { pauseMs: number; ringKey: string
 }
 
 function PlayerStage() {
-  const { store, activeId, playing, playPhase, pauseMsCurrent, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, setSheetOpen, playLesson, stopPlayback, rate, setRate, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, pauseScale, setPauseScale, uiLang } = useLessons();
+  const { store, activeId, playing, playPhase, pauseMsCurrent, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, setSheetOpen, playLesson, stopPlayback, rate, setRate, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, pauseScale, setPauseScale, uiLang, difficultHintPairId } = useLessons();
   const holdTimer = useRef<number | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const lesson = store.lessons.find((item) => item.id === activeId);
@@ -187,6 +187,7 @@ function PlayerStage() {
         <span style={{ width: 40 }} aria-hidden="true" />
       </div>
       <div className="player-body">{body}</div>
+      {difficultHintPairId && <p className="hint difficult-hint" role="status" data-testid="difficult-hint">{t(uiLang, "difficult.justAdded")}</p>}
       {ended && (
         lesson.sample && ended.kind === "lesson" ? (
           <Link className="btn primary" href="/import" onClick={() => setSheetOpen(false)}>{t(uiLang, "player.pasteYours")}</Link>
