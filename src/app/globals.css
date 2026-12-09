@@ -26,6 +26,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .section-sub { margin: 0 0 14px; color: var(--muted); font-size: var(--kt-font-caption); }
 .muted { color: var(--muted); }
 .limits-note { margin: 0 0 16px; color: var(--muted); font-size: var(--kt-font-caption); line-height: 1.5; }
+.limits-note p { margin: 0 0 6px; }
+.limits-note p:last-child { margin-bottom: 0; }
 
 .tabbar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;

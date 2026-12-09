@@ -909,11 +909,17 @@ export default function SettingsPage() {
         <DeleteDriveSyncDanger prefs={syncPrefs} onDeleted={() => updateSyncPrefs({ backend: "off", audioEnabled: false })} />
       </div>
 
-      <p className="limits-note" data-testid="limits-note">
-        {t(uiLang, "settings.limitsNote")}
-        {!speechSupported && ` ${t(uiLang, "notice.speechUnsupported")}`}
-      </p>
-      <p className="limits-note">{t(uiLang, "settings.localNote")}</p>
+      <div className="limits-note" data-testid="limits-note">
+        <p>{t(uiLang, "settings.limitsNote1")}</p>
+        <p>{t(uiLang, "settings.limitsNote2")}</p>
+        <p>{t(uiLang, "settings.limitsNote3")}</p>
+        <p>{t(uiLang, "settings.limitsNote4")}</p>
+        {!speechSupported && <p>{t(uiLang, "notice.speechUnsupported")}</p>}
+      </div>
+      <div className="limits-note">
+        <p>{t(uiLang, "settings.localNote1")}</p>
+        <p>{t(uiLang, "settings.localNote2")}</p>
+      </div>
     </>
   );
 }
