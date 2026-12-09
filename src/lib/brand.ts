@@ -119,4 +119,5 @@ export const BRAND_FONT = {
   caption: "14px",
   meta: "12px",
   input: "16px",
+  countdown: "40px",
 } as const;

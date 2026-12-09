@@ -11,6 +11,8 @@ test("prompt text shows during the speaking pause by default", async ({ page }) 
   await stubSpeech(page);
   const stage = await playSample(page);
   await expect(stage.getByText("Nói thành lời")).toBeVisible({ timeout: 15_000 });
+  // ADR 0048: seconds left inside the countdown ring, not the ring alone.
+  await expect(stage.getByTestId("speak-seconds-left")).toHaveText(/^Còn \d+ giây$/);
   await expect(stage.getByTestId("prompt-text")).toHaveText("Tôi muốn một tách cà phê.");
   // While playing, the settings chips are hidden (ADR 0045).
   await expect(stage.getByRole("button", { name: "Hiện chữ" })).toHaveCount(0);

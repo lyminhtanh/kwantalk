@@ -52,6 +52,7 @@ const rendered = [
     `--kt-font-caption: ${BRAND_FONT.caption};`,
     `--kt-font-meta: ${BRAND_FONT.meta};`,
     `--kt-font-input: ${BRAND_FONT.input};`,
+    `--kt-font-countdown: ${BRAND_FONT.countdown};`,
   ]),
   block(':root[data-theme="dark"]', BRAND_PALETTES.dark, "dark"),
   block(':root[data-theme="contrast"]', BRAND_PALETTES.contrast, "light"),
