@@ -1144,13 +1144,13 @@ test("offline copy heals after a deploy, so a page never pairs old HTML with mis
 
   // what an older install looked like: the settings HTML points at a file that is not stored
   await page.evaluate(async () => {
-    const cache = await caches.open("kwantalk-shell-v1");
+    const cache = await caches.open((await caches.keys()).find((k) => k.startsWith("kwantalk-shell-")) ?? "kwantalk-shell-v1");
     await cache.put("/settings", new Response('<html><body><h1>STALE</h1><script src="/_next/static/chunks/gone-from-an-old-build.js"></script></body></html>', { headers: { "content-type": "text/html" } }));
   });
   await page.reload();
-  await expect.poll(() => page.evaluate(async () => (await (await caches.open("kwantalk-shell-v1")).match("/settings"))?.text() ?? ""), { timeout: 15_000 }).not.toContain("STALE");
+  await expect.poll(() => page.evaluate(async () => (await (await caches.open((await caches.keys()).find((k) => k.startsWith("kwantalk-shell-")) ?? "kwantalk-shell-v1")).match("/settings"))?.text() ?? ""), { timeout: 15_000 }).not.toContain("STALE");
   const missing = await page.evaluate(async () => {
-    const cache = await caches.open("kwantalk-shell-v1");
+    const cache = await caches.open((await caches.keys()).find((k) => k.startsWith("kwantalk-shell-")) ?? "kwantalk-shell-v1");
     const html = await (await cache.match("/settings"))!.text();
     const assets = [...html.matchAll(/["'(](\/_next\/static\/[^"'()\s\\]+)/g)].map((match) => match[1]);
     const absent = [];

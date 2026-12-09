@@ -202,7 +202,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if ("serviceWorker" in navigator) {
-      void navigator.serviceWorker.register("/sw.js").catch((error: unknown) => {
+      void navigator.serviceWorker.register(`${process.env.NEXT_PUBLIC_APP_BASE_PATH ?? ""}/sw.js`).catch((error: unknown) => {
         console.error("Service worker registration failed", error);
       });
       // Keep the offline copy in step with the latest deploy whenever the app opens with a network.
