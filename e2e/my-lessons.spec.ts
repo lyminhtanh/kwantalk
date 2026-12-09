@@ -2270,6 +2270,7 @@ test("library card menu is grouped, export is one entry, tags stay on the card, 
 test("library renders capped batches over full-store filters, with cheap completed/difficult pills", async ({ page }) => {
   await stubBrowser(page);
   await page.goto("/");
+  await page.waitForTimeout(700); // let the first-run sample seed persist before replacing the store
   const lessons = Array.from({ length: 65 }, (_, i) => ({
     id: `bulk-${i}`,
     title: `Bulk ${String(i).padStart(2, "0")}`,
@@ -2283,6 +2284,7 @@ test("library renders capped batches over full-store filters, with cheap complet
   await putLessonStore(page, { version: 1, lessons });
   await page.reload();
   await gotoTab(page, "Thư viện");
+  await expect(page.locator(".lib-subtitle")).toContainText(/6[56] bài học/);
   const cards = page.locator(".lib-list .lib-card");
   await expect(cards).toHaveCount(30);
   const domBefore = await page.evaluate(() => document.querySelectorAll("*").length);
@@ -2295,8 +2297,16 @@ test("library renders capped batches over full-store filters, with cheap complet
   await expect(cards).toHaveCount(60);
   console.log(`LIBRARY_DOM_AFTER_60=${await page.evaluate(() => document.querySelectorAll("*").length)}`);
 
+  await expect(page.getByTestId("count-completed")).toHaveText("5");
+  await expect(page.getByTestId("count-difficult")).toHaveText("40");
+  await expect(page.getByTestId("count-source-all")).toHaveText(/6[56]/);
+  await expect(page.getByTestId("count-source-recording")).toHaveText("0");
+  await expect(page.getByTestId("count-source-in-progress")).toHaveText("0");
   await page.getByRole("button", { name: "Đã hoàn thành" }).click();
   await expect(cards).toHaveCount(5);
+  // Facet counts exclude their own pill: completed stays 5 while on, difficult narrows to the 5 completed lessons that have difficult pairs (i<5 ⊂ i<40).
+  await expect(page.getByTestId("count-completed")).toHaveText("5");
+  await expect(page.getByTestId("count-difficult")).toHaveText("5");
   await page.getByRole("button", { name: "Đã hoàn thành" }).click();
   await page.getByRole("button", { name: "Có câu khó" }).click();
   await expect(cards).toHaveCount(30);
