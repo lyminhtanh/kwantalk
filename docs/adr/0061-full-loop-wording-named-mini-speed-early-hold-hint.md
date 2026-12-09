@@ -1,4 +1,4 @@
-# 0060 — Full loop wording, named mini speed, early hold hint, explicit self-grade line
+# 0061 — Full loop wording, named mini speed, early hold hint, explicit self-grade line
 
 Status: accepted (2026-12-09)
 

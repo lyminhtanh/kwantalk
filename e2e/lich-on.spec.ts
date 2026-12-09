@@ -97,6 +97,49 @@ test("Ôn ngay plays a due sentence as a real round and grades it", async ({ pag
   await expect(stage.getByText(/1 câu ổn/)).toBeVisible({ timeout: 15_000 });
 });
 
+test("mốc thang khoảng cách vắng ở mặt trang, chỉ có trong chi tiết câu đã mở (ADR 0059)", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    const now = Date.now();
+    const lesson = {
+      id: "l-ladder",
+      title: "Bài thang mốc",
+      createdAt: new Date(now - 86_400_000).toISOString(),
+      pairs: [{
+        id: "p-ladder", english: "Ladder sentence.", vietnamese: "Câu thang mốc.", difficult: true,
+        review: { step: 2, due: now - 60_000 },
+        grades: [{ id: "g-ladder", at: new Date(now - 3_600_000).toISOString(), ok: true }],
+      }],
+      currentIndex: 0,
+      completed: false,
+    };
+    localStorage.setItem("pimsleur.custom-lessons.v1", JSON.stringify({ version: 1, lessons: [lesson] }));
+    localStorage.setItem("kwankii.schedule.v1", JSON.stringify({ enabled: true }));
+  });
+  await page.goto("/schedule");
+  const ladderMilestones = ["10 phút", "1 giờ", "5 giờ", "1 ngày", "5 ngày", "25 ngày"];
+  // Lý do: mặt trang chỉ nổi dòng hôm nay + Ôn ngay + dải ngày (ADR 0052); khi một người mới
+  // thấy cả sáu mốc cùng lúc sẽ bối rối. Mốc thang chỉ thuộc về một câu cụ thể đã mở.
+  await expect(page.getByTestId("schedule-due-today")).toContainText("Hôm nay còn 1 câu. Bấm Ôn ngay.");
+  await expect(page.getByTestId("schedule-review-now-hero")).toBeVisible();
+  await expect(page.getByTestId("schedule-ladder")).toHaveCount(0);
+  for (const milestone of ladderMilestones) await expect(page.getByText(milestone, { exact: true })).toHaveCount(0);
+
+  await page.getByTestId("schedule-show-all").click();
+  // Sau khi mở phần thu gọn: dải ngày và thẻ câu hiện, nhưng mốc thang vẫn vắng ở mặt trang.
+  await expect(page.locator(".wk button.on")).toContainText("Hôm nay");
+  await expect(page.getByText("Ladder sentence.")).toBeVisible();
+  await expect(page.getByTestId("schedule-ladder")).toHaveCount(0);
+  for (const milestone of ladderMilestones) await expect(page.getByText(milestone, { exact: true })).toHaveCount(0);
+
+  // Chỉ khi mở đúng thẻ câu đó, chi tiết mới hiện đủ sáu mốc thang.
+  await page.getByRole("button", { name: /Ladder sentence\./ }).click();
+  const ladder = page.getByTestId("schedule-ladder");
+  await expect(ladder).toBeVisible();
+  await expect(page.getByText("Lần ôn kế tiếp sau mỗi lần Ổn kéo dài hơn")).toBeVisible();
+  for (const milestone of ladderMilestones) await expect(ladder.getByText(milestone, { exact: true })).toBeVisible();
+});
+
 test("tab Lịch ôn gắn badge số câu đến hạn thật, kể cả khi tắt Nhắc ôn (ADR 0054)", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => {

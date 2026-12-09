@@ -22,7 +22,7 @@ test("mini-player: play/pause, prev/next, seek and speed only; pause steppers li
   // the media standard (play/pause + skip + speed); pause-length chips move to
   // the full stage. Speed is on the mini and cycles; pause chips are not.
   await expect(mini.getByTestId("mini-rate")).toBeVisible();
-  // ADR 0060: mini speed names the action visibly ("Tốc độ: Vừa"); tap-cycle stays (ADR 0059, no picker on mini).
+  // ADR 0061: mini speed names the action visibly ("Tốc độ: Vừa"); tap-cycle stays (ADR 0059, no picker on mini).
   await expect(mini.getByTestId("mini-rate")).toHaveText("Tốc độ: Vừa");
   await expect(mini.getByRole("button", { name: /khoảng nói/ })).toHaveCount(0);
   await expect(mini.getByRole("button")).toHaveCount(8); // open, prev, next, play/pause, replay sentence + labelled loop (ADR 0052/0057), rate, close (ADR 0053)
@@ -216,7 +216,7 @@ test("auto-loop: labelled stage toggle beside replay, aria-pressed on/off, clear
   await page.getByTestId("sample-lesson").locator("button.play-fab").click();
   const stage = page.getByRole("dialog");
   await expect(stage.getByText("Nói thành lời")).toBeVisible({ timeout: 15_000 });
-  // ADR 0060: early hold hint visible from speak phase, before reveal.
+  // ADR 0061: early hold hint visible from speak phase, before reveal.
   await expect(stage.getByTestId("hold-hint-early")).toHaveText("Giữ tay lên câu khoảng nửa giây để dừng đếm và tự bấm Ổn hoặc Chưa ổn.");
   const transport = stage.getByTestId("player-transport");
   const loop = transport.getByTestId("stage-loop-sentence");
@@ -269,6 +269,38 @@ test("mini-player: labelled loop toggle fits 390px with ≥48px targets and clea
   await loop.click();
   await expect(loop).toHaveAttribute("aria-pressed", "true");
   await expect(loop).toContainText("Đang lặp câu này");
+});
+
+test("sleep timer: settings presets arm a visible cancelable status; sentence-end stops at the boundary (ADR 0061)", async ({ page }) => {
+  await stubSpeech(page);
+  await page.goto("/");
+  await page.getByTestId("sample-lesson").locator("button.play-fab").click();
+  const stage = page.getByRole("dialog");
+  await expect(stage.getByText("Nói thành lời")).toBeVisible({ timeout: 15_000 });
+  await stage.getByRole("button", { name: "Thoát" }).click();
+  const mini = page.getByTestId("mini-player");
+  await mini.getByRole("button", { name: /Mở trình phát/ }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Cài đặt phát" }).click();
+  // Presets live in the settings sheet as a radiogroup.
+  await expect(dialog.getByRole("radio", { name: "5 phút" })).toBeVisible();
+  await expect(dialog.getByRole("radio", { name: "Cuối câu này" })).toBeVisible();
+  await dialog.getByRole("radio", { name: "5 phút" }).click();
+  await expect(dialog.getByTestId("sleep-status")).toContainText(/Hẹn giờ tắt: còn [45]:\d\d/);
+  const cancel = dialog.getByTestId("sleep-cancel");
+  const box = (await cancel.boundingBox())!;
+  expect(box.height).toBeGreaterThanOrEqual(48);
+  expect(box.width).toBeGreaterThanOrEqual(48);
+  await cancel.click();
+  await expect(dialog.getByTestId("sleep-status")).toHaveCount(0);
+  // Sentence-end: arm it, play, and playback must stop after câu 1 without
+  // advancing to câu 2 (never mid-sentence).
+  await dialog.getByRole("radio", { name: "Cuối câu này" }).click();
+  await expect(dialog.getByTestId("sleep-status")).toContainText("dừng sau câu này");
+  await dialog.locator("button.play-fab").click();
+  await expect(dialog.getByRole("button", { name: "Cài đặt phát" })).toBeVisible({ timeout: 30_000 });
+  await expect(dialog.getByRole("heading", { name: "câu 1/4" })).toBeVisible();
+  await expect(dialog.getByTestId("sleep-status")).toHaveCount(0);
 });
 
 test("resume phase: stopping during the speaking pause persists playPhase=speak", async ({ page }) => {

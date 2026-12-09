@@ -22,7 +22,7 @@ test("prompt text shows during the speaking pause by default", async ({ page }) 
   await expect(stage.getByTestId("player-transport")).toBeVisible();
   await expect(stage.getByTestId("stage-next")).toBeVisible();
   // ADR 0057: the transport that shares this screen now labels the loop
-  // toggle with the full visible word ("Tự lặp câu này", ADR 0060), so prompt text and the named
+  // toggle with the full visible word ("Tự lặp câu này", ADR 0061), so prompt text and the named
   // loop control are both readable without opening anything else.
   await expect(stage.getByTestId("stage-loop-sentence")).toContainText("Tự lặp câu này");
   await expect(stage.getByTestId("hold-hint-early")).toHaveText("Giữ tay lên câu khoảng nửa giây để dừng đếm và tự bấm Ổn hoặc Chưa ổn.");

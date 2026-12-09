@@ -112,8 +112,34 @@ function rateLabel(uiLang: UiLang, rate: number) {
   return `${t(uiLang, RATE_WORDS[rate] ?? "player.rateNormal")} · ${rate}×`;
 }
 
+// ADR 0061: visible sleep-timer status on the stage with an immediate cancel.
+// The mini gets no new button (it already wraps to the 390px token floor);
+// the status here is the at-a-glance proof a timer is armed.
+function SleepTimerStatus() {
+  const { sleepTimer, sleepEndsAt, setSleepTimer, uiLang } = useLessons();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (sleepTimer === "off" || sleepTimer === "sentence-end") return;
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [sleepTimer]);
+  if (sleepTimer === "off") return null;
+  const remaining = sleepEndsAt === null ? 0 : Math.max(0, Math.ceil((sleepEndsAt - now) / 1000));
+  const mm = Math.floor(remaining / 60);
+  const ss = String(remaining % 60).padStart(2, "0");
+  const text = sleepTimer === "sentence-end"
+    ? t(uiLang, "player.sleepStatusSentence")
+    : tx(uiLang, "player.sleepStatus", { time: `${mm}:${ss}` });
+  return (
+    <div className="sleep-status" data-testid="sleep-status" role="status">
+      <span>🌙 {text}</span>
+      <button type="button" className="chip" data-testid="sleep-cancel" aria-label={t(uiLang, "player.sleepCancel")} onClick={() => setSleepTimer("off")}>{t(uiLang, "player.sleepCancel")}</button>
+    </div>
+  );
+}
+
 function PlayerStage() {
-  const { store, activeId, playing, playPhase, pauseMsCurrent, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, setSheetOpen, playLesson, playOne, stopPlayback, goTo, rate, setRate, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, pauseScale, setPauseScale, uiLang, difficultHintPairId } = useLessons();
+  const { store, activeId, playing, playPhase, pauseMsCurrent, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, setSheetOpen, playLesson, playOne, stopPlayback, goTo, rate, setRate, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, pauseScale, setPauseScale, sleepTimer, setSleepTimer, uiLang, difficultHintPairId } = useLessons();
   const holdTimer = useRef<number | null>(null);
   const rateHoldTimer = useRef<number | null>(null);
   const rateHeldRef = useRef(false);
@@ -314,6 +340,7 @@ function PlayerStage() {
         <h2>{ended ? lesson.title : `${playing?.kind === "difficult" ? t(uiLang, "player.difficultPrefix") : ""}${tx(uiLang, "player.sentenceOf", { n: index + 1, total: lesson.pairs.length })}`}</h2>
         <span style={{ width: 40 }} aria-hidden="true" />
       </div>
+      <SleepTimerStatus />
       {!ended && lesson.pairs.length > 1 && (
         <SentenceSeek index={index} total={lesson.pairs.length} disabled={!seekable} onSeek={goTo} testId="stage-seek" />
       )}
@@ -358,6 +385,13 @@ function PlayerStage() {
           <SegmentedRadio className="chips player-mode" label={t(uiLang, "player.orderLabel")} value={hasVietnamese && practiceOrder === "vi-first" ? "vi-first" : "en-first"} onChange={(v) => setPracticeOrder(v)} options={[
             { value: "vi-first", label: tx(uiLang, "player.firstLabel", { lang: langLabel(langPair.meaning, uiLang) }), disabled: !hasVietnamese },
             { value: "en-first", label: tx(uiLang, "player.firstLabel", { lang: langLabel(langPair.practice, uiLang) }) },
+          ]} />
+          <SegmentedRadio className="chips player-mode" label={t(uiLang, "player.sleepLabel")} value={sleepTimer} onChange={setSleepTimer} leading={<span className="muted" aria-hidden="true">🌙 {t(uiLang, "player.sleepLabel")}</span>} options={[
+            { value: "off", label: t(uiLang, "player.sleepOff") },
+            { value: "5", label: tx(uiLang, "player.sleepMinutes", { n: 5 }) },
+            { value: "10", label: tx(uiLang, "player.sleepMinutes", { n: 10 }) },
+            { value: "20", label: tx(uiLang, "player.sleepMinutes", { n: 20 }) },
+            { value: "sentence-end", label: t(uiLang, "player.sleepEndSentence") },
           ]} />
           <div className="player-ctl">
             <SegmentedRadio label={t(uiLang, "player.pauseLabel")} value={String(pauseScale)} onChange={(v) => setPauseScale(Number(v))} leading={<span className="muted" aria-hidden="true">{t(uiLang, "player.pauseLabel")}</span>} options={PAUSE_PRESETS.map((value, presetIndex) => ({ value: String(value), label: t(uiLang, pauseLabels[presetIndex]) }))} />
