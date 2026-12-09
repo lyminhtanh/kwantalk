@@ -80,6 +80,8 @@ export function GuideChat() {
   const [drive, setDrive] = useState<DriveState>(INITIAL_DRIVE);
   const [scheduleFlow, setScheduleFlow] = useState<ScheduleFlowState>(INITIAL_SCHEDULE_FLOW);
   const [canPublish, setCanPublish] = useState(false);
+  const [showMoreActions, setShowMoreActions] = useState(false);
+  const [showAllTopics, setShowAllTopics] = useState(false);
   const [soundOn, setSoundOn] = useState(true);
   const [thinking, setThinking] = useState(false);
   const { store, setStore, patchLesson, syncNow } = useLessons();
@@ -468,6 +470,8 @@ export function GuideChat() {
     });
     const onGuide = (event: Event) => {
       const query = (event as CustomEvent<{ query?: string }>).detail?.query;
+      setShowMoreActions(false);
+      setShowAllTopics(false);
       setOpen(true);
       if (query) ask(query);
     };
@@ -548,7 +552,7 @@ export function GuideChat() {
   return (
     <>
       {!open && (
-        <button type="button" className="guide-fab" aria-label="Mở trợ lý hướng dẫn" onClick={() => setOpen(true)}>
+        <button type="button" className="guide-fab" aria-label="Mở trợ lý hướng dẫn" onClick={() => { setShowMoreActions(false); setShowAllTopics(false); setOpen(true); }}>
           <BrandMark size={38} />
         </button>
       )}
@@ -577,18 +581,28 @@ export function GuideChat() {
                   ))}
                 </div>
                 <div className="guide-chips">
-                  {needsSetup && <button className="chip action" onClick={startSetup}>Cài Cloudflare từng bước</button>}
+                  {needsSetup && <button className="chip action" onClick={startSetup}>Cài giọng đám mây</button>}
                   <button className="chip action" onClick={() => startCommunity({ type: "START_SEARCH", query: "", level: "" })}>Tìm bài cộng đồng</button>
                   {canPublish && <button className="chip action" onClick={() => startCommunity({ type: "START_PUBLISH" })}>Đăng bài</button>}
+                  <button className="chip action" onClick={() => startDrive(true)}>Đồng bộ Drive</button>
+                </div>
+                <div className="guide-chips">
+                  <button type="button" className="chip" aria-expanded={showMoreActions} onClick={() => setShowMoreActions((value) => !value)}>Việc khác</button>
+                </div>
+                {showMoreActions && (
+                <div className="guide-chips">
                   {store.lessons.some((lesson) => lesson.published) && <button className="chip action" onClick={() => startCommunity({ type: "START_UNPUBLISH" })}>Gỡ bài đã đăng</button>}
                   <button className="chip action" onClick={startVault}>Ngăn bài theo ngôn ngữ</button>
-                  <button className="chip action" onClick={() => startDrive(true)}>Đồng bộ Google Drive</button>
                   <button className="chip action" onClick={startScheduleFlow}>Lịch ôn</button>
                 </div>
+                )}
                 <details className="guide-topics">
-                  <summary>Chủ đề hướng dẫn ({GUIDE_PAGES.length})</summary>
+                  <summary>Xem tất cả chủ đề</summary>
                   <div className="chips">
-                    {GUIDE_PAGES.map((page) => <button key={page.id} className="chip" onClick={() => ask(page.title)}>{page.title}</button>)}
+                    {(showAllTopics ? GUIDE_PAGES : GUIDE_PAGES.slice(0, 6)).map((page) => <button key={page.id} className="chip" onClick={() => ask(page.title)}>{page.title}</button>)}
+                    {!showAllTopics && GUIDE_PAGES.length > 6 && (
+                      <button type="button" className="chip" onClick={() => setShowAllTopics(true)}>Xem thêm</button>
+                    )}
                   </div>
                 </details>
               </>

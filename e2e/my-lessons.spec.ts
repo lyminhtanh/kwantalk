@@ -2200,6 +2200,7 @@ test("the assistant turns vaults on and the selector appears in the library", as
   await seedTwoLessons(page);
   await page.goto("/");
   await page.getByRole("button", { name: "Mở trợ lý hướng dẫn" }).click();
+  await page.getByRole("button", { name: "Việc khác" }).click();
   await page.getByRole("button", { name: "Ngăn bài theo ngôn ngữ" }).click();
   await expect(page.getByTestId("vault-card")).toBeVisible();
   await page.getByTestId("vault-card").getByRole("button", { name: "Bật Ngăn bài" }).click();
