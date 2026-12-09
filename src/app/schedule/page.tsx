@@ -124,7 +124,7 @@ export default function SchedulePage() {
       <div className="it" key={key}>
         <button type="button" className="hd" aria-expanded={open} onClick={() => setOpenKey(open ? null : key)}>
           <span className="tx"><b>{item.pair.english}</b><small>{item.pair.vietnamese}</small></span>
-          <span className="mt">{dots(item)}<small>{dueText(item)}</small></span>
+          <span className="mt">{dots(item)}<small className="due-time" data-testid="schedule-due-time">{dueText(item)}</small></span>
         </button>
         {open && detail(item)}
       </div>

@@ -367,6 +367,7 @@ details.more-ways > summary, details.tips > summary { cursor: pointer; padding: 
 .it .tx small { color: var(--muted); }
 .it .mt { text-align: right; flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .it .mt small { color: var(--muted); }
+.it .mt small.due-time { font-size: var(--kt-font-body); line-height: 1.3; }
 .dots { display: inline-flex; gap: 4px; }
 .dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--chip); }
 .dots i.on { background: var(--green); }

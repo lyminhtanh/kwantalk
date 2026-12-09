@@ -89,9 +89,10 @@ test("Ôn ngay plays a due sentence as a real round and grades it", async ({ pag
   await expect(stage.getByText(/1 câu ổn/)).toBeVisible({ timeout: 15_000 });
 });
 
-test("mặc định thu hẹp ở Hôm nay; Xem tất cả mở toàn bộ; chọn ngày khác xem ngày đó", async ({ page }) => {
+test("mặc định thu hẹp ở Hôm nay; Xem tất cả các ngày mở toàn bộ; chọn ngày khác xem ngày đó", async ({ page }) => {
   // Kỳ vọng mới (trước: mở trang thấy mọi nhóm): mặc định chỉ câu quá hạn + đến hạn hôm nay;
-  // câu ngày mai chỉ hiện sau "Xem tất cả" hoặc khi chọn ngày mai trên dải tuần.
+  // câu ngày mai chỉ hiện sau "Xem tất cả các ngày" hoặc khi chọn ngày mai trên dải tuần.
+  // ADR 0051: nhãn nói rõ đích đến; chữ hạn ở cỡ body với đơn vị đầy đủ cạnh số.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => {
     const now = Date.now();
@@ -125,6 +126,11 @@ test("mặc định thu hẹp ở Hôm nay; Xem tất cả mở toàn bộ; ch�
 
   const viewAll = page.getByTestId("schedule-view-all");
   await expect(viewAll).toBeVisible();
+  await expect(viewAll).toHaveText("Xem tất cả các ngày");
+  // Chữ hạn: đơn vị đầy đủ cạnh số, cỡ chữ body token (16px) thay vì <small> mặc định.
+  await expect(page.getByTestId("schedule-due-time").first()).toContainText(/Quá hạn 1 giờ/);
+  const dueSize = await page.getByTestId("schedule-due-time").first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  expect(dueSize).toBeGreaterThanOrEqual(16);
   const box = await viewAll.boundingBox();
   expect(box).not.toBeNull();
   expect(box!.height).toBeGreaterThanOrEqual(48);
@@ -132,6 +138,7 @@ test("mặc định thu hẹp ở Hôm nay; Xem tất cả mở toàn bộ; ch�
   await expect(page.getByText("Tomorrow sentence.")).toBeVisible();
   await expect(page.locator(".wk button.on")).toHaveCount(0);
   await expect(page.getByTestId("schedule-view-today")).toBeVisible();
+  await expect(page.getByTestId("schedule-view-today")).toHaveText("Chỉ xem hôm nay");
 
   // Chọn ngày mai trên dải tuần vẫn xem được ngày đó một mình.
   await page.getByTestId("schedule-view-today").click();
