@@ -17,6 +17,13 @@ export default function Home() {
     playLesson(sample);
   }
 
+  function startRecent(lesson: (typeof recent)[number]) {
+    openLesson(lesson);
+    playLesson(lesson);
+  }
+
+  const sampleDoneCta = hydrated && !!sample?.completed && recent.length === 0;
+
   function startDifficult() {
     const first = difficultLessons[0];
     if (!first) return;
@@ -53,18 +60,26 @@ export default function Home() {
       )}
 
       <div className="section-head"><h2>{t(uiLang, "home.yourLessons")}</h2><Link href="/my-lessons" className="muted">{t(uiLang, "home.viewAll")}</Link></div>
-      {hydrated && recent.length === 0 && (
+      {sampleDoneCta && (
+        <article className="card empty" data-testid="sample-done-cta">
+          <h3>{t(uiLang, "home.sampleDoneTitle")}</h3>
+          <p>{t(uiLang, "home.sampleDoneSub")}</p>
+          <Link href="/import" className="btn primary home-first-cta">{t(uiLang, "home.createYours")}</Link>
+        </article>
+      )}
+      {hydrated && recent.length === 0 && !sampleDoneCta && (
         <div className="card empty">{t(uiLang, "home.noOwnLessons")} <Link href="/import"><strong>{t(uiLang, "home.createFirst")}</strong></Link></div>
       )}
       {recent.map((lesson) => (
-        <button key={lesson.id} type="button" className="card card-row" style={{ width: "100%", textAlign: "left" }} onClick={() => openLesson(lesson)}>
+        <article key={lesson.id} className="card card-row" data-testid="recent-lesson">
           <span className="cover">{lesson.title.trim().charAt(0).toUpperCase() || "K"}</span>
           <span className="card-main">
             <h3>{lesson.title}</h3>
             <p>{tx(uiLang, "card.sentences", { count: lesson.pairs.length })} · {lesson.completed ? t(uiLang, "card.completed") : tx(uiLang, "home.atSentence", { n: lesson.currentIndex + 1 })}</p>
+            <Link href="/my-lessons" className="muted home-recent-details">{t(uiLang, "home.recentDetails")} ›</Link>
           </span>
-          <span aria-hidden="true">›</span>
-        </button>
+          <button type="button" className="play-fab" onClick={() => startRecent(lesson)} aria-label={tx(uiLang, "home.recentPlayAria", { title: lesson.title })}>▶</button>
+        </article>
       ))}
     </>
   );
