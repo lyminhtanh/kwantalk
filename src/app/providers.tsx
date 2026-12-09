@@ -30,7 +30,7 @@ type PlayItem = { pair: SentencePair; index: number; lessonId: string; langPair:
 
 export const RATES = [0.75, 1, 1.25] as const;
 
-// ADR 0059: sleep timer presets. "sentence-end" parks the deadline at now so
+// ADR 0060: sleep timer presets. "sentence-end" parks the deadline at now so
 // the boundary check after the current sentence stops playback; timed presets
 // stop at the first sentence boundary at/after the deadline (never mid-sentence).
 export type SleepTimerOption = "off" | "5" | "10" | "20" | "sentence-end";
@@ -151,7 +151,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const [loopCurrent, setLoopCurrentState] = useState(false);
   const loopRef = useRef(false);
   const setLoopCurrent = useCallback((on: boolean) => { loopRef.current = on; setLoopCurrentState(on); }, []);
-  // ADR 0059: sleep timer is playback-local, never persisted; stopPlayback and
+  // ADR 0060: sleep timer is playback-local, never persisted; stopPlayback and
   // natural end clear it. The ref mirror lets playPairs check the deadline at
   // sentence boundaries without re-subscribing the playback loop.
   const [sleepTimer, setSleepTimerState] = useState<SleepTimerOption>("off");
@@ -916,7 +916,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
             gradeCounts.current.skipped += 1;
           }
         }
-        // ADR 0059: sentence boundary — the only place the sleep timer may
+        // ADR 0060: sentence boundary — the only place the sleep timer may
         // stop playback, so a sentence (and its self-grade) always finishes.
         if (sleepExpired()) {
           sleepTimerRef.current = "off";

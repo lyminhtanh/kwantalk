@@ -117,6 +117,35 @@ test("stage transport: prev/next flank play while stopped and show while playing
   await expect(transport.getByTestId("stage-rate")).toHaveText("Chậm · 0.75×");
   await transport.getByTestId("stage-rate").click();
   await expect(transport.getByTestId("stage-rate")).toHaveText("Vừa · 1×");
+  // ADR 0059: holding the stage chip opens the direct picker (tap still cycles
+  // above); the current rate is marked, picking applies + closes, and Esc /
+  // tapping outside close without changing the rate. The mini keeps tap-cycle
+  // only — its 390px row is already full (asserted in the mini test above).
+  await transport.getByTestId("stage-rate").click({ delay: 700 });
+  const picker = stage.getByTestId("stage-rate-picker");
+  await expect(picker).toBeVisible();
+  await expect(stage.getByTestId("stage-rate-option-0.75")).toHaveText("Chậm · 0.75×");
+  await expect(stage.getByTestId("stage-rate-option-1")).toHaveAttribute("aria-pressed", "true");
+  await expect(stage.getByTestId("stage-rate-option-1.25")).toBeVisible();
+  for (const opt of ["stage-rate-option-0.75", "stage-rate-option-1", "stage-rate-option-1.25"]) {
+    const box = await stage.getByTestId(opt).boundingBox();
+    expect(box!.height).toBeGreaterThanOrEqual(48);
+  }
+  await stage.getByTestId("stage-rate-option-0.75").click();
+  await expect(picker).toHaveCount(0);
+  await expect(transport.getByTestId("stage-rate")).toHaveText("Chậm · 0.75×");
+  await transport.getByTestId("stage-rate").click({ delay: 700 });
+  await expect(picker).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(picker).toHaveCount(0);
+  await expect(transport.getByTestId("stage-rate")).toHaveText("Chậm · 0.75×");
+  await transport.getByTestId("stage-rate").click({ delay: 700 });
+  await expect(picker).toBeVisible();
+  await stage.getByTestId("stage-rate-backdrop").click({ position: { x: 5, y: 5 } });
+  await expect(picker).toHaveCount(0);
+  await expect(transport.getByTestId("stage-rate")).toHaveText("Chậm · 0.75×");
+  await transport.getByTestId("stage-rate").click();
+  await expect(transport.getByTestId("stage-rate")).toHaveText("Vừa · 1×");
   for (const btn of await transport.getByRole("button").all()) {
     const box = await btn.boundingBox();
     expect(box!.height).toBeGreaterThanOrEqual(48);
@@ -238,7 +267,7 @@ test("mini-player: labelled loop toggle fits 390px with ≥48px targets and clea
   await expect(loop).toContainText("Đang lặp");
 });
 
-test("sleep timer: settings presets arm a visible cancelable status; sentence-end stops at the boundary (ADR 0059)", async ({ page }) => {
+test("sleep timer: settings presets arm a visible cancelable status; sentence-end stops at the boundary (ADR 0060)", async ({ page }) => {
   await stubSpeech(page);
   await page.goto("/");
   await page.getByTestId("sample-lesson").locator("button.play-fab").click();

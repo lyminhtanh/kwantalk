@@ -1,4 +1,4 @@
-# 0059 — Sleep timer in the playback settings sheet, stopping at sentence boundaries
+# 0060 — Sleep timer in the playback settings sheet, stopping at sentence boundaries
 
 Status: accepted (2026-12-09)
 
