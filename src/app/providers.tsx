@@ -29,6 +29,12 @@ export type Removed = { lessonId: string; pair: SentencePair; index: number };
 type PlayItem = { pair: SentencePair; index: number; lessonId: string; langPair: LangPair };
 
 export const RATES = [0.75, 1, 1.25] as const;
+
+// ADR 0059: sleep timer presets. "sentence-end" parks the deadline at now so
+// the boundary check after the current sentence stops playback; timed presets
+// stop at the first sentence boundary at/after the deadline (never mid-sentence).
+export type SleepTimerOption = "off" | "5" | "10" | "20" | "sentence-end";
+export const SLEEP_TIMER_MS: Record<Exclude<SleepTimerOption, "off" | "sentence-end">, number> = { "5": 5 * 60_000, "10": 10 * 60_000, "20": 20 * 60_000 };
 export const GRADE_WINDOW_MS = 4000;
 const SETTINGS_KEY = "kwankii.settings.v1";
 export type SpeakingMode = "off" | "local" | "network";
@@ -64,6 +70,9 @@ type Api = {
   replayCurrent: () => void;
   loopCurrent: boolean;
   setLoopCurrent: (on: boolean) => void;
+  sleepTimer: SleepTimerOption;
+  sleepEndsAt: number | null;
+  setSleepTimer: (option: SleepTimerOption) => void;
   activeId: string | null;
   sheetOpen: boolean;
   setSheetOpen: (open: boolean) => void;
@@ -142,6 +151,21 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const [loopCurrent, setLoopCurrentState] = useState(false);
   const loopRef = useRef(false);
   const setLoopCurrent = useCallback((on: boolean) => { loopRef.current = on; setLoopCurrentState(on); }, []);
+  // ADR 0059: sleep timer is playback-local, never persisted; stopPlayback and
+  // natural end clear it. The ref mirror lets playPairs check the deadline at
+  // sentence boundaries without re-subscribing the playback loop.
+  const [sleepTimer, setSleepTimerState] = useState<SleepTimerOption>("off");
+  const [sleepEndsAt, setSleepEndsAt] = useState<number | null>(null);
+  const sleepTimerRef = useRef<SleepTimerOption>("off");
+  const sleepEndsAtRef = useRef<number | null>(null);
+  const setSleepTimer = useCallback((option: SleepTimerOption) => {
+    sleepTimerRef.current = option;
+    setSleepTimerState(option);
+    const endsAt = option === "off" ? null : option === "sentence-end" ? Date.now() : Date.now() + SLEEP_TIMER_MS[option];
+    sleepEndsAtRef.current = endsAt;
+    setSleepEndsAt(endsAt);
+  }, []);
+  const sleepExpired = useCallback(() => sleepTimerRef.current !== "off" && sleepEndsAtRef.current !== null && Date.now() >= sleepEndsAtRef.current, []);
   const [playEnded, setPlayEnded] = useState<PlayEnded | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -671,6 +695,10 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     runId.current += 1;
     loopRef.current = false;
     setLoopCurrentState(false);
+    sleepTimerRef.current = "off";
+    setSleepTimerState("off");
+    sleepEndsAtRef.current = null;
+    setSleepEndsAt(null);
     skipFlag.current = false;
     replayRequested.current = false;
     gradeResolve.current?.(null);
@@ -818,7 +846,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
           }
           if (runId.current !== myRun) return;
         }
-        if (loopRef.current) { setPlayPhase("listen"); setRevealed(false); continue; }
+        if (loopRef.current && !sleepExpired()) { setPlayPhase("listen"); setRevealed(false); continue; }
         break;
         }
         if ((sheetOpenRef.current || micFailedForItem) && runId.current === myRun) {
@@ -888,6 +916,19 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
             gradeCounts.current.skipped += 1;
           }
         }
+        // ADR 0059: sentence boundary — the only place the sleep timer may
+        // stop playback, so a sentence (and its self-grade) always finishes.
+        if (sleepExpired()) {
+          sleepTimerRef.current = "off";
+          setSleepTimerState("off");
+          sleepEndsAtRef.current = null;
+          setSleepEndsAt(null);
+          setNotice(tx(uiLangRef.current, "player.sleepStopped", {}));
+          setPlaying(null);
+          setRevealed(false);
+          setPlayPhase(null);
+          return;
+        }
       }
       if (kind === "lesson") {
         patchLesson(lessonId, (lesson) => ({ ...lesson, currentIndex: 0, completed: true, playPhase: undefined }));
@@ -898,6 +939,10 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
           setNotice(tx(uiLangRef.current, "notice.lessonDone", {}));
         }
       }
+      sleepTimerRef.current = "off";
+      setSleepTimerState("off");
+      sleepEndsAtRef.current = null;
+      setSleepEndsAt(null);
       setPlayEnded({ ok: gradeCounts.current.ok, no: gradeCounts.current.no, skipped: gradeCounts.current.skipped, kind, lessonId, pairIndex: items[items.length - 1]?.index ?? 0 });
       setPlaying(null);
       setRevealed(false);
@@ -910,7 +955,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         setPlayPhase(null);
       }
     }
-  }, [patchLesson, notifyFallback, waitPause, ensureEnabledFeatures, showDifficultHint]);
+  }, [patchLesson, notifyFallback, waitPause, ensureEnabledFeatures, showDifficultHint, sleepExpired]);
 
   const playLesson = useCallback((lesson: Lesson, from?: number) => {
     downloadRecording(lesson.id);
@@ -1034,7 +1079,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
 
   const value: Api = {
     store, hydrated, setStore, patchLesson, notice, setNotice, removed, removePair, undoRemove, deleteLesson,
-    playing, revealed, playPhase, pauseMsCurrent, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, difficultHintPairId, showDifficultHint, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, speakVi, setSpeakVi, uiLang, setUiLang, rate, setRate, speechSupported, keepAwake, setKeepAwake, speaking, setSpeaking, micFailure, retryMic, attempt, summary, voices, setVoice, speakText, prefetchVoiceClips,
+    playing, revealed, playPhase, pauseMsCurrent, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, sleepTimer, sleepEndsAt, setSleepTimer, difficultHintPairId, showDifficultHint, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, speakVi, setSpeakVi, uiLang, setUiLang, rate, setRate, speechSupported, keepAwake, setKeepAwake, speaking, setSpeaking, micFailure, retryMic, attempt, summary, voices, setVoice, speakText, prefetchVoiceClips,
     playLesson, openLesson, stopPlayback, closeActiveLesson, goTo, skip, playOne, playDifficult, playReviewItems, syncStatus, syncNow, syncBackend, syncDirty, eodPending,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
