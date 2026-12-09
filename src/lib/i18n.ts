@@ -514,6 +514,8 @@ const vi = {
   "practice.listeningTry": "🎙 Đang nghe… (lần {tries}/{max})",
   "practice.tryAgain": "Thử lại…",
   "practice.showAnswer": "Xem đáp án",
+  "practice.skip": "Bỏ qua câu này",
+  "practice.progressLabel": "Tiến độ phiên ôn",
   "practice.sayHint": "Nói câu tiếng Anh sau khi nghe câu tiếng Việt. Nên dùng tai nghe.",
   "practice.micFailSwitch": "Không nghe được qua micro. Lượt này chuyển sang tự chấm.",
 } as const;
@@ -1032,6 +1034,8 @@ const en: Record<keyof typeof vi, string> = {
   "practice.listeningTry": "🎙 Listening… (try {tries}/{max})",
   "practice.tryAgain": "Try again…",
   "practice.showAnswer": "Show answer",
+  "practice.skip": "Skip this sentence",
+  "practice.progressLabel": "Review session progress",
   "practice.sayHint": "Say the English sentence after hearing the Vietnamese one. Headphones help.",
   "practice.micFailSwitch": "Could not hear you through the microphone. This round switches to self-grading.",
 };

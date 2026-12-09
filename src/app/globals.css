@@ -266,6 +266,10 @@ label.btn { display: inline-grid; align-items: center; cursor: pointer; }
 .practice-body, .practice-done { display: grid; gap: 12px; padding: 12px 4px; }
 .practice-prompt { font-size: 24px; line-height: 1.3; }
 .practice-answer { font-size: 20px; font-weight: 700; color: var(--green); }
+.practice-progress-bar { height: calc(var(--kt-touch-min) / 6); border-radius: 999px; background: var(--chip); overflow: hidden; }
+.practice-progress-bar > span { display: block; height: 100%; border-radius: 999px; background: var(--green); transition: width 0.25s ease; }
+@media (prefers-reduced-motion: reduce) { .practice-progress-bar > span { transition: none; } }
+.practice-skip { min-height: var(--kt-touch-primary); width: 100%; }
 .suggestion { grid-column: 1 / -1; margin-top: 6px; padding: 10px 12px; border-radius: 12px; background: var(--hl-bg); color: var(--hl-ink); font-size: 14px; }
 .suggestion p { margin: 2px 0; }
 .guide-panel { --soft: color-mix(in srgb, var(--ink) 66%, var(--bg)); }
