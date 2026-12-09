@@ -162,13 +162,14 @@ function PlayerStage() {
   const replaySentenceButton = (
     <button type="button" className="icon-btn" data-testid="stage-replay-sentence" aria-label={t(uiLang, "player.replaySentence")} onClick={() => (playing ? replayCurrent() : playOne(lesson, index))}>↻</button>
   );
-  // ADR 0054: auto-loop toggle beside replay (stage only — the mini row is
-  // already full at 390px). On = this sentence repeats at the current
-  // rate/mode after each cycle until toggled off, the sentence changes, or
-  // the player closes (providers clears loopRef in goTo/stopPlayback).
-  // Visible on-state: aria-pressed drives the token ink background in CSS.
+  // ADR 0054/0057: auto-loop toggle beside replay, now with a short visible
+  // word next to the glyph ("Tự lặp" / "Đang lặp") so it is recognisable at a
+  // glance; aria-pressed (and the chip pressed token) keep the on-state.
+  // On = this sentence repeats at the current rate/mode after each cycle
+  // until toggled off, the sentence changes, or the player closes
+  // (providers clears loopRef in goTo/stopPlayback). Mechanism unchanged.
   const loopSentenceButton = (
-    <button type="button" className="icon-btn" data-testid="stage-loop-sentence" aria-label={t(uiLang, "player.loopSentence")} aria-pressed={loopCurrent} onClick={() => setLoopCurrent(!loopCurrent)}>🔁</button>
+    <button type="button" className="chip loop-btn" data-testid="stage-loop-sentence" aria-label={t(uiLang, "player.loopSentence")} aria-pressed={loopCurrent} onClick={() => setLoopCurrent(!loopCurrent)}><span aria-hidden="true">🔁</span><span>{t(uiLang, loopCurrent ? "player.loopOn" : "player.loopShort")}</span></button>
   );
   const rateButton = (
     <button type="button" className="chip stage-rate" data-testid="stage-rate" aria-label={tx(uiLang, "player.rateLabel", { rate })} onClick={cycleRate}>{rateLabel(uiLang, rate)}</button>
@@ -346,7 +347,7 @@ function PlayerStage() {
 }
 
 function MiniPlayer() {
-  const { store, activeId, playing, sheetOpen, setSheetOpen, playLesson, playOne, replayCurrent, stopPlayback, closeActiveLesson, goTo, rate, setRate, uiLang } = useLessons();
+  const { store, activeId, playing, sheetOpen, setSheetOpen, playLesson, playOne, replayCurrent, loopCurrent, setLoopCurrent, stopPlayback, closeActiveLesson, goTo, rate, setRate, uiLang } = useLessons();
   const lesson = store.lessons.find((item) => item.id === activeId);
   if (!lesson || sheetOpen) return null;
   const isPlaying = playing?.kind === "lesson" && playing.lessonId === lesson.id;
@@ -367,6 +368,9 @@ function MiniPlayer() {
       {/* Media-standard mini (ADR 0050): play/pause + sentence step + speed only.
           Pause-length steppers live on the full stage and in its settings sheet. */}
       <button type="button" className="icon-btn" data-testid="mini-replay-sentence" aria-label={t(uiLang, "player.replaySentence")} onClick={() => (isPlaying ? replayCurrent() : playOne(lesson, index))}>↻</button>
+      {/* ADR 0057: same labelled loop toggle as the stage; the mini wraps, so
+          it stays within the 390px width measured in player-mini.spec. */}
+      <button type="button" className="chip loop-btn" data-testid="mini-loop-sentence" aria-label={t(uiLang, "player.loopSentence")} aria-pressed={loopCurrent} onClick={() => setLoopCurrent(!loopCurrent)}><span aria-hidden="true">🔁</span><span>{t(uiLang, loopCurrent ? "player.loopOn" : "player.loopShort")}</span></button>
       <button type="button" className="chip mini-rate" data-testid="mini-rate" aria-label={tx(uiLang, "player.rateLabel", { rate })} onClick={() => setRate(RATES[(RATES.indexOf(rate as (typeof RATES)[number]) + 1) % RATES.length])}>{rateLabel(uiLang, rate)}</button>
       <button type="button" className="icon-btn mini-close" data-testid="mini-close" aria-label={t(uiLang, "player.closeMini")} onClick={closeActiveLesson}>✕</button>
     </div>

@@ -83,6 +83,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .chips { display: flex; gap: 8px; flex-wrap: wrap; }
 .chip { min-height: var(--kt-touch-min); padding: 0 16px; border-radius: 18px; border: 0; background: var(--chip); font-size: var(--kt-font-caption); }
 .chip[aria-checked="true"], .chip[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+/* ADR 0057: labelled auto-loop toggle — icon plus a short visible word so the
+   control is recognisable without relying on the glyph alone. */
+.loop-btn { display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--kt-touch-min) / 6); min-width: var(--kt-touch-min); min-height: var(--kt-touch-min); font-size: var(--kt-font-body); font-weight: 600; white-space: nowrap; }
 
 /* ---------- cards & lists ---------- */
 .card { position: relative; border: 1px solid var(--line); background: var(--surface); border-radius: 18px; padding: 16px; margin-bottom: 14px; }
