@@ -115,7 +115,16 @@ function rateLabel(uiLang: UiLang, rate: number) {
 function PlayerStage() {
   const { store, activeId, playing, playPhase, pauseMsCurrent, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, setSheetOpen, playLesson, playOne, stopPlayback, goTo, rate, setRate, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, pauseScale, setPauseScale, uiLang, difficultHintPairId } = useLessons();
   const holdTimer = useRef<number | null>(null);
+  const rateHoldTimer = useRef<number | null>(null);
+  const rateHeldRef = useRef(false);
+  const [ratePickerOpen, setRatePickerOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  useEffect(() => {
+    if (!ratePickerOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setRatePickerOpen(false); } };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [ratePickerOpen]);
   const lesson = store.lessons.find((item) => item.id === activeId);
   const dialogRef = useDialogFocus(Boolean(lesson), () => { stopPlayback(); setSheetOpen(false); });
   if (!lesson) return null;
@@ -172,7 +181,24 @@ function PlayerStage() {
     <button type="button" className="chip loop-btn" data-testid="stage-loop-sentence" aria-label={t(uiLang, "player.loopSentence")} aria-pressed={loopCurrent} onClick={() => setLoopCurrent(!loopCurrent)}><span aria-hidden="true">🔁</span><span>{t(uiLang, loopCurrent ? "player.loopOn" : "player.loopShort")}</span></button>
   );
   const rateButton = (
-    <button type="button" className="chip stage-rate" data-testid="stage-rate" aria-label={tx(uiLang, "player.rateLabel", { rate })} onClick={cycleRate}>{rateLabel(uiLang, rate)}</button>
+    <span className="rate-picker-wrap">
+      <button type="button" className="chip stage-rate" data-testid="stage-rate" aria-haspopup="true" aria-expanded={ratePickerOpen} aria-label={tx(uiLang, "player.rateLabel", { rate })}
+        onPointerDown={() => { rateHeldRef.current = false; rateHoldTimer.current = window.setTimeout(() => { rateHeldRef.current = true; setRatePickerOpen(true); }, 500); }}
+        onPointerUp={() => { if (rateHoldTimer.current !== null) { window.clearTimeout(rateHoldTimer.current); rateHoldTimer.current = null; } }}
+        onPointerLeave={() => { if (rateHoldTimer.current !== null) { window.clearTimeout(rateHoldTimer.current); rateHoldTimer.current = null; } }}
+        onContextMenu={(e) => e.preventDefault()}
+        onClick={() => { if (!rateHeldRef.current) cycleRate(); rateHeldRef.current = false; }}>{rateLabel(uiLang, rate)}</button>
+      {ratePickerOpen && (
+        <>
+          <button type="button" className="rate-picker-backdrop" data-testid="stage-rate-backdrop" aria-label={t(uiLang, "player.rateClose")} onClick={() => setRatePickerOpen(false)} />
+          <div className="rate-picker" data-testid="stage-rate-picker" role="group" aria-label={t(uiLang, "player.ratePick")}>
+            {RATES.map((r) => (
+              <button key={r} type="button" className="chip rate-picker-option" data-testid={`stage-rate-option-${r}`} aria-pressed={r === rate} onClick={() => { setRate(r); setRatePickerOpen(false); }}>{rateLabel(uiLang, r)}</button>
+            ))}
+          </div>
+        </>
+      )}
+    </span>
   );
 
   function exit() {

@@ -25,6 +25,16 @@ test("prompt text shows during the speaking pause by default", async ({ page }) 
   // toggle with a visible word ("Tự lặp"), so prompt text and the named
   // loop control are both readable without opening anything else.
   await expect(stage.getByTestId("stage-loop-sentence")).toContainText("Tự lặp");
+  // ADR 0059: holding the stage speed chip opens the direct picker overlay —
+  // it must float above this screen without displacing prompt text/countdown,
+  // and picking a rate closes it while the prompt stays put.
+  await stage.getByTestId("stage-rate").click({ delay: 700 });
+  await expect(stage.getByTestId("stage-rate-picker")).toBeVisible();
+  await expect(stage.getByTestId("prompt-text")).toBeVisible();
+  await stage.getByTestId("stage-rate-option-1.25").click();
+  await expect(stage.getByTestId("stage-rate-picker")).toHaveCount(0);
+  await expect(stage.getByTestId("stage-rate")).toHaveText("Nhanh · 1.25×");
+  await expect(stage.getByTestId("prompt-text")).toHaveText("Tôi muốn một tách cà phê.");
 });
 
 test("the show-text toggle is not offered while playing; it appears when stopped", async ({ page }) => {
