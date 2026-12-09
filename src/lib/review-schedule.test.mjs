@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DAY_MS } from "./review.ts";
-import { dayOffset, dueGroup, dueQueue, gradeHistory, scheduleItems } from "./review-schedule.ts";
+import { dayOffset, dueCount, dueGroup, dueQueue, gradeHistory, scheduleItems } from "./review-schedule.ts";
 
 const NOW = Date.UTC(2026, 11, 6, 8, 0, 0);
 const pair = (overrides = {}) => ({ id: "p1", english: "Hello.", vietnamese: "Xin chào.", difficult: false, ...overrides });
@@ -30,6 +30,21 @@ test("the due queue is all due sentences, longest overdue first", () => {
     pair({ id: "old", review: { step: 0, due: NOW - 5000 } }),
   ]));
   assert.deepEqual(dueQueue(items, NOW).map((item) => item.pair.id), ["old", "soon"]);
+});
+
+test("dueCount matches the due queue length, overdue included (ADR 0054)", () => {
+  const store = storeWith([
+    pair({ id: "overdue", review: { step: 0, due: NOW - DAY_MS } }),
+    pair({ id: "now", review: { step: 1, due: NOW } }),
+    pair({ id: "later-today", review: { step: 1, due: NOW + 3_600_000 } }),
+    pair({ id: "unscheduled-hard", difficult: true }),
+    pair({ id: "plain" }),
+  ]);
+  // Unscheduled flagged sentences carry dueMs 0, so dueQueue already counts
+  // them as due now — same number the schedule hero line shows.
+  assert.equal(dueCount(store, NOW), 3);
+  assert.equal(dueCount(store, NOW + 3_600_000), 4);
+  assert.equal(dueCount(storeWith([pair()]), NOW), 0);
 });
 
 test("due groups follow the mockup buckets", () => {

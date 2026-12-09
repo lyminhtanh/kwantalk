@@ -10,6 +10,7 @@ import { GuideChat } from "./guide-chat";
 import { SegmentedRadio } from "./segmented-radio";
 import { useDialogFocus } from "./use-dialog-focus";
 import { GRADE_WINDOW_MS, RATES, useLessons } from "./providers";
+import { dueCount } from "@/lib/review-schedule";
 
 const LEVEL_LABEL: Record<string, TKey> = { correct: "level.correct", close: "level.close", wrong: "level.wrong", silent: "level.silent" };
 
@@ -385,6 +386,19 @@ export function AppChrome({ children }: { children: ReactNode }) {
     if (online) navigator.serviceWorker?.controller?.postMessage("refresh-shell");
   }, [online]);
 
+  // ADR 0054: badge count for the schedule tab — the real due queue length
+  // (same number as the schedule hero line, overdue included), refreshed on
+  // the minute so sentences becoming due surface without a reload. Shown
+  // regardless of the reminders switch (tab is always visible, ADR 0048).
+  const [nowMs, setNowMs] = useState<number | null>(null);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- today is only known on the client
+    setNowMs(Date.now());
+    const id = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+  const scheduleDueCount = nowMs === null ? 0 : dueCount(store, nowMs);
+
   const tabs = [
     { href: "/", label: t(uiLang, "nav.learn"), icon: "⌂" },
     { href: "/schedule", label: t(uiLang, "nav.schedule"), icon: (<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>) },
@@ -413,12 +427,27 @@ export function AppChrome({ children }: { children: ReactNode }) {
         <GuideChat />
       </div>
       <nav className="tabbar" aria-label={t(uiLang, "nav.mainLabel")}>
-        {tabs.map((tab) => (
-          <Link key={tab.href} href={tab.href} className="tab" aria-current={pathname === tab.href ? "page" : undefined}>
-            <span className="tab-icon" aria-hidden="true">{tab.icon}</span>
-            <span>{tab.label}</span>
-          </Link>
-        ))}
+        {tabs.map((tab) => {
+          const isSchedule = tab.href === "/schedule";
+          const badgeCount = isSchedule ? scheduleDueCount : 0;
+          return (
+            <Link
+              key={tab.href}
+              href={tab.href}
+              className="tab"
+              aria-current={pathname === tab.href ? "page" : undefined}
+              aria-label={badgeCount > 0 ? `${tab.label}. ${tx(uiLang, "nav.scheduleBadge", { count: badgeCount })}` : undefined}
+            >
+              <span className="tab-icon" aria-hidden="true">
+                {tab.icon}
+                {badgeCount > 0 && (
+                  <span className="tab-badge" data-testid="schedule-tab-badge" aria-hidden="true">{badgeCount > 99 ? "99+" : badgeCount}</span>
+                )}
+              </span>
+              <span>{tab.label}</span>
+            </Link>
+          );
+        })}
       </nav>
       {sheetOpen && activeId && <PlayerStage />}
       {removed && <div className="toast second" role="status">{t(uiLang, "toast.pairRemoved")} <button onClick={undoRemove}>{t(uiLang, "toast.undo")}</button></div>}
