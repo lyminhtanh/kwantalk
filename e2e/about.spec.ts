@@ -39,7 +39,7 @@ test("the about page presents the KwanTalk brand, palette and version", async ({
   await expect(page.getByRole("heading", { name: "Linh vật" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Bảng màu" })).toBeVisible();
   await expect(page.getByText(/#8FE3CF/)).toBeVisible();
-  await expect(page.getByText(/Phiên bản 0\.1\.0/)).toBeVisible();
+  await expect(page.getByText(/Phiên bản \d+\.\d+\.\d+/)).toBeVisible();
 });
 
 test("the contrast theme is selectable in settings and reaches the page", async ({ page }) => {
