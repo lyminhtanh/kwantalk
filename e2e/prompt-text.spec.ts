@@ -17,6 +17,10 @@ test("prompt text shows during the speaking pause by default", async ({ page }) 
   // While playing, the settings chips are hidden (ADR 0045).
   await expect(stage.getByRole("button", { name: "Hiện chữ" })).toHaveCount(0);
   await expect(stage.getByRole("button", { name: "Cài đặt phát" })).toHaveCount(0);
+  // ADR 0050: the stage transport (prev/next + pause steppers) shows while
+  // playing, below the body — it must not displace prompt text or countdown.
+  await expect(stage.getByTestId("player-transport")).toBeVisible();
+  await expect(stage.getByTestId("stage-next")).toBeVisible();
 });
 
 test("the show-text toggle is not offered while playing; it appears when stopped", async ({ page }) => {
