@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useEffect, useMemo, useRef, useState } from "react";
 import { deleteAudio, getAudio, listAudio, MAX_TOTAL_BYTES, saveAudio, totalAudioBytes } from "@/lib/audio-store";
 import { buildLessonExport } from "@/lib/backup";
 import { readCloudConfig } from "@/lib/speech";
@@ -357,23 +357,38 @@ function LessonCard({ lesson, hasAudio, onFilterTag, onAudioRemoved, onAudioAdde
 const normalizeForSearch = (value: string): string =>
   value.toLocaleLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d");
 
-function matchesQuery(lesson: Lesson, query: string): boolean {
-  const haystack = normalizeForSearch([
+function haystackFor(lesson: Lesson): string {
+  return normalizeForSearch([
     lesson.title,
     ...(lesson.tags ?? []),
     ...lesson.pairs.flatMap((pair) => [pair.english, pair.vietnamese]),
   ].join(" "));
-  return normalizeForSearch(query).split(/\s+/).filter(Boolean).every((token) => haystack.includes(token));
 }
+
+const PAGE_SIZE = 30;
+const SEARCH_DEBOUNCE_MS = 180;
 
 export default function LibraryPage() {
   const { store, hydrated, playing, playDifficult, playOne, stopPlayback, patchLesson, uiLang } = useLessons();
   const [vaultOn, setVaultOn] = useState(false);
   const [vaultKeySel, setVaultKeySel] = useState("all");
   const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const [completedOnly, setCompletedOnly] = useState(false);
+  const [difficultOnly, setDifficultOnly] = useState(false);
+  const [renderBatch, setRenderBatch] = useState({ key: "", count: PAGE_SIZE });
+  const [difficultBatch, setDifficultBatch] = useState({ key: "", count: PAGE_SIZE });
+
+  useEffect(() => {
+    const timer = setTimeout(() => startTransition(() => setDebouncedQuery(query)), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [query]);
   const [audioIds, setAudioIds] = useState<ReadonlySet<string>>(new Set());
   const [sourceFilter, setSourceFilter] = useState<"all" | "recording" | "in-progress">("all");
   const [sortKey, setSortKey] = useState<"saved" | "newest" | "oldest" | "title">("saved");
+  const filterKey = `${debouncedQuery}|${completedOnly}|${difficultOnly}|${sourceFilter}|${vaultKeySel}|${sortKey}`;
+  const renderLimit = renderBatch.key === filterKey ? renderBatch.count : PAGE_SIZE;
+  const difficultLimit = difficultBatch.key === filterKey ? difficultBatch.count : PAGE_SIZE;
 
   useEffect(() => {
     const read = () => {
@@ -395,13 +410,15 @@ export default function LibraryPage() {
     };
   }, []);
 
+  const haystacks = useMemo(() => new Map(store.lessons.map((lesson) => [lesson.id, haystackFor(lesson)])), [store.lessons]);
   const pairs = useMemo(() => vaultPairsOf(store.lessons), [store.lessons]);
-  const searching = query.trim().length > 0;
+  const searching = debouncedQuery.trim().length > 0;
+  const queryTokens = useMemo(() => normalizeForSearch(debouncedQuery).split(/\s+/).filter(Boolean), [debouncedQuery]);
   const inVault = (lesson: Lesson) => !vaultOn || vaultKeySel === "all" || pairKey(lessonLangPair(lesson)) === vaultKeySel;
   const inSourceFilter = (lesson: Lesson) =>
     sourceFilter === "all" ||
     (sourceFilter === "recording" ? audioIds.has(lesson.id) : lesson.currentIndex > 0 && !lesson.completed);
-  const filtered = store.lessons.filter((lesson) => inVault(lesson) && inSourceFilter(lesson) && (!searching || matchesQuery(lesson, query)));
+  const filtered = store.lessons.filter((lesson) => inVault(lesson) && inSourceFilter(lesson) && (!completedOnly || lesson.completed) && (!difficultOnly || lesson.pairs.some((pair) => pair.difficult)) && (!searching || queryTokens.every((token) => haystacks.get(lesson.id)?.includes(token))));
   const visible = sortKey === "saved"
     ? filtered
     : [...filtered].sort((a, b) => sortKey === "title"
@@ -410,9 +427,9 @@ export default function LibraryPage() {
   const difficult = useMemo(
     () => (searching
       ? []
-      : store.lessons.flatMap((lesson) => lesson.pairs.filter((pair) => pair.difficult).map((pair) => ({ lesson, pair }))).filter(({ lesson }) => inVault(lesson) && inSourceFilter(lesson))),
+      : store.lessons.flatMap((lesson) => lesson.pairs.filter((pair) => pair.difficult).map((pair) => ({ lesson, pair }))).filter(({ lesson }) => inVault(lesson) && inSourceFilter(lesson) && (!completedOnly || lesson.completed))),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- inVault and inSourceFilter read page state
-    [store.lessons, searching, vaultOn, vaultKeySel, sourceFilter, audioIds],
+    [store.lessons, searching, vaultOn, vaultKeySel, sourceFilter, audioIds, completedOnly],
   );
 
   const [difficultExplainSeen] = useState<boolean | null>(() =>
@@ -444,6 +461,8 @@ export default function LibraryPage() {
 
   function clearFilters() {
     setQuery("");
+    setCompletedOnly(false);
+    setDifficultOnly(false);
     setSourceFilter("all");
     chooseVault("all");
   }
@@ -484,6 +503,10 @@ export default function LibraryPage() {
               <button type="button" role="radio" aria-checked={sourceFilter === "recording"} className="lib-pill" onClick={() => setSourceFilter("recording")}>{t(uiLang, "library.filterRecording")}</button>
               <button type="button" role="radio" aria-checked={sourceFilter === "in-progress"} className="lib-pill" onClick={() => setSourceFilter("in-progress")}>{t(uiLang, "library.filterInProgress")}</button>
             </div>
+            <div className="lib-pills" role="group" aria-label={t(uiLang, "library.extraFiltersLabel")}>
+              <button type="button" aria-pressed={completedOnly} className="lib-pill" onClick={() => setCompletedOnly((value) => !value)}>{t(uiLang, "library.filterCompleted")}</button>
+              <button type="button" aria-pressed={difficultOnly} className="lib-pill" onClick={() => setDifficultOnly((value) => !value)}>{t(uiLang, "library.filterHasDifficult")}</button>
+            </div>
             <select className="lib-sort" aria-label={t(uiLang, "library.sortLabel")} value={sortKey} onChange={(event) => setSortKey(event.target.value as typeof sortKey)}>
               <option value="saved">{t(uiLang, "library.sortSaved")}</option>
               <option value="newest">{t(uiLang, "library.sortNewest")}</option>
@@ -511,7 +534,10 @@ export default function LibraryPage() {
                 <button type="button" className="lib-clear" onClick={clearFilters}>{t(uiLang, "library.clearFilters")}</button>
               </div>
             )
-            : visible.map((lesson) => <LessonCard key={lesson.id} lesson={lesson} hasAudio={audioIds.has(lesson.id)} onFilterTag={filterTag} onAudioRemoved={audioRemoved} onAudioAdded={(id) => setAudioIds((cur) => new Set(cur).add(id))} />)}
+            : (<>{visible.slice(0, renderLimit).map((lesson) => <LessonCard key={lesson.id} lesson={lesson} hasAudio={audioIds.has(lesson.id)} onFilterTag={filterTag} onAudioRemoved={audioRemoved} onAudioAdded={(id) => setAudioIds((cur) => new Set(cur).add(id))} />)}
+              {visible.length > renderLimit && (
+                <button type="button" className="lib-show-more" data-testid="library-show-more" onClick={() => startTransition(() => setRenderBatch({ key: filterKey, count: renderLimit + PAGE_SIZE }))}>{t(uiLang, "library.showMore")}</button>
+              )}</>)}
       </section>
 
       {difficult.length > 0 && (
@@ -523,7 +549,7 @@ export default function LibraryPage() {
               : <button type="button" className="btn" onClick={playDifficult}>{t(uiLang, "library.playDifficult")}</button>}
           </div>
           {difficultExplainSeen === false && <p className="hint difficult-hint" data-testid="difficult-explain">{t(uiLang, "library.difficultExplain")}</p>}
-          {difficult.map(({ lesson, pair }) => {
+          {difficult.slice(0, difficultLimit).map(({ lesson, pair }) => {
             const pairIndex = lesson.pairs.findIndex((value) => value.id === pair.id);
             return (
               <div className="hard-item" key={pair.id}>
@@ -533,6 +559,9 @@ export default function LibraryPage() {
               </div>
             );
           })}
+          {difficult.length > difficultLimit && (
+            <button type="button" className="lib-show-more" data-testid="difficult-show-more" onClick={() => startTransition(() => setDifficultBatch({ key: filterKey, count: difficultLimit + PAGE_SIZE }))}>{t(uiLang, "library.showMore")}</button>
+          )}
         </>
       )}
     </div>

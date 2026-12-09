@@ -2266,6 +2266,43 @@ test("library card menu is grouped, export is one entry, tags stay on the card, 
   expect(menuBox!.y + menuBox!.height).toBeLessThanOrEqual(navBox!.y + 1);
 });
 
+test("library renders capped batches over full-store filters, with cheap completed/difficult pills", async ({ page }) => {
+  await stubBrowser(page);
+  await page.goto("/");
+  const lessons = Array.from({ length: 65 }, (_, i) => ({
+    id: `bulk-${i}`,
+    title: `Bulk ${String(i).padStart(2, "0")}`,
+    pairs: [{ id: `bulk-${i}-p1`, english: `Sentence number ${i}.`, vietnamese: `Câu ${i}.`, difficult: i < 40 }],
+    tags: [],
+    completed: i < 5,
+    currentIndex: 0,
+    createdAt: new Date(2026, 0, i + 1).toISOString(),
+    sample: false,
+  }));
+  await putLessonStore(page, { version: 1, lessons });
+  await page.reload();
+  await gotoTab(page, "Thư viện");
+  const cards = page.locator(".lib-list .lib-card");
+  await expect(cards).toHaveCount(30);
+  const domBefore = await page.evaluate(() => document.querySelectorAll("*").length);
+  console.log(`LIBRARY_DOM_BEFORE=${domBefore}`);
+  expect(domBefore, `library DOM nodes before Xem thêm: ${domBefore}`).toBeLessThanOrEqual(1400);
+  await expect(page.getByTestId("difficult-show-more")).toBeVisible();
+  expect(await page.getByTestId("library-show-more").evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(48);
+
+  await page.getByRole("button", { name: "Xem thêm" }).first().click();
+  await expect(cards).toHaveCount(60);
+  console.log(`LIBRARY_DOM_AFTER_60=${await page.evaluate(() => document.querySelectorAll("*").length)}`);
+
+  await page.getByRole("button", { name: "Đã hoàn thành" }).click();
+  await expect(cards).toHaveCount(5);
+  await page.getByRole("button", { name: "Đã hoàn thành" }).click();
+  await page.getByRole("button", { name: "Có câu khó" }).click();
+  await expect(cards).toHaveCount(30);
+  await page.getByTestId("library-show-more").click();
+  await expect(cards).toHaveCount(40);
+});
+
 test("library card tap plays the lesson, rename lives behind the menu (ADR 0050)", async ({ page }) => {
   await stubBrowser(page);
   await page.goto("/settings");

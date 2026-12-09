@@ -464,6 +464,8 @@ body:has(.shell-library) { background: var(--bg); }
 .lib-pill { min-height: var(--kt-touch-min); height: var(--kt-touch-min); padding: 0 14px; border-radius: 999px; font-size: var(--kt-font-caption); font-weight: 500; background: var(--surface); color: var(--ink); border: 1px solid var(--line); }
 .lib-pill:hover { border-color: var(--ink); color: var(--ink); }
 .lib-pill[aria-checked="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.lib-pill[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.lib-show-more { min-height: var(--kt-touch-primary); width: 100%; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: var(--kt-font-body); font-weight: 600; }
 .lib-sort { margin-left: auto; min-height: var(--kt-touch-min); height: var(--kt-touch-min); border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: var(--kt-font-caption); font-weight: 500; padding: 0 10px; max-width: none; }
 .lib-list { display: grid; gap: 12px; }
 .lib-card { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 16px; margin-bottom: 0; box-shadow: 0 1px 2px rgb(12 10 9 / 0.03); color: var(--ink); }
