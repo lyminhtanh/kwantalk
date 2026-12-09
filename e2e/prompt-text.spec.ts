@@ -12,7 +12,7 @@ test("prompt text shows during the speaking pause by default", async ({ page }) 
   const stage = await playSample(page);
   await expect(stage.getByText("Nói thành lời")).toBeVisible({ timeout: 15_000 });
   await expect(stage.getByTestId("prompt-text")).toHaveText("Tôi muốn một tách cà phê.");
-  // While playing, the settings chips are hidden (ADR 0044).
+  // While playing, the settings chips are hidden (ADR 0045).
   await expect(stage.getByRole("button", { name: "Hiện chữ" })).toHaveCount(0);
   await expect(stage.getByRole("button", { name: "Cài đặt phát" })).toHaveCount(0);
 });

@@ -60,7 +60,7 @@ export type Lesson = {
   pairs: SentencePair[];
   currentIndex: number;
   completed: boolean;
-  /** Phase to resume at when reopened mid-sentence (ADR 0044). Absent on older stores. */
+  /** Phase to resume at when reopened mid-sentence (ADR 0045). Absent on older stores. */
   playPhase?: "listen" | "speak" | "reveal";
   /** The Ngăn bài this Bài belongs to. Absent on older Bài, which are English–Vietnamese. */
   langPair?: LangPair;
