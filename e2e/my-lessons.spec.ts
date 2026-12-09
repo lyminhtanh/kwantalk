@@ -145,6 +145,15 @@ async function gradeOk(page: Page, count: number) {
   }
 }
 
+async function openImportAdvanced(page: Page) {
+  const open = page.getByRole("button", { name: "Đóng tuỳ chọn nâng cao" });
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (await open.isVisible().catch(() => false)) return;
+    await page.getByRole("button", { name: "Tuỳ chọn nâng cao" }).click();
+    await open.waitFor({ state: "visible", timeout: 3000 }).catch(() => undefined);
+  }
+}
+
 async function openAdvanced(page: Page) {
   // Settings tiers replaced the old disclosures; only the Cloudflare card still collapses.
   // With no valid Worker saved the card is hidden entirely (ADR 0037), and there is nothing to open.
@@ -176,7 +185,8 @@ async function openAdvanced(page: Page) {
 
 /** Recording sources now live behind the import source tabs (ADR 0024). */
 async function openMoreWays(page: Page) {
-  await page.getByRole("tab", { name: "Ghi âm Tab / Mic" }).click();
+  await openImportAdvanced(page);
+  await page.getByRole("tab", { name: "Ghi âm bằng micro" }).click();
 }
 
 async function createLesson(page: Page, title: string, lines: string) {
@@ -195,6 +205,7 @@ async function openLessonMenu(card: Locator) {
 const sheet = (page: Page) => page.getByRole("dialog");
 
 test("create, translate, save, edit, play, pause/resume, complete, export, import", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await stubBrowser(page);
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
@@ -251,8 +262,13 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
   // mark the first pair difficult by self-grading Chưa ổn after its reveal
   await first.getByRole("button", { name: "Học", exact: true }).click();
   await sheet(page).getByTestId("self-grade").getByRole("button", { name: "Chưa ổn", exact: true }).click();
+  await expect(sheet(page).getByTestId("difficult-hint")).toBeVisible();
+  await expect(sheet(page).getByTestId("difficult-hint")).toContainText("đã vào danh sách Câu khó");
   await sheet(page).getByRole("button", { name: "Thoát" }).click();
   await expect(page.getByText("Câu khó 1")).toBeVisible();
+  await expect(page.getByTestId("difficult-explain")).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId("difficult-explain")).toHaveCount(0);
 
   // Resume lands on the saved reveal phase of pair 1 (ADR 0045): it is graded without re-speaking,
   // so the spoken log starts at pair 2.
@@ -321,6 +337,7 @@ test("shows notice when Translator API is missing and keeps manual entry", async
   await page.getByLabel("Câu cần học").fill("Good morning.");
   await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
   await page.locator("#lesson-title").fill("Manual");
+  await openImportAdvanced(page);
   await page.getByRole("button", { name: "Dịch câu còn thiếu" }).click();
   await expect(page.getByText(/chưa có Translator API/)).toBeVisible();
   await page.getByLabel("Nghĩa tiếng Việt 1").fill("Chào buổi sáng.");
@@ -866,6 +883,7 @@ test("translation waits for a click when the language pack must be downloaded, a
   await expect(page.getByTestId("language-warning")).toContainText("Câu 2");
   await expect(page.getByTestId("language-warning")).not.toContainText("Câu 3");
   await expect(page.getByLabel("Nghĩa tiếng Việt 1")).toHaveValue("");
+  await openImportAdvanced(page);
   await page.getByRole("button", { name: "Dịch câu còn thiếu" }).click();
   await expect(page.getByLabel("Nghĩa tiếng Việt 1")).toHaveValue("VI(Good morning everyone.)");
   await expect(save(page)).toBeEnabled();
@@ -1134,6 +1152,62 @@ test("speaking mode counts only heard answers in the lesson summary", async ({ p
   await gradeOk(page, 3);
   await expect(page.getByTestId("speaking-summary")).toContainText("Bạn nói đúng 2/2 câu", { timeout: 30_000 });
   await expect(page.getByTestId("speaking-feedback")).toContainText("Không nghe thấy gì");
+  await expect(page.getByTestId("speaking-feedback").getByTestId("silent-hint")).toContainText("không tính điểm");
+});
+
+test("a microphone failure mid-lesson forces self-grading for that sentence and offers an inline retry", async ({ page }) => {
+  await stubBrowser(page);
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => new MediaStream();
+    let starts = 0;
+    class FakeRecognition {
+      lang = ""; continuous = false; interimResults = false; processLocally?: boolean;
+      onresult: ((event: unknown) => void) | null = null; onerror: ((event: { error: string }) => void) | null = null; onend: (() => void) | null = null;
+      static available = async () => "available";
+      static install = async () => true;
+      private timer: number | undefined;
+      start() {
+        starts += 1;
+        if (starts === 1) {
+          this.timer = window.setTimeout(() => this.onerror?.({ error: "not-allowed" }), 200);
+        } else {
+          this.timer = window.setTimeout(() => {
+            this.onresult?.({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: "see you soon" } }] });
+          }, 200);
+        }
+      }
+      stop() { window.clearTimeout(this.timer); window.setTimeout(() => this.onend?.(), 10); }
+      abort() { this.stop(); }
+    }
+    Object.defineProperty(window, "SpeechRecognition", { value: FakeRecognition, configurable: true, writable: true });
+  });
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  await setPauseScale(page, "0.1");
+  await openAdvanced(page);
+  await page.getByLabel("Bật chế độ nói").check();
+  await createLesson(page, "MicFail", "Good morning. | Chào buổi sáng.\nSee you soon. | Hẹn gặp lại.");
+  await save(page).click();
+  await gotoTab(page, "Thư viện");
+  await page.getByTestId("lesson-MicFail").getByRole("button", { name: "Học", exact: true }).click();
+
+  // The failed sentence gets the self-grade row instead of drifting past ungraded, and says why.
+  await expect(page.getByTestId("self-grade")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId("mic-failure-feedback")).toContainText("Lỗi micro — chưa chấm được");
+  await expect(page.getByTestId("speaking-feedback")).not.toContainText("Máy nghe");
+  await expect(page.locator(".toast")).toContainText("Lượt này chuyển sang tự chấm");
+
+  // Retry inline: permission re-asked, speaking restored for the next sentence.
+  await page.getByTestId("mic-retry").click();
+  await expect(page.locator(".toast")).toContainText("Micro đã bật lại cho các câu sau.");
+  await expect(page.getByTestId("mic-failure-feedback")).toHaveCount(0);
+
+  await sheet(page).getByTestId("self-grade").getByRole("button", { name: "Ổn", exact: true }).click();
+  await expect(page.getByTestId("speaking-feedback")).toContainText("✓ Máy nghe đúng", { timeout: 20_000 });
+  await sheet(page).getByTestId("self-grade").getByRole("button", { name: "Ổn", exact: true }).click();
+  // Only the heard sentence counts toward the speaking tally; the mic-failed one was self-graded, not machine-scored.
+  await expect(page.getByTestId("speaking-summary")).toContainText("Bạn nói đúng 1/1 câu", { timeout: 20_000 });
+  await expect(page.getByText("2 câu ổn")).toBeVisible();
 });
 
 test("speaking mode needs consent without on-device recognition, asks for the microphone, and stays off when it is refused", async ({ page }) => {
@@ -1533,7 +1607,7 @@ test("feed: add a source from a link, import lessons by choice, never twice, and
 
   // Thêm bài → Cách khác lists the lessons that are valid, newest source data, and sends the token
   await gotoTab(page, "Nhập");
-  await openMoreWays(page);
+  await openImportAdvanced(page);
   await expect(page.getByTestId("feed-item-job-1")).toBeVisible();
   await expect(page.getByTestId("feed-item-job-2")).toBeVisible();
   await expect(page.getByTestId("feed-item-bad")).toHaveCount(0);
@@ -1600,7 +1674,7 @@ test("feed: imported lessons keep their source in a backup, so a restore does no
   page.once("dialog", (dialog) => dialog.accept());
   await page.goto(`/settings#feed=${fragment}`);
   await gotoTab(page, "Nhập");
-  await openMoreWays(page);
+  await openImportAdvanced(page);
   await page.getByTestId("feed-item-job-9").getByRole("button", { name: "Thêm vào thư viện" }).click();
   await gotoTab(page, "Cài đặt");
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Xuất bài và tiến độ" }).click()]);
@@ -1781,6 +1855,7 @@ test("AI review shows suggestions only for lines that need a fix, applied or kep
   await fakeReviewWorker(page, state);
   await turnOnCloud(page);
   await createLesson(page, "Review", "Good morning. | Chào buổi sáng.\nI very hungry. | Tôi rất đói.\nKey sentences | Câu chính\nGood night.\nWelcome. | Tạm biệt.");
+  await openImportAdvanced(page);
   await expect(page.getByRole("button", { name: "Trau chuốt" })).toHaveCount(5);
   await expect(page.getByRole("button", { name: "Nhờ AI kiểm tra" })).toHaveCount(0);
 
@@ -1826,6 +1901,7 @@ test("AI review explains each way it can fail, and stays available when the clou
   await fakeReviewWorker(page, state);
   await turnOnCloud(page);
   await createLesson(page, "Fail", "Good morning. | Chào buổi sáng.");
+  await openImportAdvanced(page);
   const polish = () => page.getByRole("button", { name: "Trau chuốt" }).first().click();
 
   await polish();
@@ -1858,6 +1934,7 @@ test("AI review explains each way it can fail, and stays available when the clou
   await page.getByLabel("Câu cần học").fill("Good morning. | Chào buổi sáng.");
   await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
   await page.locator("#lesson-title").fill("Again");
+  await openImportAdvanced(page);
   await expect(page.getByRole("button", { name: "Trau chuốt" })).toBeVisible();
 });
 
@@ -1877,6 +1954,7 @@ test("preview rows delete a sentence and polish one with AI, even with the cloud
   await page.getByLabel("Câu cần học").fill("I very hungry. | Tôi rất đói.\nGood night. | Chúc ngủ ngon.");
   await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
   await page.locator("#lesson-title").fill("Polish rows");
+  await openImportAdvanced(page);
 
   await page.getByRole("button", { name: "Trau chuốt" }).first().click();
   await expect(page.getByTestId("suggestion-1")).toContainText("Sai ngữ pháp");
@@ -1923,7 +2001,8 @@ test("lesson cards keep the primaries on the card and the rest in the overflow m
 
   await openLessonMenu(card);
   await expect(card.getByRole("button", { name: "Sửa" })).toBeVisible();
-  await expect(card.getByRole("button", { name: "Quản lý nhãn" })).toBeVisible();
+  await expect(card.getByRole("button", { name: "Quản lý nhãn" })).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "+ Nhãn" })).toBeVisible();
   await expect(card.getByRole("button", { name: "Mở trình phát" })).toBeVisible();
   await expect(card.getByRole("button", { name: "Xóa bài" })).toBeVisible();
   await expect(card.getByRole("button", { name: "Nghe bản gốc" })).toHaveCount(0);
@@ -2096,6 +2175,7 @@ test("adding a lesson into a new Japanese vault stores its language pair", async
   await page.addInitScript(() => localStorage.setItem("kwankii.vaults.v1", JSON.stringify({ enabled: true })));
   await page.goto("/");
   await gotoTab(page, "Nhập");
+  await openImportAdvanced(page);
 
   await page.getByRole("button", { name: "Ngăn mới…" }).click();
   await page.getByLabel("Ngôn ngữ luyện").selectOption({ label: "Nhật" });
@@ -2112,4 +2192,34 @@ test("adding a lesson into a new Japanese vault stores its language pair", async
   const saved = (savedStore.lessons ?? []).find((lesson) => lesson.langPair?.practice === "ja");
   expect(saved?.langPair).toEqual({ practice: "ja", meaning: "vi" });
   expect(saved?.pairs[0].english).toContain("こんにちは");
+});
+
+test("library card menu is grouped, export is one entry, tags stay on the card, and no overlap at 390px", async ({ page }) => {
+  await stubBrowser(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/settings");
+  await createLesson(page, "Grouped", "One. | Một.\nTwo. | Hai.");
+  await save(page).click();
+  await gotoTab(page, "Thư viện");
+  const card = page.getByTestId("lesson-Grouped");
+  await expect(card.getByRole("button", { name: "+ Nhãn" })).toBeVisible();
+  await openLessonMenu(card);
+  const menu = card.getByTestId("lesson-menu");
+  await expect(menu).toBeVisible();
+  for (const heading of ["Học & Nghe", "Sửa & Tổ chức", "Chia sẻ", "Nguy hiểm"]) await expect(menu.getByText(heading, { exact: true })).toBeVisible();
+  // manage-tags duplicate removed from menu; the on-card + Nhãn button above is the single tag entry
+  await expect(menu.getByRole("button", { name: "Quản lý nhãn" })).toHaveCount(0);
+  // export collapsed to one entry; formats appear only after opening it
+  await expect(menu.getByRole("button", { name: "Xuất bài…" })).toBeVisible();
+  await expect(menu.getByRole("button", { name: /Xuất bài \(JSON\)/ })).toHaveCount(0);
+  await menu.getByRole("button", { name: "Xuất bài…" }).click();
+  await expect(menu.getByRole("button", { name: /Xuất bài \(JSON\)/ })).toBeVisible();
+  await expect(menu.getByRole("button", { name: /Xuất bài kèm ghi âm \(ZIP\)/ })).toBeVisible();
+  // danger group is separated and last
+  const items = await menu.locator(".lib-menu-item:visible").allTextContents();
+  expect(items.at(-1)).toContain("Xóa bài");
+  // menu does not cover the bottom tabbar
+  const navBox = await page.getByRole("navigation", { name: "Điều hướng chính" }).boundingBox();
+  const menuBox = await menu.boundingBox();
+  expect(menuBox!.y + menuBox!.height).toBeLessThanOrEqual(navBox!.y + 1);
 });

@@ -47,6 +47,15 @@ async function fakeRefineWorker(page: Page, state: RefineState & { items: unknow
   });
 }
 
+async function openAdvanced(page: Page) {
+  const open = page.getByRole("button", { name: "Đóng tuỳ chọn nâng cao" });
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (await open.isVisible().catch(() => false)) return;
+    await page.getByRole("button", { name: "Tuỳ chọn nâng cao" }).click();
+    await open.waitFor({ state: "visible", timeout: 3000 }).catch(() => undefined);
+  }
+}
+
 const RAW = "um so we need business uit sign off today\nand the mba should review the elt plan before the sprint";
 const TRANSFORMED = "So we need business uit sign off today and the mba should review the elt plan before the sprint.";
 
@@ -66,7 +75,8 @@ test("smart split uses Gemma when the Worker offers it, and the local preview ca
   // no up-front mode choice anymore
   await expect(page.getByRole("radio", { name: "Cloudflare Gemma" })).toHaveCount(0);
   await page.getByLabel("Câu cần học").fill(RAW);
-  await expect(page.getByLabel("Lọc từ đệm (um, uh, you know)")).toBeChecked();
+  await openAdvanced(page);
+  await expect(page.getByLabel("Bỏ từ đệm như “um, uh” khi tách câu")).toBeChecked();
 
   await page.getByRole("button", { name: "Tách câu thông minh" }).click();
   await expect(page.getByTestId("refine-note")).toContainText("Đã chuẩn hóa xong: 2 câu");
@@ -93,6 +103,7 @@ test("when Gemma fails, the local smart-split preview stays and the note names t
   await page.goto("/import");
   await page.waitForLoadState("networkidle");
   await page.getByLabel("Câu cần học").fill(RAW);
+  await openAdvanced(page);
 
   await page.getByRole("button", { name: "Tách câu thông minh" }).click();
   await expect(page.getByTestId("refine-note")).toContainText("giữ bản không AI");
@@ -106,6 +117,7 @@ test("without a Worker, smart split merges and cleans by rule, pipe lines stay p
   await page.goto("/import");
   await page.waitForLoadState("networkidle");
   await page.getByLabel("Câu cần học").fill("That being said I might pass to Jeanette,\nand Al to go through the plan before the sprint review meeting today.\nHello there. | Xin chào.");
+  await openAdvanced(page);
 
   await page.getByRole("button", { name: "Tách câu thông minh" }).click();
   await expect(page.getByTestId("refine-note")).toContainText("Đã tách theo quy tắc: 2 câu");
@@ -131,7 +143,38 @@ test("the toolbar shows line metadata and clear-all wipes the draft", async ({ p
   await page.getByLabel("Câu cần học").fill("One line here.\nAnother line follows.");
   await expect(page.getByText(/2 dòng/)).toBeVisible();
 
+  await openAdvanced(page);
   await page.getByRole("button", { name: "Xóa hết" }).click();
+  await expect(page.getByText(/Xoá thật chứ/)).toBeVisible();
+  await expect(page.getByLabel("Câu cần học")).toHaveValue("One line here.\nAnother line follows.");
+  await page.getByRole("button", { name: "Giữ lại" }).click();
+  await page.getByRole("button", { name: "Xóa hết" }).click();
+  await page.getByRole("button", { name: "Xóa hết" }).last().click();
   await expect(page.getByLabel("Câu cần học")).toHaveValue("");
   await expect(page.getByText(/0 dòng/)).toBeVisible();
+});
+
+test("beginner path at 390px: paste, listen, prominent save; advanced stays closed by default", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await stubBrowser(page, { cloud: false });
+  await page.goto("/import");
+  await page.waitForLoadState("networkidle");
+
+  // default view: no advanced controls, no record tab, no clear-all near save
+  await expect(page.getByRole("button", { name: "Tách câu thông minh" })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Ghi âm bằng micro" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Xóa hết" })).toHaveCount(0);
+  await expect(page.getByLabel("Câu cần học")).toBeVisible();
+
+  await page.getByLabel("Câu cần học").fill("Hello there. | Xin chào.");
+  await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
+  const save = page.locator(".save-bar").getByRole("button", { name: "Lưu bài học" });
+  await expect(save).toBeVisible();
+  const box = await save.boundingBox();
+  expect(box?.height ?? 0).toBeGreaterThanOrEqual(52);
+
+  // opening advanced reveals the old features, still usable
+  await openAdvanced(page);
+  await expect(page.getByRole("button", { name: "Tách câu thông minh" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Ghi âm bằng micro" })).toBeVisible();
 });

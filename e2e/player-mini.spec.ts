@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { endNextUtterance, stubHeldSpeech, stubSpeech } from "./fixtures/speech";
 
-test("mini-player: prev/next, rate, pause step and sentence progress without opening the sheet", async ({ page }) => {
+test("mini-player: prev/next and progress only; rate/pause live in player settings", async ({ page }) => {
   await stubSpeech(page);
   await page.goto("/");
   await page.getByTestId("sample-lesson").locator("button.play-fab").click();
@@ -18,13 +18,21 @@ test("mini-player: prev/next, rate, pause step and sentence progress without ope
   await expect(mini.getByTestId("mini-seek")).toHaveValue("2");
   await mini.getByRole("button", { name: "Câu trước" }).click();
   await expect(mini).toContainText("1/4");
-  await mini.getByRole("button", { name: "Tốc độ 1x" }).click();
-  await expect(mini.getByRole("button", { name: "Tốc độ 1.25x" })).toBeVisible();
-  // Default pause is the middle preset: one step down reaches the floor.
-  await mini.getByRole("button", { name: "Giảm khoảng nói" }).click();
-  await expect(mini.getByRole("button", { name: "Giảm khoảng nói" })).toBeDisabled();
-  await mini.getByRole("button", { name: "Tăng khoảng nói" }).click();
-  await expect(mini.getByRole("button", { name: "Giảm khoảng nói" })).toBeEnabled();
+  // rate and pause chips are gone from the mini player (ADR 0049)
+  await expect(mini.getByRole("button", { name: /Tốc độ/ })).toHaveCount(0);
+  await expect(mini.getByRole("button", { name: /khoảng nói/ })).toHaveCount(0);
+  await expect(mini.getByRole("button")).toHaveCount(4); // open, prev, next, play/pause
+  for (const btn of await mini.getByRole("button").all()) {
+    const box = await btn.boundingBox();
+    expect(box!.height).toBeGreaterThanOrEqual(48);
+    expect(box!.width).toBeGreaterThanOrEqual(48);
+  }
+  // opening the player exposes them in the settings sheet
+  await mini.getByRole("button", { name: /Mở trình phát/ }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Cài đặt phát" }).click();
+  await expect(dialog.getByRole("button", { name: /Tốc độ/ })).toBeVisible();
+  await expect(dialog.getByText("Khoảng nói", { exact: true }).first()).toBeVisible();
 });
 
 test("sentence seek: dragging the mini and stage sliders lands on that sentence (ADR 0049)", async ({ page }) => {

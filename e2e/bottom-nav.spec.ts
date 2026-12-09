@@ -133,12 +133,12 @@ test("PO-1/PO-2/PO-3: one generic tabbar on every route, Settings last, no topba
   expect(snap.tabs.filter((tab) => tab.current === "page")).toHaveLength(0);
 });
 
-test("PO-2: three tabs when the schedule is off, Settings tab still last", async ({ page }) => {
+test("PO-2: four tabs even when schedule reminders are off, Settings tab still last", async ({ page }) => {
   await prepare(page, { scheduleOn: false });
   await page.goto("/settings");
   await expect(page.getByRole("heading", { level: 1, name: "Cài đặt" })).toBeVisible();
   const snap = await navSnapshot(page);
-  expect(snap.tabs.map((tab) => tab.text)).toEqual(["Học", "Thư viện", "Cài đặt"]);
+  expect(snap.tabs.map((tab) => tab.text)).toEqual(["Học", "Lịch ôn", "Thư viện", "Cài đặt"]);
   expect(snap.tabs.filter((tab) => tab.current === "page").map((tab) => tab.text)).toEqual(["Cài đặt"]);
 });
 

@@ -23,7 +23,7 @@ const cancelSpeech = () => ENGINES.forEach((engine) => engine.cancel());
 
 /** A practice session: answer each sentence before hearing the model (ADR 0011). */
 export function PracticeSession({ onClose }: { onClose: () => void }) {
-  const { store, patchLesson, speakText, speaking, setNotice, uiLang } = useLessons();
+  const { store, patchLesson, speakText, speaking, setNotice, uiLang, difficultHintPairId, showDifficultHint } = useLessons();
   const [items] = useState<Item[]>(() => reviewQueue(store.lessons, Date.now()).slice(0, SESSION_SIZE).map((item) => ({ lessonId: item.lessonId, pairId: item.pair.id })));
   const [position, setPosition] = useState(0);
   const [phase, setPhase] = useState<Phase>("prompt");
@@ -56,6 +56,7 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
   function finishItem(item: Item, correct: boolean) {
     const now = Date.now();
     record(item, (pair) => withGrade(pair, correct, now));
+    if (!correct) showDifficultHint(item.pairId);
     setTally((value) => ({ correct: value.correct + (correct ? 1 : 0), total: value.total + 1 }));
   }
 
@@ -183,6 +184,7 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
         ) : (
           <div className="practice-body">
             <p className="hint">{current.lesson.title}</p>
+            {difficultHintPairId && <p className="hint difficult-hint" role="status" data-testid="difficult-hint">{t(uiLang, "difficult.justAdded")}</p>}
             <h2 className="practice-prompt">{current.pair.vietnamese}</h2>
 
             {!effectiveSelfGrade && (

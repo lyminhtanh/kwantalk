@@ -47,6 +47,8 @@ export default function ImportPage() {
   const [tab, setTab] = useState<"text" | "record" | "file">("text");
   const [showWorkerNote, setShowWorkerNote] = useState(false);
   const [speakingPairId, setSpeakingPairId] = useState<string | null>(null);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
   const [stripFillers, setStripFillers] = useState(true);
   const [gemmaOn, setGemmaOn] = useState(false);
   const [refining, setRefining] = useState(false);
@@ -369,6 +371,7 @@ export default function ImportPage() {
     setCleanNote("");
     setNonEnglish([]);
     setProgress("");
+    setConfirmClear(false);
   }
 
   function removePair(index: number) {
@@ -510,18 +513,9 @@ export default function ImportPage() {
     <div className="import-page">
       <div className="import-head">
         <h1 className="page-title">{t(uiLang, "import.title")}</h1>
-        <button type="button" className="worker-toggle" aria-expanded={showWorkerNote} onClick={() => setShowWorkerNote((value) => !value)}>{t(uiLang, "import.workerLabel")}</button>
       </div>
       <p className="page-sub">{literalPair ? t(uiLang, "import.sub") : tx(uiLang, "import.subPair", { practice: langLabel(chosenPair.practice, uiLang) })}</p>
-      {showWorkerNote && (
-        <p className="worker-note">
-          {gemmaOn
-            ? t(uiLang, "import.workerNoteOn")
-            : <>{t(uiLang, "import.workerNoteOff")} <Link className="link-btn" href="/settings">{t(uiLang, "import.workerNoteLink")}</Link></>}
-        </p>
-      )}
-
-      {vaultOn && (
+      {vaultOn && advancedOpen && (
         <div>
           <span className="field-label" id="vault-label">{t(uiLang, "vault.groupLabel")}</span>
           <div className="chips" role="radiogroup" aria-labelledby="vault-label">
@@ -549,30 +543,25 @@ export default function ImportPage() {
         </div>
       )}
 
-      <nav className="import-tabs" aria-label={t(uiLang, "import.sourceTabsLabel")}>
-        {sourceTabs.map((sourceTab) => (
-          <button key={sourceTab.id} type="button" role="tab" aria-selected={tab === sourceTab.id} className="import-tab" onClick={() => setTab(sourceTab.id)}>{sourceTab.label}</button>
-        ))}
-      </nav>
+      {advancedOpen && (
+        <nav className="import-tabs" aria-label={t(uiLang, "import.sourceTabsLabel")}>
+          {sourceTabs.map((sourceTab) => (
+            <button key={sourceTab.id} type="button" role="tab" aria-selected={tab === sourceTab.id} className="import-tab" onClick={() => setTab(sourceTab.id)}>{sourceTab.label}</button>
+          ))}
+        </nav>
+      )}
 
       {tab === "text" && (
         <>
           <form onSubmit={submitPreview}>
             <div className="import-toolbar">
               <span className="import-meta">{tx(uiLang, "import.metaLines", { count: inputLines })} · {tx(uiLang, "import.metaSeconds", { seconds: listenSeconds })}</span>
-              <div className="import-toolbar-actions">
-                <label className="consent" style={{ margin: 0 }}>
-                  <input type="checkbox" checked={stripFillers} onChange={(event) => chooseStripFillers(event.target.checked)} />
-                  {t(uiLang, "import.stripFillers")}
-                </label>
-                <button type="button" className="btn small" disabled={refining || busy || !input.trim()} onClick={() => void smartSplit()}>{refining ? t(uiLang, "import.refining") : t(uiLang, "import.smartSplit")}</button>
-                <button type="button" className="btn small" disabled={!input && !previewPairs.length} onClick={clearDraft}>{t(uiLang, "import.clearAll")}</button>
-              </div>
+              <div className="import-toolbar-actions" />
             </div>
             <label className="field-label" htmlFor="lesson-lines">{t(uiLang, "import.linesLabel")}</label>
             <textarea id="lesson-lines" className="textarea" value={input} onChange={(event) => setInput(event.target.value)} placeholder={"I would like a cup of coffee.\nCould I see the menu?"} />
-            <div className="card-actions">
-              <button className="btn primary" type="submit" disabled={previewPlaying}>{t(uiLang, "import.listen")}</button>
+            <div className="card-actions import-listen-row">
+              <button className="btn primary import-listen-btn" type="submit" disabled={previewPlaying}>{t(uiLang, "import.listen")}</button>
               {previewPlaying && <button type="button" className="btn" onClick={stopDraft}>{t(uiLang, "import.stopListen")}</button>}
             </div>
           </form>
@@ -593,8 +582,8 @@ export default function ImportPage() {
         <section aria-label={t(uiLang, "import.check")}>
           <div className="section-head">
             <h2>{t(uiLang, "import.check")}</h2>
-            {previewPairs.some((pair) => !pair.vietnamese.trim()) && <button className="btn" disabled={busy || refining} onClick={() => void translateMissing()}>{busy ? t(uiLang, "import.translating") : t(uiLang, "import.translateMissing")}</button>}
-            {rawSnapshot && <button className="btn" disabled={refining} onClick={restoreRaw}>{t(uiLang, "import.restoreRaw")}</button>}
+            {advancedOpen && previewPairs.some((pair) => !pair.vietnamese.trim()) && <button className="btn" disabled={busy || refining} onClick={() => void translateMissing()}>{busy ? t(uiLang, "import.translating") : t(uiLang, "import.translateMissing")}</button>}
+            {advancedOpen && rawSnapshot && <button className="btn" disabled={refining} onClick={restoreRaw}>{t(uiLang, "import.restoreRaw")}</button>}
             {previewPairs.length > 0 && (previewPlaying
               ? <button type="button" className="btn" onClick={stopDraft}>{t(uiLang, "import.stopListen")}</button>
               : <button type="button" className="btn" onClick={() => void playDraft(previewPairs)}>{t(uiLang, "import.listenAgain")}</button>)}
@@ -632,8 +621,8 @@ export default function ImportPage() {
               </div>
               <div className="card-actions">
                 <button type="button" className="btn small" aria-label={tx(uiLang, "import.playSentence", { n: index + 1 })} aria-pressed={speakingPairId === pair.id} disabled={refining} onClick={() => void playPair(pair)}>{speakingPairId === pair.id ? <StopGlyph /> : <PlayGlyph />}{speakingPairId === pair.id ? t(uiLang, "import.stopListen") : t(uiLang, "import.listen")}</button>
-                {aiOn && <button type="button" className="btn small" disabled={polishingId === pair.id || refining} onClick={() => void polishPair(pair)}>{polishingId === pair.id ? t(uiLang, "import.polishing") : t(uiLang, "import.polishSentence")}</button>}
-                {index < previewPairs.length - 1 && <button type="button" className="btn small" disabled={refining} onClick={() => mergePair(index)}>{t(uiLang, "import.mergeNext")}</button>}
+                {advancedOpen && aiOn && <button type="button" className="btn small" disabled={polishingId === pair.id || refining} onClick={() => void polishPair(pair)}>{polishingId === pair.id ? t(uiLang, "import.polishing") : t(uiLang, "import.polishSentence")}</button>}
+                {advancedOpen && index < previewPairs.length - 1 && <button type="button" className="btn small" disabled={refining} onClick={() => mergePair(index)}>{t(uiLang, "import.mergeNext")}</button>}
                 <button className="btn small" aria-label={tx(uiLang, "import.deleteSentence", { n: index + 1 })} onClick={() => removePair(index)}>{t(uiLang, "import.deleteSentenceShort")}</button>
               </div>
               {suggestions[pair.id] && (
@@ -659,7 +648,39 @@ export default function ImportPage() {
         </section>
       )}
 
-      <FeedSection />
+      <button type="button" className="btn advanced-toggle" aria-expanded={advancedOpen} aria-controls="import-advanced" onClick={() => setAdvancedOpen((value) => !value)}>{advancedOpen ? t(uiLang, "import.advancedClose") : t(uiLang, "import.advancedOpen")}</button>
+      {advancedOpen && (
+        <section id="import-advanced" className="advanced-panel" aria-label={t(uiLang, "import.advancedOpen")}>
+          <div className="advanced-controls">
+            <label className="consent">
+              <input type="checkbox" checked={stripFillers} onChange={(event) => chooseStripFillers(event.target.checked)} />
+              {t(uiLang, "import.stripFillers")}
+            </label>
+            <button type="button" className="btn small" disabled={refining || busy || !input.trim()} onClick={() => void smartSplit()}>{refining ? t(uiLang, "import.refining") : t(uiLang, "import.smartSplit")}</button>
+            <button type="button" className="btn small" aria-expanded={showWorkerNote} onClick={() => setShowWorkerNote((value) => !value)}>{t(uiLang, "import.workerLabel")}</button>
+          </div>
+          {showWorkerNote && (
+            <p className="worker-note">
+              {gemmaOn
+                ? t(uiLang, "import.workerNoteOn")
+                : <>{t(uiLang, "import.workerNoteOff")} <Link className="link-btn" href="/settings">{t(uiLang, "import.workerNoteLink")}</Link></>}
+            </p>
+          )}
+          <FeedSection />
+          <div className="danger-zone">
+            <p className="hint">{t(uiLang, "import.clearHint")}</p>
+            {confirmClear ? (
+              <div className="card-actions">
+                <span>{t(uiLang, "import.clearConfirm")}</span>
+                <button type="button" className="btn danger" disabled={!input && !previewPairs.length} onClick={clearDraft}>{t(uiLang, "import.clearAll")}</button>
+                <button type="button" className="btn" onClick={() => setConfirmClear(false)}>{t(uiLang, "import.clearCancel")}</button>
+              </div>
+            ) : (
+              <button type="button" className="btn danger" disabled={!input && !previewPairs.length} onClick={() => setConfirmClear(true)}>{t(uiLang, "import.clearAll")}</button>
+            )}
+          </div>
+        </section>
+      )}
 
       {previewPairs.length > 0 && (
         <div className={`save-bar${activeId && !sheetOpen ? " above-mini" : ""}`}>
