@@ -1995,7 +1995,8 @@ test("lesson cards keep the primaries on the card and the rest in the overflow m
 
   await openLessonMenu(card);
   await expect(card.getByRole("button", { name: "Sửa" })).toBeVisible();
-  await expect(card.getByRole("button", { name: "Quản lý nhãn" })).toBeVisible();
+  await expect(card.getByRole("button", { name: "Quản lý nhãn" })).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "+ Nhãn" })).toBeVisible();
   await expect(card.getByRole("button", { name: "Mở trình phát" })).toBeVisible();
   await expect(card.getByRole("button", { name: "Xóa bài" })).toBeVisible();
   await expect(card.getByRole("button", { name: "Nghe bản gốc" })).toHaveCount(0);
@@ -2185,4 +2186,34 @@ test("adding a lesson into a new Japanese vault stores its language pair", async
   const saved = (savedStore.lessons ?? []).find((lesson) => lesson.langPair?.practice === "ja");
   expect(saved?.langPair).toEqual({ practice: "ja", meaning: "vi" });
   expect(saved?.pairs[0].english).toContain("こんにちは");
+});
+
+test("library card menu is grouped, export is one entry, tags stay on the card, and no overlap at 390px", async ({ page }) => {
+  await stubBrowser(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/settings");
+  await createLesson(page, "Grouped", "One. | Một.\nTwo. | Hai.");
+  await save(page).click();
+  await gotoTab(page, "Thư viện");
+  const card = page.getByTestId("lesson-Grouped");
+  await expect(card.getByRole("button", { name: "+ Nhãn" })).toBeVisible();
+  await openLessonMenu(card);
+  const menu = card.getByTestId("lesson-menu");
+  await expect(menu).toBeVisible();
+  for (const heading of ["Học & Nghe", "Sửa & Tổ chức", "Chia sẻ", "Nguy hiểm"]) await expect(menu.getByText(heading, { exact: true })).toBeVisible();
+  // manage-tags duplicate removed from menu; the on-card + Nhãn button above is the single tag entry
+  await expect(menu.getByRole("button", { name: "Quản lý nhãn" })).toHaveCount(0);
+  // export collapsed to one entry; formats appear only after opening it
+  await expect(menu.getByRole("button", { name: "Xuất bài…" })).toBeVisible();
+  await expect(menu.getByRole("button", { name: /Xuất bài \(JSON\)/ })).toHaveCount(0);
+  await menu.getByRole("button", { name: "Xuất bài…" }).click();
+  await expect(menu.getByRole("button", { name: /Xuất bài \(JSON\)/ })).toBeVisible();
+  await expect(menu.getByRole("button", { name: /Xuất bài kèm ghi âm \(ZIP\)/ })).toBeVisible();
+  // danger group is separated and last
+  const items = await menu.locator(".lib-menu-item:visible").allTextContents();
+  expect(items.at(-1)).toContain("Xóa bài");
+  // menu does not cover the bottom tabbar
+  const navBox = await page.getByRole("navigation", { name: "Điều hướng chính" }).boundingBox();
+  const menuBox = await menu.boundingBox();
+  expect(menuBox!.y + menuBox!.height).toBeLessThanOrEqual(navBox!.y + 1);
 });
