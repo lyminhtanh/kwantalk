@@ -29,11 +29,14 @@ test("mini-player: play/pause, prev/next, seek and speed only; pause steppers li
     expect(box!.height).toBeGreaterThanOrEqual(48);
     expect(box!.width).toBeGreaterThanOrEqual(48);
   }
-  // opening the player exposes them in the settings sheet
+  // opening the player exposes them in the settings sheet; the stage rate
+  // chip (ADR 0051) is already visible on the transport, so scope by testid.
   await mini.getByRole("button", { name: /Mở trình phát/ }).click();
   const dialog = page.getByRole("dialog");
+  await expect(dialog.getByTestId("stage-rate")).toBeVisible();
+  await expect(dialog.getByTestId("stage-rate")).toHaveText("1×");
   await dialog.getByRole("button", { name: "Cài đặt phát" }).click();
-  await expect(dialog.getByRole("button", { name: /Tốc độ/ })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /Tốc độ/ })).toHaveCount(2); // stage transport + settings sheet (ADR 0051)
   await expect(dialog.getByText("Khoảng nói", { exact: true }).first()).toBeVisible();
 });
 
@@ -78,6 +81,15 @@ test("stage transport: prev/next flank play while stopped and show while playing
   await expect(transport.getByTestId("stage-prev")).toBeVisible();
   await expect(transport.getByTestId("stage-next")).toBeVisible();
   await expect(transport.getByTestId("pause-inc")).toBeVisible();
+  // ADR 0051: speed chip sits on the stage transport beside play, cycles like mini.
+  await expect(transport.getByTestId("stage-rate")).toBeVisible();
+  await expect(transport.getByTestId("stage-rate")).toHaveText("1×");
+  await transport.getByTestId("stage-rate").click();
+  await expect(transport.getByTestId("stage-rate")).toHaveText("1.25×");
+  await transport.getByTestId("stage-rate").click();
+  await expect(transport.getByTestId("stage-rate")).toHaveText("0.75×");
+  await transport.getByTestId("stage-rate").click();
+  await expect(transport.getByTestId("stage-rate")).toHaveText("1×");
   for (const btn of await transport.getByRole("button").all()) {
     const box = await btn.boundingBox();
     expect(box!.height).toBeGreaterThanOrEqual(48);
@@ -105,6 +117,28 @@ test("stage transport: prev/next flank play while stopped and show while playing
   // Settings sheet still exposes the named pause presets (nothing lost).
   await stopped.getByRole("button", { name: "Cài đặt phát" }).click();
   await expect(stopped.getByText("Khoảng nói", { exact: true }).first()).toBeVisible();
+});
+
+test("reveal phase: prev/next stay beside replay and the speed chip, instead of the whole transport being replaced (ADR 0051)", async ({ page }) => {
+  await stubSpeech(page);
+  await page.goto("/");
+  await page.getByTestId("sample-lesson").locator("button.play-fab").click();
+  const stage = page.getByRole("dialog");
+  // Listen → speak pause expires → reveal (self-grade).
+  await expect(stage.getByTestId("self-grade")).toBeVisible({ timeout: 30_000 });
+  const reveal = stage.getByTestId("reveal-transport");
+  await expect(reveal.getByTestId("stage-prev")).toBeVisible();
+  await expect(reveal.getByTestId("stage-next")).toBeVisible();
+  await expect(reveal.getByRole("button", { name: /nghe lại/i })).toBeVisible();
+  await expect(reveal.getByTestId("stage-rate")).toBeVisible();
+  await expect(stage.getByTestId("player-transport")).toHaveCount(0);
+  for (const btn of await reveal.getByRole("button").all()) {
+    const box = await btn.boundingBox();
+    expect(box!.height).toBeGreaterThanOrEqual(48);
+    expect(box!.width).toBeGreaterThanOrEqual(48);
+  }
+  await reveal.getByTestId("stage-next").click();
+  await expect(stage.getByRole("heading", { name: "câu 2/4" })).toBeVisible({ timeout: 15_000 });
 });
 
 test("resume phase: stopping during the speaking pause persists playPhase=speak", async ({ page }) => {
