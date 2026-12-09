@@ -97,6 +97,51 @@ test("Ôn ngay plays a due sentence as a real round and grades it", async ({ pag
   await expect(stage.getByText(/1 câu ổn/)).toBeVisible({ timeout: 15_000 });
 });
 
+test("tab Lịch ôn gắn badge số câu đến hạn thật, kể cả khi tắt Nhắc ôn (ADR 0054)", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    const now = Date.now();
+    const mk = (id: string, dueOffsetMs: number) => ({
+      id, english: `Badge ${id}.`, vietnamese: `Nghĩa ${id}`, difficult: true,
+      review: { step: 1, due: now + dueOffsetMs },
+      grades: [{ id: `g-${id}`, at: new Date(now - 3_600_000).toISOString(), ok: true }],
+    });
+    const lesson = {
+      id: "l-badge",
+      title: "Bài badge",
+      createdAt: new Date(now - 86_400_000).toISOString(),
+      pairs: [
+        mk("p-over", -3_600_000),
+        mk("p-due", -60_000),
+        mk("p-later-today", 2 * 3_600_000),
+      ],
+      currentIndex: 0,
+      completed: false,
+    };
+    localStorage.setItem("pimsleur.custom-lessons.v1", JSON.stringify({ version: 1, lessons: [lesson] }));
+    // Reminders OFF on purpose: badge follows the real queue, not the switch.
+    localStorage.setItem("kwankii.schedule.v1", JSON.stringify({ enabled: false }));
+  });
+  await page.goto("/");
+  // Same count as the schedule hero line will show: overdue + due now = 2,
+  // the later-today sentence is not due yet.
+  const badge = page.getByTestId("schedule-tab-badge");
+  await expect(badge).toHaveText("2");
+  await expect(badge).toBeVisible();
+  await expect(page.getByRole("link", { name: "Lịch ôn. 2 câu cần ôn hôm nay" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Lịch ôn/ })).toHaveCount(1);
+  // Badge sits on the icon corner inside the tab; tabbar height unchanged.
+  const navBox = await page.locator(".tabbar").boundingBox();
+  const badgeBox = await badge.boundingBox();
+  expect(navBox).not.toBeNull();
+  expect(badgeBox).not.toBeNull();
+  expect(badgeBox!.y).toBeGreaterThanOrEqual(navBox!.y);
+  expect(navBox!.height).toBeLessThanOrEqual(90);
+  await page.goto("/schedule");
+  await expect(page.getByTestId("schedule-due-today")).toContainText("Hôm nay còn 2 câu. Bấm Ôn ngay.");
+  await expect(page.getByTestId("schedule-tab-badge")).toHaveText("2");
+});
+
 test("mặc định thu hẹp ở Hôm nay; Xem tất cả các ngày mở toàn bộ; chọn ngày khác xem ngày đó", async ({ page }) => {
   // Kỳ vọng mới (trước: mở trang thấy mọi nhóm): mặc định chỉ câu quá hạn + đến hạn hôm nay;
   // câu ngày mai chỉ hiện sau "Xem tất cả các ngày" hoặc khi chọn ngày mai trên dải tuần.

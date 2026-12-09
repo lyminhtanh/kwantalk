@@ -63,6 +63,12 @@ export function dueQueue(items: ScheduleItem[], nowMs: number): ScheduleItem[] {
     .sort((a, b) => a.dueMs - b.dueMs);
 }
 
+// ADR 0054: the schedule tab badge count is exactly the queue length behind
+// the "Hôm nay còn X câu" line (ADR 0052) — overdue included, no streak invented.
+export function dueCount(store: LessonStore, nowMs: number): number {
+  return dueQueue(scheduleItems(store), nowMs).length;
+}
+
 const startOfDay = (ms: number) => new Date(ms).setHours(0, 0, 0, 0);
 
 export function dayOffset(dueMs: number, nowMs: number): number {

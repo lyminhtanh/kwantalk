@@ -140,6 +140,8 @@ test("PO-2: four tabs even when schedule reminders are off, Settings tab still l
   const snap = await navSnapshot(page);
   expect(snap.tabs.map((tab) => tab.text)).toEqual(["Học", "Lịch ôn", "Thư viện", "Cài đặt"]);
   expect(snap.tabs.filter((tab) => tab.current === "page").map((tab) => tab.text)).toEqual(["Cài đặt"]);
+  // ADR 0054: nothing due in this fresh profile, so no badge on the schedule tab.
+  await expect(page.getByTestId("schedule-tab-badge")).toHaveCount(0);
 });
 
 test("PO-1: the generic tabbar is identical in the dark theme", async ({ page }) => {
