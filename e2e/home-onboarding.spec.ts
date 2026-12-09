@@ -140,6 +140,37 @@ test("home today CTA shows real due count at 390px and links to /schedule; hidde
   await expect(page.getByTestId("schedule-due-today")).toContainText("Hôm nay còn 2 câu. Bấm Ôn ngay.");
 });
 
+// ADR 0063: when continue + today + difficult all exist, DOM order is
+// continue -> today -> difficult and only continue's button is .primary.
+test("home priority order: continue above today above difficult, only continue is primary", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await stubSpeech(page);
+  const now = Date.now();
+  const duePair = { id: "dp1", english: "Due one.", vietnamese: "Đến hạn một.", difficult: true,
+    review: { step: 1, due: now - 60_000 },
+    grades: [{ id: "g1", at: new Date(now - 3_600_000).toISOString(), ok: false }] };
+  await seedStore(page, [
+    sampleLesson,
+    { ...sampleLesson, id: "resume-x", sample: false, title: "Bài dang dở X", completed: false, currentIndex: 1,
+      pairs: [duePair, pair("rp2", "Two.", "Hai.")] },
+  ]);
+  await page.goto("/");
+  const cont = page.getByTestId("home-continue");
+  const today = page.getByTestId("home-today-due");
+  const hard = page.getByTestId("hard-count");
+  await expect(cont).toBeVisible({ timeout: 15_000 });
+  await expect(today).toBeVisible();
+  await expect(hard).toBeVisible();
+  const cy = (await cont.boundingBox())!.y;
+  const ty = (await today.boundingBox())!.y;
+  const hy = (await hard.boundingBox())!.y;
+  expect(cy).toBeLessThan(ty);
+  expect(ty).toBeLessThan(hy);
+  await expect(cont.locator("button.home-first-cta")).toHaveClass(/primary/);
+  await expect(page.getByTestId("home-today-review-now")).not.toHaveClass(/primary/);
+  await expect(page.locator(".btn.primary").filter({ visible: true })).toHaveCount(1);
+});
+
 test("home today CTA is absent when nothing is due", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await stubSpeech(page);
