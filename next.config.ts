@@ -14,6 +14,8 @@ const nextConfig: NextConfig = {
     : { output: "standalone" as const }),
   // shortcut: static export does not support Cache Components yet, so those two flags are Vercel-only; re-enable for export when Next supports it.
   ...(isPagesStatic ? {} : { cacheComponents: true, partialPrefetching: true }),
+  // Exposed so the client registers the service worker under the same base this build used (ADR 0043).
+  env: { NEXT_PUBLIC_APP_BASE_PATH: isPagesStatic ? pagesBasePath.replace(/\/$/, "") : "" },
   turbopack: {
     rules: {
       "*.css": {
