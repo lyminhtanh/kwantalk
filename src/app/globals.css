@@ -352,6 +352,10 @@ details.more-ways > summary, details.tips > summary { cursor: pointer; padding: 
 .stage-en { font-size: 32px; font-weight: 700; line-height: 1.2; }
 .stage-vi { font-size: 18px; color: var(--muted); }
 .stage-prompt { font-size: 20px; font-weight: 600; line-height: 1.45; max-width: 34rem; margin: 0; }
+.sched-hero { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 16px; margin-top: 14px; }
+.sched-hero-line { margin: 0 0 12px; font-size: calc(var(--kt-font-body) * 1.5); font-weight: 700; line-height: 1.35; }
+.sched-hero-btn { width: 100%; min-height: var(--kt-touch-primary); }
+.sched-show-all { width: 100%; margin-top: 12px; }
 .sched-sum { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 16px; margin-top: 14px; }
 .sched-sum.hot { border-color: var(--danger); }
 .sched-sum small { display: block; color: var(--muted); margin-top: 4px; }
