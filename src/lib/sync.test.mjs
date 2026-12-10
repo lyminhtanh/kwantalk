@@ -186,6 +186,21 @@ test("EOD due uses the local calendar day and a missing marker is due exactly on
   assert.equal(isEodDue(mondayMorning, mondayMorning), false);
 });
 
+test("ADR 0091: sync write-quota day flips at local midnight, matching formatQuotaReset (ADR 0090)", () => {
+  // Built from local components, so this pins the local boundary in any host timezone:
+  // 23:59:59 local is still today, 00:00:00 local next day is a new quota day.
+  const beforeMidnight = new Date(2026, 11, 10, 23, 59, 59).getTime();
+  const atMidnight = new Date(2026, 11, 11, 0, 0, 0).getTime();
+  assert.equal(localDayKey(beforeMidnight), "2026-12-10");
+  assert.equal(localDayKey(atMidnight), "2026-12-11");
+  assert.notEqual(localDayKey(beforeMidnight), localDayKey(atMidnight));
+  // The minutes just before local midnight (e.g. 00:30 in UTC+7 is still the previous UTC
+  // day) belong to the new local day in a UTC+ timezone and the old one in UTC-; either way
+  // the key tracks local components, never toISOString() (UTC).
+  const justAfter = new Date(2026, 11, 11, 0, 30).getTime();
+  assert.equal(localDayKey(justAfter), "2026-12-11");
+});
+
 test("ADR 0066: lastListenedAt syncs as a progress field, absent on legacy lessons", () => {
   const listened = { ...lesson("lesson", "Study"), lastListenedAt: "2026-12-09T08:00:00.000Z" };
   assert.equal(progressValues(listened, "dev1")["lesson:lastListenedAt"], "2026-12-09T08:00:00.000Z");
