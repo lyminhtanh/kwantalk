@@ -182,7 +182,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .worker-toggle:hover { color: var(--ink); }
 .worker-note { font-size: 12px; line-height: 1.5; color: var(--muted); border-top: 1px solid var(--line); padding-top: 10px; margin: 10px 0 0; }
 .import-tabs { display: flex; gap: 22px; border-bottom: 1px solid var(--line); margin: 18px 0 16px; }
-.import-tab { border: 0; background: none; padding: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; cursor: pointer; }
+.import-tab { border: 0; background: none; padding: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; cursor: pointer; min-height: var(--kt-touch-min); display: inline-flex; align-items: center; }
 .import-tab:hover { color: var(--ink); }
 .import-tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
 .import-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
@@ -236,6 +236,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 /* ---------- toasts ---------- */
 .toast { position: fixed; left: 16px; right: 16px; bottom: calc(150px + env(safe-area-inset-bottom)); z-index: 60; max-width: 520px; margin: 0 auto; padding: 12px 16px; border-radius: 14px; background: var(--ink); color: var(--bg); font-size: 14px; box-shadow: var(--shadow); }
 .toast.second { bottom: calc(200px + env(safe-area-inset-bottom)); }
+/* Same mini-clearance the guide FAB uses (.guide-above-mini): a toast raised
+   above the mini instead of sitting on its controls. */
+.toast.above-mini { bottom: calc(156px + var(--kt-touch-min) + env(safe-area-inset-bottom)); }
+.toast.second.above-mini { bottom: calc(206px + var(--kt-touch-min) + env(safe-area-inset-bottom)); }
 .toast:not(.second) { pointer-events: none; }
 .toast button { margin-left: 10px; border: 0; background: none; color: inherit; font-weight: 700; text-decoration: underline; }
 
@@ -272,6 +276,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
    it. Single-row minis stay at 156px. */
 @media (max-width: 559px) {
   .guide-above-mini .guide-fab { bottom: calc(320px + var(--kt-touch-min) + env(safe-area-inset-bottom)); }
+  /* Wrapped mini (~320px tall): save-bar (above-mini) and toast must clear
+     the same height as the FAB, not their fixed single-row offsets. */
+  .save-bar.above-mini { bottom: calc(320px + var(--kt-touch-min) + env(safe-area-inset-bottom)); }
+  .toast.above-mini { bottom: calc(320px + var(--kt-touch-min) + env(safe-area-inset-bottom)); }
+  .toast.second.above-mini { bottom: calc(370px + var(--kt-touch-min) + env(safe-area-inset-bottom)); }
   /* ADR 0061: the full loop/speed words wrap the mini onto one more row at
      narrow widths, so the shell's bottom padding gains two touch rows or
      the last card can no longer scroll clear of the taller mini. */
