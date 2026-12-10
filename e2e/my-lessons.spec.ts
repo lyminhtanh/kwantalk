@@ -1925,6 +1925,7 @@ test("the screen stays on during practice and recording, sharing one lock", asyn
   await openAdvanced(page);
   await page.getByRole("button", { name: "Bắt đầu ôn tập" }).click();
   await expect.poll(() => lockState(page)).toEqual(["held"]);
+  await expect(page.getByRole("dialog", { name: "Ôn tập" }).getByRole("button", { name: "Đóng ôn tập" })).toContainText("Đóng");
   await page.getByRole("dialog", { name: "Ôn tập" }).getByRole("button", { name: "Đóng ôn tập" }).click();
   await expect.poll(() => lockState(page)).toEqual(["released"]);
 

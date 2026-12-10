@@ -278,7 +278,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   .shell { padding-bottom: calc(210px + (var(--kt-touch-min) * 3) + calc(var(--kt-touch-min) / 4) + env(safe-area-inset-bottom)); }
 }
 .guide-close { flex: none; min-width: var(--kt-touch-min); min-height: var(--kt-touch-min); width: var(--kt-touch-min); height: var(--kt-touch-min); border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 15px; }
-.guide-send { flex: none; min-width: var(--kt-touch-min); min-height: var(--kt-touch-min); width: var(--kt-touch-min); height: var(--kt-touch-min); border-radius: 50%; border: 0; background: var(--ink); color: var(--bg); font-size: 18px; }
+.guide-send { flex: none; min-width: var(--kt-touch-min); min-height: var(--kt-touch-min); height: var(--kt-touch-min); padding: 0 calc(var(--kt-touch-min) / 3); border-radius: 999px; border: 0; background: var(--ink); color: var(--bg); font-size: 18px; display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--kt-touch-min) / 6); }
+.guide-send-label { font-size: var(--kt-font-caption); font-weight: 600; line-height: 1.2; white-space: nowrap; }
+.practice-close { width: auto; height: auto; padding: calc(var(--kt-touch-min) / 6) calc(var(--kt-touch-min) / 3); display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.icon-btn-label { font-size: var(--kt-font-caption); font-weight: 600; line-height: 1.2; white-space: nowrap; }
 .guide-panel { position: fixed; left: 8px; right: 8px; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 45; max-width: 696px; height: min(82dvh, 760px); margin: 0 auto; display: flex; flex-direction: column; border-radius: 20px; background: var(--bg); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--shadow); }
 .guide-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px 0 16px; }
 .guide-list { flex: 1; overflow-y: auto; padding: 8px 14px; display: grid; gap: 10px; align-content: start; }

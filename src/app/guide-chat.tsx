@@ -32,6 +32,7 @@ import { ScheduleCard } from "./guide-schedule-card";
 import { SetupCard } from "./guide-setup-card";
 import { BrandMark } from "./brand-mark";
 import { useLessons } from "./providers";
+import { t } from "@/lib/i18n";
 
 type AiAnswer =
   | { state: "pending" }
@@ -88,7 +89,7 @@ export function GuideChat() {
   const [micSupported, setMicSupported] = useState(false);
   const [listening, setListening] = useState(false);
   const [voiceNotice, setVoiceNotice] = useState("");
-  const { store, setStore, patchLesson, syncNow } = useLessons();
+  const { store, setStore, patchLesson, syncNow, uiLang } = useLessons();
   const nextId = useRef(1);
   const listRef = useRef<HTMLDivElement>(null);
   // The listener below is registered once, so it reads the live state through refs.
@@ -751,7 +752,7 @@ export function GuideChat() {
                 </svg>
               </button>
             )}
-            <button className="guide-send" type="submit" aria-label="Hỏi" disabled={!input.trim()}>↑</button>
+            <button className="guide-send" type="submit" aria-label="Hỏi" disabled={!input.trim()}><span aria-hidden="true">↑</span><span className="guide-send-label">{t(uiLang, "guide.sendLabel")}</span></button>
           </form>
         </section>
       )}
