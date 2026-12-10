@@ -559,13 +559,10 @@ details.more-ways > summary, details.tips > summary { cursor: pointer; padding: 
   color: var(--ink);
 }
 body:has(.shell-library) { background: var(--bg); }
-.shell-library .topbar a.btn { display: none; }
 .library-page { color: var(--ink); }
 .lib-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
 .lib-title-page { margin: 0; font-size: 32px; font-weight: 300; letter-spacing: -0.02em; line-height: 1.15; color: var(--ink); }
 .lib-subtitle { margin: 6px 0 0; font-size: var(--kt-font-caption); color: var(--muted); }
-.lib-add { min-height: var(--kt-touch-primary); height: var(--kt-touch-primary); padding: 0 16px; border-radius: 999px; background: var(--ink); color: var(--bg); font-size: 13px; font-weight: 500; display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; text-decoration: none; white-space: nowrap; }
-.lib-add:hover { opacity: 0.88; }
 .lib-search-wrap { position: relative; margin-bottom: 16px; }
 .lib-search-icon { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--muted); display: flex; pointer-events: none; }
 .lib-search { width: 100%; min-height: var(--kt-touch-min); height: var(--kt-touch-min); padding: 0 16px 0 36px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); font-size: var(--kt-font-input); color: var(--ink); box-shadow: 0 1px 2px rgb(12 10 9 / 0.03); }
