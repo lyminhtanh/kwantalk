@@ -198,7 +198,7 @@ test("publishing needs the tick, sends the lesson to the learner's own Worker, t
     sentences: [1, 2, 3].map((n) => ({ en: `Sentence ${n}.`, vi: `Câu ${n}.` })),
   });
   expect(directory.registered).toEqual(["https://me.workers.dev/public/feed"]);
-  expect((await storedLessons(page)).find((lesson) => lesson.id === LESSON_ID)?.published?.at).toBeTruthy();
+  await expect.poll(async () => (await storedLessons(page)).find((lesson) => lesson.id === LESSON_ID)?.published?.at).toBeTruthy();
 
   await card(page).getByRole("button", { name: "Đóng" }).click();
   await expect(card(page)).toHaveCount(0);
@@ -210,6 +210,7 @@ test("publishing needs the tick, sends the lesson to the learner's own Worker, t
   await expect(card(page)).toContainText("Bản đã có trên máy người khác vẫn còn");
   expect(worker.filter((call) => call.method === "DELETE").map((call) => call.path)).toEqual([`/public/lessons/${LESSON_ID}`]);
   expect(directory.registered).toHaveLength(2);
+  await page.waitForTimeout(600); // ADR 0064: debounced write must land before the negative assert
   expect((await storedLessons(page)).find((lesson) => lesson.id === LESSON_ID)?.published).toBeUndefined();
 });
 
@@ -274,6 +275,7 @@ test("searching by typing finds lessons, imports one as an ordinary lesson after
   await expect(card(page)).toContainText("Đã thêm “Lesson 2 nhà hàng”");
   await expect(card(page)).not.toContainText("có thể thấy địa chỉ IP của bạn");
 
+  await expect.poll(async () => (await storedLessons(page)).find((lesson) => lesson.title === "Lesson 1 nhà hàng")?.source?.item).toBe("lesson-0001");
   const lessons = await storedLessons(page);
   const first = lessons.find((lesson) => lesson.title === "Lesson 1 nhà hàng");
   expect(first?.source).toEqual({ feed: "community:alice.workers.dev", item: "lesson-0001" });

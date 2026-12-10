@@ -262,6 +262,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         const lang = settings?.uiLang === "en" ? "en" : "vi";
         // Reads IndexedDB first; a legacy localStorage copy is migrated there once (ADR 0021).
         const loaded = await loadLessonStore();
+        lastPersistedRef.current = loaded.store;
         let store0: LessonStore = loaded.store ?? emptyStore;
         if (loaded.invalid) setNotice(tx(lang, "notice.dataBad", {}));
         if (loaded.migrationFailed) setNotice(tx(lang, "notice.storageFull", {}));
@@ -295,13 +296,20 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   // Debounced store persistence (ADR 0064): editing a sentence changes the store per
   // keystroke, so writes are coalesced for 400 ms instead of writing the whole library
   // to IndexedDB on every key. flush() runs on unmount/pagehide (best effort, ADR 0064).
+  // lastPersistedRef is the store content IndexedDB was last known to hold (load or last
+  // successful save); the pagehide stash carries it as `base` (see stashPendingStore).
+  const lastPersistedRef = useRef<LessonStore | null>(null);
   const storeSaverRef = useRef<DebouncedSaver<LessonStore> | null>(null);
   if (!storeSaverRef.current) {
     storeSaverRef.current = createDebouncedSaver<LessonStore>((value) => {
-      void saveLessonStore(value).catch((error: unknown) => {
-        console.error("Could not save lessons", error);
-        setNotice(tx(uiLangRef.current, "notice.storageFull", {}));
-      });
+      void saveLessonStore(value)
+        .then(() => {
+          lastPersistedRef.current = value;
+        })
+        .catch((error: unknown) => {
+          console.error("Could not save lessons", error);
+          setNotice(tx(uiLangRef.current, "notice.storageFull", {}));
+        });
     });
   }
 
@@ -314,7 +322,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     const saver = storeSaverRef.current;
     // pagehide: an async IndexedDB write started here may be aborted by the unload, so
     // stash the pending store synchronously instead (ADR 0064). Unmount flushes async.
-    const stash = () => saver?.flushWith(stashPendingStore);
+    const stash = () => saver?.flushWith((store) => stashPendingStore(store, lastPersistedRef.current));
     window.addEventListener("pagehide", stash);
     return () => {
       window.removeEventListener("pagehide", stash);

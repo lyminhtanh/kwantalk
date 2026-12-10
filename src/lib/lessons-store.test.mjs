@@ -109,18 +109,28 @@ test("save: IndexedDB quota failure falls back to the legacy key instead of losi
   assert.deepEqual(JSON.parse(state.legacy), store);
 });
 
-test("pending unload stash wins over IndexedDB, is written back, and is cleared (ADR 0064)", async () => {
+test("pending unload stash wins over IndexedDB when IDB still equals its base, is written back, and is cleared (ADR 0064)", async () => {
   const idb = { version: 1, lessons: [lesson("old", "Old")] };
-  const pending = { version: 1, lessons: [lesson("new", "New")] };
-  const { state, deps } = fakeDeps({ idb, pending });
+  const pendingStore = { version: 1, lessons: [lesson("new", "New")] };
+  const { state, deps } = fakeDeps({ idb, pending: { store: pendingStore, base: idb } });
   const loaded = await loadLessonStore(deps);
-  assert.deepEqual(loaded.store, pending);
-  assert.deepEqual(state.idb, pending);
+  assert.deepEqual(loaded.store, pendingStore);
+  assert.deepEqual(state.idb, pendingStore);
+  assert.equal(state.pending, null);
+});
+
+test("pending stash is dropped when IndexedDB moved past its base (external writer wins, ADR 0064)", async () => {
+  const base = { version: 1, lessons: [lesson("old", "Old")] };
+  const idb = { version: 1, lessons: [lesson("external", "External")] };
+  const { state, deps } = fakeDeps({ idb, pending: { store: { version: 1, lessons: [lesson("stale", "Stale")] }, base } });
+  const loaded = await loadLessonStore(deps);
+  assert.deepEqual(loaded.store, idb);
+  assert.deepEqual(state.idb, idb);
   assert.equal(state.pending, null);
 });
 
 test("save: a successful IndexedDB write clears any stale pending stash", async () => {
-  const { state, deps } = fakeDeps({ pending: { version: 1, lessons: [] } });
+  const { state, deps } = fakeDeps({ pending: { store: { version: 1, lessons: [] }, base: null } });
   await saveLessonStore({ version: 1, lessons: [lesson("a", "A")] }, deps);
   assert.equal(state.pending, null);
 });

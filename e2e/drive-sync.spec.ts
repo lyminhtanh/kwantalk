@@ -305,6 +305,7 @@ test("PO-D3/PO-D4: same-day edits mark the cloud dirty with no automatic Drive r
   await installFakeGoogle(page);
   await enableDrive(page);
 
+  await page.waitForTimeout(600); // ADR 0064: let the debounced provider write land before the direct IDB edit
   {
     const store = await readLessonStore(page) as { lessons: { completed: boolean }[] };
     store.lessons[0].completed = true;

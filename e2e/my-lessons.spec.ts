@@ -1456,6 +1456,8 @@ test("the Worker moves to a phone through a QR link, after asking, and the secre
 });
 
 async function markDifficult(page: Page, title: string, count: number) {
+  // ADR 0064: writes are debounced 400ms, so poll IndexedDB until the lesson lands.
+  await expect.poll(async () => (await readLessonStore(page)).lessons.some((item) => item.title === title)).toBe(true);
   const store = await readLessonStore(page) as { lessons: { title: string; pairs: { difficult: boolean }[] }[] };
   const lesson = store.lessons.find((item) => item.title === title);
   if (lesson) lesson.pairs.forEach((pair, index) => { if (index < count) pair.difficult = true; });
@@ -1559,8 +1561,8 @@ test("practice without speaking mode: reveal, hear the model, and grade yourself
   await session.getByRole("button", { name: "Chưa ổn" }).click();
   await expect(session.getByTestId("practice-summary")).toHaveText("Đã ôn 2 câu · Ổn 1");
   await expect(session.getByTestId("practice-continue-cta")).toHaveText("Về trang Học");
+  await expect.poll(async () => JSON.stringify((await storedPairs(page)).map((pair) => pair.review?.step))).toBe(JSON.stringify([1, 0]));
   const pairs = await storedPairs(page);
-  expect(pairs.map((pair) => pair.review?.step)).toEqual([1, 0]);
   expect(pairs.every((pair) => pair.stats === undefined)).toBe(true);
 
   // marking a scheduled sentence difficult again puts it straight back in the queue
@@ -1634,6 +1636,7 @@ test("practice skip: progress bar advances without grading or recording an attem
   await expect(session.getByRole("button", { name: "Về Cài đặt" })).toBeVisible();
   await session.getByTestId("practice-continue-cta").click();
   await expect(page).toHaveURL("/", { timeout: 10_000 });
+  await expect.poll(async () => (await storedPairs(page))[0]?.review?.step).toBe(1);
   const pairs = await storedPairs(page);
   expect(pairs[0].review?.step).toBe(1); // graded in the continuation session, not by the skip
   expect(pairs[0].stats).toBeUndefined();
@@ -2273,6 +2276,10 @@ test("adding a lesson into a new Japanese vault stores its language pair", async
   await expect(page.getByRole("button", { name: "Lưu bài học" })).toBeVisible();
   await page.getByRole("button", { name: "Lưu bài học" }).click();
 
+  await expect.poll(async () => {
+    const lessons = ((await readLessonStore(page)).lessons ?? []) as unknown as { langPair?: { practice: string }; pairs?: { english: string }[] }[];
+    return lessons.find((lesson) => lesson.langPair?.practice === "ja")?.pairs?.[0]?.english;
+  }).toContain("こんにちは");
   const savedStore = await readLessonStore(page) as { lessons: { langPair?: { practice: string; meaning: string }; pairs: { english: string }[] }[] };
   const saved = (savedStore.lessons ?? []).find((lesson) => lesson.langPair?.practice === "ja");
   expect(saved?.langPair).toEqual({ practice: "ja", meaning: "vi" });

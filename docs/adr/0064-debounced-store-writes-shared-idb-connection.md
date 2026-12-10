@@ -27,13 +27,14 @@ Trade-off (accepted, narrowed after e2e caught it): a tab closed/reloaded *withi
 the 400 ms window must not lose the last edit, and an IndexedDB transaction started
 at `pagehide` is NOT reliable — Playwright reload-after-edit proved Chrome aborts
 it. So `pagehide` flushes via `stashPendingStore`: one synchronous localStorage
-write of the pending store, once per unload (never per keystroke). On next load the
-stash wins over IndexedDB, is written back there, and cleared
-(`kwankii.lessons.pending.v1`). Residual risks: the synchronous write itself can
-fail on quota (then only the async best effort remains), and in multi-tab use a
-stash from a closing tab can overwrite a sibling tab's newer IndexedDB state on
-next load — the whole-store last-writer-wins model already had that shape. In-app
-unmount still flushes async to IndexedDB directly.
+write of the pending store, once per unload (never per keystroke). The stash carries
+`base` — the IndexedDB content the tab last loaded or successfully saved. On next
+load the stash wins only when IndexedDB still equals `base`; if IndexedDB moved on
+(another tab or writer), the stash is dropped and IndexedDB wins, so an unload never
+clobbers newer external data (e2e helpers that write IndexedDB directly proved the
+naive stash-wins rule wrong). Residual risk: the synchronous write itself can fail
+on quota (then only the async best effort remains). In-app unmount still flushes
+async to IndexedDB directly.
 
 Consequences: per-keystroke cost drops from O(whole library × writes) to O(1) React
 state updates plus one coalesced write per pause ≥400 ms. Saving is still

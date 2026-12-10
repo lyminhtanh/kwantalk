@@ -27,11 +27,14 @@ const PENDING_KEY = "kwankii.lessons.pending.v1";
  * Synchronous unload stash. A tab closed/reloaded inside the 400 ms debounce window
  * cannot rely on an IndexedDB transaction started at pagehide completing, so the
  * pending store is written to localStorage synchronously (once per unload, never per
- * keystroke). On next load it wins over IndexedDB, is written back there, and cleared.
+ * keystroke). The stash carries `base`: the IndexedDB content this tab last loaded or
+ * successfully saved. On the next load the stash wins only when IndexedDB still equals
+ * `base` (nobody else wrote since); if IndexedDB moved on (another tab/writer), the
+ * stash is dropped and IndexedDB wins, so an unload never clobbers newer external data.
  */
-export function stashPendingStore(store: LessonStore): void {
+export function stashPendingStore(store: LessonStore, base: LessonStore | null): void {
   try {
-    localStorage.setItem(PENDING_KEY, JSON.stringify(store));
+    localStorage.setItem(PENDING_KEY, JSON.stringify({ store, base }));
   } catch {
     // Quota/full: nothing synchronous left to do; the async IndexedDB flush is best effort.
   }
@@ -104,32 +107,38 @@ export type LoadedLessons = {
 };
 
 export async function loadLessonStore(deps: LessonStoreDeps = defaultDeps): Promise<LoadedLessons> {
-  // Unload stash first (ADR 0064): it is the newest store when present — it was written
-  // by a tab that unloaded before its debounced IndexedDB write could land.
-  const pending = deps.readPending?.() ?? null;
-  if (pending !== null) {
-    let pendingStore: unknown;
-    try {
-      pendingStore = JSON.parse(pending);
-    } catch {
-      pendingStore = undefined;
-    }
-    if (isLessonStore(pendingStore)) {
-      try {
-        await deps.writeIdb(pendingStore);
-        deps.clearPending?.();
-      } catch {
-        // Keep the stash (next load retries) and still serve the newest data now.
-      }
-      return { store: pendingStore, invalid: false, migrated: false, migrationFailed: false };
-    }
-    deps.clearPending?.(); // corrupt stash: drop it and fall through to IndexedDB.
-  }
   let fromIdb: unknown;
   try {
     fromIdb = await deps.readIdb();
   } catch {
     fromIdb = undefined; // IndexedDB unavailable/blocked: fall through to the legacy copy.
+  }
+  // Unload stash (ADR 0064): wins only when IndexedDB is still at the stash's base.
+  const pending = deps.readPending?.() ?? null;
+  if (pending !== null) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(pending);
+    } catch {
+      parsed = undefined;
+    }
+    const stash = parsed as { store?: unknown; base?: unknown } | undefined;
+    const baseUnchanged =
+      !stash || stash.base === undefined
+        ? true
+        : stash.base === null
+          ? fromIdb === undefined
+          : fromIdb !== undefined && JSON.stringify(fromIdb) === JSON.stringify(stash.base);
+    if (stash && isLessonStore(stash.store) && baseUnchanged) {
+      try {
+        await deps.writeIdb(stash.store);
+        deps.clearPending?.();
+      } catch {
+        // Keep the stash (next load retries) and still serve the newest data now.
+      }
+      return { store: stash.store, invalid: false, migrated: false, migrationFailed: false };
+    }
+    deps.clearPending?.(); // corrupt stash, or IndexedDB moved on: drop it and use IndexedDB.
   }
   if (fromIdb !== undefined) {
     return isLessonStore(fromIdb)
