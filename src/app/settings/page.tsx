@@ -865,7 +865,10 @@ export default function SettingsPage() {
       <label className="visually-hidden" htmlFor="settings-search">{t(uiLang, "settings.searchLabel")}</label>
       <input id="settings-search" data-testid="settings-search" className="settings-search input" type="search" autoComplete="off" placeholder={t(uiLang, "settings.searchPlaceholder")} value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} />
       <div ref={settingsRef}>
-      <p data-testid="settings-no-match" className="section-sub" style={{ display: "none" }}>{t(uiLang, "settings.noMatch")}</p>
+      <div data-testid="settings-no-match" className="settings-no-match" style={{ display: "none" }}>
+        <p className="section-sub">{t(uiLang, "settings.noMatch")}</p>
+        <button type="button" data-testid="settings-reset-search" className="btn" onClick={() => setSearchQuery("")}>{t(uiLang, "settings.resetSearch")}</button>
+      </div>
 
       <div className="section-head"><h2>{t(uiLang, "settings.tierLearning")}</h2></div>
       <div className="settings-card">
