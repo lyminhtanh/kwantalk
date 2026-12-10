@@ -302,7 +302,7 @@ test("reveal phase: prev/next stay beside replay and the speed chip, instead of 
   // Hold hint names the real gesture (ADR 0056): holding the sentence ~500ms
   // stops the grade countdown (holdGrade), then Ổn/Chưa ổn settles it.
   // ADR 0074: default desktop context has a fine (mouse) primary pointer.
-  await expect(stage.getByTestId("hold-hint")).toHaveText("Muốn dừng đếm để tự chấm: nhấn giữ chuột lên câu khoảng nửa giây, rồi bấm Ổn hoặc Chưa ổn");
+  await expect(stage.getByTestId("hold-hint")).toHaveText("Chạm Tôi tự chấm, hoặc nhấn giữ chuột lên câu khoảng nửa giây, để tự bấm Ổn hoặc Chưa ổn"); // ADR 0099: both ways named (tap + hold)
   const reveal = stage.getByTestId("reveal-transport");
   await expect(reveal.getByTestId("stage-prev")).toBeVisible();
   await expect(reveal.getByTestId("stage-next")).toBeVisible();
@@ -363,8 +363,8 @@ test("auto-loop: labelled stage toggle beside replay, aria-pressed on/off, clear
   await page.getByTestId("sample-lesson").locator("button.play-fab").click();
   const stage = page.getByRole("dialog");
   await expect(stage.getByText("Nói thành lời")).toBeVisible({ timeout: 15_000 });
-  // ADR 0061: early hold hint visible from speak phase, before reveal.
-  await expect(stage.getByTestId("hold-hint-early")).toHaveText("Nhấn giữ chuột lên câu khoảng nửa giây để dừng đếm, rồi bấm Ổn hoặc Chưa ổn."); // ADR 0074: desktop fine pointer
+  // ADR 0099: no early hold hint before reveal (see assertion below).
+  await expect(stage.getByTestId("hold-hint-early")).toHaveCount(0); // ADR 0099: no hold instruction before reveal
   const transport = stage.getByTestId("player-transport");
   const loop = transport.getByTestId("stage-loop-sentence");
   await expect(loop).toBeVisible();
@@ -617,6 +617,6 @@ test("reveal hold hint uses finger wording on a touch (coarse pointer) context (
   await page.getByTestId("sample-lesson").locator("button.play-fab").click();
   const stage = page.getByRole("dialog");
   await expect(stage.getByTestId("self-grade")).toBeVisible({ timeout: 30_000 });
-  await expect(stage.getByTestId("hold-hint")).toHaveText("Muốn dừng đếm để tự chấm: giữ tay lên câu khoảng nửa giây, rồi bấm Ổn hoặc Chưa ổn");
+  await expect(stage.getByTestId("hold-hint")).toHaveText("Chạm Tôi tự chấm, hoặc giữ tay lên câu khoảng nửa giây, để tự bấm Ổn hoặc Chưa ổn"); // ADR 0099: both ways named (tap + hold)
   await context.close();
 });
