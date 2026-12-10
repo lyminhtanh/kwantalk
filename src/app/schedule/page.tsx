@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { dayOffset, dueGroup, dueQueue, gradeHistory, isOverdueFromPreviousDay, readSchedulePrefs, writeSchedulePrefs, SCHEDULE_PREFS_EVENT, scheduleItems, type ScheduleItem } from "@/lib/review-schedule";
-import { REVIEW_INTERVALS_MS } from "@/lib/review";
+import { REVIEW_INTERVALS_MS, SESSION_SIZE } from "@/lib/review";
+import { readPracticePrefs } from "@/lib/practice-prefs";
 import { t, tx, type TKey } from "@/lib/i18n";
 import { useLessons } from "../providers";
 
@@ -41,9 +42,11 @@ export default function SchedulePage() {
   const [showAll, setShowAll] = useState(false);
   const [historyLimit, setHistoryLimit] = useState(HISTORY_PAGE_SIZE);
   const [upcomingLimit, setUpcomingLimit] = useState(UPCOMING_PAGE_SIZE);
+  // ADR 0094: Ôn ngay plays at most the chosen session size (default 10).
+  const [sessionSize, setSessionSize] = useState(SESSION_SIZE);
 
   useEffect(() => {
-    const read = () => { const prefs = readSchedulePrefs(); setEnabled(prefs.enabled); setShowAll(prefs.expanded); };
+    const read = () => { const prefs = readSchedulePrefs(); setEnabled(prefs.enabled); setShowAll(prefs.expanded); setSessionSize(readPracticePrefs().sessionSize); };
     read();
     window.addEventListener(SCHEDULE_PREFS_EVENT, read);
     window.addEventListener("storage", read);
@@ -74,6 +77,9 @@ export default function SchedulePage() {
   // ADR 0067: subline only when a queued sentence was due before today.
   const overdueCount = queue.filter((item) => isOverdueFromPreviousDay(item, nowMs)).length;
   const todayCount = items.filter((item) => dueGroup(item.dueMs, nowMs) === 1).length;
+  // ADR 0094: cap Ôn ngay at the session size, oldest first (dueQueue order kept).
+  const playCount = Math.min(sessionSize, queue.length);
+  const playItems = queue.slice(0, playCount).map((item) => ({ lessonId: item.lessonId, pairId: item.pair.id }));
   const masteredCount = items.filter((item) => item.level === REVIEW_INTERVALS_MS.length - 1).length;
   const nextItem = items.filter((item) => !item.unscheduled).sort((a, b) => a.dueMs - b.dueMs)[0];
 
@@ -181,7 +187,7 @@ export default function SchedulePage() {
         <p className="sched-hero-line" data-testid="schedule-due-today" role="status">{queue.length ? tx(uiLang, "schedule.todayRemaining", { count: queue.length }) : t(uiLang, "schedule.todayRemainingNone")}</p>
         {overdueCount > 0 && <p className="due-overdue-note" data-testid="schedule-overdue-note">{t(uiLang, "due.includesOverdue")}</p>}
         {queue.length > 0 && (
-          <button type="button" className="btn primary sched-hero-btn" data-testid="schedule-review-now-hero" onClick={() => playReviewItems(queue.map((item) => ({ lessonId: item.lessonId, pairId: item.pair.id })))}>{t(uiLang, "schedule.reviewNow")}</button>
+          <button type="button" className="btn primary sched-hero-btn" data-testid="schedule-review-now-hero" onClick={() => playReviewItems(playItems)}>{tx(uiLang, "schedule.reviewNowCount", { n: playCount })}</button>
         )}
         <button type="button" className="btn sched-show-all" data-testid="schedule-show-all" aria-expanded={showAll} onClick={() => { const next = !showAll; setShowAll(next); writeSchedulePrefs({ expanded: next }); }}>{showAll ? t(uiLang, "schedule.showLess") : t(uiLang, "schedule.viewAll")}</button>
       </div>
@@ -207,7 +213,7 @@ export default function SchedulePage() {
               <small>{queue.length ? tx(uiLang, "schedule.dueNowSub", { today: todayCount, mastered: masteredCount }) : nextItem ? tx(uiLang, "schedule.nextDue", { text: dueText(nextItem) }) : t(uiLang, "schedule.emptyDay")}</small>
             </div>
             {queue.length > 0 && (
-              <button type="button" className="btn" onClick={() => playReviewItems(queue.map((item) => ({ lessonId: item.lessonId, pairId: item.pair.id })))}>{t(uiLang, "schedule.reviewNow")}</button>
+              <button type="button" className="btn" onClick={() => playReviewItems(playItems)}>{tx(uiLang, "schedule.reviewNowCount", { n: playCount })}</button>
             )}
           </div>
 

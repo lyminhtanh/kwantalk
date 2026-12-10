@@ -437,3 +437,37 @@ test("upcoming renders only the first batch, Xem thêm reveals the rest (ADR 006
   await expect(items.first()).toContainText("Upcoming sentence 0.");
   await expect(items.last()).toContainText("Upcoming sentence 119.");
 });
+
+// ADR 0094: "Ôn ngay" caps at the chosen session size. Lý do: backlog nhiều năm
+// không được biến thành một phiên marathon; cỡ phiên 5 đã chọn (kwankii.practice.v1,
+// ADR 0090) phải áp dụng cả ở Lịch ôn như mọi lối vào ôn khác.
+test("Ôn ngay plays at most the chosen session size out of a large backlog (ADR 0094)", async ({ page }) => {
+  await stubSpeech(page);
+  await page.addInitScript(() => {
+    const now = Date.now();
+    // 25 due sentences, oldest first by due offset; session size 5 saved.
+    const pairs = Array.from({ length: 25 }, (_, i) => ({
+      id: `p-cap-${i}`, english: `Cap sentence ${i}.`, vietnamese: `Câu giới hạn ${i}.`, difficult: true,
+      review: { step: 1, due: now - (25 - i) * 60_000 },
+      grades: [{ id: `g-cap-${i}`, at: new Date(now - 3_600_000).toISOString(), ok: false }],
+    }));
+    localStorage.setItem("pimsleur.custom-lessons.v1", JSON.stringify({ version: 1, lessons: [{
+      id: "l-cap", title: "Bài giới hạn", createdAt: new Date(now - 86_400_000).toISOString(),
+      pairs, currentIndex: 0, completed: false,
+    }] }));
+    localStorage.setItem("kwankii.schedule.v1", JSON.stringify({ enabled: true }));
+    localStorage.setItem("kwankii.practice.v1", JSON.stringify({ sessionSize: 5 }));
+  });
+  await page.goto("/schedule");
+  await expect(page.getByTestId("schedule-due-today")).toContainText("Còn 25 câu cần ôn hôm nay.");
+  const heroBtn = page.getByTestId("schedule-review-now-hero");
+  // Label states this round's real count, not the whole backlog.
+  await expect(heroBtn).toHaveText("Ôn ngay (5 câu)");
+  await heroBtn.click();
+  const stage = page.getByRole("dialog");
+  for (let i = 0; i < 5; i++) {
+    await stage.getByTestId("self-grade").getByRole("button", { name: "Ổn", exact: true }).click({ timeout: 20_000 });
+  }
+  // Exactly 5 played ("5 câu ổn", 20 still due behind), not 25.
+  await expect(stage.getByText(/5 câu ổn/)).toBeVisible({ timeout: 15_000 });
+});
