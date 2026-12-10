@@ -104,8 +104,15 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
    into the guide FAB's zone, so the FAB lifts by that much (same offset
    pattern as `.guide-above-mini` at narrow widths, PR73). */
 .mini-rate-picker-open .guide-fab { bottom: calc(156px + var(--kt-touch-min) + 196px + env(safe-area-inset-bottom)); }
+/* ADR 0064: mini sleep chip + picker — chip shares the loop-btn labelled-chip
+   look on the token floor; its 5-preset picker is ~112px taller than the
+   3-option rate picker, so the FAB lifts by that much more while it is open. */
+.mini-sleep { display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--kt-touch-min) / 6); min-width: var(--kt-touch-min); min-height: var(--kt-touch-min); font-size: var(--kt-font-body); font-weight: 600; white-space: nowrap; flex: 0 0 auto; }
+.mini-sleep-picker { left: auto; right: 0; transform: none; }
+.mini-sleep-picker-open .guide-fab { bottom: calc(156px + var(--kt-touch-min) + 308px + env(safe-area-inset-bottom)); }
 @media (max-width: 559px) {
   .mini-rate-picker-open .guide-above-mini .guide-fab { bottom: calc(320px + var(--kt-touch-min) + 196px + env(safe-area-inset-bottom)); }
+  .mini-sleep-picker-open .guide-above-mini .guide-fab { bottom: calc(320px + var(--kt-touch-min) + 308px + env(safe-area-inset-bottom)); }
 }
 
 /* ---------- cards & lists ---------- */
