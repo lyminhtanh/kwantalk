@@ -1,6 +1,6 @@
 import { isLessonStore, Lesson, LessonStore } from "./lessons";
 import { readCloudConfig, normalizeWorkerUrl } from "./speech/cloud";
-import { AppliedFingerprint, compareRevisions, fingerprint, LessonRevision, lessonContent, mergeLessonRevisions, previousFingerprint, progressValues, ProgressField, stableJson, storeIsDirty } from "./sync-core";
+import { AppliedFingerprint, compareRevisions, fingerprint, LessonRevision, lessonContent, localDayKey, mergeLessonRevisions, previousFingerprint, progressValues, ProgressField, stableJson, storeIsDirty } from "./sync-core";
 import { getDriveToken } from "./drive/auth";
 import { deleteDriveFolderFiles, downloadDriveFile, ensureDriveFolders, listDriveFiles, resetDriveFoldersCache, revisionFileName, revisionKeyFromFileName, uploadDriveFile } from "./drive/drive";
 
@@ -13,7 +13,7 @@ const PREFS_KEY = "kwankii.sync.v1";
 export const SYNC_PREFS_EVENT = "kwankii:sync-preferences";
 const MAX_DAILY_WRITES = 900;
 
-/** Daily write cap reached (ADR 0090). Callers map this to notice.syncQuota; the message stays internal. */
+/** Daily write cap reached (ADR 0090/0091). Callers map this to notice.syncQuota; the message stays internal. */
 export class SyncQuotaError extends Error {
   constructor() {
     super("sync daily write quota reached");
@@ -376,9 +376,9 @@ async function makeRevisionRemote(backend: SyncBackend): Promise<RevisionRemote>
   };
 }
 
-function utcDay(now: number): string {
-  return new Date(now).toISOString().slice(0, 10);
-}
+// ADR 0091: the daily write counter keys on the device-local calendar day (localDayKey),
+// the same 00:00-local boundary formatQuotaReset (ADR 0090) names in its notice.
+const writeDayKey = (now: number): string => localDayKey(now);
 
 export async function syncLessonStore(store: LessonStore, now = Date.now()): Promise<{ store: LessonStore; summary: SyncSummary; deviceId: string }> {
   const prefs = readSyncPreferences();
@@ -391,8 +391,8 @@ export async function syncLessonStore(store: LessonStore, now = Date.now()): Pro
   if (!loadedMeta && backend === "cloudflare") loadedMeta = await readValue<SyncMeta>(META, "state");
   let meta: SyncMeta = loadedMeta
     ? { ...loadedMeta, key: metaKey, deviceId: loadedMeta.deviceId || deviceId }
-    : { key: metaKey, deviceId, initialized: false, lastApplied: {}, writeDay: utcDay(now), writesToday: 0 };
-  if (meta.writeDay !== utcDay(now)) meta = { ...meta, writeDay: utcDay(now), writesToday: 0 };
+    : { key: metaKey, deviceId, initialized: false, lastApplied: {}, writeDay: writeDayKey(now), writesToday: 0 };
+  if (meta.writeDay !== writeDayKey(now)) meta = { ...meta, writeDay: writeDayKey(now), writesToday: 0 };
 
   if (!meta.initialized) {
     const snapshotKey = `first-sync:${backend}`;
