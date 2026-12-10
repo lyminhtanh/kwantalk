@@ -1,0 +1,5 @@
+# 0070 — Ô tìm kiếm đầu trang Cài đặt lọc hàng đang hiện, không đổi dữ liệu/hành vi hàng nào
+
+Khách cross-platform nhiều vòng chê Cài đặt là một cuộn dài không tìm kiếm được. Nay đầu trang Cài đặt có ô tìm (`settings.search*`, vi+en, nhãn truy cập rõ cho screen reader, kiểu qua token `--kt-touch-min` 48px / `--kt-font-input` 16px). Gõ chữ thì chỉ hàng cài đặt hiện có nào có tiêu đề/mô tả chứa chữ đó (không phân biệt hoa/thường và dấu tiếng Việt, "toi" khớp "Tối") mới hiện; hàng không khớp, chú thích/lệnh mồ côi và cả nhóm trống (kèm tiêu đề nhóm) bị ẩn; không khớp gì thì hiện dòng `settings.noMatch` dẫn đi xóa ô tìm. Xóa ô tìm là hiện lại toàn bộ. Việc lọc thuần nhìn thấy: không đổi dữ liệu, không đổi hành vi của hàng nào, không thêm thư viện ngoài; các khối tự ẩn theo điều kiện sẵn có (Cloudflare/QR/Drive…) vẫn ẩn/hiện như cũ khi ô trống.
+
+Kiểm chứng: Playwright `e2e/settings-gating.spec.ts` bài "settings search filters visible rows…" (lọc theo "giao diện" chỉ còn nhóm Giao diện & Ứng dụng, nhóm Học tập & Âm thanh ẩn; xóa ô tìm hiện lại cả hai) và `e2e/settings-responsive.spec.ts` (ô tìm cao ≥48px, chữ 16px); các bài cũ giữ nguyên và xanh khi ô trống.

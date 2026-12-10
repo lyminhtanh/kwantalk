@@ -190,3 +190,27 @@ test("PO-T11: enabling Cloudflare and Drive while Settings is open shows the blo
   await expect(driveDisconnect(page)).toHaveCount(0);
   await expect(workerSyncToggle(page)).toBeVisible();
 });
+
+test("settings search filters visible rows, hides empty groups, clearing restores all", async ({ page }) => {
+  await stubSpeech(page);
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  const search = page.getByTestId("settings-search");
+  await expect(search).toBeVisible();
+  await search.fill("giao diện");
+  // matching group stays, non-matching group (heading + voice rows) is hidden
+  await expect(page.getByRole("heading", { name: "Giao diện & Ứng dụng" })).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Tối" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Học tập & Âm thanh" })).toBeHidden();
+  await expect(page.getByLabel("Giọng tiếng Anh")).toBeHidden();
+  await expect(page.getByTestId("settings-no-match")).toBeHidden();
+  // a query matching nothing shows the no-match note and hides every group
+  await search.fill("zzz-khong-co-xyz");
+  await expect(page.getByTestId("settings-no-match")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Giao diện & Ứng dụng" })).toBeHidden();
+  // clearing restores everything
+  await search.fill("");
+  await expect(page.getByLabel("Giọng tiếng Anh")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Học tập & Âm thanh" })).toBeVisible();
+  await expect(page.getByTestId("settings-no-match")).toBeHidden();
+});
