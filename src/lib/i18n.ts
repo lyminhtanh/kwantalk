@@ -372,7 +372,8 @@ const vi = {
   "settings.title": "Cài đặt",
   "settings.searchLabel": "Tìm cài đặt",
   "settings.searchPlaceholder": "Tìm cài đặt…",
-  "settings.noMatch": "Không có cài đặt nào khớp. Xóa chữ trong ô tìm để xem lại tất cả.",
+  "settings.noMatch": "Không có cài đặt nào khớp.",
+  "settings.resetSearch": "Hiện lại tất cả",
   "settings.appearance": "Giao diện",
   "settings.themeLabel": "Chế độ giao diện",
   "theme.light": "Sáng",
@@ -568,6 +569,7 @@ const vi = {
   "home.atSentence": "câu {n}",
   "practice.dialogLabel": "Ôn tập",
   "practice.close": "Đóng ôn tập",
+  "practice.closeLabel": "Đóng",
   "practice.doneShort": "Xong",
   "practice.doneTitle": "Đã ôn xong",
   "practice.summary": "Đã ôn {total} câu · Ổn {correct}",
@@ -582,6 +584,7 @@ const vi = {
   "practice.skip": "Bỏ qua câu này",
   "practice.progressLabel": "Tiến độ phiên ôn",
   "practice.sayHint": "Nói câu tiếng Anh sau khi nghe câu tiếng Việt. Nên dùng tai nghe.",
+  "guide.sendLabel": "Gửi",
   "practice.micFailSwitch": "Không nghe được qua micro. Lượt này chuyển sang tự chấm. Bạn tự bấm Ổn hoặc Chưa ổn ở dưới.",
 } as const;
 
@@ -957,7 +960,8 @@ const en: Record<keyof typeof vi, string> = {
   "settings.title": "Settings",
   "settings.searchLabel": "Search settings",
   "settings.searchPlaceholder": "Search settings…",
-  "settings.noMatch": "No setting matches. Clear the search box to see everything again.",
+  "settings.noMatch": "No setting matches.",
+  "settings.resetSearch": "Show all again",
   "settings.appearance": "Appearance",
   "settings.themeLabel": "Theme",
   "theme.light": "Light",
@@ -1153,6 +1157,7 @@ const en: Record<keyof typeof vi, string> = {
   "home.atSentence": "sentence {n}",
   "practice.dialogLabel": "Review session",
   "practice.close": "Close review",
+  "practice.closeLabel": "Close",
   "practice.doneShort": "Done",
   "practice.doneTitle": "Session done",
   "practice.summary": "Reviewed {total} sentences · Got it {correct}",
@@ -1167,6 +1172,7 @@ const en: Record<keyof typeof vi, string> = {
   "practice.skip": "Skip this sentence",
   "practice.progressLabel": "Review session progress",
   "practice.sayHint": "Say the English sentence after hearing the Vietnamese one. Headphones help.",
+  "guide.sendLabel": "Send",
   "practice.micFailSwitch": "Could not hear you through the microphone. This round switches to self-grading. Tap Got it or Not yet below.",
 };
 

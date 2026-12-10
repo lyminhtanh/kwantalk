@@ -243,6 +243,7 @@ test("the question box is a growing textarea: Enter sends, Shift+Enter makes a n
   await open(page, null);
   const box = page.getByLabel("Câu hỏi cho trợ lý");
   expect(await box.evaluate((element) => element.tagName)).toBe("TEXTAREA");
+  await expect(page.getByRole("button", { name: "Hỏi", exact: true })).toContainText("Gửi");
   await expect(page.getByRole("button", { name: "Hỏi", exact: true })).toBeDisabled();
 
   await box.fill("Làm sao chuyển bài sang máy khác?");

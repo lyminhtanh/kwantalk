@@ -177,9 +177,10 @@ test("stage transport: prev/next flank play while stopped and show while playing
   await transport.getByTestId("stage-rate").click();
   await stage.getByTestId("stage-rate-option-1").click();
   await expect(transport.getByTestId("stage-rate")).toHaveText("Vừa · 1×");
-  // ADR 0059/0067: holding the stage chip still opens the direct picker (tap
-  // now also opens it, above); picking applies + closes, Esc/outside close.
-  await transport.getByTestId("stage-rate").click({ delay: 700 });
+  // ADR 0070: holding the stage chip 600ms must NOT open the picker (slow
+  // hands); only release (click) opens it. Picking applies + closes, Esc/outside close.
+  { const b=(await transport.getByTestId("stage-rate").boundingBox())!; await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(600); await expect(stage.getByTestId("stage-rate-picker")).toHaveCount(0); await page.mouse.up(); }
+  await expect(stage.getByTestId("stage-rate-picker")).toBeVisible();
   const picker = stage.getByTestId("stage-rate-picker");
   await expect(picker).toBeVisible();
   await expect(stage.getByTestId("stage-rate-option-0.75")).toHaveText("Chậm · 0.75×");
@@ -192,12 +193,12 @@ test("stage transport: prev/next flank play while stopped and show while playing
   await stage.getByTestId("stage-rate-option-0.75").click();
   await expect(picker).toHaveCount(0);
   await expect(transport.getByTestId("stage-rate")).toHaveText("Chậm · 0.75×");
-  await transport.getByTestId("stage-rate").click({ delay: 700 });
+  await transport.getByTestId("stage-rate").click();
   await expect(picker).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(picker).toHaveCount(0);
   await expect(transport.getByTestId("stage-rate")).toHaveText("Chậm · 0.75×");
-  await transport.getByTestId("stage-rate").click({ delay: 700 });
+  await transport.getByTestId("stage-rate").click();
   await expect(picker).toBeVisible();
   await stage.getByTestId("stage-rate-backdrop").click({ position: { x: 5, y: 5 } });
   await expect(picker).toHaveCount(0);
@@ -451,7 +452,7 @@ test("resume phase: stopping during the speaking pause persists playPhase=speak"
   }), { timeout: 15_000 }).toBe(true);
 });
 
-test("mini-player: holding the speed chip opens the direct picker; tap still cycles; fits 390px clear of FAB/tabbar (ADR 0063)", async ({ page }) => {
+test("mini-player: tap opens the direct picker, holding 600ms does not auto-open; fits 390px clear of FAB/tabbar (ADR 0070)", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await stubSpeech(page);
   await page.goto("/");
@@ -472,11 +473,11 @@ test("mini-player: holding the speed chip opens the direct picker; tap still cyc
   await mini.getByTestId("mini-rate-option-1.25").click();
   await expect(rate).toHaveText("Tốc độ: Nhanh");
   await expect(hint).toHaveCount(0);
-  // Hold ≈500ms still opens the same 3-level picker as the stage (ADR 0059/0063).
-  await rate.click({ delay: 700 });
+  // ADR 0070: holding 600ms must NOT auto-open; release (click) opens it.
+  { const b=(await rate.boundingBox())!; await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(600); await expect(mini.getByTestId("mini-rate-picker")).toHaveCount(0); await page.mouse.up(); }
   const picker = mini.getByTestId("mini-rate-picker");
   await expect(picker).toBeVisible();
-  await expect(rate).toHaveText("Tốc độ: Nhanh"); // hold must not also cycle
+  await expect(rate).toHaveText("Tốc độ: Nhanh"); // opening alone must not cycle
   await expect(mini.getByTestId("mini-rate-option-0.75")).toHaveText("Chậm · 0.75×");
   await expect(mini.getByTestId("mini-rate-option-1")).toHaveText("Vừa · 1×");
   await expect(mini.getByTestId("mini-rate-option-1.25")).toHaveAttribute("aria-pressed", "true");
@@ -505,13 +506,13 @@ test("mini-player: holding the speed chip opens the direct picker; tap still cyc
   await expect(picker).toHaveCount(0);
   await expect(rate).toHaveText("Tốc độ: Chậm");
   // Esc closes without changing the rate.
-  await rate.click({ delay: 700 });
+  await rate.click();
   await expect(picker).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(picker).toHaveCount(0);
   await expect(rate).toHaveText("Tốc độ: Chậm");
   // Outside tap closes without changing the rate.
-  await rate.click({ delay: 700 });
+  await rate.click();
   await expect(picker).toBeVisible();
   await mini.getByTestId("mini-rate-backdrop").click({ position: { x: 5, y: 5 } });
   await expect(picker).toHaveCount(0);

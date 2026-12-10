@@ -225,7 +225,7 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
           <span style={{ width: `${progressPct}%` }} />
         </div>
         <div className="sheet-top">
-          <button className="icon-btn" aria-label={t(uiLang, "practice.close")} onClick={close}>⌄</button>
+          <button type="button" className="icon-btn practice-close" aria-label={t(uiLang, "practice.close")} onClick={close}><span aria-hidden="true">⌄</span><span className="icon-btn-label">{t(uiLang, "practice.closeLabel")}</span></button>
           <span className="muted" data-testid="practice-progress">{phase === "done" ? t(uiLang, "practice.doneShort") : tx(uiLang, "media.detail", { n: Math.min(position + 1, items.length), total: items.length })}</span>
         </div>
 
