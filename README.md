@@ -5,8 +5,35 @@ dành cho người Việt mới bắt đầu và người học tự do nói chu
 đáp án, nghe lại giọng mẫu, tự chấm Ổn/Chưa ổn; câu khó được ôn lại theo lịch
 giãn cách. App lưu bài trên thiết bị nên học được cả khi mất mạng.
 
+## Màn hình chính
+
+Ảnh chụp thật từ app đang chạy (khổ điện thoại 390px), dữ liệu là Bài mẫu có sẵn trong app.
+
+![Trang chủ Học](docs/screenshots/home.png)
+Trang chủ Học — câu cần ôn hôm nay, câu khó và Bài mẫu.
+
+![Màn nghe và lặp lại](docs/screenshots/player.png)
+Màn nghe — nghe câu hỏi, chờ nhẩm đáp, tự chấm Ổn/Chưa ổn.
+
+![Thư viện bài học](docs/screenshots/library.png)
+Thư viện — mọi bài của bạn, lọc theo trạng thái và câu khó.
+
+![Luyện câu khó](docs/screenshots/practice.png)
+Luyện câu khó — ôn lại các câu đã đánh dấu khó hoặc chấm chưa ổn.
+
+![Lịch ôn giãn cách](docs/screenshots/schedule.png)
+Lịch ôn — xem các câu sắp tới hạn và bấm Ôn ngay.
+
+![Cài đặt](docs/screenshots/settings.png)
+Cài đặt — giọng đọc, giao diện và dữ liệu của bạn.
+
+Trang chủ trên desktop:
+
+![Trang chủ trên desktop](docs/screenshots/home-desktop.png)
+
 ## Mục lục
 
+- [Màn hình chính](#màn-hình-chính)
 - [Tính năng](#tính-năng)
 - [Cách dùng nhanh](#cách-dùng-nhanh)
 - [Chạy phát triển cục bộ](#chạy-phát-triển-cục-bộ)
