@@ -146,6 +146,18 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
         // No auto-retry: the next loop iteration parks on the ready button.
       }
       if (!alive()) return;
+      if (!correct) {
+        // ADR 0097: tries exhausted in mic mode — park on the answer phase so
+        // the learner can self-grade over the machine verdict (or skip) instead
+        // of finishItem auto-scheduling from the machine's score.
+        setPhase("answer");
+        try {
+          await speakText(found.pair.english, ttsLang(langPair.practice));
+        } catch (error) {
+          console.error("Could not speak the model answer", error);
+        }
+        return;
+      }
       finishItem(item, correct);
       try {
         await speakText(found.pair.english, ttsLang(langPair.practice));
@@ -191,6 +203,7 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
   function grade(remembered: boolean) {
     const item = items[position];
     if (!item) return;
+    cancelSpeech();
     finishItem(item, remembered);
     advance();
   }
@@ -283,19 +296,20 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
                     {last.level !== "correct" && tries < MAX_TRIES && <p className="hint">{t(uiLang, "practice.tryAgain")}</p>}
                   </>
                 )}
-                {last && (last.level === "correct" || tries >= MAX_TRIES) && <p className="practice-answer">{current.pair.english}</p>}
+                {last && phase !== "answer" && (last.level === "correct" || tries >= MAX_TRIES) && <p className="practice-answer">{current.pair.english}</p>}
               </div>
             )}
 
             {effectiveSelfGrade && phase === "prompt" && (
               <button className="btn primary" onClick={() => void reveal()}>{t(uiLang, "practice.showAnswer")}</button>
             )}
-            {effectiveSelfGrade && phase === "answer" && (
+            {phase === "answer" && (
               <>
+                {!effectiveSelfGrade && <p className="hint" data-testid="practice-mic-override-hint">{t(uiLang, "practice.micOverrideHint")}</p>}
                 <p className="practice-answer">{current.pair.english}</p>
                 <div className="card-actions">
-                  <button className="btn primary" onClick={() => grade(true)}>{t(uiLang, "player.ok")}</button>
-                  <button className="btn" onClick={() => grade(false)}>{t(uiLang, "player.notOk")}</button>
+                  <button className="btn primary" data-testid="practice-mic-override-ok" onClick={() => grade(true)}>{t(uiLang, "player.ok")}</button>
+                  <button className="btn" data-testid="practice-mic-override-not-ok" onClick={() => grade(false)}>{t(uiLang, "player.notOk")}</button>
                 </div>
                 <p className="hint" data-testid="practice-grade-hint">{t(uiLang, "practice.gradeHint")}</p>
               </>

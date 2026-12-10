@@ -1649,7 +1649,16 @@ test("practice with speaking mode: retries, model answer, schedule, and the queu
   await session.getByTestId("practice-ready").click();
   await expect(session.getByTestId("practice-ready")).toHaveText("Nghe tôi nói lại (vẫn câu này)", { timeout: 15_000 });
   await session.getByTestId("practice-ready").click();
-  await expect(session.getByTestId("practice-summary")).toHaveText("Đã ôn 2 câu · Ổn 1", { timeout: 15_000 });
+  // ADR 0097: 3 wrong mic tries no longer auto-schedules from the machine score.
+  // The learner parks on the answer phase and self-grades over the machine verdict.
+  const overrideHint = session.getByTestId("practice-mic-override-hint");
+  await expect(overrideHint).toBeVisible({ timeout: 15_000 }); // why: machine mishears accents/bad mics
+  await expect(overrideHint).toContainText("Máy nghe sai?");
+  await expect(session.getByTestId("practice-grade-hint")).toHaveText("Ổn: hẹn ôn xa hơn lần trước · Chưa ổn: 10 phút nữa gặp lại");
+  await expect(session.getByTestId("practice-mic-override-ok")).toHaveText("Ổn");
+  await expect.poll(async () => (await storedPairs(page))[1].review).toBeUndefined(); // nothing scheduled yet
+  await session.getByTestId("practice-mic-override-ok").click();
+  await expect(session.getByTestId("practice-summary")).toHaveText("Đã ôn 2 câu · Ổn 2", { timeout: 15_000 });
 
   // the model answer was spoken after each sentence
   const english = (await spoken(page)).filter((line) => line.startsWith("en-US"));
@@ -1664,8 +1673,10 @@ test("practice with speaking mode: retries, model answer, schedule, and the queu
   expect(pairs[1].stats?.attempts).toBe(3);
   expect(pairs[0].review!.due).toBeGreaterThan(now + 55 * 60_000);
   expect(pairs[0].review!.due).toBeLessThan(now + 65 * 60_000);
-  expect(pairs[1].review!.due).toBeGreaterThan(now);
-  expect(pairs[1].review!.due).toBeLessThan(now + 11 * 60_000);
+  // ADR 0097: self-grading Ổn over the machine's 3 misses schedules far (~1h, step 1), not the machine's 10 minutes.
+  expect(pairs[1].review!.due).toBeGreaterThan(now + 55 * 60_000);
+  expect(pairs[1].review!.due).toBeLessThan(now + 65 * 60_000);
+  expect(pairs[1].review?.step).toBe(1);
   expect(pairs[2].review).toBeUndefined();
 
   await session.getByRole("button", { name: "Về Cài đặt" }).click();
