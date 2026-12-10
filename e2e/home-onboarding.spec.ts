@@ -90,6 +90,9 @@ test("home shows one Continue CTA above recent cards only for a mid-lesson Bài,
   const fillBox = await bar.locator("span").boundingBox();
   expect(fillBox!.width / barBox!.width).toBeCloseTo(1 / 3, 1);
   await expect(cta.getByText(/đã hoàn thành|Bài đã xong.*Tiếp tục/)).toHaveCount(0);
+  // ADR 0081: the done note only explains a completed Bài; a Bài in progress
+  // keeps the plain progress line.
+  await expect(cta.getByTestId("home-continue-done-note")).toHaveCount(0);
   const box = await cta.locator("button.home-first-cta").boundingBox();
   expect(box?.height ?? 0).toBeGreaterThanOrEqual(52);
   const recentBox = await page.getByTestId("recent-lesson").first().boundingBox();
@@ -234,6 +237,11 @@ test("home Continue reopens most recently listened completed Bài at full progre
   const bar = cta.getByTestId("home-continue-progress-bar");
   await expect(bar).toHaveAttribute("aria-valuenow", "3");
   await expect(bar).toHaveAttribute("aria-valuetext", "Câu 3/3");
+  // ADR 0081: full bar + max sentence count read as "not finished yet" to a
+  // first-time elderly user (PO walk 2026-12-10 point 5), so the card must
+  // say plainly this Bài is done and the button replays it from the start.
+  await expect(cta.getByTestId("home-continue-done-note")).toBeVisible();
+  await expect(cta.getByTestId("home-continue-done-note")).toContainText("Bài đã học xong · bấm để nghe lại từ đầu");
   await cta.locator("button.home-first-cta").click();
   await expect(page.getByRole("dialog", { name: /Bài quen đã xong/ })).toBeVisible({ timeout: 15_000 });
 });
