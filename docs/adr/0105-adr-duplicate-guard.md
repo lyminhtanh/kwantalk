@@ -1,4 +1,4 @@
-# ADR 0104: Block new duplicate ADR numbers in CI, without renaming merged ADRs
+# ADR 0105: Block new duplicate ADR numbers in CI, without renaming merged ADRs
 
 Status: accepted (2026-12-10)
 
@@ -22,7 +22,7 @@ that cite ADR numbers cannot be resolved to one file.
   runs under `npm run test:unit` (the `test` job in
   `.github/workflows/kwantalk.yml`), so no new CI job is needed. The script
   also runs standalone (`node scripts/adr-duplicate-check.mjs`).
-- New ADRs take the next unused number. This ADR is 0104, the first number
+- New ADRs take the next unused number. This ADR is 0105, the first number
   after the then-maximum 0103.
 
 ## Consequences

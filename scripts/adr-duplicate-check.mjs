@@ -1,4 +1,4 @@
-// ADR duplicate guard (ADR 0104).
+// ADR duplicate guard (ADR 0105).
 //
 // docs/adr already contains duplicate NNNN- prefixes that shipped before this
 // guard existed. Renaming already-merged ADR files would break the many
@@ -285,7 +285,7 @@ if (isMain) {
   const dir = process.argv[2] ?? path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "docs", "adr");
   const offenders = findNewDuplicateAdrFiles(await readdir(dir));
   if (offenders.length) {
-    console.error(`New duplicate ADR number(s) — ADR numbers must be unique for new files (see ADR 0104):\n${offenders.join("\n")}`);
+    console.error(`New duplicate ADR number(s) — ADR numbers must be unique for new files (see ADR 0105):\n${offenders.join("\n")}`);
     process.exit(1);
   }
   console.log("ADR duplicate check passed (only pre-existing baseline duplicates present).");

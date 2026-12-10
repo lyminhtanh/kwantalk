@@ -4,16 +4,16 @@ import test from "node:test";
 import { BASELINE_DUPLICATE_FILES, findNewDuplicateAdrFiles, parseAdrNumber } from "../../scripts/adr-duplicate-check.mjs";
 
 test("adr guard: only NNNN- prefixed names carry a number", () => {
-  assert.equal(parseAdrNumber("0104-adr-duplicate-guard.md"), "0104");
+  assert.equal(parseAdrNumber("0105-adr-duplicate-guard.md"), "0105");
   assert.equal(parseAdrNumber("README.md"), null);
   assert.equal(parseAdrNumber("123-too-short.md"), null);
 });
 
 test("adr guard: unique numbers pass, a new duplicate number fails", () => {
-  assert.deepEqual(findNewDuplicateAdrFiles(["0104-a.md", "0105-b.md"]), []);
+  assert.deepEqual(findNewDuplicateAdrFiles(["0105-a.md", "0106-b.md"]), []);
   assert.deepEqual(
-    findNewDuplicateAdrFiles(["0104-a.md", "0104-b.md"]).sort(),
-    ["0104-a.md", "0104-b.md"],
+    findNewDuplicateAdrFiles(["0105-a.md", "0105-b.md"]).sort(),
+    ["0105-a.md", "0105-b.md"],
   );
 });
 
