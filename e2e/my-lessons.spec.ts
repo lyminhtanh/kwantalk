@@ -2247,6 +2247,64 @@ test("source filters, sorting and tag chips narrow the library", async ({ page }
   await expect(page.getByTestId("lesson-Done lesson")).toBeVisible();
 });
 
+// ADR 0083: Thư viện filter/sort/search choices are remembered in
+// kwankii.library.v1 across visits (same prefs pattern as Lịch ôn, ADR 0079).
+// Lý do: người dùng lâu năm quen mở Thư viện là thấy ngay "chưa xong + khó +
+// sắp xếp theo tên" — không phải lọc lại từ đầu mỗi lần vào. First visit
+// (no key) still opens with the historical defaults.
+test("library filters, sort and search are remembered across visits (ADR 0083)", async ({ page }) => {
+  await stubBrowser(page, { translator: false });
+  const pair = (id: string, en: string, vi: string, difficult = false) => ({ id, english: en, vietnamese: vi, difficult });
+  await page.addInitScript((lessons) => {
+    localStorage.setItem("pimsleur.custom-lessons.v1", JSON.stringify({ version: 1, lessons }));
+    // No library prefs key: first visit must open with defaults. Set-once so
+    // the reload below does not wipe the remembered choices.
+    if (!localStorage.getItem("kwankii.library.v1")) localStorage.removeItem("kwankii.library.v1");
+  }, [
+    { id: "done-hard", title: "Zulu done hard", createdAt: "2026-12-01T00:00:00.000Z", currentIndex: 0, completed: true, tags: [], pairs: [pair("dh-1", "Hard one.", "Câu khó.", true)] },
+    { id: "wip-hard", title: "Alpha wip hard", createdAt: "2026-12-03T00:00:00.000Z", currentIndex: 1, completed: false, tags: [], pairs: [pair("wh-1", "Hard two.", "Câu khó hai.", true), pair("wh-2", "Easy tail.", "Câu đuôi dễ.")] },
+    { id: "wip-easy", title: "Mid wip easy", createdAt: "2026-12-02T00:00:00.000Z", currentIndex: 0, completed: false, tags: [], pairs: [pair("we-1", "Easy one.", "Câu dễ.")] },
+  ]);
+  await page.goto("/my-lessons");
+  await page.waitForLoadState("networkidle");
+  // First visit: defaults — all lessons, saved order, empty search.
+  await expect(page.getByTestId("lesson-Zulu done hard")).toBeVisible();
+  await expect(page.getByLabel("Tìm bài")).toHaveValue("");
+  await expect(page.getByLabel("Sắp xếp bài")).toHaveValue("saved");
+
+  await page.getByRole("radio", { name: "Đang học dở" }).click();
+  await page.getByRole("button", { name: /Có câu khó/ }).click();
+  await page.getByLabel("Sắp xếp bài").selectOption("title");
+  await page.getByLabel("Tìm bài").fill("Alpha");
+  await expect(page.getByTestId("lesson-Alpha wip hard")).toBeVisible();
+  await expect(page.getByTestId("lesson-Mid wip easy")).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem("kwankii.library.v1"))).toContain('"sourceFilter":"in-progress"');
+
+  // Re-entering (reload) restores every remembered choice untouched.
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByLabel("Tìm bài")).toHaveValue("Alpha");
+  await expect(page.getByLabel("Sắp xếp bài")).toHaveValue("title");
+  await expect(page.getByRole("radio", { name: "Đang học dở" })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByRole("button", { name: /Có câu khó/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("lesson-Alpha wip hard")).toBeVisible();
+  await expect(page.getByTestId("lesson-Zulu done hard")).toHaveCount(0);
+  await expect(page.getByTestId("lesson-Mid wip easy")).toHaveCount(0);
+
+  // The completedOnly toggle persists the same way (switch source back to all
+  // first — in-progress and completed-only are mutually exclusive by design).
+  await page.getByLabel("Tìm bài").fill("");
+  await page.getByRole("radio", { name: "Mọi nguồn" }).click();
+  await page.getByRole("button", { name: /Đã hoàn thành/ }).click();
+  await expect(page.getByTestId("lesson-Zulu done hard")).toBeVisible();
+  await expect(page.getByTestId("lesson-Alpha wip hard")).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem("kwankii.library.v1"))).toContain('"completedOnly":true');
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByRole("button", { name: /Đã hoàn thành/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("lesson-Zulu done hard")).toBeVisible();
+});
+
 test("the last card clears the tab bar and the mini-player at a narrow width", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 700 });
   await stubBrowser(page, { translator: false });
@@ -2542,11 +2600,11 @@ test("library card tap plays the lesson, rename lives behind the menu (ADR 0050)
   await sheet(page).getByRole("button", { name: "Thoát" }).click();
 });
 
-// ADR 0081: a lesson whose every sentence has a prefetched voice clip shows a plain
+// ADR 0082: a lesson whose every sentence has a prefetched voice clip shows a plain
 // "Đã tải" badge on the card itself (not hidden in the ⋯ menu); a lesson with a missing
 // clip does not. The clip cache is seeded directly in its IndexedDB store, the same
 // place prefetch writes (key aura-1|<speaker>|<sentence>).
-test("library card shows the Downloaded badge only when every sentence is stored offline (ADR 0081)", async ({ page }) => {
+test("library card shows the Downloaded badge only when every sentence is stored offline (ADR 0082)", async ({ page }) => {
   await stubBrowser(page);
   await page.addInitScript(() => {
     localStorage.setItem("pimsleur.custom-lessons.v1", JSON.stringify({

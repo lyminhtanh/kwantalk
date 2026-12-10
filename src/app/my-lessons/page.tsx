@@ -8,6 +8,7 @@ import { readCloudConfig } from "@/lib/speech";
 import { playSourceAudio, stopSourceAudio } from "@/lib/source-audio";
 import { duplicateLesson, editPairText, langLabel, lessonLangPair, pairKey, withGrade, type LangPair, type Lesson } from "@/lib/lessons";
 import { t, tx } from "@/lib/i18n";
+import { readLibraryPrefs, writeLibraryPrefs, LIBRARY_PREFS_EVENT, type LibraryPrefs, type LibrarySortKey, type LibrarySourceFilter } from "@/lib/library-prefs";
 import { readVaultPrefs, readVaultSelected, vaultPairsOf, VAULTS_EVENT, writeVaultSelected } from "@/lib/vaults";
 import { allTextsStored, listClips } from "@/lib/voice-cache";
 import { BrandMark } from "../brand-mark";
@@ -366,8 +367,8 @@ export default function LibraryPage() {
   }, [store.lessons]);
   // eslint-disable-next-line react-hooks/set-state-in-effect -- downloaded state comes from IndexedDB on mount
   useEffect(() => { void refreshDownloaded(); }, [refreshDownloaded]);
-  const [sourceFilter, setSourceFilter] = useState<"all" | "recording" | "in-progress">("all");
-  const [sortKey, setSortKey] = useState<"saved" | "newest" | "oldest" | "title">("saved");
+  const [sourceFilter, setSourceFilter] = useState<LibrarySourceFilter>("all");
+  const [sortKey, setSortKey] = useState<LibrarySortKey>("saved");
   const filterKey = `${debouncedQuery}|${completedOnly}|${difficultOnly}|${sourceFilter}|${vaultKeySel}|${sortKey}`;
   const renderLimit = renderBatch.key === filterKey ? renderBatch.count : PAGE_SIZE;
   const difficultLimit = difficultBatch.key === filterKey ? difficultBatch.count : PAGE_SIZE;
@@ -381,6 +382,30 @@ export default function LibraryPage() {
     window.addEventListener(VAULTS_EVENT, read);
     return () => window.removeEventListener(VAULTS_EVENT, read);
   }, []);
+
+  // ADR 0083: restore the remembered filter/sort choices (same prefs pattern as
+  // Lịch ôn, ADR 0079); absent prefs keep the historical defaults.
+  useEffect(() => {
+    const read = () => {
+      const prefs = readLibraryPrefs();
+      setQuery(prefs.query);
+      setSourceFilter(prefs.sourceFilter);
+      setCompletedOnly(prefs.completedOnly);
+      setDifficultOnly(prefs.difficultOnly);
+      setSortKey(prefs.sortKey);
+    };
+    read();
+    window.addEventListener(LIBRARY_PREFS_EVENT, read);
+    window.addEventListener("storage", read);
+    return () => {
+      window.removeEventListener(LIBRARY_PREFS_EVENT, read);
+      window.removeEventListener("storage", read);
+    };
+  }, []);
+
+  function persistPrefs(patch: Partial<LibraryPrefs>) {
+    writeLibraryPrefs(patch);
+  }
 
   useEffect(() => {
     let alive = true;
@@ -446,7 +471,9 @@ export default function LibraryPage() {
 
   /** Clicking a tag chip searches that tag; clicking the active tag clears the search again. */
   function filterTag(tag: string) {
-    setQuery((current) => (current.trim() === tag ? "" : tag));
+    const next = query.trim() === tag ? "" : tag;
+    setQuery(next);
+    persistPrefs({ query: next });
   }
 
   function audioRemoved(lessonId: string) {
@@ -468,6 +495,7 @@ export default function LibraryPage() {
     setCompletedOnly(false);
     setDifficultOnly(false);
     setSourceFilter("all");
+    persistPrefs({ query: "", completedOnly: false, difficultOnly: false, sourceFilter: "all" });
     chooseVault("all");
   }
 
@@ -489,7 +517,7 @@ export default function LibraryPage() {
               aria-label={t(uiLang, "library.searchLabel")}
               className="lib-search"
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => { setQuery(event.target.value); persistPrefs({ query: event.target.value }); }}
               placeholder={t(uiLang, "library.searchPlaceholder")}
             />
           </div>
@@ -503,15 +531,15 @@ export default function LibraryPage() {
               </div>
             )}
             <div className="lib-pills" role="radiogroup" aria-label={t(uiLang, "library.sourceFilterLabel")}>
-              <button type="button" role="radio" aria-label={t(uiLang, "library.filterAllAria")} aria-checked={sourceFilter === "all"} className="lib-pill" onClick={() => setSourceFilter("all")}>{t(uiLang, "library.filterAll")}<span className="lib-pill-count" data-testid="count-source-all">{tx(uiLang, "library.sourceCount", { count: sourceCount("all") })}</span></button>
-              <button type="button" role="radio" aria-checked={sourceFilter === "recording"} className="lib-pill" onClick={() => setSourceFilter("recording")}>{t(uiLang, "library.filterRecording")}<span className="lib-pill-count" data-testid="count-source-recording">{tx(uiLang, "library.sourceCount", { count: sourceCount("recording") })}</span></button>
-              <button type="button" role="radio" aria-checked={sourceFilter === "in-progress"} className="lib-pill" onClick={() => setSourceFilter("in-progress")}>{t(uiLang, "library.filterInProgress")}<span className="lib-pill-count" data-testid="count-source-in-progress">{tx(uiLang, "library.sourceCount", { count: sourceCount("in-progress") })}</span></button>
+              <button type="button" role="radio" aria-label={t(uiLang, "library.filterAllAria")} aria-checked={sourceFilter === "all"} className="lib-pill" onClick={() => { setSourceFilter("all"); persistPrefs({ sourceFilter: "all" }); }}>{t(uiLang, "library.filterAll")}<span className="lib-pill-count" data-testid="count-source-all">{tx(uiLang, "library.sourceCount", { count: sourceCount("all") })}</span></button>
+              <button type="button" role="radio" aria-checked={sourceFilter === "recording"} className="lib-pill" onClick={() => { setSourceFilter("recording"); persistPrefs({ sourceFilter: "recording" }); }}>{t(uiLang, "library.filterRecording")}<span className="lib-pill-count" data-testid="count-source-recording">{tx(uiLang, "library.sourceCount", { count: sourceCount("recording") })}</span></button>
+              <button type="button" role="radio" aria-checked={sourceFilter === "in-progress"} className="lib-pill" onClick={() => { setSourceFilter("in-progress"); persistPrefs({ sourceFilter: "in-progress" }); }}>{t(uiLang, "library.filterInProgress")}<span className="lib-pill-count" data-testid="count-source-in-progress">{tx(uiLang, "library.sourceCount", { count: sourceCount("in-progress") })}</span></button>
             </div>
             <div className="lib-pills" role="group" aria-label={t(uiLang, "library.extraFiltersLabel")}>
-              <button type="button" aria-pressed={completedOnly} className="lib-pill" onClick={() => setCompletedOnly((value) => !value)}>{t(uiLang, "library.filterCompleted")}<span className="lib-pill-count" data-testid="count-completed">{tx(uiLang, "library.filterCompletedCount", { count: completedCount })}</span></button>
-              <button type="button" aria-pressed={difficultOnly} className="lib-pill" onClick={() => setDifficultOnly((value) => !value)}>{t(uiLang, "library.filterHasDifficult")}<span className="lib-pill-count" data-testid="count-difficult">{tx(uiLang, "library.filterDifficultCount", { count: difficultCount })}</span></button>
+              <button type="button" aria-pressed={completedOnly} className="lib-pill" onClick={() => { const next = !completedOnly; setCompletedOnly(next); persistPrefs({ completedOnly: next }); }}>{t(uiLang, "library.filterCompleted")}<span className="lib-pill-count" data-testid="count-completed">{tx(uiLang, "library.filterCompletedCount", { count: completedCount })}</span></button>
+              <button type="button" aria-pressed={difficultOnly} className="lib-pill" onClick={() => { const next = !difficultOnly; setDifficultOnly(next); persistPrefs({ difficultOnly: next }); }}>{t(uiLang, "library.filterHasDifficult")}<span className="lib-pill-count" data-testid="count-difficult">{tx(uiLang, "library.filterDifficultCount", { count: difficultCount })}</span></button>
             </div>
-            <select className="lib-sort" aria-label={t(uiLang, "library.sortLabel")} value={sortKey} onChange={(event) => setSortKey(event.target.value as typeof sortKey)}>
+            <select className="lib-sort" aria-label={t(uiLang, "library.sortLabel")} value={sortKey} onChange={(event) => { const next = event.target.value as LibrarySortKey; setSortKey(next); persistPrefs({ sortKey: next }); }}>
               <option value="saved">{t(uiLang, "library.sortSaved")}</option>
               <option value="newest">{t(uiLang, "library.sortNewest")}</option>
               <option value="oldest">{t(uiLang, "library.sortOldest")}</option>
