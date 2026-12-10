@@ -270,7 +270,7 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
             {hasAudio && (sourcePlaying
               ? <button type="button" className="lib-menu-item" onClick={() => { closeMenu(); stopSource(); }}>{t(uiLang, "card.stopOriginal")}</button>
               : <button type="button" className="lib-menu-item" onClick={() => { closeMenu(); void playSource(); }}>{t(uiLang, "card.listenOriginal")}</button>)}
-            {canPrefetch && <button type="button" className="lib-menu-item" disabled={Boolean(prefetchProgress)} onClick={() => { closeMenu(); void prefetchVoice(); }}>{prefetchProgress ? tx(uiLang, "card.prefetching", { progress: prefetchProgress }) : t(uiLang, "card.prefetch")}</button>}
+            {canPrefetch && <button type="button" className="lib-menu-item" data-testid="lesson-menu-download" disabled={Boolean(prefetchProgress) || downloaded} onClick={() => { closeMenu(); void prefetchVoice(); }}>{prefetchProgress ? tx(uiLang, "card.prefetching", { progress: prefetchProgress }) : downloaded ? t(uiLang, "card.downloadedBtn") : t(uiLang, "card.downloadBtn")}</button>}
           </div>
           <div className="lib-menu-group">
             <span className="lib-menu-heading">{t(uiLang, "card.groupEdit")}</span>
