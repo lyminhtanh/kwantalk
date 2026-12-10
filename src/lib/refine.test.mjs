@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chunkTexts, clipsForRefined, pipeLeftTexts, readRefinedItems, readStripFillers, smartSplitText, stripFillersAndStutters } from "./refine-core.ts";
-import { splitLongSentence, toTimedSentences } from "./sentences.ts";
+import { liveDisplayPieces, splitLongSentence, toTimedSentences } from "./sentences.ts";
 
 test("fillers default to stripped when nothing is stored", () => {
   assert.equal(readStripFillers(), true);
@@ -51,6 +51,18 @@ test("pieces at or under the limit, and pieces without a boundary, stay whole", 
   assert.deepEqual(splitLongSentence("Short one."), ["Short one."]);
   const oneClause = Array.from({ length: 30 }, (_, i) => `word${i}`).join(" ");
   assert.deepEqual(splitLongSentence(oneClause), [oneClause]);
+});
+
+test("live display pieces split at sentence ends without inventing punctuation (ADR 0070)", () => {
+  assert.deepEqual(liveDisplayPieces("Hello there. How are you today?"), ["Hello there.", "How are you today?"]);
+  const long = "we discussed the roadmap for the next quarter in detail, and everyone agreed that the launch date should move to march because the testing team needs more time";
+  const pieces = liveDisplayPieces(long);
+  assert.ok(pieces.length >= 2);
+  for (const piece of pieces) assert.ok(piece.trim().split(/\s+/).length <= 22, piece);
+  // every recognised word survives verbatim: no added comma/period, no capitalisation
+  assert.equal(pieces.join(" "), long);
+  const oneClause = Array.from({ length: 30 }, (_, i) => `word${i}`).join(" ");
+  assert.deepEqual(liveDisplayPieces(oneClause), [oneClause]);
 });
 
 test("timed sentences split long segments and keep increasing spans", () => {
