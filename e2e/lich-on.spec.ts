@@ -342,3 +342,42 @@ test("Home today count matches the Lịch ôn hero count for the same seed (ADR 
   await expect(page.getByTestId("schedule-due-today")).toContainText("Còn 3 câu cần ôn hôm nay. Bấm Ôn ngay.");
   await expect(page.getByTestId("schedule-overdue-note")).toHaveCount(0);
 });
+
+// ADR 0068: upcoming lists capped at 50/batch like history (ADR 0066); data/order intact.
+test("upcoming renders only the first batch, Xem thêm reveals the rest (ADR 0068)", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    const now = Date.now();
+    const pairs = Array.from({ length: 120 }, (_, i) => ({
+      id: `p-up-${i}`, english: `Upcoming sentence ${i}.`, vietnamese: `Câu sắp tới ${i}.`, difficult: true,
+      review: { step: 1, due: now + 86_400_000 + i * 60_000 },
+      grades: [{ id: `g-up-${i}`, at: new Date(now - 3_600_000).toISOString(), ok: true }],
+    }));
+    const lesson = {
+      id: "l-up", title: "Bài sắp tới dài", createdAt: new Date(now - 86_400_000).toISOString(),
+      pairs, currentIndex: 0, completed: false,
+    };
+    localStorage.setItem("pimsleur.custom-lessons.v1", JSON.stringify({ version: 1, lessons: [lesson] }));
+    localStorage.setItem("kwankii.schedule.v1", JSON.stringify({ enabled: true }));
+  });
+  await page.goto("/schedule");
+  await page.getByTestId("schedule-show-all").click();
+  // Day filter (default today) would hide tomorrow's batch; view all days first.
+  await page.getByTestId("schedule-view-all").click();
+  const items = page.getByTestId("schedule-upcoming-item");
+  await expect(items).toHaveCount(50);
+  const more = page.getByTestId("schedule-upcoming-show-more");
+  await expect(more).toContainText("70 câu nữa");
+  const box = await more.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.height).toBeGreaterThanOrEqual(48);
+  await more.click();
+  await expect(items).toHaveCount(100);
+  await expect(more).toContainText("20 câu nữa");
+  await more.click();
+  await expect(items).toHaveCount(120);
+  await expect(more).toHaveCount(0);
+  // Order preserved: first and last seeded sentences still first/last rendered.
+  await expect(items.first()).toContainText("Upcoming sentence 0.");
+  await expect(items.last()).toContainText("Upcoming sentence 119.");
+});

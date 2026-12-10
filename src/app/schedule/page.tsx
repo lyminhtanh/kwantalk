@@ -14,7 +14,9 @@ const WS_VI = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
 const WS_EN = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 const GROUP_KEYS: TKey[] = ["schedule.groupDue", "schedule.groupToday", "schedule.groupTomorrow", "schedule.groupWeek", "schedule.groupLater"];
 // ADR 0066: render cap only — stored grades are never trimmed here.
+// ADR 0068: same 50/batch render cap for the upcoming lists (order/data unchanged).
 const HISTORY_PAGE_SIZE = 50;
+const UPCOMING_PAGE_SIZE = 50;
 const IV_KEYS: TKey[] = ["schedule.iv0", "schedule.iv1", "schedule.iv2", "schedule.iv3", "schedule.iv4", "schedule.iv5"];
 
 function dayLabel(atMs: number, lang: string): string {
@@ -38,6 +40,7 @@ export default function SchedulePage() {
   // Opens with only today's line + Ôn ngay prominent; everything else behind this toggle (closed by default).
   const [showAll, setShowAll] = useState(false);
   const [historyLimit, setHistoryLimit] = useState(HISTORY_PAGE_SIZE);
+  const [upcomingLimit, setUpcomingLimit] = useState(UPCOMING_PAGE_SIZE);
 
   useEffect(() => {
     const read = () => setEnabled(readSchedulePrefs().enabled);
@@ -49,6 +52,12 @@ export default function SchedulePage() {
       window.removeEventListener("storage", read);
     };
   }, []);
+
+  useEffect(() => {
+    // ADR 0068: a new day filter starts a fresh first batch.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- filter change resets the render window
+    setUpcomingLimit(UPCOMING_PAGE_SIZE);
+  }, [selectedDay]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- today is only known on the client
@@ -127,7 +136,7 @@ export default function SchedulePage() {
     const key = `u:${item.lessonId}:${item.pair.id}`;
     const open = openKey === key;
     return (
-      <div className="it" key={key}>
+      <div className="it" key={key} data-testid="schedule-upcoming-item">
         <button type="button" className="hd" aria-expanded={open} onClick={() => setOpenKey(open ? null : key)}>
           <span className="tx"><b>{item.pair.english}</b><small>{item.pair.vietnamese}</small></span>
           <span className="mt">{dots(item)}<small className="due-time" data-testid="schedule-due-time">{dueText(item)}</small></span>
@@ -140,6 +149,12 @@ export default function SchedulePage() {
   const filtered = (selectedDay === null ? items : items.filter((item) => dayOffset(item.dueMs, nowMs) === selectedDay))
     .sort((a, b) => a.dueMs - b.dueMs);
   const groups = GROUP_KEYS.map((_, group) => filtered.filter((item) => dueGroup(item.dueMs, nowMs) === group));
+  // ADR 0068: render only the first upcomingLimit items across groups, in the
+  // existing order; group headers keep the true total. Day filter above still applies first.
+  const visibleGroups = groups.map((groupItems, group) => {
+    const before = groups.slice(0, group).reduce((sum, g) => sum + g.length, 0);
+    return groupItems.slice(0, Math.max(0, upcomingLimit - before));
+  });
 
   const todayHistory = history.filter((event) => {
     const date = new Date(event.atMs);
@@ -206,12 +221,15 @@ export default function SchedulePage() {
 
           {filtered.length === 0 && <p className="muted">{t(uiLang, "schedule.emptyDay")}</p>}
           <div className="tl">
-            {groups.map((groupItems, group) => groupItems.length > 0 && (
+            {visibleGroups.map((groupItems, group) => groupItems.length > 0 && (
               <div key={group}>
-                <div className={`sh${group === 0 ? " hot" : ""}`}><span className="nd" aria-hidden="true" /><b>{t(uiLang, GROUP_KEYS[group])}</b><small>{tx(uiLang, "schedule.countSentences", { count: groupItems.length })}</small></div>
+                <div className={`sh${group === 0 ? " hot" : ""}`}><span className="nd" aria-hidden="true" /><b>{t(uiLang, GROUP_KEYS[group])}</b><small>{tx(uiLang, "schedule.countSentences", { count: groups[group].length })}</small></div>
                 {groupItems.map((item) => upcomingCard(item))}
               </div>
             ))}
+            {filtered.length > upcomingLimit && (
+              <button type="button" className="lib-show-more" data-testid="schedule-upcoming-show-more" onClick={() => setUpcomingLimit((count) => count + UPCOMING_PAGE_SIZE)}>{tx(uiLang, "schedule.showMoreUpcoming", { remaining: filtered.length - upcomingLimit })}</button>
+            )}
           </div>
         </>
       ) : (
