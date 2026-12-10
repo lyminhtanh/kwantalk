@@ -475,6 +475,8 @@ test("mini-player: tap opens the direct picker, holding 600ms does not auto-open
   await expect(hint).toHaveText("chạm để chọn tốc độ");
   await rate.click();
   await expect(mini.getByTestId("mini-rate-picker")).toBeVisible();
+  // ADR 0078: the hint dismisses on this first tap-open itself (not on pick).
+  await expect(hint).toHaveCount(0);
   await expect(rate).toHaveText("Tốc độ: Vừa"); // opening alone must not cycle
   await mini.getByTestId("mini-rate-option-1.25").click();
   await expect(rate).toHaveText("Tốc độ: Nhanh");
