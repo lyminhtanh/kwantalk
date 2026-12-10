@@ -20,3 +20,16 @@ export function appVersionLine(): string {
   if (date) parts.push(date);
   return parts.join(" · ");
 }
+
+// Recent changes injected at build time from git log (ADR 0078); "[]" when git is unavailable.
+export type RecentChange = { date: string; summary: string };
+export const RECENT_CHANGES: RecentChange[] = (() => {
+  try {
+    const raw = JSON.parse(process.env.NEXT_PUBLIC_RECENT_CHANGES || "[]");
+    return Array.isArray(raw) ? raw.filter((c) => c && typeof c.date === "string" && typeof c.summary === "string").slice(0, 20) : [];
+  } catch { return []; }
+})();
+export function formatChangeDate(iso: string): string {
+  const d = new Date(iso); if (Number.isNaN(d.getTime())) return "";
+  return new Intl.DateTimeFormat("vi-VN", { timeZone: TZ, day: "2-digit", month: "2-digit", year: "numeric" }).format(d);
+}

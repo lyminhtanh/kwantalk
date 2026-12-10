@@ -12,7 +12,7 @@ import { GUIDE_EVENT } from "../guide-chat";
 import { PracticeSession } from "../practice";
 import { applyTheme, readThemePref, ThemePref } from "@/lib/theme";
 import { t, tx, type TKey } from "@/lib/i18n";
-import { APP_VERSION, BUILD_COMMIT, BUILD_MODE, appVersionLine, formatBuildDateTime } from "@/lib/build-info";
+import { APP_VERSION, BUILD_COMMIT, BUILD_MODE, RECENT_CHANGES, appVersionLine, formatBuildDateTime, formatChangeDate } from "@/lib/build-info";
 import { useLessons } from "./../providers";
 import { usePomodoroController } from "../pomodoro-host";
 import type { PomodoroController } from "@/features/pomodoro/controller";
@@ -754,7 +754,8 @@ export default function SettingsPage() {
   const pwaDialogRef = useDialogFocus(pwaOpen, () => setPwaOpen(false));
   const [pref, setPref] = useState<ThemePref>("system");
   const [searchQuery, setSearchQuery] = useState("");
-  const [diagOpen, setDiagOpen] = useState(false);
+  const [recentOpen, setRecentOpen] = useState(false);
+  const recentDialogRef = useDialogFocus(recentOpen, () => setRecentOpen(false));
   const settingsRef = useRef<HTMLDivElement>(null);
 
   const VOICE_LANGS = [
@@ -957,18 +958,33 @@ export default function SettingsPage() {
         <p>{t(uiLang, "settings.localNote2")}</p>
       </div>
       <div className="app-version-footer" data-testid="app-version-footer">
-        <button type="button" className="app-version-line" data-testid="app-version-line" aria-expanded={diagOpen} onClick={() => setDiagOpen((v) => !v)}>
+        <button type="button" className="app-version-line" data-testid="app-version-line" aria-haspopup="dialog" aria-expanded={recentOpen} onClick={() => setRecentOpen(true)}>
           {appVersionLine()}<span className="visually-hidden"> {t(uiLang, "settings.appVersion")}</span>
         </button>
-        {diagOpen && (
-          <div className="app-version-diag" data-testid="app-version-diag">
-            <p>{t(uiLang, "settings.diagBuildTime").replace("{time}", formatBuildDateTime())}</p>
-            <p>{t(uiLang, "settings.diagCommit").replace("{commit}", BUILD_COMMIT.slice(0, 12))} · v{APP_VERSION}</p>
-            <p>{t(uiLang, "settings.diagMode").replace("{mode}", BUILD_MODE)}</p>
-            <button type="button" className="app-version-reload" onClick={() => window.location.reload()}>{t(uiLang, "settings.reloadPage")}</button>
-          </div>
-        )}
       </div>
+      {recentOpen && (
+        <div className="modal-backdrop" data-testid="recent-changes-modal" onClick={() => setRecentOpen(false)}>
+          <div ref={(el) => { recentDialogRef.current = el; }} className="modal recent-changes-modal" role="dialog" aria-modal="true" aria-labelledby="recent-changes-title" onClick={(event) => event.stopPropagation()}>
+            <h3 id="recent-changes-title">{t(uiLang, "settings.recentChangesTitle")}</h3>
+            {RECENT_CHANGES.length ? (
+              <ul className="recent-changes-list" data-testid="recent-changes-list">
+                {RECENT_CHANGES.map((c, i) => (
+                  <li key={`${c.date}-${i}`}><span className="recent-changes-date">{formatChangeDate(c.date)}</span> {c.summary}</li>
+                ))}
+              </ul>
+            ) : (
+              <p data-testid="recent-changes-empty">{t(uiLang, "settings.recentChangesEmpty")}</p>
+            )}
+            <div className="app-version-diag" data-testid="app-version-diag">
+              <p>{t(uiLang, "settings.diagBuildTime").replace("{time}", formatBuildDateTime())}</p>
+              <p>{t(uiLang, "settings.diagCommit").replace("{commit}", BUILD_COMMIT.slice(0, 12))} · v{APP_VERSION}</p>
+              <p>{t(uiLang, "settings.diagMode").replace("{mode}", BUILD_MODE)}</p>
+              <button type="button" className="app-version-reload" onClick={() => window.location.reload()}>{t(uiLang, "settings.reloadPage")}</button>
+            </div>
+            <button type="button" className="btn primary" onClick={() => setRecentOpen(false)}>{t(uiLang, "settings.closeModal")}</button>
+          </div>
+        </div>
+      )}
       </div>
     </>
   );

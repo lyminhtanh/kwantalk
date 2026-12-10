@@ -222,7 +222,7 @@ test("settings search filters visible rows, hides empty groups, clearing restore
   await expect(page.getByTestId("settings-no-match")).toBeHidden();
 });
 
-test("settings version footer: visible empty/matching search, hidden otherwise, tap opens diagnostics", async ({ page }) => {
+test("settings version footer: visible empty/matching search, hidden otherwise, tap opens recent-changes popup", async ({ page }) => {
   await stubSpeech(page);
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
@@ -241,6 +241,19 @@ test("settings version footer: visible empty/matching search, hidden otherwise, 
   await search.fill("");
   await expect(footer).toBeVisible();
   await page.getByTestId("app-version-line").click();
-  await expect(page.getByTestId("app-version-diag")).toBeVisible();
+  await expect(page.getByTestId("recent-changes-modal")).toBeVisible();
+  await expect(page.getByRole("dialog")).toContainText("Thay đổi gần đây");
   await expect(page.getByTestId("app-version-diag")).toContainText("Asia/Ho_Chi_Minh");
+  const list = page.getByTestId("recent-changes-list");
+  if (await list.count()) {
+    expect(await list.locator("li").count()).toBeGreaterThan(0);
+    expect(await list.locator("li").count()).toBeLessThanOrEqual(20);
+  } else {
+    await expect(page.getByTestId("recent-changes-empty")).toBeVisible();
+  }
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("recent-changes-modal")).toBeHidden();
+  await page.getByTestId("app-version-line").click();
+  await page.getByTestId("recent-changes-modal").click({ position: { x: 2, y: 2 } });
+  await expect(page.getByTestId("recent-changes-modal")).toBeHidden();
 });
