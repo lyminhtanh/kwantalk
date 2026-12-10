@@ -71,6 +71,19 @@ export function dueCount(store: LessonStore, nowMs: number): number {
 
 const startOfDay = (ms: number) => new Date(ms).setHours(0, 0, 0, 0);
 
+// ADR 0067: of the due queue, how many are scheduled sentences whose due time
+// fell before local midnight (overdue from an earlier day). Unscheduled
+// flagged sentences (dueMs 0, never scheduled) and sentences due earlier
+// today do not count — they are due today, not late from before.
+export function overdueDueCount(store: LessonStore, nowMs: number): number {
+  const dayStart = startOfDay(nowMs);
+  return dueQueue(scheduleItems(store), nowMs).filter((item) => !item.unscheduled && item.dueMs < dayStart).length;
+}
+
+export function isOverdueFromPreviousDay(item: ScheduleItem, nowMs: number): boolean {
+  return !item.unscheduled && item.dueMs < startOfDay(nowMs);
+}
+
 export function dayOffset(dueMs: number, nowMs: number): number {
   return Math.max(0, Math.round((startOfDay(dueMs) - startOfDay(nowMs)) / DAY_MS));
 }

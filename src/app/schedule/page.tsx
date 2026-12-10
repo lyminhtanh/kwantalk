@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { dayOffset, dueGroup, dueQueue, gradeHistory, readSchedulePrefs, writeSchedulePrefs, SCHEDULE_PREFS_EVENT, scheduleItems, type ScheduleItem } from "@/lib/review-schedule";
+import { dayOffset, dueGroup, dueQueue, gradeHistory, isOverdueFromPreviousDay, readSchedulePrefs, writeSchedulePrefs, SCHEDULE_PREFS_EVENT, scheduleItems, type ScheduleItem } from "@/lib/review-schedule";
 import { REVIEW_INTERVALS_MS } from "@/lib/review";
 import { t, tx, type TKey } from "@/lib/i18n";
 import { useLessons } from "../providers";
@@ -62,6 +62,8 @@ export default function SchedulePage() {
 
   const nowMs = now.getTime();
   const queue = dueQueue(items, nowMs);
+  // ADR 0067: subline only when a queued sentence was due before today.
+  const overdueCount = queue.filter((item) => isOverdueFromPreviousDay(item, nowMs)).length;
   const todayCount = items.filter((item) => dueGroup(item.dueMs, nowMs) === 1).length;
   const masteredCount = items.filter((item) => item.level === REVIEW_INTERVALS_MS.length - 1).length;
   const nextItem = items.filter((item) => !item.unscheduled).sort((a, b) => a.dueMs - b.dueMs)[0];
@@ -149,6 +151,7 @@ export default function SchedulePage() {
       <h1 className="page-title">{t(uiLang, "schedule.title")}</h1>
       <div className="sched-hero">
         <p className="sched-hero-line" data-testid="schedule-due-today" role="status">{queue.length ? tx(uiLang, "schedule.todayRemaining", { count: queue.length }) : t(uiLang, "schedule.todayRemainingNone")}</p>
+        {overdueCount > 0 && <p className="due-overdue-note" data-testid="schedule-overdue-note">{t(uiLang, "due.includesOverdue")}</p>}
         {queue.length > 0 && (
           <button type="button" className="btn primary sched-hero-btn" data-testid="schedule-review-now-hero" onClick={() => playReviewItems(queue.map((item) => ({ lessonId: item.lessonId, pairId: item.pair.id })))}>{t(uiLang, "schedule.reviewNow")}</button>
         )}

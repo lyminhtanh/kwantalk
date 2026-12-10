@@ -49,7 +49,7 @@ test("the assistant turns the schedule tab on and grades land on today", async (
 
   await page.getByRole("link", { name: "Lịch ôn" }).click();
   // Mới (ADR 0052): mở trang chỉ nổi dòng hôm nay + nút mở; câu nằm sau nút mở.
-  await expect(page.getByTestId("schedule-due-today")).toContainText(/Hôm nay không còn câu nào cần ôn|Hôm nay còn/);
+  await expect(page.getByTestId("schedule-due-today")).toContainText(/Không còn câu nào cần ôn hôm nay|Còn \d+ câu cần ôn hôm nay/);
   await expect(page.getByText("I would like a cup of coffee.")).toBeHidden();
   await page.getByTestId("schedule-show-all").click();
   await expect(page.getByText("Chưa có câu cần ôn")).toBeVisible();
@@ -85,7 +85,7 @@ test("Ôn ngay plays a due sentence as a real round and grades it", async ({ pag
   });
   await page.goto("/schedule");
   // Mới (ADR 0052): dòng đầu trang lấy số thật từ review queue; thẻ ẩn sau nút mở.
-  await expect(page.getByTestId("schedule-due-today")).toContainText("Hôm nay còn 1 câu. Bấm Ôn ngay.");
+  await expect(page.getByTestId("schedule-due-today")).toContainText("Còn 1 câu cần ôn hôm nay. Bấm Ôn ngay.");
   await expect(page.getByText("Hello there.")).toBeHidden();
   const heroBtn = page.getByTestId("schedule-review-now-hero");
   const heroBox = await heroBtn.boundingBox();
@@ -120,7 +120,7 @@ test("mốc thang khoảng cách vắng ở mặt trang, chỉ có trong chi ti�
   const ladderMilestones = ["10 phút", "1 giờ", "5 giờ", "1 ngày", "5 ngày", "25 ngày"];
   // Lý do: mặt trang chỉ nổi dòng hôm nay + Ôn ngay + dải ngày (ADR 0052); khi một người mới
   // thấy cả sáu mốc cùng lúc sẽ bối rối. Mốc thang chỉ thuộc về một câu cụ thể đã mở.
-  await expect(page.getByTestId("schedule-due-today")).toContainText("Hôm nay còn 1 câu. Bấm Ôn ngay.");
+  await expect(page.getByTestId("schedule-due-today")).toContainText("Còn 1 câu cần ôn hôm nay. Bấm Ôn ngay.");
   await expect(page.getByTestId("schedule-review-now-hero")).toBeVisible();
   await expect(page.getByTestId("schedule-ladder")).toHaveCount(0);
   for (const milestone of ladderMilestones) await expect(page.getByText(milestone, { exact: true })).toHaveCount(0);
@@ -154,7 +154,9 @@ test("tab Lịch ôn gắn badge số câu đến hạn thật, kể cả khi t�
       title: "Bài badge",
       createdAt: new Date(now - 86_400_000).toISOString(),
       pairs: [
-        mk("p-over", -3_600_000),
+        // ADR 0067: p-over is due yesterday, so the "gồm cả câu đã trễ"
+        // subline must show (real previous-day overdue in the queue).
+        mk("p-over", -86_400_000),
         mk("p-due", -60_000),
         mk("p-later-today", 2 * 3_600_000),
       ],
@@ -173,6 +175,8 @@ test("tab Lịch ôn gắn badge số câu đến hạn thật, kể cả khi t�
   await expect(badge).toBeVisible();
   await expect(page.getByRole("link", { name: "Lịch ôn. 2 câu cần ôn hôm nay" })).toBeVisible();
   await expect(page.getByRole("link", { name: /^Lịch ôn/ })).toHaveCount(1);
+  // ADR 0067: p-over due yesterday -> overdue subline on Home too.
+  await expect(page.getByTestId("home-overdue-note")).toContainText("gồm cả câu đã trễ");
   // Badge sits on the icon corner inside the tab; tabbar height unchanged.
   const navBox = await page.locator(".tabbar").boundingBox();
   const badgeBox = await badge.boundingBox();
@@ -181,8 +185,9 @@ test("tab Lịch ôn gắn badge số câu đến hạn thật, kể cả khi t�
   expect(badgeBox!.y).toBeGreaterThanOrEqual(navBox!.y);
   expect(navBox!.height).toBeLessThanOrEqual(90);
   await page.goto("/schedule");
-  await expect(page.getByTestId("schedule-due-today")).toContainText("Hôm nay còn 2 câu. Bấm Ôn ngay.");
+  await expect(page.getByTestId("schedule-due-today")).toContainText("Còn 2 câu cần ôn hôm nay. Bấm Ôn ngay.");
   await expect(page.getByTestId("schedule-tab-badge")).toHaveText("2 câu");
+  await expect(page.getByTestId("schedule-overdue-note")).toContainText("gồm cả câu đã trễ");
   await page.getByTestId("schedule-show-all").click();
   await expect(page.getByTestId("schedule-dots-legend")).toBeVisible();
   await expect(page.getByTestId("schedule-dots-legend")).toContainText("Chấm xanh trên thẻ câu là mức ôn đã đạt");
@@ -219,7 +224,7 @@ test("mặc định thu hẹp ở Hôm nay; Xem tất cả các ngày mở toàn
   });
   await page.goto("/schedule");
   // Mới (ADR 0052): chưa mở thì chỉ thấy dòng hôm nay; thẻ/dải tuần ẩn sau nút mở.
-  await expect(page.getByTestId("schedule-due-today")).toContainText(/Hôm nay còn \d+ câu\. Bấm Ôn ngay\./);
+  await expect(page.getByTestId("schedule-due-today")).toContainText(/Còn \d+ câu cần ôn hôm nay\. Bấm Ôn ngay\./);
   await expect(page.getByText("Overdue sentence.")).toBeHidden();
   await expect(page.getByTestId("schedule-show-all")).toHaveText("Xem tất cả các ngày");
   await page.getByTestId("schedule-show-all").click();
@@ -263,7 +268,7 @@ test("reminders switch toggles in place on /schedule and data stays visible when
   const box = await sw.boundingBox();
   expect(box).not.toBeNull();
   expect(Math.max(box!.height, 48)).toBeGreaterThanOrEqual(48);
-  await expect(page.getByTestId("schedule-due-today")).toContainText(/Hôm nay/);
+  await expect(page.getByTestId("schedule-due-today")).toContainText(/hôm nay/);
   await sw.check();
   await expect(sw).toBeChecked();
   expect(await page.evaluate(() => localStorage.getItem("kwankii.schedule.v1"))).toContain('"enabled":true');
@@ -330,7 +335,10 @@ test("Home today count matches the Lịch ôn hero count for the same seed (ADR 
     localStorage.setItem("kwankii.schedule.v1", JSON.stringify({ enabled: true }));
   });
   await page.goto("/");
-  await expect(page.getByTestId("home-today-line")).toContainText("Hôm nay còn 3 câu cần ôn", { timeout: 15_000 });
+  await expect(page.getByTestId("home-today-line")).toContainText("Còn 3 câu cần ôn hôm nay", { timeout: 15_000 });
+  // ADR 0067: seeds due 60s ago today — counts agree, no overdue subline either side.
+  await expect(page.getByTestId("home-overdue-note")).toHaveCount(0);
   await page.goto("/schedule");
-  await expect(page.getByTestId("schedule-due-today")).toContainText("Hôm nay còn 3 câu. Bấm Ôn ngay.");
+  await expect(page.getByTestId("schedule-due-today")).toContainText("Còn 3 câu cần ôn hôm nay. Bấm Ôn ngay.");
+  await expect(page.getByTestId("schedule-overdue-note")).toHaveCount(0);
 });

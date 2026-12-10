@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { t, tx } from "@/lib/i18n";
-import { dueCount } from "@/lib/review-schedule";
+import { dueCount, overdueDueCount } from "@/lib/review-schedule";
 import { byLastListenedDesc } from "@/lib/lessons";
 import { useLessons } from "./providers";
 import { SkeletonCard } from "./skeleton";
@@ -20,6 +20,8 @@ export default function Home() {
     return () => window.clearInterval(id);
   }, []);
   const todayDueCount = nowMs === null ? 0 : dueCount(store, nowMs);
+  // ADR 0067: count only feeds the "includes overdue sentences" subline.
+  const overdueCount = nowMs === null ? 0 : overdueDueCount(store, nowMs);
   const difficultLessons = store.lessons.filter((lesson) => lesson.pairs.some((pair) => pair.difficult));
   const difficultCount = difficultLessons.reduce((total, lesson) => total + lesson.pairs.filter((pair) => pair.difficult).length, 0);
   const sample = store.lessons.find((lesson) => lesson.sample);
@@ -68,6 +70,7 @@ export default function Home() {
       {hydrated && todayDueCount > 0 && (
         <section className="home-today" data-testid="home-today-due" aria-label={t(uiLang, "nav.schedule")}>
           <p className="home-today-line" data-testid="home-today-line" role="status">{tx(uiLang, "home.todayDue", { count: todayDueCount })}</p>
+          {overdueCount > 0 && <p className="due-overdue-note" data-testid="home-overdue-note">{t(uiLang, "due.includesOverdue")}</p>}
           <Link href="/schedule" className={resumeLesson ? "btn home-today-btn" : "btn primary home-today-btn"} data-testid="home-today-review-now">{t(uiLang, "schedule.reviewNow")}</Link>
         </section>
       )}
