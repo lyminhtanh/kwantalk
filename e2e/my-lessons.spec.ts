@@ -2637,3 +2637,55 @@ test("library card shows the Downloaded badge only when every sentence is stored
   await expect(page.getByTestId("lesson-Stored offline").getByTestId("downloaded-badge")).toContainText("Đã tải");
   await expect(page.getByTestId("lesson-Partly stored").getByTestId("downloaded-badge")).toHaveCount(0);
 });
+
+// ADR 0085: the "Đã tải" pill filters the library to badge-carrying lessons only
+// (same allTextsStored condition as the ADR 0081 badge), carries a facet count
+// like its neighbours, and persists in kwankii.library.v1 like the other
+// extra filters (ADR 0083).
+test("library Downloaded pill filters to fully-stored lessons only and persists (ADR 0085)", async ({ page }) => {
+  await stubBrowser(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("pimsleur.custom-lessons.v1", JSON.stringify({
+      version: 1,
+      lessons: [
+        { id: "stored-lesson", title: "Stored offline", createdAt: "2026-12-01T00:00:00.000Z", pairs: [{ id: "p1", english: "Hello there.", vietnamese: "Xin chào.", difficult: false }], currentIndex: 0, completed: false },
+        { id: "partial-lesson", title: "Partly stored", createdAt: "2026-12-01T00:00:00.000Z", pairs: [{ id: "p2", english: "Hello there.", vietnamese: "Xin chào.", difficult: false }, { id: "p3", english: "Goodbye now.", vietnamese: "Tạm biệt.", difficult: false }], currentIndex: 0, completed: false },
+      ],
+    }));
+  });
+  await page.goto("/my-lessons");
+  await page.waitForLoadState("networkidle");
+  await page.evaluate(async () => {
+    await new Promise<void>((resolve, reject) => {
+      const req = indexedDB.open("kwankii-voice", 1);
+      req.onupgradeneeded = () => req.result.createObjectStore("clips", { keyPath: "key" });
+      req.onsuccess = () => {
+        const put = req.result.transaction("clips", "readwrite").objectStore("clips")
+          .put({ key: "aura-1|luna|Hello there.", blob: new Blob(["MP3"], { type: "audio/mpeg" }), size: 3, lastUsed: Date.now() });
+        put.onsuccess = () => resolve();
+        put.onerror = () => reject(put.error);
+      };
+      req.onerror = () => reject(req.error);
+    });
+  });
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  const pill = page.getByRole("button", { name: /Đã tải/ });
+  await expect(pill).toBeVisible();
+  await expect(page.getByTestId("count-downloaded")).toContainText("1 bài");
+  await expect(page.getByTestId("lesson-Partly stored")).toBeVisible();
+  await pill.click();
+  await expect(page.getByTestId("lesson-Stored offline")).toBeVisible();
+  await expect(page.getByTestId("lesson-Partly stored")).toHaveCount(0);
+  await expect(pill).toHaveAttribute("aria-pressed", "true");
+  expect(await page.evaluate(() => localStorage.getItem("kwankii.library.v1"))).toContain('"downloadedOnly":true');
+  // persisted across a visit (ADR 0083 prefs), still filtering
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByRole("button", { name: /Đã tải/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("lesson-Partly stored")).toHaveCount(0);
+  // toggling off shows everything again and unpersists
+  await page.getByRole("button", { name: /Đã tải/ }).click();
+  await expect(page.getByTestId("lesson-Partly stored")).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("kwankii.library.v1"))).toContain('"downloadedOnly":false');
+});
