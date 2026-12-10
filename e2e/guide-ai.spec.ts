@@ -53,13 +53,17 @@ const ask = async (page: Page, text: string) => {
 };
 const answerBox = (page: Page) => page.getByTestId("guide-ai-answer");
 
-test("assistant launcher is the KwanTalk logo alone, no text label", async ({ page }) => {
+test("assistant launcher shows the logo with a visible Trợ lý label (ADR 0096)", async ({ page }) => {
   await stubNoRecognition(page);
   await page.goto("/");
   await page.waitForLoadState("networkidle");
   const launcher = page.getByRole("button", { name: "Mở trợ lý hướng dẫn" });
   await expect(launcher.locator("svg")).toBeVisible();
-  await expect(launcher).not.toContainText("Trợ lý");
+  // PO S21: icon-only circle left new users guessing what it was; the label is
+  // visible text now, and the tap target stays at least 48px tall.
+  await expect(launcher.locator(".guide-fab-label")).toHaveText("Trợ lý");
+  const box = await launcher.boundingBox();
+  expect(box?.height).toBeGreaterThanOrEqual(48);
   await launcher.click();
   await expect(page.getByRole("dialog", { name: "Trợ lý hướng dẫn" })).toBeVisible();
 });
