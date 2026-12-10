@@ -141,8 +141,6 @@ function SleepTimerStatus() {
 function PlayerStage() {
   const { store, activeId, playing, playPhase, pauseMsCurrent, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, setSheetOpen, playLesson, playOne, stopPlayback, goTo, rate, setRate, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, pauseScale, setPauseScale, sleepTimer, setSleepTimer, uiLang, difficultHintPairId } = useLessons();
   const holdTimer = useRef<number | null>(null);
-  const rateHoldTimer = useRef<number | null>(null);
-  const rateHeldRef = useRef(false);
   const [ratePickerOpen, setRatePickerOpen] = useState(false);
   const [sleepPickerOpen, setSleepPickerOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -191,7 +189,7 @@ function PlayerStage() {
   );
   // ADR 0051: speed chip lives on the stage transport beside play (like the
   // mini's mini-rate), always visible; the settings sheet keeps its copy.
-  // ADR 0067: tap opens the direct picker (hold also opens); tap no longer cycles blind.
+  // ADR 0070: tap only opens the direct picker; no hold gesture (slow hands must not trigger it).
   // ADR 0052: one-touch replay of the CURRENT sentence, always on the stage
   // transport next to play/pause. While playing it re-speaks the current pair
   // at the current rate/mode without moving the index (replayCurrent); stopped
@@ -238,11 +236,8 @@ function PlayerStage() {
   const rateButton = (
     <span className="rate-picker-wrap">
       <button type="button" className="chip stage-rate" data-testid="stage-rate" aria-haspopup="true" aria-expanded={ratePickerOpen} aria-label={tx(uiLang, "player.rateLabel", { rate })}
-        onPointerDown={() => { rateHeldRef.current = false; rateHoldTimer.current = window.setTimeout(() => { rateHeldRef.current = true; setRatePickerOpen(true); }, 500); }}
-        onPointerUp={() => { if (rateHoldTimer.current !== null) { window.clearTimeout(rateHoldTimer.current); rateHoldTimer.current = null; } }}
-        onPointerLeave={() => { if (rateHoldTimer.current !== null) { window.clearTimeout(rateHoldTimer.current); rateHoldTimer.current = null; } }}
         onContextMenu={(e) => e.preventDefault()}
-        onClick={() => { if (!rateHeldRef.current) { setRatePickerOpen((v) => !v); setSleepPickerOpen(false); } rateHeldRef.current = false; }}>{rateLabel(uiLang, rate)}</button>
+        onClick={() => { setRatePickerOpen((v) => !v); setSleepPickerOpen(false); }}>{rateLabel(uiLang, rate)}</button>
       {ratePickerOpen && (
         <>
           <button type="button" className="rate-picker-backdrop" data-testid="stage-rate-backdrop" aria-label={t(uiLang, "player.rateClose")} onClick={() => setRatePickerOpen(false)} />
@@ -435,10 +430,7 @@ function PlayerStage() {
 
 function MiniPlayer() {
   const { store, activeId, playing, sheetOpen, setSheetOpen, playLesson, playOne, replayCurrent, loopCurrent, setLoopCurrent, stopPlayback, closeActiveLesson, goTo, rate, setRate, sleepTimer, setSleepTimer, uiLang } = useLessons();
-  // ADR 0067: tap opens the direct picker on mini too (hold ≈500ms also opens,
-  // ADR 0063); tap no longer cycles blind — see ADR 0067 trade-off.
-  const miniRateHoldTimer = useRef<number | null>(null);
-  const miniRateHeldRef = useRef(false);
+  // ADR 0070: tap only opens the direct picker on mini too; no hold gesture.
   const [miniRatePickerOpen, setMiniRatePickerOpen] = useState(false);
   // ADR 0065: sleep chip on the mini beside speed/loop — same presets as the
   // stage (ADR 0062); a tap opens the picker, a choice applies immediately,
@@ -451,7 +443,7 @@ function MiniPlayer() {
     { value: "20", label: tx(uiLang, "player.sleepMinutes", { n: 20 }) },
     { value: "sentence-end", label: t(uiLang, "player.sleepEndSentence") },
   ];
-  // ADR 0064: session-only hint that holding the speed chip opens the picker;
+  // ADR 0064/0070: session-only hint that tapping the speed chip opens the picker;
   // hidden for good once the picker has opened once this session (no storage).
   const [miniRateHintSeen, setMiniRateHintSeen] = useState(false);
   useEffect(() => {
@@ -509,11 +501,8 @@ function MiniPlayer() {
       {!miniRateHintSeen && <span className="mini-rate-hint" data-testid="mini-rate-hint">{t(uiLang, "player.rateHoldHint")}</span>}
       <span className="rate-picker-wrap mini-rate-picker-wrap">
         <button type="button" className="chip mini-rate" data-testid="mini-rate" aria-haspopup="true" aria-expanded={miniRatePickerOpen} aria-label={tx(uiLang, "player.rateLabel", { rate })} title={tx(uiLang, "player.rateLabel", { rate })}
-          onPointerDown={() => { miniRateHeldRef.current = false; miniRateHoldTimer.current = window.setTimeout(() => { miniRateHeldRef.current = true; setMiniRateHintSeen(true); setMiniRatePickerOpen(true); setMiniSleepPickerOpen(false); }, 500); }}
-          onPointerUp={() => { if (miniRateHoldTimer.current !== null) { window.clearTimeout(miniRateHoldTimer.current); miniRateHoldTimer.current = null; } }}
-          onPointerLeave={() => { if (miniRateHoldTimer.current !== null) { window.clearTimeout(miniRateHoldTimer.current); miniRateHoldTimer.current = null; } }}
           onContextMenu={(e) => e.preventDefault()}
-          onClick={() => { if (!miniRateHeldRef.current) { setMiniRateHintSeen(true); setMiniRatePickerOpen((v) => !v); setMiniSleepPickerOpen(false); } miniRateHeldRef.current = false; }}>{tx(uiLang, "player.rateSpeedWord", { word: t(uiLang, RATE_WORDS[rate] ?? "player.rateNormal") })}</button>
+          onClick={() => { setMiniRateHintSeen(true); setMiniRatePickerOpen((v) => !v); setMiniSleepPickerOpen(false); }}>{tx(uiLang, "player.rateSpeedWord", { word: t(uiLang, RATE_WORDS[rate] ?? "player.rateNormal") })}</button>
         {miniRatePickerOpen && (
           <>
             <button type="button" className="rate-picker-backdrop" data-testid="mini-rate-backdrop" aria-label={t(uiLang, "player.rateClose")} onClick={() => setMiniRatePickerOpen(false)} />

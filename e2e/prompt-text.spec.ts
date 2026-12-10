@@ -26,10 +26,10 @@ test("prompt text shows during the speaking pause by default", async ({ page }) 
   // loop control are both readable without opening anything else.
   await expect(stage.getByTestId("stage-loop-sentence")).toContainText("Tự lặp câu này");
   await expect(stage.getByTestId("hold-hint-early")).toHaveText("Giữ tay lên câu khoảng nửa giây để dừng đếm và tự bấm Ổn hoặc Chưa ổn.");
-  // ADR 0059: holding the stage speed chip opens the direct picker overlay —
+  // ADR 0070: tapping the stage speed chip opens the direct picker overlay —
   // it must float above this screen without displacing prompt text/countdown,
   // and picking a rate closes it while the prompt stays put.
-  await stage.getByTestId("stage-rate").click(); // ADR 0067: tap opens picker (hold also works)
+  await stage.getByTestId("stage-rate").click(); // ADR 0070: tap-only opens picker
   await expect(stage.getByTestId("stage-rate-picker")).toBeVisible();
   await expect(stage.getByTestId("prompt-text")).toBeVisible();
   await stage.getByTestId("stage-rate-option-1.25").click();
