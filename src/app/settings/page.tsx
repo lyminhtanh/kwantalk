@@ -914,7 +914,7 @@ export default function SettingsPage() {
         <p>{t(uiLang, "settings.limitsNote2")}</p>
         <p>{t(uiLang, "settings.limitsNote3")}</p>
         <p>{t(uiLang, "settings.limitsNote4")}</p>
-        {!speechSupported && <p>{t(uiLang, "notice.speechUnsupported")}</p>}
+        {!speechSupported && <p>{t(uiLang, "notice.speechUnsupported")} {t(uiLang, "notice.speechUnsupportedNext")}</p>}
       </div>
       <div className="limits-note">
         <p>{t(uiLang, "settings.localNote1")}</p>

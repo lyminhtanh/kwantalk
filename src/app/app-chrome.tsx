@@ -191,6 +191,7 @@ function PlayerStage() {
   );
   // ADR 0051: speed chip lives on the stage transport beside play (like the
   // mini's mini-rate), always visible; the settings sheet keeps its copy.
+  // ADR 0067: tap opens the direct picker (hold also opens); tap no longer cycles blind.
   // ADR 0052: one-touch replay of the CURRENT sentence, always on the stage
   // transport next to play/pause. While playing it re-speaks the current pair
   // at the current rate/mode without moving the index (replayCurrent); stopped
@@ -241,7 +242,7 @@ function PlayerStage() {
         onPointerUp={() => { if (rateHoldTimer.current !== null) { window.clearTimeout(rateHoldTimer.current); rateHoldTimer.current = null; } }}
         onPointerLeave={() => { if (rateHoldTimer.current !== null) { window.clearTimeout(rateHoldTimer.current); rateHoldTimer.current = null; } }}
         onContextMenu={(e) => e.preventDefault()}
-        onClick={() => { if (!rateHeldRef.current) cycleRate(); rateHeldRef.current = false; }}>{rateLabel(uiLang, rate)}</button>
+        onClick={() => { if (!rateHeldRef.current) { setRatePickerOpen((v) => !v); setSleepPickerOpen(false); } rateHeldRef.current = false; }}>{rateLabel(uiLang, rate)}</button>
       {ratePickerOpen && (
         <>
           <button type="button" className="rate-picker-backdrop" data-testid="stage-rate-backdrop" aria-label={t(uiLang, "player.rateClose")} onClick={() => setRatePickerOpen(false)} />
@@ -260,10 +261,6 @@ function PlayerStage() {
     setSheetOpen(false);
   }
 
-  function cycleRate() {
-    const next = RATES[(RATES.indexOf(rate as (typeof RATES)[number]) + 1) % RATES.length];
-    setRate(next);
-  }
 
   function clearHoldTimer() {
     if (holdTimer.current !== null) {
@@ -425,7 +422,7 @@ function PlayerStage() {
             <SegmentedRadio label={t(uiLang, "player.pauseLabel")} value={String(pauseScale)} onChange={(v) => setPauseScale(Number(v))} leading={<span className="muted" aria-hidden="true">{t(uiLang, "player.pauseLabel")}</span>} options={PAUSE_PRESETS.map((value, presetIndex) => ({ value: String(value), label: t(uiLang, pauseLabels[presetIndex]) }))} />
             <div className="player-ctl-actions">
               <button type="button" className="chip" aria-pressed={showPromptText} onClick={() => setShowPromptText(!showPromptText)}>{t(uiLang, "player.showText")}</button>
-              <button type="button" className="chip" aria-label={tx(uiLang, "player.rateLabel", { rate })} onClick={cycleRate}>{rateLabel(uiLang, rate)}</button>
+              <button type="button" className="chip" aria-label={tx(uiLang, "player.rateLabel", { rate })} onClick={() => setRatePickerOpen((v) => !v)}>{rateLabel(uiLang, rate)}</button>
                     </div>
           </div>
           </>
@@ -438,8 +435,8 @@ function PlayerStage() {
 
 function MiniPlayer() {
   const { store, activeId, playing, sheetOpen, setSheetOpen, playLesson, playOne, replayCurrent, loopCurrent, setLoopCurrent, stopPlayback, closeActiveLesson, goTo, rate, setRate, sleepTimer, setSleepTimer, uiLang } = useLessons();
-  // ADR 0063: holding the mini speed chip (≈500ms, same idiom as the stage
-  // chip in ADR 0059) opens the same direct picker; a short tap still cycles.
+  // ADR 0067: tap opens the direct picker on mini too (hold ≈500ms also opens,
+  // ADR 0063); tap no longer cycles blind — see ADR 0067 trade-off.
   const miniRateHoldTimer = useRef<number | null>(null);
   const miniRateHeldRef = useRef(false);
   const [miniRatePickerOpen, setMiniRatePickerOpen] = useState(false);
@@ -516,7 +513,7 @@ function MiniPlayer() {
           onPointerUp={() => { if (miniRateHoldTimer.current !== null) { window.clearTimeout(miniRateHoldTimer.current); miniRateHoldTimer.current = null; } }}
           onPointerLeave={() => { if (miniRateHoldTimer.current !== null) { window.clearTimeout(miniRateHoldTimer.current); miniRateHoldTimer.current = null; } }}
           onContextMenu={(e) => e.preventDefault()}
-          onClick={() => { if (!miniRateHeldRef.current) setRate(RATES[(RATES.indexOf(rate as (typeof RATES)[number]) + 1) % RATES.length]); miniRateHeldRef.current = false; }}>{tx(uiLang, "player.rateSpeedWord", { word: t(uiLang, RATE_WORDS[rate] ?? "player.rateNormal") })}</button>
+          onClick={() => { if (!miniRateHeldRef.current) { setMiniRateHintSeen(true); setMiniRatePickerOpen((v) => !v); setMiniSleepPickerOpen(false); } miniRateHeldRef.current = false; }}>{tx(uiLang, "player.rateSpeedWord", { word: t(uiLang, RATE_WORDS[rate] ?? "player.rateNormal") })}</button>
         {miniRatePickerOpen && (
           <>
             <button type="button" className="rate-picker-backdrop" data-testid="mini-rate-backdrop" aria-label={t(uiLang, "player.rateClose")} onClick={() => setMiniRatePickerOpen(false)} />

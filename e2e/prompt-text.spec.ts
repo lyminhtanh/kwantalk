@@ -29,7 +29,7 @@ test("prompt text shows during the speaking pause by default", async ({ page }) 
   // ADR 0059: holding the stage speed chip opens the direct picker overlay —
   // it must float above this screen without displacing prompt text/countdown,
   // and picking a rate closes it while the prompt stays put.
-  await stage.getByTestId("stage-rate").click({ delay: 700 });
+  await stage.getByTestId("stage-rate").click(); // ADR 0067: tap opens picker (hold also works)
   await expect(stage.getByTestId("stage-rate-picker")).toBeVisible();
   await expect(stage.getByTestId("prompt-text")).toBeVisible();
   await stage.getByTestId("stage-rate-option-1.25").click();
