@@ -1106,18 +1106,24 @@ test("voice store: saves spoken sentences, prefetches a lesson, stops at the quo
   const card = page.getByTestId("lesson-Fetch");
   quota = true;
   await openLessonMenu(card);
-  await card.getByRole("button", { name: "Tải giọng cho cả bài" }).click();
+  // ADR 0090: the menu item carries the card-face label "Tải xuống", not a second name for the same job
+  await expect(card.getByTestId("lesson-menu-download")).toContainText("Tải xuống");
+  await expect(card.getByTestId("lesson-menu-download")).toBeEnabled();
+  await card.getByTestId("lesson-menu-download").click();
   await expect(page.getByText(/Hết hạn mức miễn phí hôm nay/)).toBeVisible();
   const afterQuota = requested.length;
   expect(afterQuota).toBe(1); // stopped at the first 429
   quota = false;
   await openLessonMenu(card);
-  await card.getByRole("button", { name: "Tải giọng cho cả bài" }).click();
+  await card.getByTestId("lesson-menu-download").click();
   await expect(page.getByText(/Đã tải 4 câu/)).toBeVisible();
   expect(requested.length - afterQuota).toBe(4); // four distinct sentences, the duplicate is not fetched twice
+  // ADR 0090: once fully downloaded the menu item mirrors the card-face button —
+  // same label ("Tải xuống" -> "Đã tải"), disabled, so it cannot re-trigger a useless prefetch
   await openLessonMenu(card);
-  await card.getByRole("button", { name: "Tải giọng cho cả bài" }).click();
-  await expect(page.getByText(/đã được lưu sẵn/)).toBeVisible();
+  await expect(card.getByTestId("lesson-menu-download")).toContainText("Đã tải");
+  await expect(card.getByTestId("lesson-menu-download")).toBeDisabled();
+  expect(requested.length - afterQuota).toBe(4);
 
   // the voice store goes into a zip and back
   await gotoTab(page, "Cài đặt");
@@ -1448,7 +1454,7 @@ test("a phone without a Worker plays stored voice from a zip, even offline, with
   desktopCalls.length = 0;
   await gotoTab(page, "Thư viện");
   await openLessonMenu(page.getByTestId("lesson-Trip"));
-  await page.getByTestId("lesson-Trip").getByRole("button", { name: "Tải giọng cho cả bài" }).click();
+  await page.getByTestId("lesson-Trip").getByTestId("lesson-menu-download").click();
   await expect(page.getByText(/Đã tải 2 câu/)).toBeVisible();
   expect(desktopCalls).toEqual(["luna", "luna"]);
   await gotoTab(page, "Cài đặt");
@@ -2788,7 +2794,9 @@ test("library card face download button starts the download, shows progress, the
   await expect(btn).toContainText("Đã tải", { timeout: 15_000 });
   await expect(btn).toBeDisabled();
   await expect(card.getByTestId("downloaded-badge")).toContainText("Đã tải · nghe được không cần mạng");
-  // the menu entry is kept and agrees (same flow/state, ADR 0088 decision 3)
+  // the menu entry mirrors the face button (ADR 0090): same "Đã tải" state, disabled —
+  // no second name for the same job, and no pointless re-download once stored
   await card.getByRole("button", { name: "Tùy chọn khác" }).click();
-  await expect(card.getByTestId("lesson-menu")).toContainText("Tải giọng cho cả bài");
+  await expect(card.getByTestId("lesson-menu-download")).toContainText("Đã tải");
+  await expect(card.getByTestId("lesson-menu-download")).toBeDisabled();
 });
