@@ -144,6 +144,17 @@ function PlayerStage() {
   const [ratePickerOpen, setRatePickerOpen] = useState(false);
   const [sleepPickerOpen, setSleepPickerOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // ADR 0074: no existing pointer-type helper in the app; use the real
+  // primary pointer via matchMedia("(pointer: fine)") — mouse/trackpad on
+  // desktop keeps "chuột" wording, touch devices keep the finger wording.
+  const [finePointer, setFinePointer] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia("(pointer: fine)");
+    const sync = () => setFinePointer(query.matches);
+    sync();
+    query.addEventListener("change", sync);
+    return () => query.removeEventListener("change", sync);
+  }, []);
   useEffect(() => {
     if (!ratePickerOpen && !sleepPickerOpen) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setRatePickerOpen(false); setSleepPickerOpen(false); } };
@@ -288,7 +299,7 @@ function PlayerStage() {
         <div className="wave" aria-hidden="true"><i /><i /><i /><i /><i /></div>
         {promptVisible && promptText && <p className="stage-prompt" data-testid="prompt-text">{promptText}</p>}
         <p className="muted">{t(uiLang, "player.listening")}</p>
-        <p className="hint hold-hint-early" data-testid="hold-hint-early">{t(uiLang, "player.holdHintEarly")}</p>
+        <p className="hint hold-hint-early" data-testid="hold-hint-early">{t(uiLang, finePointer ? "player.holdHintEarlyMouse" : "player.holdHintEarly")}</p>
         {/* The model sentence playing here is the "hear the result" moment, so the speaking grade belongs on this screen too, as soon as the attempt has been scored. */}
         <SpeakingFeedback lessonId={lesson.id} index={index} />
       </>
@@ -299,7 +310,7 @@ function PlayerStage() {
         <SpeakCountdown key={`${lesson.id}-${index}-${pauseMsCurrent}`} ringKey={`${lesson.id}-${index}`} pauseMs={pauseMsCurrent} />
         {promptVisible && promptText && <p className="stage-prompt" data-testid="prompt-text">{promptText}</p>}
         <p className="muted">{t(uiLang, "player.speakingNow")}</p>
-        <p className="hint hold-hint-early" data-testid="hold-hint-early">{t(uiLang, "player.holdHintEarly")}</p>
+        <p className="hint hold-hint-early" data-testid="hold-hint-early">{t(uiLang, finePointer ? "player.holdHintEarlyMouse" : "player.holdHintEarly")}</p>
         <button type="button" className="btn" style={{ width: "auto", padding: "10px 24px" }} onClick={skipPause}>{t(uiLang, "player.done")}</button>
       </>
     );
@@ -318,7 +329,7 @@ function PlayerStage() {
           <div className="stage-en">{pair.english}</div>
           <div className="stage-vi">{pair.vietnamese.trim() ? pair.vietnamese : <small>{t(uiLang, "library.noTranslation")}</small>}</div>
         </div>
-        {isPlaying && playPhase === "reveal" && <p className="hold-hint" data-testid="hold-hint">{t(uiLang, "player.holdHint")}</p>}
+        {isPlaying && playPhase === "reveal" && <p className="hold-hint" data-testid="hold-hint">{t(uiLang, finePointer ? "player.holdHintMouse" : "player.holdHint")}</p>}
         <SpeakingFeedback lessonId={lesson.id} index={index} />
         {isPlaying && playPhase === "reveal" ? (
           <>
