@@ -1632,9 +1632,23 @@ test("practice with speaking mode: retries, model answer, schedule, and the queu
   await page.getByRole("button", { name: "Bắt đầu ôn tập" }).click();
   const session = page.getByRole("dialog", { name: "Ôn tập" });
   await expect(session.getByText("Chào buổi sáng.")).toBeVisible();
-  await expect(session.getByTestId("practice-feedback")).toContainText("✓ Máy nghe đúng", { timeout: 15_000 });
+  // ADR 0095: nothing is listened to (and no countdown runs) until the learner taps sẵn sàng.
+  await expect(session.getByTestId("practice-ready")).toHaveText("Tôi đã sẵn sàng");
+  await expect(session.getByTestId("practice-seconds-left")).toHaveCount(0);
+  await session.getByTestId("practice-ready").click();
+  // first attempt is heard as "good evening" (wrong) — the retry parks on the ready button, no countdown.
+  await expect(session.getByTestId("practice-ready")).toHaveText("Nghe tôi nói lại (vẫn câu này)", { timeout: 15_000 });
+  await expect(session.getByTestId("practice-seconds-left")).toHaveCount(0);
+  await session.getByTestId("practice-ready").click();
+  await expect(session.getByTestId("practice-feedback")).toContainText("Máy nghe đúng", { timeout: 15_000 });
   await expect(session.getByText("Hẹn gặp lại.")).toBeVisible({ timeout: 10_000 });
-  await expect(session.getByTestId("practice-feedback")).toContainText("lần 3/3", { timeout: 15_000 });
+  await session.getByTestId("practice-ready").click();
+  // ADR 0095: retries are user-paced too — the same sentence, only after tapping again.
+  await expect(session.getByTestId("practice-ready")).toHaveText("Nghe tôi nói lại (vẫn câu này)", { timeout: 15_000 });
+  await expect(session.getByTestId("practice-seconds-left")).toHaveCount(0);
+  await session.getByTestId("practice-ready").click();
+  await expect(session.getByTestId("practice-ready")).toHaveText("Nghe tôi nói lại (vẫn câu này)", { timeout: 15_000 });
+  await session.getByTestId("practice-ready").click();
   await expect(session.getByTestId("practice-summary")).toHaveText("Đã ôn 2 câu · Ổn 1", { timeout: 15_000 });
 
   // the model answer was spoken after each sentence
