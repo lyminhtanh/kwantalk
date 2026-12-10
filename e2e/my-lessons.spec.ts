@@ -119,6 +119,7 @@ async function seedWorker(page: Page, url = "https://voice.test") {
 
 async function gotoTab(page: Page, name: string) {
   if (name === "Nhập") {
+    // ADR 0096: on /my-lessons the only visible "Thêm bài" link is the global header one
     await page.getByRole("link", { name: /Thêm bài/ }).click();
     return;
   }

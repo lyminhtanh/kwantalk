@@ -122,6 +122,15 @@ test("PO-1/PO-2/PO-3: one generic tabbar on every route, Settings last, no topba
     expectOneLineLabels(snap);
     await expect(page.locator(".topbar").getByText("⚙", { exact: true })).toHaveCount(0);
     expect(await page.locator("main.shell-library").count()).toBe(path === "/my-lessons" ? 1 : 0);
+    // ADR 0096: Library had the global header "Thêm bài" stacked on the page's own identical button.
+    // Only the header one remains, so exactly one visible "Thêm bài" link on /my-lessons.
+    if (path === "/my-lessons") {
+      const addLinks = page.getByRole("link", { name: /Thêm bài/ });
+      await expect(addLinks).toHaveCount(1);
+      await expect(addLinks.first()).toBeVisible();
+      await expect(page.locator(".topbar").getByRole("link", { name: /Thêm bài/ })).toHaveCount(1);
+      await expect(page.locator(".lib-add")).toHaveCount(0);
+    }
   }
   expect(new Set(heights).size).toBe(1);
 
