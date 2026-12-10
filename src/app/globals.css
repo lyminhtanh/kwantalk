@@ -502,6 +502,7 @@ details.more-ways > summary, details.tips > summary { cursor: pointer; padding: 
 .player-mode { align-self: center; margin-top: 6px; }
 .chip:disabled, .chip[aria-disabled="true"] { opacity: 0.4; }
 .self-grade-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; margin-top: auto; }
+.self-grade-tap { min-height: var(--kt-touch-min); }
 .self-grade-row .btn { width: 100%; min-height: var(--kt-touch-primary); font-size: var(--kt-font-body); }
 .practice-body .card-actions .btn { min-height: var(--kt-touch-primary); font-size: var(--kt-font-body); }
 .player-ctl { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; margin-top: 12px; border-top: 1px solid var(--line); }

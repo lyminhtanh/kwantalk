@@ -275,6 +275,44 @@ test("reveal phase: prev/next stay beside replay and the speed chip, instead of 
   await expect(stage.getByRole("heading", { name: "câu 2/4" })).toBeVisible({ timeout: 15_000 });
 });
 
+test("self-grade tap button: one tap beside replay enters held self-grade exactly like a successful hold (ADR 0086)", async ({ page }) => {
+  await stubSpeech(page);
+  await page.goto("/");
+  await page.getByTestId("sample-lesson").locator("button.play-fab").click();
+  const stage = page.getByRole("dialog");
+  await expect(stage.getByTestId("self-grade")).toBeVisible({ timeout: 30_000 });
+  const tap = stage.getByTestId("self-grade-tap");
+  await expect(tap).toHaveText("Tôi tự chấm");
+  const box = (await tap.boundingBox())!;
+  expect(box.height).toBeGreaterThanOrEqual(48);
+  expect(box.width).toBeGreaterThanOrEqual(48);
+  // Sit beside the replay (play-again) button in the reveal transport.
+  const revealBox = (await stage.getByTestId("reveal-transport").boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(revealBox.y - 1);
+  expect(box.y).toBeLessThan(revealBox.y + revealBox.height);
+  await tap.click();
+  // Same held state a successful 500ms hold produces: countdown ring paused.
+  await expect(stage.getByRole("img", { name: "Đã giữ lâu, không đếm nữa" })).toBeVisible({ timeout: 15_000 });
+  await expect(stage.getByTestId("self-grade-tap")).toHaveCount(0);
+  // Ổn/Chưa ổn still settle the grade from held mode.
+  await stage.getByTestId("self-grade").getByRole("button", { name: "Chưa ổn", exact: true }).click();
+  await expect(stage.getByRole("heading", { name: "câu 2/4" })).toBeVisible({ timeout: 15_000 });
+});
+
+test("self-grade hold still works after adding the tap button (ADR 0086)", async ({ page }) => {
+  await stubSpeech(page);
+  await page.goto("/");
+  await page.getByTestId("sample-lesson").locator("button.play-fab").click();
+  const stage = page.getByRole("dialog");
+  await expect(stage.getByTestId("self-grade")).toBeVisible({ timeout: 30_000 });
+  await stage.getByTestId("hold-to-read").dispatchEvent("pointerdown");
+  await page.waitForTimeout(700);
+  await stage.getByTestId("hold-to-read").dispatchEvent("pointerup");
+  await expect(stage.getByRole("img", { name: "Đã giữ lâu, không đếm nữa" })).toBeVisible({ timeout: 15_000 });
+  await stage.getByTestId("self-grade").getByRole("button", { name: "Ổn", exact: true }).click();
+  await expect(stage.getByRole("heading", { name: "câu 2/4" })).toBeVisible({ timeout: 15_000 });
+});
+
 test("auto-loop: labelled stage toggle beside replay, aria-pressed on/off, cleared by next sentence (ADR 0054/0057)", async ({ page }) => {
   await stubSpeech(page);
   await page.goto("/");
