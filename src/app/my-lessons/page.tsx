@@ -8,7 +8,7 @@ import { readCloudConfig } from "@/lib/speech";
 import { playSourceAudio, stopSourceAudio } from "@/lib/source-audio";
 import { duplicateLesson, editPairText, langLabel, lessonLangPair, pairKey, withGrade, type LangPair, type Lesson } from "@/lib/lessons";
 import { t, tx } from "@/lib/i18n";
-import { readLibraryPrefs, writeLibraryPrefs, LIBRARY_PREFS_EVENT, type LibraryPrefs, type LibrarySortKey, type LibrarySourceFilter } from "@/lib/library-prefs";
+import { clearLibraryPrefs, readLibraryPrefs, writeLibraryPrefs, LIBRARY_PREFS_EVENT, LIBRARY_PREFS_DEFAULTS, type LibraryPrefs, type LibrarySortKey, type LibrarySourceFilter } from "@/lib/library-prefs";
 import { readVaultPrefs, readVaultSelected, vaultPairsOf, VAULTS_EVENT, writeVaultSelected } from "@/lib/vaults";
 import { allTextsStored, listClips } from "@/lib/voice-cache";
 import { BrandMark } from "../brand-mark";
@@ -495,9 +495,21 @@ export default function LibraryPage() {
     setCompletedOnly(false);
     setDifficultOnly(false);
     setSourceFilter("all");
-    persistPrefs({ query: "", completedOnly: false, difficultOnly: false, sourceFilter: "all" });
+    setSortKey(LIBRARY_PREFS_DEFAULTS.sortKey);
+    // ADR 0085: drop the remembered prefs key itself, not just reset fields.
+    clearLibraryPrefs();
     chooseVault("all");
   }
+
+  // ADR 0085: any non-default narrowing filter (search, source, vault,
+  // completed, difficult) hides lessons — say so above the list. Sort alone
+  // hides nothing, so it never triggers the notice.
+  const hasActiveFilter =
+    query.trim().length > 0 ||
+    sourceFilter !== LIBRARY_PREFS_DEFAULTS.sourceFilter ||
+    completedOnly !== LIBRARY_PREFS_DEFAULTS.completedOnly ||
+    difficultOnly !== LIBRARY_PREFS_DEFAULTS.difficultOnly ||
+    (vaultOn && vaultKeySel !== "all");
 
   return (
     <div className="library-page">
@@ -547,6 +559,13 @@ export default function LibraryPage() {
             </select>
           </div>
         </>
+      )}
+
+      {store.lessons.length > 0 && hasActiveFilter && (
+        <p className="lib-filter-notice" data-testid="library-filter-notice" role="status">
+          <span>{t(uiLang, "library.filterNotice")}</span>
+          <button type="button" className="lib-clear" onClick={clearFilters}>{t(uiLang, "library.showAll")}</button>
+        </p>
       )}
 
       <section className="lib-list">

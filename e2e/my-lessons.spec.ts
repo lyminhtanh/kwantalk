@@ -2306,6 +2306,49 @@ test("library filters, sort and search are remembered across visits (ADR 0083)",
   await expect(page.getByTestId("lesson-Zulu done hard")).toBeVisible();
 });
 
+// ADR 0085: when a filter (possibly remembered from a previous visit, ADR
+// 0083) hides lessons, Thư viện says so above the list with a "Xem tất cả"
+// reset — otherwise a returning user thinks lessons are lost.
+// Lý do: phiên PO khách ảo 65 tuổi — lọc "Đang học dở" hôm qua, hôm nay mở
+// Thư viện tưởng mất bài vì không có lời nhắc nào.
+test("library shows a filter notice with Show all reset when filtered (ADR 0085)", async ({ page }) => {
+  await stubBrowser(page, { translator: false });
+  const pair = (id: string, en: string, vi: string) => ({ id, english: en, vietnamese: vi, difficult: false });
+  await page.addInitScript((lessons) => {
+    localStorage.setItem("pimsleur.custom-lessons.v1", JSON.stringify({ version: 1, lessons }));
+    // Simulate yesterday's remembered filter arriving with the visit
+    // (seeded once per tab session, so the reload below does not revive it
+    // after "Xem tất cả" cleared the prefs key).
+    if (!sessionStorage.getItem("seeded-0085")) {
+      sessionStorage.setItem("seeded-0085", "1");
+      localStorage.setItem("kwankii.library.v1", JSON.stringify({ query: "", sourceFilter: "in-progress", completedOnly: false, difficultOnly: false, sortKey: "saved" }));
+    }
+  }, [
+    { id: "wip", title: "Alpha wip", createdAt: "2026-12-01T00:00:00.000Z", currentIndex: 1, completed: false, tags: [], pairs: [pair("w1", "One.", "Một."), pair("w2", "Two.", "Hai.")] },
+    { id: "fresh", title: "Beta fresh", createdAt: "2026-12-02T00:00:00.000Z", currentIndex: 0, completed: false, tags: [], pairs: [pair("f1", "Three.", "Ba.")] },
+  ]);
+  await page.goto("/my-lessons");
+  await page.waitForLoadState("networkidle");
+  // Remembered filter applied: Beta hidden, notice + reset button visible.
+  await expect(page.getByTestId("lesson-Alpha wip")).toBeVisible();
+  await expect(page.getByTestId("lesson-Beta fresh")).toHaveCount(0);
+  await expect(page.getByTestId("library-filter-notice")).toContainText("Đang chỉ hiện bài theo bộ lọc đã chọn");
+  await expect(page.getByTestId("library-filter-notice")).toContainText("Xem tất cả");
+
+  // One tap resets everything: all lessons back, notice gone, prefs dropped.
+  await page.getByTestId("library-filter-notice").getByRole("button", { name: "Xem tất cả" }).click();
+  await expect(page.getByTestId("lesson-Beta fresh")).toBeVisible();
+  await expect(page.getByTestId("library-filter-notice")).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem("kwankii.library.v1"))).toBeNull();
+
+  // Reload: still unfiltered (the remembered prefs were cleared, not revived).
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByTestId("lesson-Beta fresh")).toBeVisible();
+  await expect(page.getByTestId("library-filter-notice")).toHaveCount(0);
+  await expect(page.getByRole("radio", { name: "Mọi nguồn" })).toHaveAttribute("aria-checked", "true");
+});
+
 test("the last card clears the tab bar and the mini-player at a narrow width", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 700 });
   await stubBrowser(page, { translator: false });

@@ -45,6 +45,18 @@ export const readLibraryPrefs = (): LibraryPrefs => {
   }
 };
 
+// ADR 0085: "Xem tất cả" removes the remembered prefs entirely, so the next
+// visit also opens unfiltered (writing defaults would revive the notice's
+// "filtered" state only via fields, but dropping the key is the honest reset).
+export function clearLibraryPrefs(): void {
+  try {
+    localStorage.removeItem(PREFS_KEY);
+    window.dispatchEvent(new Event(LIBRARY_PREFS_EVENT));
+  } catch (error) {
+    console.error("Could not clear library settings", error);
+  }
+}
+
 export function writeLibraryPrefs(value: Partial<LibraryPrefs>): void {
   try {
     // Merge so changing one control never clobbers the others.

@@ -631,6 +631,8 @@ body:has(.shell-library) { background: var(--bg); }
 .lib-empty p { margin: 0; font-size: 14px; color: var(--ink); }
 .lib-clear { margin-top: 12px; min-height: var(--kt-touch-min); height: var(--kt-touch-min); padding: 0 16px; border-radius: 999px; border: 0; background: var(--chip); color: var(--ink); font-size: var(--kt-font-caption); font-weight: 500; }
 .lib-clear:hover { background: var(--chip); }
+.lib-filter-notice { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--chip); color: var(--ink); border-radius: 12px; padding: 10px 12px; margin: 12px 0 0; font-size: var(--kt-font-caption); }
+.lib-filter-notice .lib-clear { margin-top: 0; }
 @media (prefers-reduced-motion: reduce) { .lib-progress > span { transition: none; } }
 .skeleton-page{display:block}
 .skeleton-block{display:block;background:var(--chip);border-radius:10px}
