@@ -340,6 +340,37 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
   await expect(page.getByText("5 bài học")).toBeVisible();
 });
 
+// ADR 0107: difficult session carries a fixed badge in the player head;
+// a normal lesson play has none. Held speech keeps the session from ending.
+test("difficult session badge shows in player head, normal play has none", async ({ page }) => {
+  await stubBrowser(page, { heldSpeech: true });
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  await putLessonStore(page, {
+    version: 1,
+    lessons: [{
+      id: "badge-lesson", title: "Badge", createdAt: "2026-12-01T00:00:00.000Z", currentIndex: 0, completed: false,
+      pairs: [
+        { id: "b1", english: "Hard one.", vietnamese: "Câu khó một.", difficult: true },
+        { id: "b2", english: "Hard two.", vietnamese: "Câu khó hai.", difficult: true },
+        { id: "b3", english: "Easy.", vietnamese: "Câu dễ.", difficult: false },
+      ],
+    }],
+  });
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  await page.getByTestId("hard-count").click();
+  await expect(sheet(page).getByTestId("difficult-session-badge")).toHaveText("Câu khó · 2 câu");
+  await sheet(page).getByRole("button", { name: "Thoát" }).click();
+  await expect(sheet(page)).toHaveCount(0);
+  await gotoTab(page, "Thư viện");
+  await page.getByTestId("lesson-Badge").getByRole("button", { name: "Phát", exact: true }).click();
+  await expect(sheet(page).getByTestId("stage-seek")).toBeVisible();
+  await expect(sheet(page).getByTestId("difficult-session-badge")).toHaveCount(0);
+});
+
 test("shows notice when Translator API is missing and keeps manual entry", async ({ page }) => {
   await stubBrowser(page, { translator: false });
   await page.goto("/import");

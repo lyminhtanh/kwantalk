@@ -373,7 +373,7 @@ function PlayerStage() {
     <section ref={dialogRef} className="player-stage" role="dialog" aria-modal="true" aria-label={tx(uiLang, "player.dialogLabel", { title: lesson.title })}>
       <div className="player-head">
         <button type="button" className="icon-btn" aria-label={t(uiLang, "player.exit")} onClick={exit}><Icon name="close" /></button>
-        <h2>{ended ? lesson.title : `${playing?.kind === "difficult" ? t(uiLang, "player.difficultPrefix") : ""}${tx(uiLang, "player.sentenceOf", { n: index + 1, total: lesson.pairs.length })}`}</h2>
+        <h2>{ended ? lesson.title : <>{playing?.kind === "difficult" && <span className="source-badge" data-testid="difficult-session-badge">{tx(uiLang, "player.difficultBadge", { n: store.lessons.reduce((s, l) => s + l.pairs.filter((p) => p.difficult).length, 0) })}</span>}{tx(uiLang, "player.sentenceOf", { n: index + 1, total: lesson.pairs.length })}</>}</h2>
         <span style={{ width: 40 }} aria-hidden="true" />
       </div>
       <SleepTimerStatus />
