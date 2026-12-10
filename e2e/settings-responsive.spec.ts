@@ -34,6 +34,14 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 360, height: 740 }
     await page.goto("/settings");
     await page.waitForLoadState("networkidle");
 
+    const searchBox = await page.getByTestId("settings-search").evaluate((el) => {
+      const cs = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      return { height: r.height, fontSize: parseFloat(cs.fontSize) };
+    });
+    expect(searchBox.height, "settings search is at least 48px tall").toBeGreaterThanOrEqual(48);
+    expect(searchBox.fontSize, "settings search text is 16px").toBeGreaterThanOrEqual(16);
+
     const themeGroup = page.getByRole("radiogroup", { name: "Chế độ giao diện" });
     await expect(themeGroup).toBeVisible();
     const chips = themeGroup.getByRole("radio");

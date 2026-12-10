@@ -755,6 +755,11 @@ function PomodoroSettings() {
   );
 }
 
+
+function normalizeSearch(text: string) {
+  return text.toLocaleLowerCase("vi").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d");
+}
+
 export default function SettingsPage() {
   const { speechSupported, stopPlayback, uiLang, setUiLang } = useLessons();
   const [practiceOpen, setPracticeOpen] = useState(false);
@@ -764,6 +769,8 @@ export default function SettingsPage() {
   const [pwaOpen, setPwaOpen] = useState(false);
   const pwaDialogRef = useDialogFocus(pwaOpen, () => setPwaOpen(false));
   const [pref, setPref] = useState<ThemePref>("system");
+  const [searchQuery, setSearchQuery] = useState("");
+  const settingsRef = useRef<HTMLDivElement>(null);
 
   const VOICE_LANGS = [
     { lang: "en-US", label: t(uiLang, "voice.enLabel"), sample: t(uiLang, "voice.enSample") },
@@ -808,6 +815,40 @@ export default function SettingsPage() {
     return () => media.removeEventListener("change", onChange);
   }, [pref]);
 
+
+  // Filter only what is visible: hide non-matching rows (and orphan notes/actions) plus empty groups.
+  useEffect(() => {
+    const root = settingsRef.current;
+    if (!root) return;
+    const apply = () => {
+      const q = normalizeSearch(searchQuery.trim());
+      const matches = (el: Element) => !q || normalizeSearch(el.textContent ?? "").includes(q);
+      const setDisplay = (el: HTMLElement, show: boolean) => { const next = show ? "" : "none"; if (el.style.display !== next) el.style.display = next; };
+      let anyVisible = false;
+      root.querySelectorAll<HTMLElement>(".settings-card").forEach((card) => {
+        let cardVisible = false;
+        card.querySelectorAll<HTMLElement>(".setting-row").forEach((row) => { const show = matches(row); setDisplay(row, show); if (show) cardVisible = true; });
+        // Non-row blocks (notes, backup actions/options, consent): show only when they match or the card has no rows.
+        card.querySelectorAll<HTMLElement>(":scope > .section-sub, :scope > .card-actions, :scope > .backup-options, :scope > .consent, :scope > .hint, :scope > h3, .cf-body > *, .cf-features").forEach((el) => {
+          if (el.closest(".setting-row") || el.classList.contains("setting-row")) return;
+          const show = !q || matches(el) || (cardVisible && el.classList.contains("card-actions")) || (cardVisible && el.classList.contains("backup-options"));
+          setDisplay(el, show);
+        });
+        setDisplay(card, cardVisible || !q);
+        const head = card.previousElementSibling;
+        if (head?.classList.contains("section-head")) setDisplay(head as HTMLElement, cardVisible || !q);
+        if (cardVisible) anyVisible = true;
+      });
+      root.querySelectorAll<HTMLElement>(".limits-note").forEach((note) => setDisplay(note, !q));
+      const noMatch = root.querySelector<HTMLElement>("[data-testid=settings-no-match]");
+      if (noMatch) setDisplay(noMatch, Boolean(q) && !anyVisible);
+    };
+    apply();
+    const observer = new MutationObserver(apply);
+    observer.observe(root, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [searchQuery]);
+
   function choose(value: ThemePref) {
     setPref(value);
     applyTheme(value);
@@ -821,6 +862,10 @@ export default function SettingsPage() {
   return (
     <>
       <h1 className="page-title">{t(uiLang, "settings.title")}</h1>
+      <label className="visually-hidden" htmlFor="settings-search">{t(uiLang, "settings.searchLabel")}</label>
+      <input id="settings-search" data-testid="settings-search" className="settings-search input" type="search" autoComplete="off" placeholder={t(uiLang, "settings.searchPlaceholder")} value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} />
+      <div ref={settingsRef}>
+      <p data-testid="settings-no-match" className="section-sub" style={{ display: "none" }}>{t(uiLang, "settings.noMatch")}</p>
 
       <div className="section-head"><h2>{t(uiLang, "settings.tierLearning")}</h2></div>
       <div className="settings-card">
@@ -919,6 +964,7 @@ export default function SettingsPage() {
       <div className="limits-note">
         <p>{t(uiLang, "settings.localNote1")}</p>
         <p>{t(uiLang, "settings.localNote2")}</p>
+      </div>
       </div>
     </>
   );
