@@ -5,7 +5,9 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { lessonLangPair, SentencePair, ttsLang, withAttempt, withGrade } from "@/lib/lessons";
 import { listen, Listening } from "@/lib/listen";
-import { reviewQueue, SESSION_SIZE } from "@/lib/review";
+import { reviewQueue, SESSION_SIZES, type SessionSize } from "@/lib/review";
+import { readPracticePrefs, writePracticePrefs } from "@/lib/practice-prefs";
+import { SegmentedRadio } from "./segmented-radio";
 import { Attempt, scoreAttempt } from "@/lib/score";
 import { ENGINES } from "@/lib/speech";
 import { t, tx, type TKey } from "@/lib/i18n";
@@ -27,7 +29,8 @@ const cancelSpeech = () => ENGINES.forEach((engine) => engine.cancel());
 export function PracticeSession({ onClose }: { onClose: () => void }) {
   const { store, patchLesson, speakText, speaking, setNotice, uiLang, difficultHintPairId, showDifficultHint } = useLessons();
   const router = useRouter();
-  const [items, setItems] = useState<Item[]>(() => reviewQueue(store.lessons, Date.now()).slice(0, SESSION_SIZE).map((item) => ({ lessonId: item.lessonId, pairId: item.pair.id })));
+  const [sessionSize, setSessionSize] = useState<SessionSize>(() => readPracticePrefs().sessionSize);
+  const [items, setItems] = useState<Item[]>(() => reviewQueue(store.lessons, Date.now()).slice(0, readPracticePrefs().sessionSize).map((item) => ({ lessonId: item.lessonId, pairId: item.pair.id })));
   const [position, setPosition] = useState(0);
   const [phase, setPhase] = useState<Phase>("prompt");
   const [tries, setTries] = useState(0);
@@ -195,7 +198,7 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
     ear.current?.cancel();
     ear.current = null;
     cancelSpeech();
-    setItems(reviewQueue(storeRef.current.lessons, Date.now()).slice(0, SESSION_SIZE).map((item) => ({ lessonId: item.lessonId, pairId: item.pair.id })));
+    setItems(reviewQueue(storeRef.current.lessons, Date.now()).slice(0, sessionSize).map((item) => ({ lessonId: item.lessonId, pairId: item.pair.id })));
     setPosition(0);
     setTries(0);
     setLast(null);
@@ -236,6 +239,9 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
             <p data-testid="practice-summary">{tx(uiLang, "practice.summary", { total: tally.total, correct: tally.correct })}</p>
             <p className="hint">{t(uiLang, "practice.scheduleHint")}</p>
             {remainingDue > 0 && <p className="hint" data-testid="practice-remaining-due">{tx(uiLang, "practice.remainingDue", { n: remainingDue })}</p>}
+            <p className="hint" data-testid="practice-session-size-label">{t(uiLang, "practice.sessionSizeLabel")}</p>
+            <SegmentedRadio className="chips segmented" label={t(uiLang, "practice.sessionSizeLabel")} value={String(sessionSize)} onChange={(value) => { const next = SESSION_SIZES.find((size) => String(size) === value) ?? sessionSize; setSessionSize(next); try { writePracticePrefs({ sessionSize: next }); } catch { /* keep in-memory choice for this mount */ } }} options={SESSION_SIZES.map((size) => ({ value: String(size), label: tx(uiLang, "practice.sessionSizeOption", { n: size }) }))} />
+            <p className="hint">{t(uiLang, "practice.sessionSizeHint")}</p>
             {remainingDue > 0 ? (
               <button type="button" className="btn primary" data-testid="practice-continue-cta" onClick={restart}>{t(uiLang, "practice.moreDue")}</button>
             ) : (

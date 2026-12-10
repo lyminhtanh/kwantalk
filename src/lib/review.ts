@@ -5,6 +5,11 @@ export const MAX_REVIEW_STEP = REVIEW_INTERVALS_MS.length - 1;
 export const DAY_MS = 24 * 60 * 60 * 1000;
 export const LOW_SCORE = 0.9;
 export const SESSION_SIZE = 10;
+// ADR 0090: the learner picks 5/10/20 sentences per session; 10 stays the default.
+export const SESSION_SIZES = [5, 10, 20] as const;
+export type SessionSize = (typeof SESSION_SIZES)[number];
+export const normalizeSessionSize = (value: unknown): SessionSize =>
+  SESSION_SIZES.includes(value as SessionSize) ? (value as SessionSize) : SESSION_SIZE;
 
 /** `step` indexes REVIEW_INTERVALS_MS; `due` is when the sentence should next be reviewed (ms since epoch). */
 export type Review = { step: number; due: number };

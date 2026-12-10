@@ -10,6 +10,8 @@ import { Availability, TRANSCRIBERS } from "@/lib/transcribe";
 import { clearVoice, voiceStats } from "@/lib/voice-cache";
 import { GUIDE_EVENT } from "../guide-chat";
 import { PracticeSession } from "../practice";
+import { SESSION_SIZES, type SessionSize } from "@/lib/review";
+import { readPracticePrefs, writePracticePrefs } from "@/lib/practice-prefs";
 import { applyTheme, readThemePref, ThemePref } from "@/lib/theme";
 import { t, tx, type TKey } from "@/lib/i18n";
 import { APP_VERSION, RECENT_CHANGES, appVersionLine, formatChangeDate, groupRecentChanges } from "@/lib/build-info";
@@ -748,6 +750,7 @@ function normalizeSearch(text: string) {
 export default function SettingsPage() {
   const { speechSupported, stopPlayback, uiLang, setUiLang } = useLessons();
   const [practiceOpen, setPracticeOpen] = useState(false);
+  const [sessionSize, setSessionSize] = useState<SessionSize>(10);
   const [cloudConfig, setCloudConfig] = useState<CloudConfig>({ enabled: false, url: "", key: "", storeClips: true });
   const [cloudFeatures, setCloudFeatures] = useState<string[] | null>(null);
   const [syncPrefs, setSyncPrefs] = useState<SyncPreferences>({ backend: "off", audioEnabled: false });
@@ -767,6 +770,11 @@ export default function SettingsPage() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read the saved theme once on the client
     setPref(readThemePref());
+  }, []);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read the saved practice size once on the client
+    setSessionSize(readPracticePrefs().sessionSize);
   }, []);
 
   useEffect(() => {
@@ -877,6 +885,10 @@ export default function SettingsPage() {
             <span className="row-desc">{t(uiLang, "settings.reviewSub")}</span>
           </div>
           <button type="button" className="btn" onClick={() => { stopPlayback(); setPracticeOpen(true); }}>{t(uiLang, "settings.startReview")}</button>
+        </div>
+        <div className="setting-row">
+          <span className="row-title">{t(uiLang, "practice.sessionSizeLabel")}</span>
+          <SegmentedRadio className="chips segmented" label={t(uiLang, "practice.sessionSizeLabel")} value={String(sessionSize)} onChange={(value) => { const next = SESSION_SIZES.find((size) => String(size) === value); if (!next) return; setSessionSize(next); try { writePracticePrefs({ sessionSize: next }); } catch { /* choice stays for this visit */ } }} options={SESSION_SIZES.map((size) => ({ value: String(size), label: tx(uiLang, "practice.sessionSizeOption", { n: size }) }))} />
         </div>
         {practiceOpen && <PracticeSession onClose={() => setPracticeOpen(false)} />}
       </div>
