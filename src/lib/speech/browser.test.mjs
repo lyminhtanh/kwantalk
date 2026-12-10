@@ -45,7 +45,8 @@ test("pickBrowserVoice: a stored voiceURI that no longer exists remaps to the sa
   assert.equal(pickBrowserVoice(voices, "browser:stale-uri", "en-US")?.voiceURI, "greet-en");
   assert.equal(pickBrowserVoice(voices, "browser:stale-uri", "en-GB")?.voiceURI, "greet-en-gb");
   assert.equal(pickBrowserVoice(voices, "browser:greet-vi", "vi-VN")?.voiceURI, "greet-vi");
-  assert.equal(pickBrowserVoice(voices, undefined, "en")?.voiceURI, "greet-en");
+  // No stored choice: leave the browser default (by lang) untouched, as before.
+  assert.equal(pickBrowserVoice(voices, undefined, "en"), undefined);
   assert.equal(pickBrowserVoice(voices, undefined, "fr-FR"), undefined);
 });
 

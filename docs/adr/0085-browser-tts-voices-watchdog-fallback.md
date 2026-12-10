@@ -10,7 +10,7 @@ Context: on a Pixel 10 with Chrome, the Learn screen showed a toast saying the b
 ## Decision
 
 1. **`speak()` waits for voices first** (`loadVoices`, up to 3 s for `voiceschanged`) before picking a voice or handing the utterance to `speechSynthesis.speak()`. An empty result after the wait still speaks with `lang` set — the engine is not declared dead just for slow voices — but the watchdog below decides failure.
-2. **Voice remap**: `pickBrowserVoice` prefers the exact stored `voiceURI`, then an exact-language voice, then a same-base-language voice. A stale URI degrades to a sensible voice on this device instead of silence.
+2. **Voice remap**: `pickBrowserVoice` (only when a voice was stored) prefers the exact stored `voiceURI`, then an exact-language voice, then a same-base-language voice. A stale URI degrades to a sensible voice on this device instead of silence; with no stored choice it returns nothing and the browser default by `lang` is used exactly as before (the e2e speech mocks pin this).
 3. **Watchdog**: each utterance gets `utteranceWatchdogMs` = expected spoken time (~150 wpm at rate 1, scaled by rate) + 8 s grace, floored at 12 s and capped at 60 s. On expiry the engine cancels synthesis and rejects, so `speakWithFallback` downgrades to the next engine (cloud voice when configured and registered ahead of the browser) instead of hanging.
 4. **Truthful refusal**: `playPairs` shows `notice.speechUnsupported` only when `speechSynthesis` is absent **and** no non-browser engine supports English; when `speechSynthesis` exists, failures surface as `notice.playbackFail` as before. Good-path behaviour is unchanged: when the browser voice speaks, the result is identical to before.
 

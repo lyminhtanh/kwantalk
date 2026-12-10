@@ -17,10 +17,9 @@ export function pickBrowserVoice<T extends { voiceURI: string; name: string; lan
   voiceId: string | undefined,
   lang: string,
 ): T | undefined {
-  if (voiceId?.startsWith(PREFIX)) {
-    const exact = voices.find((voice) => voice.voiceURI === voiceId.slice(PREFIX.length));
-    if (exact) return exact;
-  }
+  if (!voiceId?.startsWith(PREFIX)) return undefined;
+  const exact = voices.find((voice) => voice.voiceURI === voiceId.slice(PREFIX.length));
+  if (exact) return exact;
   return (
     voices.find((voice) => voice.lang.toLowerCase() === lang.toLowerCase()) ??
     voices.find((voice) => langBase(voice.lang) === langBase(lang))
