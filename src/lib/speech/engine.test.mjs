@@ -50,6 +50,29 @@ test("a clip miss falls back from cloud to browser and reports the fallback", as
   assert.deepEqual(fallbacks, [{ failed: "cloud", next: "browser", clipMiss: true }]);
 });
 
+test("fallback notice: first fallback in a session notifies, repeats do not (ADR 0087)", async () => {
+  // Reason: PR131's fallback chain (voices wait/remap/watchdog) silently switched
+  // voices; the learner heard an unfamiliar voice with no explanation. The notice
+  // must fire once per transition, not once per sentence/chunk.
+  const cloud = fakeEngine("cloud", () => {
+    throw new Error("quota");
+  });
+  const browser = fakeEngine("browser");
+  // Mirrors providers.tsx notifyFallback: a session-lifetime boolean guard.
+  let notified = false;
+  const notices = [];
+  const onFallback = (failed, next) => {
+    if (notified) return;
+    notified = true;
+    notices.push(`${failed.id}->${next.id}`);
+  };
+  await speakWithFallback([cloud, browser], "one", options, () => true, onFallback);
+  await speakWithFallback([cloud, browser], "two", options, () => true, onFallback);
+  await speakWithFallback([cloud, browser], "three", options, () => true, onFallback);
+  assert.deepEqual(notices, ["cloud->browser"]);
+  assert.equal(notified, true);
+});
+
 test("registering puts a package engine ahead of the browser; unregister removes it", () => {
   const cloud = fakeEngine("cloud");
   try {

@@ -548,7 +548,7 @@ test("cloud voice speaks English through the worker, caches audio, and falls bac
   await page.getByRole("button", { name: "Nghe thử" }).first().click();
   await expect.poll(async () => (await spoken(page)).length).toBe(before + 1);
   expect(calls).toBe(2);
-  await expect(page.getByText(/Đang dùng giọng trình duyệt/)).toBeVisible();
+  await expect(page.getByText(/Đang dùng giọng dự phòng/)).toBeVisible();
 });
 
 test("cloud voice guide serves a download whose checksum matches the page", async ({ page, request }) => {
