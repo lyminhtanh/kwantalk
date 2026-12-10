@@ -1663,6 +1663,9 @@ test("practice with speaking mode: retries, model answer, schedule, and the queu
   // the model answer was spoken after each sentence
   const english = (await spoken(page)).filter((line) => line.startsWith("en-US"));
   expect(english).toEqual(["en-US:Good morning.", "en-US:See you soon."]);
+  // ADR 0097: the override click can land before the debounced save flushes the
+  // third attempt record — poll the persisted store instead of reading it once.
+  await expect.poll(async () => (await storedPairs(page))[1].stats?.attempts, { timeout: 10_000 }).toBe(3);
   const pairs = await storedPairs(page);
   // ADR 0057: plain-words seconds were shown while listening (observed above).
   const seenSeconds = await page.evaluate(() => (window as unknown as { __seenSeconds: string[] }).__seenSeconds);
