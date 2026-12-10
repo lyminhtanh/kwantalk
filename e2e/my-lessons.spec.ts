@@ -258,9 +258,13 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
   await first.getByLabel("Chuyển xuống").first().click();
   await expect(first.getByLabel("Sửa câu Anh 1")).toHaveValue("Hello there.");
 
-  // remove + undo
+  // remove + undo (ADR 0098: undo is a visible ≥48px touch target, not underlined inline text)
   await first.getByLabel("Xóa câu").first().click();
-  await page.getByRole("button", { name: "Hoàn tác" }).click();
+  const undoBtn = page.getByRole("button", { name: "Hoàn tác" });
+  const undoBox = await undoBtn.boundingBox();
+  expect(undoBox).not.toBeNull();
+  expect(undoBox!.height).toBeGreaterThanOrEqual(48);
+  await undoBtn.click();
   await expect(first.getByLabel("Sửa câu Anh 1")).toHaveValue("Hello there.");
   await openLessonMenu(first);
   await first.getByRole("button", { name: "Xong" }).click();
