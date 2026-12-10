@@ -1,5 +1,7 @@
 # KwanTalk
 
+**Bản live:** [https://kwantalk.vercel.app](https://kwantalk.vercel.app) (production, ADR 0027) · dự phòng tĩnh: [https://lyminhtanh.github.io/kwantalk/](https://lyminhtanh.github.io/kwantalk/) (GitHub Pages, base path `/kwantalk`)
+
 KwanTalk là webapp học tiếng Anh theo phương pháp nghe–lặp lại (listen-and-repeat)
 dành cho người Việt mới bắt đầu và người học tự do nói chung. Nghe một câu, nhẩm
 đáp án, nghe lại giọng mẫu, tự chấm Ổn/Chưa ổn; câu khó được ôn lại theo lịch
@@ -86,7 +88,7 @@ Trang **Thêm bài** (`src/app/import/`):
 ### Cài đặt và giao diện
 
 - Cài đặt có ô tìm kiếm; nút **Thay đổi gần nhất** mở popup gom nhóm theo phiên bản
-  (`src/lib/recent-changes.ts`, ADR 0078/0079).
+  (dữ liệu thật ở `src/lib/build-info.ts`, sinh bởi `scripts/recent-changes.mjs`, ADR 0078/0079).
 - Toàn bộ màu và giá trị hình ảnh đi qua design token (`src/lib/brand.ts` →
   `brand-tokens.css`), không hardcode trong component.
 - Kích thước chạm và tương phản hướng tới người lớn tuổi và người mới học;
@@ -154,7 +156,7 @@ public/           # assets tĩnh, manifest, service worker
 
 ## Liên kết
 
-- Bản trực tiếp: GitHub Pages và Vercel (xem workflow `kwantalk.yml`, job `pages`/`deploy`).
+- Bản trực tiếp: [https://kwantalk.vercel.app](https://kwantalk.vercel.app) (production) và [https://lyminhtanh.github.io/kwantalk/](https://lyminhtanh.github.io/kwantalk/) (GitHub Pages dự phòng) — xem workflow `kwantalk.yml`, job `pages`/`deploy`.
 - Các thay đổi theo phiên bản: mục **Thay đổi gần nhất** trong Cài đặt của app.
 - Quyết định thiết kế: `docs/adr/`.
 
