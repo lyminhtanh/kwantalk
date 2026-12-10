@@ -26,7 +26,7 @@ test("mini-player: play/pause, prev/next, seek and speed only; pause steppers li
   // stays (ADR 0059 fast path), and ADR 0063 adds hold-to-pick on the mini.
   await expect(mini.getByTestId("mini-rate")).toHaveText("Tốc độ: Vừa");
   await expect(mini.getByRole("button", { name: /khoảng nói/ })).toHaveCount(0);
-  await expect(mini.getByRole("button")).toHaveCount(8); // open, prev, next, play/pause, replay sentence + labelled loop (ADR 0052/0057), rate, close (ADR 0053)
+  await expect(mini.getByRole("button")).toHaveCount(9); // open, prev, next, play/pause, replay sentence + labelled loop (ADR 0052/0057), sleep (ADR 0065), rate, close (ADR 0053)
   await expect(mini.getByTestId("mini-replay-sentence")).toBeVisible();
   await expect(mini.getByRole("button", { name: "Nghe lại câu này" })).toBeVisible();
   for (const btn of await mini.getByRole("button").all()) {
@@ -321,6 +321,53 @@ test("sleep timer: stage chip presets arm a visible cancelable status; settings 
   await expect(dialog.getByRole("button", { name: "Cài đặt phát" })).toBeVisible({ timeout: 30_000 });
   await expect(dialog.getByRole("heading", { name: "câu 1/4" })).toBeVisible();
   await expect(dialog.getByTestId("sleep-status")).toHaveCount(0);
+});
+
+test("mini sleep chip: same presets as the stage, applies immediately, Esc/outside closes, fits 390px (ADR 0065)", async ({ page }) => {
+  await stubSpeech(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByTestId("sample-lesson").locator("button.play-fab").click();
+  const stage = page.getByRole("dialog");
+  await expect(stage.getByText("Nói thành lời")).toBeVisible({ timeout: 15_000 });
+  await stage.getByRole("button", { name: "Thoát" }).click();
+  const mini = page.getByTestId("mini-player");
+  await expect(mini).toBeVisible();
+  // ADR 0065: the mini chip is the discoverable entry beside loop/speed,
+  // naming the current preset in visible text on the token touch floor.
+  const chip = mini.getByTestId("mini-sleep");
+  await expect(chip).toContainText("Hẹn giờ: Tắt");
+  const chipBox = (await chip.boundingBox())!;
+  expect(chipBox.height).toBeGreaterThanOrEqual(48);
+  expect(chipBox.width).toBeGreaterThanOrEqual(48);
+  expect(chipBox.x).toBeGreaterThanOrEqual(0);
+  expect(chipBox.x + chipBox.width).toBeLessThanOrEqual(390);
+  await chip.click();
+  const picker = mini.getByTestId("mini-sleep-picker");
+  await expect(picker).toBeVisible();
+  const pickerBox = (await picker.boundingBox())!;
+  expect(pickerBox.x).toBeGreaterThanOrEqual(0);
+  expect(pickerBox.x + pickerBox.width).toBeLessThanOrEqual(390);
+  for (const opt of ["off", "5", "10", "20", "sentence-end"]) {
+    const b = (await mini.getByTestId(`mini-sleep-option-${opt}`).boundingBox())!;
+    expect(b.height).toBeGreaterThanOrEqual(48);
+  }
+  await mini.getByTestId("mini-sleep-option-10").click();
+  await expect(picker).toHaveCount(0);
+  await expect(chip).toContainText("Hẹn giờ: 10 phút");
+  // Esc closes without applying; an outside tap does the same.
+  await chip.click();
+  await page.keyboard.press("Escape");
+  await expect(picker).toHaveCount(0);
+  await expect(chip).toContainText("Hẹn giờ: 10 phút");
+  await chip.click();
+  await page.mouse.click(20, 120);
+  await expect(picker).toHaveCount(0);
+  await expect(chip).toContainText("Hẹn giờ: 10 phút");
+  // The wrap still clears the tabbar at 390px.
+  const [miniBox, tabBox] = await Promise.all([mini.boundingBox(), page.locator(".tabbar").boundingBox()]);
+  expect(miniBox!.x + miniBox!.width).toBeLessThanOrEqual(390);
+  expect(miniBox!.y + miniBox!.height).toBeLessThanOrEqual(tabBox!.y + 1);
 });
 
 test("resume phase: stopping during the speaking pause persists playPhase=speak", async ({ page }) => {
