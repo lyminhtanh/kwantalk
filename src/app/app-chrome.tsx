@@ -569,10 +569,10 @@ export function AppChrome({ children }: { children: ReactNode }) {
   const scheduleDueCount = nowMs === null ? 0 : dueCount(store, nowMs);
 
   const tabs = [
-    { href: "/", label: t(uiLang, "nav.learn"), icon: "⌂" },
-    { href: "/schedule", label: t(uiLang, "nav.schedule"), icon: (<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>) },
-    { href: "/my-lessons", label: t(uiLang, "library.title"), icon: "☰" },
-    { href: "/settings", label: t(uiLang, "settings.title"), icon: "⚙" },
+    { href: "/", label: t(uiLang, "nav.learn"), icon: <Icon name="home" size={20} /> },
+    { href: "/schedule", label: t(uiLang, "nav.schedule"), icon: <Icon name="clock" size={20} /> },
+    { href: "/my-lessons", label: t(uiLang, "library.title"), icon: <Icon name="library" size={20} /> },
+    { href: "/settings", label: t(uiLang, "settings.title"), icon: <Icon name="settings" size={20} /> },
   ];
 
   const driveCloudState = syncStatus.state === "syncing" ? "syncing" : !online ? "offline" : syncStatus.state === "error" ? "error" : eodPending ? "pending" : syncDirty ? "dirty" : "clean";
@@ -588,8 +588,8 @@ export function AppChrome({ children }: { children: ReactNode }) {
         <div className="topbar">
           {pathname !== "/import" && <Link className="btn" href="/import">{t(uiLang, "nav.addLesson")}</Link>}
           {syncBackend === "google-drive" && (driveCloudState === "error"
-            ? <Link className="sync-cloud" href="/settings" aria-label={driveCloudLabel} data-testid="drive-cloud"><span className="sync-cloud-icon" aria-hidden="true">☁</span><span className={`sync-dot sync-dot-${driveCloudState}`} aria-hidden="true" /><span className="sync-cloud-label">{driveCloudShort}</span></Link>
-            : <button type="button" className={`sync-cloud${driveCloudState === "dirty" || driveCloudState === "pending" ? " sync-cloud-dirty" : ""}`} data-testid="drive-cloud" aria-label={driveCloudLabel} aria-busy={driveCloudState === "syncing"} disabled={driveCloudState === "syncing" || driveCloudState === "offline"} onClick={() => void syncNow("manual")}><span className="sync-cloud-icon" aria-hidden="true">☁</span><span className={`sync-dot sync-dot-${driveCloudState}`} aria-hidden="true" /><span className="sync-cloud-label">{driveCloudShort}</span></button>)}
+            ? <Link className="sync-cloud" href="/settings" aria-label={driveCloudLabel} data-testid="drive-cloud"><span className="sync-cloud-icon" aria-hidden="true"><Icon name="cloud" size={20} /></span><span className={`sync-dot sync-dot-${driveCloudState}`} aria-hidden="true" /><span className="sync-cloud-label">{driveCloudShort}</span></Link>
+            : <button type="button" className={`sync-cloud${driveCloudState === "dirty" || driveCloudState === "pending" ? " sync-cloud-dirty" : ""}`} data-testid="drive-cloud" aria-label={driveCloudLabel} aria-busy={driveCloudState === "syncing"} disabled={driveCloudState === "syncing" || driveCloudState === "offline"} onClick={() => void syncNow("manual")}><span className="sync-cloud-icon" aria-hidden="true"><Icon name="cloud" size={20} /></span><span className={`sync-dot sync-dot-${driveCloudState}`} aria-hidden="true" /><span className="sync-cloud-label">{driveCloudShort}</span></button>)}
         </div>
         {children}
       </main>

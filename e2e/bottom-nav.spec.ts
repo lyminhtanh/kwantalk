@@ -33,6 +33,7 @@ type NavTabSnapshot = {
   background: string;
   fontWeight: string;
   iconDisplay: string;
+  iconBox: { width: number; height: number } | null;
   labelHeight: number;
 };
 
@@ -56,6 +57,8 @@ async function navSnapshot(page: Page): Promise<NavSnapshot> {
         background: getComputedStyle(tab).backgroundColor,
         fontWeight: getComputedStyle(tab).fontWeight,
         iconDisplay: getComputedStyle(tab.querySelector(".tab-icon") as Element).display,
+        // ADR 0075: all four tabs use the shared SVG set at the 20px tab token
+        iconBox: (() => { const r = tab.querySelector(".tab-icon svg")?.getBoundingClientRect(); return r ? { width: r.width, height: r.height } : null; })(),
         labelHeight: label ? label.getBoundingClientRect().height : 0,
       };
     });
@@ -86,6 +89,9 @@ function expectOneLineLabels(snap: NavSnapshot) {
   for (const tab of snap.tabs) {
     expect(tab.labelHeight, `${tab.text} label wraps`).toBeLessThanOrEqual(20);
     expect(tab.iconDisplay, `${tab.text} icon hidden`).not.toBe("none");
+    expect(tab.iconBox, `${tab.text} icon not a measurable SVG`).not.toBeNull();
+    expect(Math.abs(tab.iconBox!.width - 20), `${tab.text} icon width`).toBeLessThanOrEqual(1);
+    expect(Math.abs(tab.iconBox!.height - 20), `${tab.text} icon height`).toBeLessThanOrEqual(1);
   }
 }
 
