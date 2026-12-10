@@ -528,8 +528,8 @@ export default function LibraryPage() {
               <button type="button" role="radio" aria-checked={sourceFilter === "in-progress"} className="lib-pill" onClick={() => setSourceFilter("in-progress")}>{t(uiLang, "library.filterInProgress")}<span className="lib-pill-count" data-testid="count-source-in-progress">{sourceCount("in-progress")}</span></button>
             </div>
             <div className="lib-pills" role="group" aria-label={t(uiLang, "library.extraFiltersLabel")}>
-              <button type="button" aria-pressed={completedOnly} className="lib-pill" onClick={() => setCompletedOnly((value) => !value)}>{t(uiLang, "library.filterCompleted")}<span className="lib-pill-count" data-testid="count-completed">{completedCount}</span></button>
-              <button type="button" aria-pressed={difficultOnly} className="lib-pill" onClick={() => setDifficultOnly((value) => !value)}>{t(uiLang, "library.filterHasDifficult")}<span className="lib-pill-count" data-testid="count-difficult">{difficultCount}</span></button>
+              <button type="button" aria-pressed={completedOnly} className="lib-pill" onClick={() => setCompletedOnly((value) => !value)}>{t(uiLang, "library.filterCompleted")}<span className="lib-pill-count" data-testid="count-completed">{tx(uiLang, "library.filterCompletedCount", { count: completedCount })}</span></button>
+              <button type="button" aria-pressed={difficultOnly} className="lib-pill" onClick={() => setDifficultOnly((value) => !value)}>{t(uiLang, "library.filterHasDifficult")}<span className="lib-pill-count" data-testid="count-difficult">{tx(uiLang, "library.difficultCount", { count: difficultCount })}</span></button>
             </div>
             <select className="lib-sort" aria-label={t(uiLang, "library.sortLabel")} value={sortKey} onChange={(event) => setSortKey(event.target.value as typeof sortKey)}>
               <option value="saved">{t(uiLang, "library.sortSaved")}</option>
