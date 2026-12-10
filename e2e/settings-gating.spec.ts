@@ -221,3 +221,26 @@ test("settings search filters visible rows, hides empty groups, clearing restore
   await expect(page.getByRole("heading", { name: "Học tập & Âm thanh" })).toBeVisible();
   await expect(page.getByTestId("settings-no-match")).toBeHidden();
 });
+
+test("settings version footer: visible empty/matching search, hidden otherwise, tap opens diagnostics", async ({ page }) => {
+  await stubSpeech(page);
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  const footer = page.getByTestId("app-version-footer");
+  await expect(footer).toBeVisible();
+  await expect(page.getByTestId("app-version-line")).toContainText(/KwanTalk · v/);
+  const search = page.getByTestId("settings-search");
+  for (const q of ["phiên bản", "version", "about"]) {
+    await search.fill(q);
+    await expect(footer).toBeVisible();
+    await expect(page.getByTestId("settings-no-match")).toBeHidden();
+  }
+  await search.fill("zzz-khong-co-xyz");
+  await expect(footer).toBeHidden();
+  await expect(page.getByTestId("settings-no-match")).toBeVisible();
+  await search.fill("");
+  await expect(footer).toBeVisible();
+  await page.getByTestId("app-version-line").click();
+  await expect(page.getByTestId("app-version-diag")).toBeVisible();
+  await expect(page.getByTestId("app-version-diag")).toContainText("Asia/Ho_Chi_Minh");
+});
