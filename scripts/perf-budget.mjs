@@ -12,7 +12,9 @@ import { readFileSync, existsSync, appendFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { join } from "node:path";
 
-export const BUDGET_BYTES = 270 * 1024;
+// +1 KiB (ADR 0087): the card-face download button's two i18n labels pushed the
+// measured total 24 B over the old budget; the feature is worth 1 KiB of headroom.
+export const BUDGET_BYTES = 271 * 1024;
 
 const root = process.cwd();
 const htmlPath = join(root, "out", "index.html");

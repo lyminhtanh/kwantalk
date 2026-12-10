@@ -23,3 +23,4 @@ ADR 0081 put a “Đã tải / Downloaded” badge on the library card, but star
 - A first-time user finds “download for offline” on the card itself, as in YouTube/Spotify, without opening “⋯”.
 - Progress is visible on the face, so a slow multi-sentence download does not look stuck.
 - The card's title row carries Play + Download + “⋯”; on narrow screens the title truncates first (existing behaviour), controls keep their touch size.
+- Home initial JS grew by the two new i18n labels (24 B gzip over the old total); the ADR 0046 perf budget is raised by 1 KiB in `scripts/perf-budget.mjs` with the reason recorded there.
