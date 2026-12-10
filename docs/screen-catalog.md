@@ -70,6 +70,6 @@
 
 | Mã | Luồng | Route/file | Bước chính | Điểm dễ lẫn |
 |---|---|---|---|---|
-| S28 | Điều hướng chung: bottom nav + tabbar | `app-chrome.tsx` (`nav.tabbar`, tabs Học/Lịch/Thêm) | Chuyển tab Học/Lịch/Thêm bài, nút Thêm bài trên header (`nav.addLesson`) | Hai đường vào Thêm bài (tab + nút header, ẩn khi đang ở `/import`) — `app-chrome.tsx:591` |
+| S28 | Điều hướng chung: bottom nav + tabbar | `app-chrome.tsx` (`nav.tabbar`, 4 tab Học/Lịch ôn/Thư viện/Cài đặt) | Chuyển 4 tab Học/Lịch ôn/Thư viện/Cài đặt; nút Thêm bài chỉ ở header (`nav.addLesson`, ẩn khi đang ở `/import`) | Badge Lịch dạng pill `2 câu`/`99+ câu` kèm `aria-label` đầy đủ, tab chỉ sáng khi `pathname` khớp đúng href — `app-chrome.tsx:571-615`, ADR 0096 (một nút Thêm bài ở Thư viện) |
 | S29 | Toasts / notices toàn cục | `app-chrome.tsx` (`toast`, `role=status`); `providers.tsx` notice | Đọc thông báo nổi (xoá cặp kèm hoàn tác `undoRemove`, lỗi mic `mic-failure-feedback`) | Toast tự biến mất; thông báo xoá có nút hoàn tác (`toast.pairRemoved`) — `app-chrome.tsx` |
 | S30 | Trang phụ: Giới thiệu / Giọng đám mây / Điều khoản | `/about`, `/cloud-voice`, `/terms` (`cloud-voice/page.tsx`, `terms/terms-view.tsx`) | Đọc giới thiệu, trang hướng dẫn giọng đám mây (script SHA `script-sha`), điều khoản | Trang giọng đám mây là trang hướng dẫn cài đặt máy tính, không phải cài đặt trong app — `cloud-voice/page.tsx` |
