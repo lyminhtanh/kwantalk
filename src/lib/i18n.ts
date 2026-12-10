@@ -141,7 +141,7 @@ const vi = {
   "card.prefetchDone": "Đã tải {fetched} câu. Lần phát sau không tốn hạn mức.",
   "card.prefetchAllStored": "Mọi câu của bài này đã được lưu sẵn.",
   "card.prefetchFail": "Không tải được giọng. Kiểm tra cài đặt giọng đám mây.",
-  "card.downloadedBadge": "Đã tải",
+  "card.downloadedBadge": "Đã tải · nghe được không cần mạng",
   "card.playFail": "Không phát được bản ghi.",
   "card.deleteAudioConfirm": "Xoá bản ghi âm của bài “{title}”? Chữ và bản dịch vẫn giữ. Hành động này không hoàn tác được.",
   "card.deleteLessonConfirm": "Bài “{title}” và tiến độ của bài này sẽ bị xoá. Hành động này không hoàn tác được.",
@@ -616,6 +616,7 @@ const vi = {
   "practice.skip": "Bỏ qua câu này",
   "practice.progressLabel": "Tiến độ phiên ôn",
   "practice.sayHint": "Nói câu tiếng Anh sau khi nghe câu tiếng Việt. Nên dùng tai nghe.",
+  "practice.gradeHint": "Ổn: hẹn ôn xa hơn lần trước · Chưa ổn: 10 phút nữa gặp lại",
   "guide.sendLabel": "Gửi",
   "practice.micFailSwitch": "Không nghe được qua micro. Lượt này chuyển sang tự chấm. Bạn tự bấm Ổn hoặc Chưa ổn ở dưới.",
 } as const;
@@ -761,7 +762,7 @@ const en: Record<keyof typeof vi, string> = {
   "card.prefetchDone": "Downloaded {fetched} sentences. Replays will not use quota.",
   "card.prefetchAllStored": "Every sentence of this lesson is already stored.",
   "card.prefetchFail": "Could not download the voice. Check cloud voice settings.",
-  "card.downloadedBadge": "Downloaded",
+  "card.downloadedBadge": "Downloaded · works offline",
   "card.playFail": "Could not play the recording.",
   "card.deleteAudioConfirm": "Delete the recording of “{title}”? Text and translations stay. This cannot be undone.",
   "card.deleteLessonConfirm": "Lesson “{title}” and its progress will be deleted. This cannot be undone.",
@@ -1236,6 +1237,7 @@ const en: Record<keyof typeof vi, string> = {
   "practice.skip": "Skip this sentence",
   "practice.progressLabel": "Review session progress",
   "practice.sayHint": "Say the English sentence after hearing the Vietnamese one. Headphones help.",
+  "practice.gradeHint": "Got it: next review is further away than last time · Not yet: seen again in 10 minutes",
   "guide.sendLabel": "Send",
   "practice.micFailSwitch": "Could not hear you through the microphone. This round switches to self-grading. Tap Got it or Not yet below.",
 };
