@@ -17,7 +17,8 @@ import { flushDirectoryPending } from "@/lib/community-api";
 import { stopSourceAudio } from "@/lib/source-audio";
 import { ClipMissError, CLOUD_CONFIG_EVENT, ENGINES, normalizeWorkerUrl, PrefetchResult, readCloudConfig, readVoicePrefs, registerEngine, speakWithFallback, unregisterEngine, voiceKey, VoicePrefs, voiceOffered, writeVoicePrefs } from "@/lib/speech";
 import { chunksForSpeech } from "@/lib/sentences";
-import { loadLessonStore, saveLessonStore } from "@/lib/lessons-store";
+import { loadLessonStore, saveLessonStore, stashPendingStore } from "@/lib/lessons-store";
+import { createDebouncedSaver, type DebouncedSaver } from "@/lib/debounced-store-save";
 import { lessonLangPair, ttsLang, withAttempt, withGrade, type LangPair } from "@/lib/lessons";
 import { tx, type UiLang } from "@/lib/i18n";
 import { buildSampleLesson, emptyStore, Lesson, LessonStore, type PracticeOrder, promptTextForPair, SAMPLE_LESSON_ID, SentencePair, snapPauseScale, stepsForPair } from "@/lib/lessons";
@@ -261,6 +262,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         const lang = settings?.uiLang === "en" ? "en" : "vi";
         // Reads IndexedDB first; a legacy localStorage copy is migrated there once (ADR 0021).
         const loaded = await loadLessonStore();
+        lastPersistedRef.current = loaded.store;
         let store0: LessonStore = loaded.store ?? emptyStore;
         if (loaded.invalid) setNotice(tx(lang, "notice.dataBad", {}));
         if (loaded.migrationFailed) setNotice(tx(lang, "notice.storageFull", {}));
@@ -291,18 +293,42 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // Debounced store persistence (ADR 0064): editing a sentence changes the store per
+  // keystroke, so writes are coalesced for 400 ms instead of writing the whole library
+  // to IndexedDB on every key. flush() runs on unmount/pagehide (best effort, ADR 0064).
+  // lastPersistedRef is the store content IndexedDB was last known to hold (load or last
+  // successful save); the pagehide stash carries it as `base` (see stashPendingStore).
+  const lastPersistedRef = useRef<LessonStore | null>(null);
+  const storeSaverRef = useRef<DebouncedSaver<LessonStore> | null>(null);
+  if (!storeSaverRef.current) {
+    storeSaverRef.current = createDebouncedSaver<LessonStore>((value) => {
+      void saveLessonStore(value)
+        .then(() => {
+          lastPersistedRef.current = value;
+        })
+        .catch((error: unknown) => {
+          console.error("Could not save lessons", error);
+          setNotice(tx(uiLangRef.current, "notice.storageFull", {}));
+        });
+    });
+  }
+
   useEffect(() => {
     if (!hydrated) return;
-    let cancelled = false;
-    void saveLessonStore(store).catch((error: unknown) => {
-      if (cancelled) return;
-      console.error("Could not save lessons", error);
-      setNotice(tx(uiLangRef.current, "notice.storageFull", {}));
-    });
-    return () => {
-      cancelled = true;
-    };
+    storeSaverRef.current?.schedule(store);
   }, [store, hydrated, syncDisabled]);
+
+  useEffect(() => {
+    const saver = storeSaverRef.current;
+    // pagehide: an async IndexedDB write started here may be aborted by the unload, so
+    // stash the pending store synchronously instead (ADR 0064). Unmount flushes async.
+    const stash = () => saver?.flushWith((store) => stashPendingStore(store, lastPersistedRef.current));
+    window.addEventListener("pagehide", stash);
+    return () => {
+      window.removeEventListener("pagehide", stash);
+      saver?.flush();
+    };
+  }, []);
 
   useEffect(() => {
     if (!hydrated) return;
