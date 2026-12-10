@@ -2164,7 +2164,7 @@ test("lesson cards keep the primaries on the card and the rest in the overflow m
   // ADR 0072: pill wording changed Học->Phát (visible triangle + word) — the
   // accessible name follows the visible label; action unchanged.
   await expect(card.getByRole("button", { name: "Phát", exact: true })).toBeVisible();
-  await expect(card.locator("button.lib-play")).toContainText("▶");
+  await expect(card.locator("button.lib-play svg")).toHaveCount(1);
   await expect(card.locator("button.lib-play")).toContainText("Phát");
   // ADR 0072 at 390px: the widened pill must not overlap the ⋯ menu button
   // and the card must not overflow horizontally.
@@ -2195,6 +2195,19 @@ test("lesson cards keep the primaries on the card and the rest in the overflow m
   await openLessonMenu(card);
   await card.getByRole("button", { name: "Sửa câu" }).click();
   await expect(card.getByLabel("Sửa câu Anh 1")).toBeVisible();
+  // ADR 0075: pair-tools icons come from the shared set at 20px (no raw glyphs),
+  // and the tile classification label is visible text — not only a hover title.
+  await expect(card.locator(".lib-tile-label")).toBeVisible();
+  await expect(card.locator(".lib-tile-label")).toHaveText("Văn bản");
+  const toolIcons = card.locator(".pair-tools button svg");
+  await expect(toolIcons).not.toHaveCount(0);
+  for (let i = 0; i < (await toolIcons.count()); i++) {
+    const box = await toolIcons.nth(i).boundingBox();
+    expect(box!.width).toBeGreaterThanOrEqual(19);
+    expect(box!.width).toBeLessThanOrEqual(21);
+    expect(box!.height).toBeGreaterThanOrEqual(19);
+    expect(box!.height).toBeLessThanOrEqual(21);
+  }
 });
 
 test("source filters, sorting and tag chips narrow the library", async ({ page }) => {

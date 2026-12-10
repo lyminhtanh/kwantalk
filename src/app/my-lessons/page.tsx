@@ -10,43 +10,8 @@ import { duplicateLesson, editPairText, langLabel, lessonLangPair, pairKey, with
 import { t, tx } from "@/lib/i18n";
 import { readVaultPrefs, readVaultSelected, vaultPairsOf, VAULTS_EVENT, writeVaultSelected } from "@/lib/vaults";
 import { BrandMark } from "../brand-mark";
+import { Icon } from "../icon-set";
 import { useLessons } from "../providers";
-
-function IconMic() {
-  return (
-    <svg className="lib-icon-16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="5.5" y="2.25" width="5" height="7.25" rx="2.5" />
-      <path d="M3.25 7.75a4.75 4.75 0 0 0 9.5 0M8 12.5v2" />
-    </svg>
-  );
-}
-
-function IconText() {
-  return (
-    <svg className="lib-icon-16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M3.5 3.5h9M3.5 6.8h9M3.5 10.1h6" />
-    </svg>
-  );
-}
-
-function IconSearch() {
-  return (
-    <svg className="lib-icon-14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
-      <circle cx="7.2" cy="7.2" r="4.2" />
-      <path d="M10.3 10.3l2.9 2.9" />
-    </svg>
-  );
-}
-
-function IconDots() {
-  return (
-    <svg className="lib-icon-16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-      <circle cx="8" cy="3.5" r="1.25" />
-      <circle cx="8" cy="8" r="1.25" />
-      <circle cx="8" cy="12.5" r="1.25" />
-    </svg>
-  );
-}
 
 function LessonCard({ lesson, hasAudio, onFilterTag, onAudioRemoved, onAudioAdded }: { lesson: Lesson; hasAudio: boolean; onFilterTag: (tag: string) => void; onAudioRemoved: (lessonId: string) => void; onAudioAdded: (lessonId: string) => void }) {
   const { patchLesson, removePair, deleteLesson, playing, openLesson, playLesson, stopPlayback, playOne, setStore, store } = useLessons();
@@ -231,7 +196,7 @@ function LessonCard({ lesson, hasAudio, onFilterTag, onAudioRemoved, onAudioAdde
       else if (lesson.pairs.length) play();
     }}>
       <div className="lib-card-row">
-        <div className="lib-tile" title={sourceLabel}>{hasAudio ? <IconMic /> : <IconText />}</div>
+        <div className="lib-tile" title={sourceLabel}><Icon name={hasAudio ? "mic" : "text"} size={20} /><span className="lib-tile-label">{hasAudio ? t(uiLang, "card.sourceRecording") : t(uiLang, "card.sourceText")}</span></div>
         <div className="lib-card-main">
           <div className="lib-title-row">
             {renaming ? (
@@ -245,8 +210,8 @@ function LessonCard({ lesson, hasAudio, onFilterTag, onAudioRemoved, onAudioAdde
             <div className="lib-title-actions">
               {active
                 ? <button type="button" className="lib-play started" onClick={stopPlayback}>{t(uiLang, "card.playingNow")}</button>
-                : <button type="button" className={started ? "lib-play started" : "lib-play"} disabled={!lesson.pairs.length} onClick={play}><span aria-hidden="true">▶</span>{lesson.completed ? t(uiLang, "card.playAgain") : started ? t(uiLang, "card.resume") : t(uiLang, "card.playShort")}</button>}
-              <button ref={menuButtonRef} type="button" className="lib-dots" aria-label={t(uiLang, "card.menuLabel")} aria-haspopup="true" aria-expanded={menuOpen} onClick={() => setMenuOpen((value) => !value)}><IconDots /></button>
+                : <button type="button" className={started ? "lib-play started" : "lib-play"} disabled={!lesson.pairs.length} onClick={play}><Icon name="play" size={20} />{lesson.completed ? t(uiLang, "card.playAgain") : started ? t(uiLang, "card.resume") : t(uiLang, "card.playShort")}</button>}
+              <button ref={menuButtonRef} type="button" className="lib-dots" aria-label={t(uiLang, "card.menuLabel")} aria-haspopup="true" aria-expanded={menuOpen} onClick={() => setMenuOpen((value) => !value)}><Icon name="dots" size={20} /></button>
             </div>
           </div>
           <p className="lib-meta">
@@ -261,7 +226,7 @@ function LessonCard({ lesson, hasAudio, onFilterTag, onAudioRemoved, onAudioAdde
           )}
           <div className="lib-tags">
             {tags.map((tag) => (
-              <span className="lib-tag" key={tag}><button type="button" className="tag-filter-btn" onClick={() => onFilterTag(tag)}>{tag}</button><button type="button" className="lib-tag-remove" aria-label={tx(uiLang, "card.removeTag", { tag })} onClick={() => removeTag(tag)}>×</button></span>
+              <span className="lib-tag" key={tag}><button type="button" className="tag-filter-btn" onClick={() => onFilterTag(tag)}>{tag}</button><button type="button" className="lib-tag-remove" aria-label={tx(uiLang, "card.removeTag", { tag })} onClick={() => removeTag(tag)}><Icon name="close" size={20} /></button></span>
             ))}
             {tagOpen ? (
               <span className="lib-tag-form">
@@ -344,11 +309,11 @@ function LessonCard({ lesson, hasAudio, onFilterTag, onAudioRemoved, onAudioAdde
                 <input aria-label={tx(uiLang, "card.editMeaning", { n: index + 1 })} value={pair.vietnamese} onChange={(event) => editPair(pair.id, "vietnamese", event.target.value)} />
               </div>
               <div className="pair-tools">
-                {hasAudio && pair.clip && <button onClick={() => void playSource(pair.clip)} aria-label={tx(uiLang, "card.listenClip", { n: index + 1 })} title={tx(uiLang, "card.listenClip", { n: index + 1 })}>🎧</button>}
-                <button onClick={() => playOne(lesson, index)} disabled={!pair.english.trim()} aria-label={tx(uiLang, "card.practiceOne", { n: index + 1 })}>▶</button>
-                <button onClick={() => movePair(index, -1)} disabled={index === 0} aria-label={t(uiLang, "card.moveUp")}>↑</button>
-                <button onClick={() => movePair(index, 1)} disabled={index === lesson.pairs.length - 1} aria-label={t(uiLang, "card.moveDown")}>↓</button>
-                <button onClick={() => removePair(lesson.id, pair.id)} aria-label={t(uiLang, "card.deleteSentence")}>×</button>
+                {hasAudio && pair.clip && <button onClick={() => void playSource(pair.clip)} aria-label={tx(uiLang, "card.listenClip", { n: index + 1 })} title={tx(uiLang, "card.listenClip", { n: index + 1 })}><Icon name="headphones" size={20} /></button>}
+                <button onClick={() => playOne(lesson, index)} disabled={!pair.english.trim()} aria-label={tx(uiLang, "card.practiceOne", { n: index + 1 })}><Icon name="play" size={20} /></button>
+                <button onClick={() => movePair(index, -1)} disabled={index === 0} aria-label={t(uiLang, "card.moveUp")}><Icon name="up" size={20} /></button>
+                <button onClick={() => movePair(index, 1)} disabled={index === lesson.pairs.length - 1} aria-label={t(uiLang, "card.moveDown")}><Icon name="down" size={20} /></button>
+                <button onClick={() => removePair(lesson.id, pair.id)} aria-label={t(uiLang, "card.deleteSentence")}><Icon name="trash" size={20} /></button>
               </div>
             </div>
           ))}
@@ -507,7 +472,7 @@ export default function LibraryPage() {
       {store.lessons.length > 0 && (
         <>
           <div className="lib-search-wrap">
-            <span className="lib-search-icon"><IconSearch /></span>
+            <span className="lib-search-icon"><Icon name="search" size={20} /></span>
             <input
               aria-label={t(uiLang, "library.searchLabel")}
               className="lib-search"
@@ -580,7 +545,7 @@ export default function LibraryPage() {
             const pairIndex = lesson.pairs.findIndex((value) => value.id === pair.id);
             return (
               <div className="hard-item" key={pair.id}>
-                <button type="button" className="btn" aria-label={tx(uiLang, "library.practiceSentence", { text: pair.english })} onClick={() => playOne(lesson, pairIndex)}>▶</button>
+                <button type="button" className="btn" aria-label={tx(uiLang, "library.practiceSentence", { text: pair.english })} onClick={() => playOne(lesson, pairIndex)}><Icon name="play" size={20} /></button>
                 <div style={{ flex: 1 }}><strong>{pair.english}</strong><p>{pair.vietnamese.trim() || t(uiLang, "library.noTranslation")}</p><small>{lesson.title}</small></div>
                 <button type="button" className="btn" onClick={() => patchLesson(lesson.id, (item) => ({ ...item, pairs: item.pairs.map((value) => (value.id === pair.id ? withGrade(value, true, Date.now()) : value)) }))}>{t(uiLang, "library.pairOk")}</button>
               </div>
