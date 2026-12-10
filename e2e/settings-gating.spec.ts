@@ -228,7 +228,9 @@ test("settings version footer: visible empty/matching search, hidden otherwise, 
   await page.waitForLoadState("networkidle");
   const footer = page.getByTestId("app-version-footer");
   await expect(footer).toBeVisible();
-  await expect(page.getByTestId("app-version-line")).toContainText(/KwanTalk · v/);
+  // ADR 0080: footer face names the action (“Thay đổi gần đây”) + version, no unexplained (hash).
+  await expect(page.getByTestId("app-version-line")).toContainText(/Thay đổi gần đây · v/);
+  await expect(page.getByTestId("app-version-line")).not.toContainText(/\(\w{7}\)/);
   const search = page.getByTestId("settings-search");
   for (const q of ["phiên bản", "version", "about"]) {
     await search.fill(q);
