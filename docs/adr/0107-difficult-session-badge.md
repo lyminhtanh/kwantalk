@@ -1,4 +1,4 @@
-# ADR 0104 — Difficult-session badge in the shared player head
+# ADR 0107 — Difficult-session badge in the shared player head
 
 Context (PO review-A, item 4): "Nghe thường" and "Luyện câu khó" share one
 player sheet; the only distinction was the `player.difficultPrefix` title

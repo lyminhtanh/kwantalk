@@ -340,7 +340,7 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
   await expect(page.getByText("5 bài học")).toBeVisible();
 });
 
-// ADR 0104: difficult session carries a fixed badge in the player head;
+// ADR 0107: difficult session carries a fixed badge in the player head;
 // a normal lesson play has none. Held speech keeps the session from ending.
 test("difficult session badge shows in player head, normal play has none", async ({ page }) => {
   await stubBrowser(page, { heldSpeech: true });
