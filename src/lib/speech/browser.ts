@@ -40,11 +40,26 @@ export function utteranceWatchdogMs(text: string, rate: number): number {
 
 type VoiceSource = Pick<SpeechSynthesis, "getVoices" | "addEventListener" | "removeEventListener">;
 
+/**
+ * Successful voice waits are cached per synth for the session (ADR 0087):
+ * playback speaks chunk-by-chunk, and re-waiting up to 3s before every
+ * utterance would stack silence into continuous listening. Concurrent and
+ * later `speak()` calls reuse the resolved list. An empty-timeout result is
+ * NOT cached, so a later call may wait again once voices might have arrived.
+ */
+const voicesWaitCache = new WeakMap<VoiceSource, Promise<SpeechSynthesisVoice[]>>();
+
 /** Resolve with the voices once any exist, or with whatever is there when the wait expires. */
 export function loadVoices(synth: VoiceSource, timeoutMs: number = VOICES_WAIT_MS): Promise<SpeechSynthesisVoice[]> {
+  const cached = voicesWaitCache.get(synth);
+  if (cached) return cached;
   const now = synth.getVoices();
-  if (now.length) return Promise.resolve(now);
-  return new Promise((resolve) => {
+  if (now.length) {
+    const resolved = Promise.resolve(now);
+    voicesWaitCache.set(synth, resolved);
+    return resolved;
+  }
+  const pending = new Promise<SpeechSynthesisVoice[]>((resolve) => {
     const timer = window.setTimeout(() => done(), timeoutMs);
     const done = () => {
       window.clearTimeout(timer);
@@ -53,6 +68,12 @@ export function loadVoices(synth: VoiceSource, timeoutMs: number = VOICES_WAIT_M
     };
     synth.addEventListener?.("voiceschanged", done);
   });
+  voicesWaitCache.set(synth, pending);
+  // Evict empty results only, so the next speak() can wait again (ADR 0087).
+  void pending.then((voices) => {
+    if (!voices.length && voicesWaitCache.get(synth) === pending) voicesWaitCache.delete(synth);
+  });
+  return pending;
 }
 
 /** The browser's built-in speech synthesis. Always the last engine in every fallback list. */
