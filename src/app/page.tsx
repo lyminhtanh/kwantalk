@@ -26,9 +26,14 @@ export default function Home() {
   const difficultCount = difficultLessons.reduce((total, lesson) => total + lesson.pairs.filter((pair) => pair.difficult).length, 0);
   const sample = store.lessons.find((lesson) => lesson.sample);
   const recent = byLastListenedDesc(store.lessons.filter((lesson) => !lesson.sample)).slice(0, 3);
-  // ADR 0052 + 0066: own Bài still in progress, most recently listened first;
-  // Bài never listened to (no lastListenedAt) keep reversed store order.
-  const resumeLesson = byLastListenedDesc(store.lessons).find((lesson) => !lesson.sample && !lesson.completed && lesson.currentIndex > 0 && lesson.pairs.length > 0);
+  // ADR 0052 + 0066 + 0080: in-progress Bài first (most recently listened);
+  // when none, the most recently listened completed Bài reopens via Continue
+  // (playLesson restarts completed Bài from Câu 1). Bài never listened to
+  // (no lastListenedAt) keep reversed store order.
+  const listenedDesc = byLastListenedDesc(store.lessons);
+  const resumeLesson = listenedDesc.find((lesson) => !lesson.sample && !lesson.completed && lesson.currentIndex > 0 && lesson.pairs.length > 0)
+    ?? listenedDesc.find((lesson) => !lesson.sample && lesson.completed && !!lesson.lastListenedAt && lesson.pairs.length > 0);
+  const resumeN = resumeLesson ? (resumeLesson.completed ? resumeLesson.pairs.length : resumeLesson.currentIndex + 1) : 0;
 
   function startSample() {
     if (!sample) return;
@@ -58,9 +63,9 @@ export default function Home() {
       {hydrated && resumeLesson && (
         <article className="card" data-testid="home-continue" aria-label={t(uiLang, "home.continueLearning")}>
           <h3>{resumeLesson.title}</h3>
-          <p>{tx(uiLang, "home.continueProgress", { n: resumeLesson.currentIndex + 1, total: resumeLesson.pairs.length })}</p>
-          <div className="home-continue-progress-bar" role="progressbar" aria-label={t(uiLang, "home.continueProgressLabel")} aria-valuemin={0} aria-valuemax={resumeLesson.pairs.length} aria-valuenow={resumeLesson.currentIndex} aria-valuetext={tx(uiLang, "home.continueProgress", { n: resumeLesson.currentIndex + 1, total: resumeLesson.pairs.length })} data-testid="home-continue-progress-bar">
-            <span style={{ width: `${resumeLesson.pairs.length ? Math.round((resumeLesson.currentIndex / resumeLesson.pairs.length) * 100) : 0}%` }} />
+          <p>{tx(uiLang, "home.continueProgress", { n: resumeN, total: resumeLesson.pairs.length })}</p>
+          <div className="home-continue-progress-bar" role="progressbar" aria-label={t(uiLang, "home.continueProgressLabel")} aria-valuemin={0} aria-valuemax={resumeLesson.pairs.length} aria-valuenow={resumeLesson.completed ? resumeLesson.pairs.length : resumeLesson.currentIndex} aria-valuetext={tx(uiLang, "home.continueProgress", { n: resumeN, total: resumeLesson.pairs.length })} data-testid="home-continue-progress-bar">
+            <span style={{ width: `${resumeLesson.pairs.length ? Math.round(((resumeLesson.completed ? resumeLesson.pairs.length : resumeLesson.currentIndex) / resumeLesson.pairs.length) * 100) : 0}%` }} />
           </div>
           <button type="button" className="btn primary home-first-cta" onClick={() => startRecent(resumeLesson)}>{t(uiLang, "home.continueLearning")}</button>
         </article>

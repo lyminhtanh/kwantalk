@@ -212,3 +212,28 @@ test("home resume and recent follow lastListenedAt over store order (ADR 0066)",
   const titles = await page.getByTestId("recent-lesson").locator("h3").allTextContents();
   expect(titles).toEqual(["Bài nghe hôm qua", "Bài nghe tuần trước", "Bài lưu sau chưa nghe gần"]);
 });
+
+// ADR 0080: no Bài is mid-lesson, but a completed Bài the user listened to
+// most recently still earns the Continue card (long-term users reopen
+// familiar Bài). It shows full progress and playLesson restarts it from
+// Câu 1 via the existing mechanism. A completed Bài without lastListenedAt
+// stays hidden — covered by "home hides the Continue CTA" above.
+test("home Continue reopens most recently listened completed Bài at full progress (ADR 0080)", async ({ page }) => {
+  await stubSpeech(page);
+  const three = [pair("p1", "One.", "Một."), pair("p2", "Two.", "Hai."), pair("p3", "Three.", "Ba.")];
+  await seedStore(page, [
+    sampleLesson,
+    { ...sampleLesson, id: "done-recent", sample: false, title: "Bài quen đã xong", completed: true, currentIndex: 0, pairs: three, lastListenedAt: "2026-12-09T08:00:00.000Z" },
+    { ...sampleLesson, id: "done-older", sample: false, title: "Bài xong cũ hơn", completed: true, currentIndex: 0, pairs: three, lastListenedAt: "2026-12-01T08:00:00.000Z" },
+  ]);
+  await page.goto("/");
+  const cta = page.getByTestId("home-continue");
+  await expect(cta).toBeVisible({ timeout: 15_000 });
+  await expect(cta).toContainText("Bài quen đã xong");
+  await expect(cta).toContainText("Câu 3/3");
+  const bar = cta.getByTestId("home-continue-progress-bar");
+  await expect(bar).toHaveAttribute("aria-valuenow", "3");
+  await expect(bar).toHaveAttribute("aria-valuetext", "Câu 3/3");
+  await cta.locator("button.home-first-cta").click();
+  await expect(page.getByRole("dialog", { name: /Bài quen đã xong/ })).toBeVisible({ timeout: 15_000 });
+});
