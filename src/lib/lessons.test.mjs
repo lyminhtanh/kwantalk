@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildSampleLesson, byLastListenedDesc, isLessonStore, lessonLangPair, parseLines, pauseMs, promptTextForPair, SAMPLE_LESSON_ID, snapPauseScale, stepsForPair } from "./lessons.ts";
+import { buildSampleLesson, byLastListenedDesc, editPairText, isLessonStore, lessonLangPair, parseLines, pauseMs, promptTextForPair, SAMPLE_LESSON_ID, snapPauseScale, stepIsPracticeSentence, stepsForPair } from "./lessons.ts";
 import { vaultPairsOf } from "./vaults.ts";
 
 const ids = () => {
@@ -196,4 +196,23 @@ test("ADR 0066: byLastListenedDesc puts most-recently listened first, legacy les
   assert.deepEqual(byLastListenedDesc(input).map((l) => l.id), ["listened-newest", "listened-older", "new-legacy", "old-legacy"]);
   assert.deepEqual(input.map((l) => l.id), ["old-legacy", "listened-older", "new-legacy", "listened-newest"], "does not mutate input");
   assert.deepEqual(byLastListenedDesc([mk("a"), mk("b"), mk("c")]).map((l) => l.id), ["c", "b", "a"]);
+});
+
+test("ADR 0074: only the practice-language sentence step may play a recorded clip", () => {
+  const p = pair("Hello there.", "Chào bạn.");
+  const viFirst = stepsForPair(p, 0, 1, "vi-first", false);
+  assert.deepEqual(viFirst.map((step) => stepIsPracticeSentence(step, p)), [false, true, true, false]);
+  const enFirst = stepsForPair(p, 0, 1, "en-first", true);
+  assert.deepEqual(enFirst.map((step) => stepIsPracticeSentence(step, p)), [true, false, false]);
+});
+
+test("ADR 0074: editing english drops the clip, editing vietnamese keeps it", () => {
+  const p = { ...pair("Hello there.", "Chào bạn."), clip: { startMs: 100, endMs: 900 }, stats: { attempts: 2, best: 80, last: 80 } };
+  const en = editPairText(p, "english", "Hello again.");
+  assert.equal(en.clip, undefined);
+  assert.equal(en.stats, undefined);
+  const vi = editPairText(p, "vietnamese", "Chào lại.");
+  assert.deepEqual(vi.clip, { startMs: 100, endMs: 900 });
+  assert.equal(vi.stats, undefined);
+  assert.equal(editPairText(p, "english", p.english), p, "unchanged text keeps the pair untouched");
 });

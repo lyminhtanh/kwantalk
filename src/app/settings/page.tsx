@@ -161,6 +161,19 @@ function KeepAwakeSetting() {
   );
 }
 
+function OriginalFirstSetting() {
+  const { originalFirst, setOriginalFirst, uiLang } = useLessons();
+  return (
+    <>
+      <div className="setting-row">
+        <label htmlFor="original-first">{t(uiLang, "originalFirst.label")}</label>
+        <input id="original-first" className="switch-input" type="checkbox" role="switch" aria-checked={originalFirst} checked={originalFirst} onChange={(event) => setOriginalFirst(event.target.checked)} />
+      </div>
+      <p className="section-sub">{t(uiLang, "originalFirst.sub")}</p>
+    </>
+  );
+}
+
 function FeedSettings() {
   const [sources, setSources] = useState<FeedSource[]>([]);
   const { setNotice, uiLang } = useLessons();
@@ -878,6 +891,7 @@ export default function SettingsPage() {
         <SpeakingSettings />
 
         <KeepAwakeSetting />
+        <OriginalFirstSetting />
 
         <PomodoroSettings />
 

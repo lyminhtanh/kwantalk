@@ -14,12 +14,12 @@ import { isEodDue } from "@/lib/sync-core";
 import { decideTrigger, initialTriggerState, type TriggerState } from "@/lib/sync-trigger";
 import { isStoreDirtyForBackend, readSyncMeta, readSyncPreferences, SYNC_PREFS_EVENT, syncBackendActive, syncLessonStore, SyncPreferences, SyncSummary } from "@/lib/sync";
 import { flushDirectoryPending } from "@/lib/community-api";
-import { stopSourceAudio } from "@/lib/source-audio";
+import { hasSourceAudio, playClipAwaitable, stopSourceAudio } from "@/lib/source-audio";
 import { ClipMissError, CLOUD_CONFIG_EVENT, ENGINES, normalizeWorkerUrl, PrefetchResult, readCloudConfig, readVoicePrefs, registerEngine, speakWithFallback, unregisterEngine, voiceKey, VoicePrefs, voiceOffered, writeVoicePrefs } from "@/lib/speech";
 import { chunksForSpeech } from "@/lib/sentences";
 import { loadLessonStore, saveLessonStore, stashPendingStore } from "@/lib/lessons-store";
 import { createDebouncedSaver, type DebouncedSaver } from "@/lib/debounced-store-save";
-import { lessonLangPair, ttsLang, withAttempt, withGrade, type LangPair } from "@/lib/lessons";
+import { lessonLangPair, stepIsPracticeSentence, ttsLang, withAttempt, withGrade, type LangPair } from "@/lib/lessons";
 import { tx, type UiLang } from "@/lib/i18n";
 import { buildSampleLesson, emptyStore, Lesson, LessonStore, type PracticeOrder, promptTextForPair, SAMPLE_LESSON_ID, SentencePair, snapPauseScale, stepsForPair } from "@/lib/lessons";
 
@@ -94,6 +94,8 @@ type Api = {
   speechSupported: boolean;
   keepAwake: boolean;
   setKeepAwake: (value: boolean) => void;
+  originalFirst: boolean;
+  setOriginalFirst: (value: boolean) => void;
   speaking: SpeakingMode;
   setSpeaking: (mode: SpeakingMode) => void;
   difficultHintPairId: string | null;
@@ -183,6 +185,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const [voices, setVoices] = useState<VoicePrefs>({});
   const [speaking, setSpeaking] = useState<SpeakingMode>("off");
   const [keepAwake, setKeepAwake] = useState(true);
+  const [originalFirst, setOriginalFirst] = useState(true);
   const [attempt, setAttempt] = useState<AttemptView | null>(null);
   const [micFailure, setMicFailure] = useState<MicFailure | null>(null);
   const micPrevMode = useRef<Exclude<SpeakingMode, "off">>("local");
@@ -192,6 +195,9 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const [syncDirty, setSyncDirty] = useState(false);
   const [eodPending, setEodPending] = useState(false);
   const speakingRef = useRef<SpeakingMode>("off");
+  const originalFirstRef = useRef(true);
+  const clipFallbackNotifiedRef = useRef(false);
+  const hasRecordingCacheRef = useRef(new Map<string, boolean>());
   const uiLangRef = useRef<UiLang>("vi");
 
   useEffect(() => {
@@ -242,6 +248,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     rateRef.current = rate;
     voicesRef.current = voices;
     speakingRef.current = speaking;
+    originalFirstRef.current = originalFirst;
     sheetOpenRef.current = sheetOpen;
   });
 
@@ -258,7 +265,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     setVoices(readVoicePrefs());
     (async () => {
       try {
-        const settings = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null") as { pauseScale?: number; rate?: number; speaking?: SpeakingMode; keepAwake?: boolean; practiceOrder?: PracticeOrder; speakVi?: boolean; uiLang?: UiLang; sampleSeeded?: boolean; showPromptText?: boolean } | null;
+        const settings = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null") as { pauseScale?: number; rate?: number; speaking?: SpeakingMode; keepAwake?: boolean; originalFirst?: boolean; practiceOrder?: PracticeOrder; speakVi?: boolean; uiLang?: UiLang; sampleSeeded?: boolean; showPromptText?: boolean } | null;
         const lang = settings?.uiLang === "en" ? "en" : "vi";
         // Reads IndexedDB first; a legacy localStorage copy is migrated there once (ADR 0021).
         const loaded = await loadLessonStore();
@@ -273,6 +280,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         if (settings?.pauseScale && settings.pauseScale >= 0.1 && settings.pauseScale <= 3) setPauseScale(snapPauseScale(settings.pauseScale));
         if (settings?.rate && (RATES as readonly number[]).includes(settings.rate)) setRate(settings.rate);
         if (settings?.keepAwake === false) setKeepAwake(false);
+        if (settings?.originalFirst === false) { setOriginalFirst(false); originalFirstRef.current = false; }
         if (settings?.speaking === "local" || settings?.speaking === "network") setSpeaking(settings.speaking);
         if (settings?.practiceOrder === "en-first") setPracticeOrder("en-first");
         if (settings?.showPromptText === false) setShowPromptText(false);
@@ -333,11 +341,11 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!hydrated) return;
     try {
-      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ pauseScale, rate, speaking, keepAwake, practiceOrder, speakVi, uiLang, sampleSeeded, showPromptText }));
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ pauseScale, rate, speaking, keepAwake, originalFirst, practiceOrder, speakVi, uiLang, sampleSeeded, showPromptText }));
     } catch (error) {
       console.error("Could not save settings", error);
     }
-  }, [pauseScale, rate, speaking, keepAwake, practiceOrder, speakVi, uiLang, sampleSeeded, showPromptText, hydrated]);
+  }, [pauseScale, rate, speaking, keepAwake, originalFirst, practiceOrder, speakVi, uiLang, sampleSeeded, showPromptText, hydrated]);
 
   useEffect(() => {
     if (!notice) return;
@@ -707,15 +715,50 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     listening.current?.cancel();
   }, []);
 
+  // ADR 0074: one clip-first path for every practice-language step (lesson, difficult, review, replay).
+  // Returns false (never throws) when there is no usable clip, so the caller drops to TTS in the same step.
+  const notifyClipFallbackOnce = useCallback(() => {
+    if (clipFallbackNotifiedRef.current) return;
+    clipFallbackNotifiedRef.current = true;
+    setNotice(tx(uiLangRef.current, "notice.clipFallback", {}));
+  }, []);
+
+  const tryPlayClip = useCallback(async (item: PlayItem): Promise<boolean> => {
+    if (!originalFirstRef.current) return false;
+    const lessonId = item.lessonId;
+    let hasRecording = hasRecordingCacheRef.current.get(lessonId);
+    if (hasRecording === undefined) {
+      hasRecording = await hasSourceAudio(lessonId);
+      hasRecordingCacheRef.current.set(lessonId, hasRecording);
+    }
+    if (!hasRecording) return false;
+    const clip = item.pair.clip;
+    if (!clip) { notifyClipFallbackOnce(); return false; }
+    try {
+      const played = await playClipAwaitable(lessonId, clip, rateRef.current);
+      if (!played) notifyClipFallbackOnce();
+      return played;
+    } catch (error) {
+      console.error("Could not play the recorded clip", error);
+      notifyClipFallbackOnce();
+      return false;
+    }
+  }, [notifyClipFallbackOnce]);
+
   const replayCurrent = useCallback(() => {
     const item = currentItem.current;
     if (!item) return;
     replayRequested.current = true;
     cancelSpeech();
+    stopSourceAudio();
     const run = runId.current;
     const lang = ttsLang(item.langPair.practice);
-    void (async () => { for (const c of chunksForSpeech(item.pair.english)) { if (runId.current !== run) return; await speakWithFallback(ENGINES, c, { lang, rate: rateRef.current, voiceId: voicesRef.current[voiceKey(lang)] }, () => runId.current === run, notifyFallback); await sleep(300); } })().catch(() => {});
-  }, [notifyFallback]);
+    void (async () => {
+      if (await tryPlayClip(item)) return;
+      if (runId.current !== run) return;
+      for (const c of chunksForSpeech(item.pair.english)) { if (runId.current !== run) return; await speakWithFallback(ENGINES, c, { lang, rate: rateRef.current, voiceId: voicesRef.current[voiceKey(lang)] }, () => runId.current === run, notifyFallback); await sleep(300); }
+    })().catch(() => {});
+  }, [notifyFallback, tryPlayClip]);
 
   const stopPlayback = useCallback(() => {
     runId.current += 1;
@@ -734,6 +777,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     setGradeHeld(false);
     pauseResolve.current?.();
     pauseResolve.current = null;
+    stopSourceAudio();
     cancelSpeech();
     listening.current?.cancel();
     setPlaying(null);
@@ -773,6 +817,8 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     }
     runId.current += 1;
     const myRun = runId.current;
+    clipFallbackNotifiedRef.current = false;
+    stopSourceAudio();
     cancelSpeech();
     listening.current?.cancel();
     if (kind === "lesson") tally.current = { correct: 0, total: 0 };
@@ -816,12 +862,18 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
             if (kind === "lesson") patchLesson(item.lessonId, (l) => ({ ...l, playPhase: "speak" }));
           } else {
             setPlayPhase("listen");
-            const chunks = chunksForSpeech(step.text);
-            for (const [ci, chunk] of chunks.entries()) {
-              if (runId.current !== myRun) return;
-              await speakWithFallback(ENGINES, chunk, { lang: step.lang, rate: rateRef.current, voiceId: voicesRef.current[voiceKey(step.lang)] }, () => runId.current === myRun, notifyFallback);
-              if (runId.current !== myRun) return;
-              if (ci < chunks.length - 1) await sleep(300);
+            // ADR 0074: clip errors are caught inside tryPlayClip and fall back to TTS in this
+            // same step; a TTS failure still surfaces to the outer catch (ADR 0066 notice).
+            const playedClip = originalFirstRef.current && stepIsPracticeSentence(step, item.pair, item.langPair) ? await tryPlayClip(item) : false;
+            if (runId.current !== myRun) return;
+            if (!playedClip) {
+              const chunks = chunksForSpeech(step.text);
+              for (const [ci, chunk] of chunks.entries()) {
+                if (runId.current !== myRun) return;
+                await speakWithFallback(ENGINES, chunk, { lang: step.lang, rate: rateRef.current, voiceId: voicesRef.current[voiceKey(step.lang)] }, () => runId.current === myRun, notifyFallback);
+                if (runId.current !== myRun) return;
+                if (ci < chunks.length - 1) await sleep(300);
+              }
             }
           }
           if (runId.current !== myRun) return;
@@ -982,7 +1034,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         setPlayPhase(null);
       }
     }
-  }, [patchLesson, notifyFallback, waitPause, ensureEnabledFeatures, showDifficultHint, sleepExpired]);
+  }, [patchLesson, notifyFallback, waitPause, ensureEnabledFeatures, showDifficultHint, sleepExpired, tryPlayClip]);
 
   const playLesson = useCallback((lesson: Lesson, from?: number) => {
     downloadRecording(lesson.id);
@@ -1106,7 +1158,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
 
   const value: Api = {
     store, hydrated, setStore, patchLesson, notice, setNotice, removed, removePair, undoRemove, deleteLesson,
-    playing, revealed, playPhase, pauseMsCurrent, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, sleepTimer, sleepEndsAt, setSleepTimer, difficultHintPairId, showDifficultHint, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, speakVi, setSpeakVi, uiLang, setUiLang, rate, setRate, speechSupported, keepAwake, setKeepAwake, speaking, setSpeaking, micFailure, retryMic, attempt, summary, voices, setVoice, speakText, prefetchVoiceClips,
+    playing, revealed, playPhase, pauseMsCurrent, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, sleepTimer, sleepEndsAt, setSleepTimer, difficultHintPairId, showDifficultHint, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, speakVi, setSpeakVi, uiLang, setUiLang, rate, setRate, speechSupported, keepAwake, setKeepAwake, originalFirst, setOriginalFirst, speaking, setSpeaking, micFailure, retryMic, attempt, summary, voices, setVoice, speakText, prefetchVoiceClips,
     playLesson, openLesson, stopPlayback, closeActiveLesson, goTo, skip, playOne, playDifficult, playReviewItems, syncStatus, syncNow, syncBackend, syncDirty, eodPending,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

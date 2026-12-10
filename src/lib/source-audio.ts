@@ -1,25 +1,39 @@
 import { getAudio } from "./audio-store";
+import { clipWaitMs } from "./lessons";
 
-let current: { audio: HTMLAudioElement; url: string; timer?: number; onStop?: () => void } | null = null;
+export { clipWaitMs };
+
+type Clip = { startMs: number; endMs: number };
+type Entry = { audio: HTMLAudioElement; url: string; timer?: number; onStop?: () => void; resolveWait?: () => void };
+let current: Entry | null = null;
 
 export function stopSourceAudio() {
   if (!current) return;
   const entry = current;
   current = null;
-  window.clearTimeout(entry.timer);
+  if (entry.timer !== undefined) window.clearTimeout(entry.timer);
   entry.audio.pause();
   URL.revokeObjectURL(entry.url);
+  entry.resolveWait?.();
   entry.onStop?.();
 }
 
+export async function hasSourceAudio(lessonId: string): Promise<boolean> {
+  try {
+    return Boolean(await getAudio(lessonId));
+  } catch {
+    return false;
+  }
+}
+
 /** Plays a lesson's recording, all of it or one clip. Resolves false when the lesson has no recording. */
-export async function playSourceAudio(lessonId: string, clip?: { startMs: number; endMs: number }, onStop?: () => void): Promise<boolean> {
+export async function playSourceAudio(lessonId: string, clip?: Clip, onStop?: () => void): Promise<boolean> {
   stopSourceAudio();
   const stored = await getAudio(lessonId);
   if (!stored) return false;
   const url = URL.createObjectURL(stored.blob);
   const audio = new Audio(url);
-  const entry: NonNullable<typeof current> = { audio, url, onStop };
+  const entry: Entry = { audio, url, onStop };
   current = entry;
   audio.onended = () => {
     if (current === entry) stopSourceAudio();
@@ -31,5 +45,38 @@ export async function playSourceAudio(lessonId: string, clip?: { startMs: number
     }, Math.max(clip.endMs - clip.startMs, 300));
   }
   await audio.play();
+  return true;
+}
+
+/**
+ * Awaitable clip playback for the learning flow (ADR 0074): seeks to startMs, honours
+ * playbackRate, and resolves only when the clip reaches endMs / ends — or when
+ * stopSourceAudio() cancels it. Resolves false when the lesson has no recording;
+ * rejects when the element reports a playback error (callers fall back to TTS per step).
+ */
+export async function playClipAwaitable(lessonId: string, clip: Clip, rate = 1): Promise<boolean> {
+  stopSourceAudio();
+  const stored = await getAudio(lessonId);
+  if (!stored) return false;
+  const url = URL.createObjectURL(stored.blob);
+  const audio = new Audio(url);
+  const entry: Entry = { audio, url };
+  current = entry;
+  const safeRate = Number.isFinite(rate) && rate > 0 ? rate : 1;
+  audio.playbackRate = safeRate;
+  audio.currentTime = clip.startMs / 1000;
+  const done = new Promise<void>((resolve) => {
+    entry.resolveWait = resolve;
+  });
+  const finish = () => {
+    if (current === entry) stopSourceAudio();
+  };
+  audio.onended = finish;
+  audio.ontimeupdate = () => {
+    if (audio.currentTime >= clip.endMs / 1000) finish();
+  };
+  entry.timer = window.setTimeout(finish, clipWaitMs(clip, safeRate));
+  await audio.play();
+  await done;
   return true;
 }
