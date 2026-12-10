@@ -137,7 +137,7 @@ test("without a Worker, smart split merges and cleans by rule, pipe lines stay p
   await expect(page.locator(".save-bar")).toHaveCount(0);
 });
 
-test("source tabs meet the 48px touch target at 390px and 768px (ADR 0071)", async ({ page }) => {
+test("source tabs meet the 48px touch target at 390px and 768px (ADR 0072)", async ({ page }) => {
   await stubBrowser(page, { cloud: false });
   for (const width of [390, 768]) {
     await page.setViewportSize({ width, height: 900 });

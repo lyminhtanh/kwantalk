@@ -1,4 +1,4 @@
-# 0071 — Fixed bars clear the wrapped mini by the FAB formula
+# 0072 — Fixed bars clear the wrapped mini by the FAB formula
 
 Status: accepted (2026-12-10)
 

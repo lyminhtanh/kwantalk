@@ -110,7 +110,7 @@ test("sentence seek: dragging the mini and stage sliders lands on that sentence 
   expect(miniBox!.y + miniBox!.height).toBeLessThanOrEqual(tabBox!.y + 1);
 });
 
-test("save-bar clears the wrapped mini at 390px while composing during playback (ADR 0071)", async ({ page }) => {
+test("save-bar clears the wrapped mini at 390px while composing during playback (ADR 0072)", async ({ page }) => {
   await stubHeldSpeech(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
@@ -133,7 +133,7 @@ test("save-bar clears the wrapped mini at 390px while composing during playback 
   expect(saveBox!.y + saveBox!.height).toBeLessThanOrEqual(miniBox!.y + 1);
 });
 
-test("toast lifts above the wrapped mini at 390px once the stage closes (ADR 0071)", async ({ page }) => {
+test("toast lifts above the wrapped mini at 390px once the stage closes (ADR 0072)", async ({ page }) => {
   await stubFailingSpeech(page, 2);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
