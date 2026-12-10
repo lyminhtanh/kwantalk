@@ -141,7 +141,7 @@ function SleepTimerStatus() {
 }
 
 function PlayerStage() {
-  const { store, activeId, playing, playPhase, pauseMsCurrent, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, setSheetOpen, playLesson, playOne, stopPlayback, goTo, rate, setRate, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, pauseScale, setPauseScale, sleepTimer, setSleepTimer, uiLang, difficultHintPairId } = useLessons();
+  const { store, activeId, playing, playPhase, pauseMsCurrent, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, setSheetOpen, playLesson, playOne, playReviewItems, stopPlayback, goTo, rate, setRate, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, pauseScale, setPauseScale, sleepTimer, setSleepTimer, uiLang, difficultHintPairId } = useLessons();
   const holdTimer = useRef<number | null>(null);
   const [ratePickerOpen, setRatePickerOpen] = useState(false);
   const [sleepPickerOpen, setSleepPickerOpen] = useState(false);
@@ -404,11 +404,13 @@ function PlayerStage() {
         nextLesson ? (
           <>
             <button type="button" className="btn primary" onClick={() => playLesson(nextLesson)}>{t(uiLang, "player.nextLesson")}</button>
+            {ended.no > 0 && ended.notOkRefs.length > 0 && <button type="button" className="btn loop-cta" data-testid="ended-practice-not-ok" onClick={() => playReviewItems(ended.notOkRefs)}>{tx(uiLang, "player.practiceNotOk", { n: ended.notOkRefs.length })}</button>}
             <button type="button" className="btn loop-cta" onClick={() => playLesson(lesson, 0)}>{t(uiLang, "player.listenAgainFromStart")}</button>
           </>
         ) : (
           <>
             <button type="button" className="btn primary" onClick={() => playLesson(lesson, 0)}>{t(uiLang, "player.listenAgainFromStart")}</button>
+            {ended.no > 0 && ended.notOkRefs.length > 0 && <button type="button" className="btn loop-cta" data-testid="ended-practice-not-ok" onClick={() => playReviewItems(ended.notOkRefs)}>{tx(uiLang, "player.practiceNotOk", { n: ended.notOkRefs.length })}</button>}
             <button type="button" className="btn loop-cta" onClick={exit}>{t(uiLang, "player.backHome")}</button>
           </>
         )
