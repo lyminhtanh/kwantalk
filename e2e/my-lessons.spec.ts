@@ -2541,3 +2541,41 @@ test("library card tap plays the lesson, rename lives behind the menu (ADR 0050)
   await expect(sheet(page)).toBeVisible();
   await sheet(page).getByRole("button", { name: "Thoát" }).click();
 });
+
+// ADR 0081: a lesson whose every sentence has a prefetched voice clip shows a plain
+// "Đã tải" badge on the card itself (not hidden in the ⋯ menu); a lesson with a missing
+// clip does not. The clip cache is seeded directly in its IndexedDB store, the same
+// place prefetch writes (key aura-1|<speaker>|<sentence>).
+test("library card shows the Downloaded badge only when every sentence is stored offline (ADR 0081)", async ({ page }) => {
+  await stubBrowser(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("pimsleur.custom-lessons.v1", JSON.stringify({
+      version: 1,
+      lessons: [
+        { id: "stored-lesson", title: "Stored offline", createdAt: "2026-12-01T00:00:00.000Z", pairs: [{ id: "p1", english: "Hello there.", vietnamese: "Xin chào.", difficult: false }], currentIndex: 0, completed: false },
+        { id: "partial-lesson", title: "Partly stored", createdAt: "2026-12-01T00:00:00.000Z", pairs: [{ id: "p2", english: "Hello there.", vietnamese: "Xin chào.", difficult: false }, { id: "p3", english: "Goodbye now.", vietnamese: "Tạm biệt.", difficult: false }], currentIndex: 0, completed: false },
+      ],
+    }));
+  });
+  await page.goto("/my-lessons");
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByTestId("lesson-Stored offline")).toBeVisible();
+  await expect(page.getByTestId("lesson-Stored offline").getByTestId("downloaded-badge")).toHaveCount(0);
+  await page.evaluate(async () => {
+    await new Promise<void>((resolve, reject) => {
+      const req = indexedDB.open("kwankii-voice", 1);
+      req.onupgradeneeded = () => req.result.createObjectStore("clips", { keyPath: "key" });
+      req.onsuccess = () => {
+        const put = req.result.transaction("clips", "readwrite").objectStore("clips")
+          .put({ key: "aura-1|luna|Hello there.", blob: new Blob(["MP3"], { type: "audio/mpeg" }), size: 3, lastUsed: Date.now() });
+        put.onsuccess = () => resolve();
+        put.onerror = () => reject(put.error);
+      };
+      req.onerror = () => reject(req.error);
+    });
+  });
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByTestId("lesson-Stored offline").getByTestId("downloaded-badge")).toContainText("Đã tải");
+  await expect(page.getByTestId("lesson-Partly stored").getByTestId("downloaded-badge")).toHaveCount(0);
+});
