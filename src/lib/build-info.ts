@@ -21,12 +21,22 @@ export function appVersionLine(): string {
   return parts.join(" · ");
 }
 
-// Recent changes injected at build time from git log (ADR 0078); "[]" when git is unavailable.
-export type RecentChange = { date: string; summary: string };
+// Recent changes injected at build time from git log (ADR 0078, grouped ADR 0079); "[]" when git is unavailable.
+export type RecentChangeGroup = "new" | "fix" | "improvement" | "other";
+export type RecentChange = { date: string; summary: string; type?: string; group?: RecentChangeGroup };
+const GROUP_ORDER: RecentChangeGroup[] = ["new", "fix", "improvement", "other"];
+export function groupRecentChanges(entries: RecentChange[]): { group: RecentChangeGroup; items: RecentChange[] }[] {
+  return GROUP_ORDER
+    .map((group) => ({ group, items: entries.filter((c) => (c.group ?? "other") === group) }))
+    .filter((g) => g.items.length > 0);
+}
 export const RECENT_CHANGES: RecentChange[] = (() => {
   try {
     const raw = JSON.parse(process.env.NEXT_PUBLIC_RECENT_CHANGES || "[]");
-    return Array.isArray(raw) ? raw.filter((c) => c && typeof c.date === "string" && typeof c.summary === "string").slice(0, 20) : [];
+    if (!Array.isArray(raw)) return [];
+    return raw.filter((c) => c && typeof c.date === "string" && typeof c.summary === "string")
+      .map((c) => ({ ...c, group: GROUP_ORDER.includes(c.group) ? c.group : "other" as RecentChangeGroup }))
+      .slice(0, 20);
   } catch { return []; }
 })();
 export function formatChangeDate(iso: string): string {

@@ -12,7 +12,8 @@ import { GUIDE_EVENT } from "../guide-chat";
 import { PracticeSession } from "../practice";
 import { applyTheme, readThemePref, ThemePref } from "@/lib/theme";
 import { t, tx, type TKey } from "@/lib/i18n";
-import { APP_VERSION, BUILD_COMMIT, BUILD_MODE, RECENT_CHANGES, appVersionLine, formatBuildDateTime, formatChangeDate } from "@/lib/build-info";
+import { RECENT_CHANGES, appVersionLine, formatChangeDate, groupRecentChanges } from "@/lib/build-info";
+const RECENT_GROUP_LABEL = { new: "settings.recentChangesGroupNew", fix: "settings.recentChangesGroupFix", improvement: "settings.recentChangesGroupImprovement", other: "settings.recentChangesGroupOther" } as const;
 import { useLessons } from "./../providers";
 import { usePomodoroController } from "../pomodoro-host";
 import type { PomodoroController } from "@/features/pomodoro/controller";
@@ -967,18 +968,23 @@ export default function SettingsPage() {
           <div ref={(el) => { recentDialogRef.current = el; }} className="modal recent-changes-modal" role="dialog" aria-modal="true" aria-labelledby="recent-changes-title" onClick={(event) => event.stopPropagation()}>
             <h3 id="recent-changes-title">{t(uiLang, "settings.recentChangesTitle")}</h3>
             {RECENT_CHANGES.length ? (
-              <ul className="recent-changes-list" data-testid="recent-changes-list">
-                {RECENT_CHANGES.map((c, i) => (
-                  <li key={`${c.date}-${i}`}><span className="recent-changes-date">{formatChangeDate(c.date)}</span> {c.summary}</li>
+              <div className="recent-changes-groups" data-testid="recent-changes-list">
+                {groupRecentChanges(RECENT_CHANGES).map((g) => (
+                  <section key={g.group} data-testid={`recent-changes-group-${g.group}`}>
+                    <h4 className="recent-changes-group-title">{t(uiLang, RECENT_GROUP_LABEL[g.group])}</h4>
+                    <ul className="recent-changes-list">
+                      {g.items.map((c, i) => (
+                        <li key={`${c.date}-${i}`}><span className="recent-changes-date">{formatChangeDate(c.date)}</span> {c.summary}</li>
+                      ))}
+                    </ul>
+                  </section>
                 ))}
-              </ul>
+              </div>
             ) : (
               <p data-testid="recent-changes-empty">{t(uiLang, "settings.recentChangesEmpty")}</p>
             )}
             <div className="app-version-diag" data-testid="app-version-diag">
-              <p>{t(uiLang, "settings.diagBuildTime").replace("{time}", formatBuildDateTime())}</p>
-              <p>{t(uiLang, "settings.diagCommit").replace("{commit}", BUILD_COMMIT.slice(0, 12))} · v{APP_VERSION}</p>
-              <p>{t(uiLang, "settings.diagMode").replace("{mode}", BUILD_MODE)}</p>
+              <p>{appVersionLine()}</p>
               <button type="button" className="app-version-reload" onClick={() => window.location.reload()}>{t(uiLang, "settings.reloadPage")}</button>
             </div>
             <button type="button" className="btn primary" onClick={() => setRecentOpen(false)}>{t(uiLang, "settings.closeModal")}</button>
