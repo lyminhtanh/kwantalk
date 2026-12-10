@@ -1,4 +1,4 @@
-# 0088 — Thư viện names the filters that are hiding lessons
+# 0089 — Thư viện names the filters that are hiding lessons
 
 Context: ADR 0086 (PR #130) added a notice when a remembered filter hides lessons, but the line was generic: "Đang chỉ hiện bài theo bộ lọc đã chọn — bấm Xem tất cả để thấy hết." A virtual-user PO (65, phone, slow tap; point 4 of its report) verified the notice exists yet still could not tell WHICH of the three look-alike pills — Đã tải / Đã hoàn thành / Có câu khó, all ending "… bài" — was hiding the rest.
 

@@ -548,7 +548,7 @@ test("cloud voice speaks English through the worker, caches audio, and falls bac
   await page.getByRole("button", { name: "Nghe thử" }).first().click();
   await expect.poll(async () => (await spoken(page)).length).toBe(before + 1);
   expect(calls).toBe(2);
-  await expect(page.getByText(/Đang dùng giọng trình duyệt/)).toBeVisible();
+  await expect(page.getByText(/Đang dùng giọng dự phòng/)).toBeVisible();
 });
 
 test("cloud voice guide serves a download whose checksum matches the page", async ({ page, request }) => {
@@ -2310,7 +2310,7 @@ test("library filters, sort and search are remembered across visits (ADR 0083)",
 // 0083) hides lessons, Thư viện says so above the list with a "Xem tất cả"
 // reset — otherwise a returning user thinks lessons are lost.
 // Lý do: phiên PO khách ảo 65 tuổi — lọc "Đang học dở" hôm qua, hôm nay mở
-// Thư viện tưởng mất bài vì không có lời nhắc nào. ADR 0088: phiên PO khách ảo 65 tuổi điểm 4 — nhắc chung chung không nói rõ đang lọc theo nút nào trong ba nút giống nhau, nên dòng nhắc phải liệt kê tên lọc đang bật.
+// Thư viện tưởng mất bài vì không có lời nhắc nào. ADR 0089: phiên PO khách ảo 65 tuổi điểm 4 — nhắc chung chung không nói rõ đang lọc theo nút nào trong ba nút giống nhau, nên dòng nhắc phải liệt kê tên lọc đang bật.
 test("library filter notice names the active filters with Show all reset (ADR 0086, 0088)", async ({ page }) => {
   await stubBrowser(page, { translator: false });
   const pair = (id: string, en: string, vi: string) => ({ id, english: en, vietnamese: vi, difficult: false });
@@ -2335,7 +2335,7 @@ test("library filter notice names the active filters with Show all reset (ADR 00
   await expect(page.getByTestId("library-filter-notice")).toContainText("Đang chỉ hiện: đang học dở");
   await expect(page.getByTestId("library-filter-notice")).toContainText("Xem tất cả");
 
-  // ADR 0088: turning on a second filter names both, comma-joined, so the
+  // ADR 0089: turning on a second filter names both, comma-joined, so the
   // user sees exactly which look-alike pills are hiding lessons — not just
   // the generic ADR 0086 wording.
   await page.getByRole("button", { name: /Đã hoàn thành/ }).click();
@@ -2740,4 +2740,54 @@ test("library Downloaded pill filters to fully-stored lessons only and persists 
   await page.getByRole("button", { name: /Đã tải/ }).click();
   await expect(page.getByTestId("lesson-Partly stored")).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("kwankii.library.v1"))).toContain('"downloadedOnly":false');
+});
+
+// ADR 0088: offline download starts from a button on the card face (not only the
+// ⋯ menu): it shows done/total while downloading, then flips to the disabled
+// "Đã tải" state that matches the ADR 0082 badge. Reason: users from
+// YouTube/Spotify look for the download control on the row itself; a badge that
+// only reports state cannot start a download. The worker is routed here with a
+// delay so the in-progress label is observable before completion.
+test("library card face download button starts the download, shows progress, then the downloaded state (ADR 0088)", async ({ page }) => {
+  await stubBrowser(page);
+  await page.route("https://voice.test/**", async (route) => {
+    const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
+    if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    if (route.request().url().endsWith("/health")) return route.fulfill({ status: 200, headers: cors, body: "{}" });
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    return route.fulfill({ status: 200, headers: { ...cors, "content-type": "audio/mpeg" }, body: "MP3-BYTES" });
+  });
+  await page.addInitScript(() => {
+    localStorage.setItem("pimsleur.custom-lessons.v1", JSON.stringify({
+      version: 1,
+      lessons: [
+        { id: "face-lesson", title: "Face download", createdAt: "2026-12-01T00:00:00.000Z", pairs: [{ id: "p1", english: "Hello there.", vietnamese: "Xin chào.", difficult: false }, { id: "p2", english: "Goodbye now.", vietnamese: "Tạm biệt.", difficult: false }], currentIndex: 0, completed: false },
+      ],
+    }));
+    localStorage.setItem("kwankii.cloudvoice.v1", JSON.stringify({ enabled: true, url: "https://voice.test", key: "secret-key", storeClips: true }));
+  });
+  await page.goto("/my-lessons");
+  await page.waitForLoadState("networkidle");
+  const card = page.getByTestId("lesson-Face download");
+  await expect(card).toBeVisible();
+  const btn = card.getByTestId("card-download-btn");
+  await expect(btn).toBeVisible();
+  await expect(btn).toContainText("Tải xuống");
+  await expect(btn).toBeEnabled();
+  // touch target meets the 48px token floor
+  const box = await btn.boundingBox();
+  expect(box?.height ?? 0).toBeGreaterThanOrEqual(48);
+  await expect(card.getByTestId("downloaded-badge")).toHaveCount(0);
+  // no ⋯ menu is opened: the face button alone starts the download
+  await btn.click();
+  await expect(btn).toBeDisabled();
+  await expect.poll(async () => (await btn.innerText())).toMatch(/Đang tải giọng/);
+  await expect(card.getByTestId("lesson-menu")).toHaveCount(0);
+  // completion flips the face button to the downloaded state matching the badge
+  await expect(btn).toContainText("Đã tải", { timeout: 15_000 });
+  await expect(btn).toBeDisabled();
+  await expect(card.getByTestId("downloaded-badge")).toContainText("Đã tải · nghe được không cần mạng");
+  // the menu entry is kept and agrees (same flow/state, ADR 0088 decision 3)
+  await card.getByRole("button", { name: "Tùy chọn khác" }).click();
+  await expect(card.getByTestId("lesson-menu")).toContainText("Tải giọng cho cả bài");
 });

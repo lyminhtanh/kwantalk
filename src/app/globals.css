@@ -595,6 +595,9 @@ body:has(.shell-library) { background: var(--bg); }
 .lib-play.started { background: var(--ink); color: var(--bg); }
 .lib-play.started:hover { opacity: 0.88; }
 .lib-play:disabled { opacity: 0.45; }
+.lib-download { min-height: var(--kt-touch-min); height: var(--kt-touch-min); padding: 0 14px; border-radius: 999px; font-size: var(--kt-font-caption); font-weight: 500; border: 1px solid var(--line); background: none; color: var(--ink); white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--kt-touch-min) / 8); flex: none; }
+.lib-download.is-downloaded { background: var(--chip); }
+.lib-download:disabled { opacity: 0.75; cursor: default; }
 .lib-dots { min-width: var(--kt-touch-min); min-height: var(--kt-touch-min); width: var(--kt-touch-min); height: var(--kt-touch-min); border-radius: 50%; border: 0; background: none; color: var(--muted); display: flex; align-items: center; justify-content: center; flex: none; padding: 0; }
 .lib-dots:hover { color: var(--ink); background: var(--chip); }
 .lib-meta { margin: 4px 0 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: var(--kt-font-meta); color: var(--muted); }
