@@ -812,7 +812,7 @@ const en: Record<keyof typeof vi, string> = {
   "import.askAi": "Ask AI to check",
   "import.aiChecking": "AI is checking…",
   "import.titlePlaceholder": "Example: Ordering at a restaurant",
-  "import.validCount": "{count} sentences received — missing meaning still saves",
+  "import.validCount": "{count} sentences in — missing meaning OK",
   "import.practiceLabel": "English sentence {n}",
   "import.meaningLabel": "Vietnamese translation {n}",
   "import.sentenceLabel": "Practice sentence {n}",

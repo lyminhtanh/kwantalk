@@ -4,7 +4,7 @@ Context: PO S10 point 2 (`/import`, text tab): the preview count line read "{n} 
 
 ## Decision
 
-1. **Count line in plain words** (`import.validCount`, vi+en): "{count} câu đã nhận — thiếu nghĩa vẫn lưu được" / "{count} sentences received — missing meaning still saves". No logic change: splitting and saving are untouched.
+1. **Count line in plain words** (`import.validCount`, vi+en): "{count} câu đã nhận — thiếu nghĩa vẫn lưu được" / "{count} sentences in — missing meaning OK". No logic change: splitting and saving are untouched.
 2. **Pair-format hint NOT surfaced**: adding a permanent `English | Vietnamese` hint line under the textarea was tried and dropped — it pushed home initial JS past the ADR 0046 perf budget (277632 B gzip; main already sits at 277597 B). The format tip stays in the collapsed Tips block.
 3. **Unchanged**: `parseLines` splitting rules, save validation, auto-translate, and the Tips details content.
 
