@@ -6,7 +6,7 @@ import { deleteAudio, getAudio, listAudio, MAX_TOTAL_BYTES, saveAudio, totalAudi
 import { buildLessonExport } from "@/lib/backup";
 import { readCloudConfig } from "@/lib/speech";
 import { playSourceAudio, stopSourceAudio } from "@/lib/source-audio";
-import { duplicateLesson, langLabel, lessonLangPair, pairKey, withGrade, type LangPair, type Lesson } from "@/lib/lessons";
+import { duplicateLesson, editPairText, langLabel, lessonLangPair, pairKey, withGrade, type LangPair, type Lesson } from "@/lib/lessons";
 import { t, tx } from "@/lib/i18n";
 import { readVaultPrefs, readVaultSelected, vaultPairsOf, VAULTS_EVENT, writeVaultSelected } from "@/lib/vaults";
 import { BrandMark } from "../brand-mark";
@@ -216,14 +216,8 @@ function LessonCard({ lesson, hasAudio, onFilterTag, onAudioRemoved, onAudioAdde
   function editPair(pairId: string, field: "english" | "vietnamese", value: string) {
     patchLesson(lesson.id, (item) => ({
       ...item,
-      pairs: item.pairs.map((pair) => {
-        if (pair.id !== pairId || pair[field] === value) return pair;
-        const edited = { ...pair, [field]: value };
-        delete edited.stats;
-        delete edited.review;
-        delete edited.attempts;
-        return edited;
-      }),
+      // ADR 0074: editing english drops the recorded clip; vietnamese keeps it.
+      pairs: item.pairs.map((pair) => (pair.id === pairId ? editPairText(pair, field, value) : pair)),
     }));
   }
 

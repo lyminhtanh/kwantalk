@@ -282,6 +282,31 @@ export function stepsForPair(pair: SentencePair, pairIndex: number, scale: numbe
   return steps;
 }
 
+/** Wall-clock ms a recorded clip stays audible at `rate`: the pause between steps must end when the clip does (ADR 0074). */
+export function clipWaitMs(clip: { startMs: number; endMs: number }, rate = 1): number {
+  const safeRate = Number.isFinite(rate) && rate > 0 ? rate : 1;
+  return Math.max((clip.endMs - clip.startMs) / safeRate, 0);
+}
+
+/** True when a step is the practice-language sentence itself — the only step a recorded clip may play (ADR 0074). */
+export function stepIsPracticeSentence(step: PlayStep, pair: SentencePair, langPair: LangPair = DEFAULT_LANG_PAIR): boolean {
+  return step.text === pair.english && step.lang === ttsLang(langPair.practice);
+}
+
+/**
+ * Text edit of one sentence (ADR 0074): editing english drops the recorded clip (the old
+ * audio no longer matches the words); editing vietnamese keeps it. Progress is cleared either way.
+ */
+export function editPairText(pair: SentencePair, field: "english" | "vietnamese", value: string): SentencePair {
+  if (pair[field] === value) return pair;
+  const edited: SentencePair = { ...pair, [field]: value };
+  delete edited.stats;
+  delete edited.review;
+  delete edited.attempts;
+  if (field === "english") delete edited.clip;
+  return edited;
+}
+
 export function promptTextForPair(pair: SentencePair, order: PracticeOrder): string {
   if (order === "en-first") return pair.english;
   return pair.vietnamese.trim() ? pair.vietnamese : pair.english;
