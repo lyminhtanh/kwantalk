@@ -124,34 +124,47 @@ test("home is usable at 390px: sample-seeded CTA flow has no horizontal overflow
   expect(overflow).toBeLessThanOrEqual(0);
 });
 
-// ADR 0061: Home today CTA — Duolingo habit — must show the real dueCount at
-// 390px (same source as tab badge/Lịch ôn hero), ≥52px button, straight to
-// /schedule; hidden entirely when nothing is due.
-test("home today CTA shows real due count at 390px and links to /schedule; hidden at 0", async ({ page }) => {
+// ADR 0061/0095: Home today CTA — real dueCount at 390px (same source as tab
+// badge/Lịch ôn hero), ≥52px, and (ADR 0095) plays the review round directly
+// from Home capped at the chosen session size, oldest first — NOT a link to
+// /schedule. Lý do: người mới (PO S01) bấm "Ôn ngay" tưởng được ôn liền; đưa
+// sang trang Lịch phải tìm nút nữa là lạc. Hidden entirely when nothing due.
+test("home today CTA shows real due count, plays capped round directly from Home (ADR 0095); hidden at 0", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await stubSpeech(page);
   const now = Date.now();
-  const duePair = (id: string) => ({
+  const duePair = (id: string, i: number) => ({
     id, english: `Due ${id}.`, vietnamese: `Đến hạn ${id}.`, difficult: false,
-    review: { step: 1, due: now - 60_000 },
+    review: { step: 1, due: now - (7 - i) * 60_000 },
     grades: [{ id: `g-${id}`, at: new Date(now - 3_600_000).toISOString(), ok: false }],
   });
-  await seedStore(page, [
-    { ...sampleLesson, id: "own-due", sample: false, title: "Bài đến hạn", completed: false, pairs: [duePair("p1"), duePair("p2")] },
-  ]);
+  await page.addInitScript(({ key, value, prefs }) => {
+    localStorage.setItem(key, value);
+    localStorage.setItem(prefs.key, prefs.value);
+  }, {
+    key: KEY,
+    value: JSON.stringify({ version: 1, lessons: [{ ...sampleLesson, id: "own-due", sample: false, title: "Bài đến hạn", completed: false, pairs: Array.from({ length: 7 }, (_, i) => duePair(`p${i + 1}`, i)) }] }),
+    prefs: { key: "kwankii.practice.v1", value: JSON.stringify({ sessionSize: 5 }) },
+  });
   await page.goto("/");
   const today = page.getByTestId("home-today-due");
   await expect(today).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByTestId("home-today-line")).toContainText("Còn 2 câu cần ôn hôm nay");
-  // ADR 0067: both seeds due 60s ago (today), not previous-day overdue — no subline.
+  await expect(page.getByTestId("home-today-line")).toContainText("Còn 7 câu cần ôn hôm nay");
   await expect(page.getByTestId("home-overdue-note")).toHaveCount(0);
   const btn = page.getByTestId("home-today-review-now");
   const box = await btn.boundingBox();
   expect(box?.height ?? 0).toBeGreaterThanOrEqual(52);
-  await expect(btn).toHaveAttribute("href", "/schedule");
+  // Label states this round's real (capped) count, and it is a button, not a link.
+  await expect(btn).toHaveText("Ôn ngay (5 câu)");
   await btn.click();
-  await expect(page).toHaveURL(/\/schedule/);
-  await expect(page.getByTestId("schedule-due-today")).toContainText("Còn 2 câu cần ôn hôm nay. Bấm Ôn ngay.");
+  // Plays immediately on Home — never navigates to /schedule.
+  await expect(page).toHaveURL(/\/$/);
+  const stage = page.getByRole("dialog");
+  await expect(stage).toBeVisible({ timeout: 15_000 });
+  for (let i = 0; i < 5; i++) {
+    await stage.getByTestId("self-grade").getByRole("button", { name: "Ổn", exact: true }).click({ timeout: 20_000 });
+  }
+  await expect(stage.getByText(/5 câu ổn/)).toBeVisible({ timeout: 15_000 });
 });
 
 // ADR 0063: when continue + today + difficult all exist, DOM order is
