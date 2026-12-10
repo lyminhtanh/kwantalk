@@ -13,6 +13,7 @@ const vi = {
   "notice.dataBad": "Dữ liệu đã lưu không đúng dạng. Hãy nhập file sao lưu.",
   "notice.loadFail": "Không đọc được bài đã lưu trên thiết bị này. Hãy thử mở lại trang; nếu vẫn lỗi, hãy nhập file sao lưu.",
   "notice.syncFail": "Đồng bộ chưa xong. Hãy kiểm tra mạng rồi bấm đồng bộ lại ở Cài đặt; bài trên máy này vẫn còn nguyên.",
+  "notice.syncQuota": "Hôm nay đã dùng gần hết lượt ghi. Đồng bộ sẽ tiếp tục sau {reset}.",
   "notice.recordingFail": "Chưa tải được bản ghi đã đồng bộ. Hãy kiểm tra mạng rồi mở lại bài; nếu vẫn lỗi, hãy thử ghi âm lại ở màn Thêm bài.",
   "notice.recognition.unsupported": "Trình duyệt này không ghi âm được tab. Hãy dùng Chrome trên máy tính, hoặc quay lại màn Thêm bài và tải file âm thanh lên.",
   "notice.recognition.no-audio": "Chưa có âm thanh nào được ghi. Khi chọn tab, hãy bật “Chia sẻ âm thanh tab”, rồi bấm ghi âm lại.",
@@ -143,7 +144,7 @@ const vi = {
   "card.sourceFeed": "Qua feed",
   "card.menuLabel": "Tùy chọn khác",
   "card.manageTags": "Quản lý nhãn",
-  "card.prefetchQuota": "Hết hạn mức miễn phí hôm nay. Đã tải {fetched} câu, tiếp tục sau 00:00 UTC.",
+  "card.prefetchQuota": "Hết hạn mức miễn phí hôm nay. Đã tải {fetched} câu, tiếp tục sau {reset}.",
   "card.prefetchOffline": "Đang ngoại tuyến. Đã tải {fetched} câu, tiếp tục khi có mạng.",
   "card.prefetchError": "Không tải hết được. Đã tải {fetched} câu, thử lại sau.",
   "card.prefetchDone": "Đã tải {fetched} câu. Lần phát sau không tốn hạn mức.",
@@ -260,7 +261,7 @@ const vi = {
   "import.refineOffline": "Đang ngoại tuyến nên chưa chuẩn hóa bằng AI được.",
   "import.refineUnauthorized": "App key không đúng. Kiểm tra lại trong Cài đặt, mục Cloudflare của bạn.",
   "import.refineOutdated": "Worker của bạn cần cập nhật để dùng chế độ Gemma. Chạy lại script cài giọng đám mây một lần, địa chỉ và app key giữ nguyên.",
-  "import.refineQuota": "Hết hạn mức AI miễn phí hôm nay. Thử lại sau 00:00 UTC.",
+  "import.refineQuota": "Hết hạn mức AI miễn phí hôm nay. Thử lại sau {reset}.",
   "import.refineError": "AI chưa chuẩn hóa được lúc này. Thử lại sau.",
   "import.refineNeedsWorker": "Chế độ Gemma cần Worker của bạn có tính năng ai-refine và app key. Thiết lập trong Cài đặt, mục Cloudflare của bạn.",
   "vault.groupLabel": "Ngăn bài",
@@ -643,6 +644,7 @@ const en: Record<keyof typeof vi, string> = {
   "notice.dataBad": "Saved data is not in a valid form. Import a backup file.",
   "notice.loadFail": "Could not read lessons saved on this device. Try reopening the page; if it still fails, import a backup file.",
   "notice.syncFail": "Sync did not finish. Check your connection and tap sync again in Settings; the lessons on this device are still here.",
+  "notice.syncQuota": "Today's sync writes are nearly used up. Sync will continue after {reset}.",
   "notice.recordingFail": "Could not download the synced recording yet. Check your connection and reopen the lesson; if it still fails, re-record on the Add lesson screen.",
   "notice.recognition.unsupported": "This browser cannot record a tab. Use Chrome on a computer, or go back to the Add lesson screen and upload an audio file.",
   "notice.recognition.no-audio": "No audio was recorded. When picking a tab, turn on “Share tab audio”, then record again.",
@@ -773,7 +775,7 @@ const en: Record<keyof typeof vi, string> = {
   "card.sourceFeed": "Via feed",
   "card.menuLabel": "More options",
   "card.manageTags": "Manage tags",
-  "card.prefetchQuota": "Today's free quota is used up. Downloaded {fetched} sentences; continue after 00:00 UTC.",
+  "card.prefetchQuota": "Today's free quota is used up. Downloaded {fetched} sentences; continue after {reset}.",
   "card.prefetchOffline": "Offline. Downloaded {fetched} sentences; continue when back online.",
   "card.prefetchError": "Could not download everything. Downloaded {fetched} sentences; try again later.",
   "card.prefetchDone": "Downloaded {fetched} sentences. Replays will not use quota.",
@@ -890,7 +892,7 @@ const en: Record<keyof typeof vi, string> = {
   "import.refineOffline": "You are offline, so AI cleanup is unavailable.",
   "import.refineUnauthorized": "Wrong app key. Check it in Settings under your Cloudflare.",
   "import.refineOutdated": "Your Worker needs an update for Gemma mode. Run the cloud voice setup script once; your address and app key stay the same.",
-  "import.refineQuota": "Today's free AI quota is used up. Try again after 00:00 UTC.",
+  "import.refineQuota": "Today's free AI quota is used up. Try again after {reset}.",
   "import.refineError": "AI cleanup is unavailable right now. Try again later.",
   "import.refineNeedsWorker": "Gemma mode needs your Worker to offer ai-refine, plus your app key. Set it up in Settings under your Cloudflare.",
   "vault.groupLabel": "Vault",
@@ -1270,4 +1272,11 @@ export function t(lang: UiLang, key: TKey): string {
 /** Like t(), with {name} placeholders filled from vars. */
 export function tx(lang: UiLang, key: TKey, vars: Record<string, string | number>): string {
   return t(lang, key).replace(/\{(\w+)\}/g, (match, name: string) => (name in vars ? String(vars[name]) : match));
+}
+
+/** Next local midnight (00:00 on the learner's device), formatted in the UI language (ADR 0090). */
+export function formatQuotaReset(lang: UiLang, now: Date = new Date()): string {
+  const reset = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0, 0);
+  const locale = lang === "vi" ? "vi-VN" : "en-US";
+  return new Intl.DateTimeFormat(locale, { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }).format(reset);
 }

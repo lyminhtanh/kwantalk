@@ -7,7 +7,7 @@ import { buildLessonExport } from "@/lib/backup";
 import { readCloudConfig } from "@/lib/speech";
 import { playSourceAudio, stopSourceAudio } from "@/lib/source-audio";
 import { duplicateLesson, editPairText, langLabel, lessonLangPair, pairKey, withGrade, type LangPair, type Lesson } from "@/lib/lessons";
-import { t, tx } from "@/lib/i18n";
+import { formatQuotaReset, t, tx } from "@/lib/i18n";
 import { clearLibraryPrefs, readLibraryPrefs, writeLibraryPrefs, LIBRARY_PREFS_EVENT, LIBRARY_PREFS_DEFAULTS, type LibraryPrefs, type LibrarySortKey, type LibrarySourceFilter } from "@/lib/library-prefs";
 import { readVaultPrefs, readVaultSelected, vaultPairsOf, VAULTS_EVENT, writeVaultSelected } from "@/lib/vaults";
 import { allTextsStored, listClips } from "@/lib/voice-cache";
@@ -43,7 +43,7 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
     setPrefetchProgress("0/…");
     try {
       const result = await prefetchVoiceClips(lesson.pairs.map((pair) => pair.english), voices.en, (done, total) => setPrefetchProgress(`${done}/${total}`));
-      if (result.stoppedBy === "quota") setNotice(tx(uiLang, "card.prefetchQuota", { fetched: result.fetched }));
+      if (result.stoppedBy === "quota") setNotice(tx(uiLang, "card.prefetchQuota", { fetched: result.fetched, reset: formatQuotaReset(uiLang) }));
       else if (result.stoppedBy === "offline") setNotice(tx(uiLang, "card.prefetchOffline", { fetched: result.fetched }));
       else if (result.stoppedBy === "error") setNotice(tx(uiLang, "card.prefetchError", { fetched: result.fetched }));
       else setNotice(result.fetched ? tx(uiLang, "card.prefetchDone", { fetched: result.fetched }) : t(uiLang, "card.prefetchAllStored"));

@@ -12,6 +12,14 @@ const SNAPSHOTS = "snapshots";
 const PREFS_KEY = "kwankii.sync.v1";
 export const SYNC_PREFS_EVENT = "kwankii:sync-preferences";
 const MAX_DAILY_WRITES = 900;
+
+/** Daily write cap reached (ADR 0090). Callers map this to notice.syncQuota; the message stays internal. */
+export class SyncQuotaError extends Error {
+  constructor() {
+    super("sync daily write quota reached");
+    this.name = "SyncQuotaError";
+  }
+}
 const PAGE_SIZE = 100;
 
 export type SyncBackend = "cloudflare" | "google-drive";
@@ -463,7 +471,7 @@ export async function syncLessonStore(store: LessonStore, now = Date.now()): Pro
       continue;
     }
     if (remoteRecord && stableJson(remoteRecord) === stableJson(item.revision)) continue;
-    if (meta.writesToday >= MAX_DAILY_WRITES) throw new Error("Hôm nay đã dùng gần hết lượt ghi. Đồng bộ sẽ tiếp tục sau 00:00 UTC.");
+    if (meta.writesToday >= MAX_DAILY_WRITES) throw new SyncQuotaError();
     await backendRemote.put(key, item.revision);
     uploaded += 1;
     meta = { ...meta, writesToday: meta.writesToday + 1 };

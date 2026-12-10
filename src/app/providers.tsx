@@ -12,7 +12,7 @@ import type { FeatureHandle, FeaturePorts } from "@/lib/features/ports";
 import { clipKey, findClip, hasAnyClip, hasClip, hasVoiceStorage, putClip, storedSpeakers } from "@/lib/voice-cache";
 import { isEodDue } from "@/lib/sync-core";
 import { decideTrigger, initialTriggerState, type TriggerState } from "@/lib/sync-trigger";
-import { isStoreDirtyForBackend, readSyncMeta, readSyncPreferences, SYNC_PREFS_EVENT, syncBackendActive, syncLessonStore, SyncPreferences, SyncSummary } from "@/lib/sync";
+import { isStoreDirtyForBackend, readSyncMeta, readSyncPreferences, SYNC_PREFS_EVENT, syncBackendActive, syncLessonStore, SyncPreferences, SyncQuotaError, SyncSummary } from "@/lib/sync";
 import { flushDirectoryPending } from "@/lib/community-api";
 import { hasSourceAudio, playClipAwaitable, stopSourceAudio } from "@/lib/source-audio";
 import { CLOUD_CONFIG_EVENT, ENGINES, normalizeWorkerUrl, PrefetchResult, readCloudConfig, readVoicePrefs, registerEngine, speakWithFallback, unregisterEngine, voiceKey, VoicePrefs, voiceOffered, writeVoicePrefs } from "@/lib/speech";
@@ -20,7 +20,7 @@ import { chunksForSpeech } from "@/lib/sentences";
 import { loadLessonStore, saveLessonStore, stashPendingStore } from "@/lib/lessons-store";
 import { createDebouncedSaver, type DebouncedSaver } from "@/lib/debounced-store-save";
 import { lessonLangPair, stepIsPracticeSentence, ttsLang, withAttempt, withGrade, type LangPair } from "@/lib/lessons";
-import { tx, type UiLang } from "@/lib/i18n";
+import { formatQuotaReset, tx, type UiLang } from "@/lib/i18n";
 import { buildSampleLesson, emptyStore, Lesson, LessonStore, type PracticeOrder, promptTextForPair, SAMPLE_LESSON_ID, SentencePair, snapPauseScale, stepsForPair } from "@/lib/lessons";
 
 export type { PracticeOrder };
@@ -527,9 +527,10 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       const message = error instanceof Error ? error.message : "Lỗi không xác định.";
       console.error("Cross-device sync failed", error);
-      setSyncStatus({ state: "error", message: tx(uiLangRef.current, "notice.syncFail", {}) });
+      const quotaMessage = error instanceof SyncQuotaError ? tx(uiLangRef.current, "notice.syncQuota", { reset: formatQuotaReset(uiLangRef.current) }) : null;
+      setSyncStatus({ state: "error", message: quotaMessage ?? tx(uiLangRef.current, "notice.syncFail", {}) });
       if (lastSyncError.current !== message) {
-        setNotice(tx(uiLangRef.current, "notice.syncFail", {}));
+        setNotice(quotaMessage ?? tx(uiLangRef.current, "notice.syncFail", {}));
         lastSyncError.current = message;
       }
       if (readSyncPreferences().backend === "google-drive") applyTrigger(decideTrigger({ type: "sync-failed", trigger, drive: true }, triggerStateRef.current));
