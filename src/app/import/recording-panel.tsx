@@ -5,7 +5,8 @@ import { createBrowserTranslator, installTranslatorPack, TranslatorAvailability,
 import { captureMicrophoneAudio, captureTabAudio, FileSource, MAX_RECORDING_MS, recordTrack, trackFromFile } from "@/lib/capture";
 import { langLabel, ttsLang, type LangPair } from "@/lib/lessons";
 import { t, tx, type UiLang } from "@/lib/i18n";
-import { toTimedSentences, TimedSentence } from "@/lib/sentences";
+import { liveDisplayPieces, toTimedSentences, TimedSentence } from "@/lib/sentences";
+import { useLessons } from "../providers";
 import { useKeepAwake } from "../use-keep-awake";
 import { Availability, Segment, TRANSCRIBERS, TranscribeSession } from "@/lib/transcribe";
 
@@ -51,6 +52,7 @@ export function RecordingPanel({ onResult, pair, only, uiLang = "vi" }: { onResu
   const translations = useRef<(string | undefined)[]>([]);
   const translationQueue = useRef<Promise<void>>(Promise.resolve());
   const stopRef = useRef<(() => Promise<void>) | null>(null);
+  const { stopPlayback } = useLessons();
   const supported = transcriber.supported();
 
   useEffect(() => {
@@ -107,6 +109,10 @@ export function RecordingPanel({ onResult, pair, only, uiLang = "vi" }: { onResu
     let fileSource: FileSource | undefined;
     let translator: TranslatorInstance | null = null;
     try {
+      // ADR 0070: recording a tab/microphone must not capture the app's own playback
+      // (mini-player TTS bleeding into the mic). Stop it before opening mic/tab audio.
+      // File uploads keep playing — the user chose a file, not a live capture.
+      if (source !== "file") stopPlayback();
       const track = source === "tab"
         ? await captureTabAudio()
         : source === "microphone"
@@ -244,7 +250,10 @@ export function RecordingPanel({ onResult, pair, only, uiLang = "vi" }: { onResu
 
       <div className="card-actions">
         {running
-          ? <button className="btn danger" onClick={() => void stopRef.current?.()}>Dừng ({clock(elapsed)})</button>
+          ? (<>
+            <span className="rec-indicator" data-testid="recording-indicator" role="status"><span className="rec-dot" aria-hidden="true" />Đang ghi…</span>
+            <button className="btn" onClick={() => void stopRef.current?.()}>Dừng ({clock(elapsed)})</button>
+          </>)
           : (
             <>
               {only !== "file" && <button className="btn primary" disabled={blocked} onClick={() => void begin("tab")}>Ghi âm từ tab</button>}
@@ -272,12 +281,17 @@ export function RecordingPanel({ onResult, pair, only, uiLang = "vi" }: { onResu
       {error && <div className="error-box" role="alert"><p>{error}</p></div>}
       {(running || live.length > 0) && (
         <div className="live" aria-live="polite" data-testid="live-text">
-          {live.map((entry, index) => (
-            <div key={index}>
-              <p>{entry.text}</p>
-              {(entry.translation || entry.pending) && <p className="muted">{entry.translation ?? "…"}</p>}
-            </div>
-          ))}
+        <ol className="live-list">
+          {live.flatMap((entry, entryIndex) => {
+            const pieces = liveDisplayPieces(entry.text);
+            return pieces.map((piece, pieceIndex) => (
+              <li key={`${entryIndex}-${pieceIndex}`} data-testid="live-item">
+                <p>{piece}</p>
+                {pieceIndex === 0 && (entry.translation || entry.pending) && <p className="muted">{entry.translation ?? "…"}</p>}
+              </li>
+            ));
+          })}
+        </ol>
           {interim && <p className="muted">{interim}</p>}
         </div>
       )}

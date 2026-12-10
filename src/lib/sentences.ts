@@ -44,6 +44,33 @@ export function splitLongSentence(text: string): string[] {
 }
 
 /**
+ * Display-only pieces for the live transcript while recording (ADR 0070): split a finished
+ * segment at real sentence ends, and cut an over-long piece (>22 words) at a clause boundary
+ * nearest its middle — the same boundary rule as `splitLongSentence`, but WITHOUT its edits:
+ * no added comma/period, no capitalisation, so nothing is invented while the learner watches.
+ * A piece with no clause boundary stays one piece (still shown, numbered). The stored lesson
+ * keeps the existing `toTimedSentences` split at stop time.
+ */
+export function liveDisplayPieces(text: string): string[] {
+  const out: string[] = [];
+  for (const sentence of text.split(SENTENCE_END)) {
+    const trimmed = sentence.trim();
+    if (!trimmed) continue;
+    const words = trimmed.split(/\s+/);
+    if (words.length <= MAX_SENTENCE_WORDS) { out.push(trimmed); continue; }
+    const middle = words.length / 2;
+    let best = -1;
+    for (let cut = 4; cut <= words.length - 4; cut += 1) {
+      const boundary = CLAUSE_END.test(words[cut - 1]) || CLAUSE_STARTERS.has(wordStart(words[cut]));
+      if (boundary && (best < 0 || Math.abs(cut - middle) < Math.abs(best - middle))) best = cut;
+    }
+    if (best < 0) { out.push(trimmed); continue; }
+    out.push(...liveDisplayPieces(words.slice(0, best).join(" ")), ...liveDisplayPieces(words.slice(best).join(" ")));
+  }
+  return out;
+}
+
+/**
  * Turns recognition segments into sentences with approximate clips. A segment's `atMs` is when it finished,
  * so its sentences share the span from the previous segment's end to its own end, split by length.
  */

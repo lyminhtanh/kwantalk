@@ -54,8 +54,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 /** Stub speech and Translator at the browser boundary. Speech completes instantly; log is on window.__spoken. */
-async function stubBrowser(page: Page, opts: { translator?: boolean; translatorAvailability?: string } = { translator: true }) {
-  await page.addInitScript(({ withTranslator, availability }) => {
+async function stubBrowser(page: Page, opts: { translator?: boolean; translatorAvailability?: string; heldSpeech?: boolean } = { translator: true }) {
+  await page.addInitScript(({ withTranslator, availability, heldSpeech }) => {
     const w = window as unknown as Record<string, unknown>;
     w.__spoken = [] as string[];
     // Headless Chromium crashes when the real speech recognition is probed, so tests never reach it.
@@ -67,14 +67,16 @@ async function stubBrowser(page: Page, opts: { translator?: boolean; translatorA
     }
     w.SpeechSynthesisUtterance = Utter;
     let pending: Utter | null = null;
+    w.__speechCancelled = 0;
+    w.__hasPendingUtterance = () => pending !== null;
     Object.defineProperty(window, "speechSynthesis", {
       value: {
         speak(u: Utter) {
           (w.__spoken as string[]).push(`${u.lang}${u.voice ? "@" + u.voice.voiceURI : ""}:${u.text}`);
           pending = u;
-          setTimeout(() => { if (pending === u) { pending = null; u.onend?.(); } }, 20);
+          if (!heldSpeech) setTimeout(() => { if (pending === u) { pending = null; u.onend?.(); } }, 20);
         },
-        cancel() { pending = null; },
+        cancel() { if (pending) (w.__speechCancelled as number) += 1; pending = null; },
         getVoices: () => [
           { voiceURI: "en-a", name: "Alice", lang: "en-US" },
           { voiceURI: "en-b", name: "Bob", lang: "en-GB" },
@@ -100,7 +102,7 @@ async function stubBrowser(page: Page, opts: { translator?: boolean; translatorA
       availability: async () => "available",
       create: async () => ({ detect: async (text: string) => [{ detectedLanguage: /[à-ỹ]/i.test(text) ? "vi" : "en", confidence: 0.95 }], destroy() {} }),
     };
-  }, { withTranslator: opts.translator ?? true, availability: opts.translatorAvailability ?? "available" });
+  }, { withTranslator: opts.translator ?? true, availability: opts.translatorAvailability ?? "available", heldSpeech: opts.heldSpeech ?? false });
 }
 
 const spoken = (page: Page) => page.evaluate(() => (window as unknown as { __spoken: string[] }).__spoken);
@@ -682,7 +684,14 @@ test("record a tab, review sentences, keep the audio, play it back, and delete i
 
   await page.getByRole("button", { name: "Ghi âm từ tab" }).click();
   await expect(page.getByTestId("live-text")).toContainText("Hello there. How are you today?");
+  // ADR 0070: recording state is unmistakable — indicator beside a neutral (non-danger) stop,
+  // and the live transcript splits the finished segment into its two sentences, numbered.
+  await expect(page.getByTestId("recording-indicator")).toContainText("Đang ghi");
+  const stopButton = page.getByRole("button", { name: /^Dừng/ });
+  await expect(stopButton).not.toHaveClass(/danger/);
+  await expect(page.getByTestId("live-item")).toHaveCount(2);
   await page.waitForTimeout(700);
+  await expect(page.getByTestId("live-item")).toHaveCount(3);
   await page.getByRole("button", { name: /^Dừng/ }).click();
 
   await expect(page.getByLabel("Câu cần học")).toHaveValue("Hello there.\nHow are you today?\nI am fine.");
@@ -744,6 +753,36 @@ test("record with the device microphone, review sentences, and keep the audio", 
   }
   await save(page).click();
   await expect.poll(() => audioRows(page)).toBe(1);
+});
+
+test("beginning a microphone recording stops current playback but keeps the mini-player (ADR 0070)", async ({ page }) => {
+  await stubBrowser(page, { heldSpeech: true });
+  await stubRecording(page);
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  await page.getByTestId("sample-lesson").locator("button.play-fab").click();
+  const stage = page.getByRole("dialog");
+  await expect(stage.getByText("Nghe…")).toBeVisible({ timeout: 15_000 });
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __hasPendingUtterance: () => boolean }).__hasPendingUtterance())).toBe(true);
+  await stage.getByRole("button", { name: "Thoát" }).click();
+  const mini = page.getByTestId("mini-player");
+  await expect(mini).toBeVisible();
+  // Exit stops playback (mini shows ▶); resume from the mini so speech is held open again.
+  await mini.locator("button", { hasText: "▶" }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __hasPendingUtterance: () => boolean }).__hasPendingUtterance())).toBe(true);
+  const cancelsBefore = await page.evaluate(() => (window as unknown as { __speechCancelled: number }).__speechCancelled);
+
+  await gotoTab(page, "Nhập");
+  await page.waitForLoadState("networkidle");
+  await openMoreWays(page);
+  await page.getByRole("button", { name: "Ghi âm bằng micro" }).click();
+
+  // playback is cancelled before the mic opens; the mini-player itself stays mounted
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __speechCancelled: number }).__speechCancelled)).toBeGreaterThan(cancelsBefore);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __hasPendingUtterance: () => boolean }).__hasPendingUtterance())).toBe(false);
+  await expect(page.getByTestId("mini-player")).toBeVisible();
+  await expect(page.getByTestId("recording-indicator")).toContainText("Đang ghi");
+  await page.getByRole("button", { name: /^Dừng/ }).click();
 });
 
 test("microphone recording explains when the microphone is refused", async ({ page }) => {
