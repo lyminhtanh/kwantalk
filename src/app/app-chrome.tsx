@@ -485,8 +485,8 @@ function MiniPlayer() {
         <span className="mini-text"><strong>{lesson.title}</strong><small>{tx(uiLang, "media.detail", { n: index + 1, total })}</small></span>
       </button>
       <SentenceSeek index={index} total={total} onSeek={goTo} testId="mini-seek" />
-      <button type="button" className="icon-btn" aria-label={t(uiLang, "player.prev")} disabled={index <= 0} onClick={() => goTo(index - 1)}><Icon name="prev" /></button>
-      <button type="button" className="icon-btn" aria-label={t(uiLang, "player.next")} disabled={index >= total - 1} onClick={() => goTo(index + 1)}><Icon name="next" /></button>
+      <button type="button" className="icon-btn" data-testid="mini-prev" aria-label={t(uiLang, "player.prev")} disabled={index <= 0} onClick={() => goTo(index - 1)}><Icon name="prev" /></button>
+      <button type="button" className="icon-btn" data-testid="mini-next" aria-label={t(uiLang, "player.next")} disabled={index >= total - 1} onClick={() => goTo(index + 1)}><Icon name="next" /></button>
       {isPlaying
         ? <button className="icon-btn" aria-label={t(uiLang, "player.quickPause")} onClick={stopPlayback}><Icon name="pause" /></button>
         : <button className="icon-btn" aria-label={t(uiLang, "player.quickPlay")} onClick={() => playLesson(lesson)}><Icon name="play" /></button>}
