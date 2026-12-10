@@ -1,177 +1,133 @@
 "use client";
 
-// Pomodoro package panel (ADR 0042): a second opt-in feature package behind
-// the registry. All host contact goes through PomodoroPorts; the pure
-// engine/storage modules own cycle and persistence rules (PO-O4/O6/O7).
-// Expiry creates only `pendingDoneLessonId` — the lesson is marked done
-// solely when the learner presses the explicit mark-done button.
+// Pomodoro package panel (ADR 0042, amended): renders the shared app-level
+// controller (host-owned, survives panel close). Settings is one entrance;
+// the floating chip / lesson-screen sheet use the very same controller.
+// Expiry creates only `pendingDoneLessonId` — never marks done itself.
 
-import { useEffect, useRef, useState, type ComponentType } from "react";
+import { useEffect, useMemo, useState, type ComponentType } from "react";
 import type { PomodoroHandle, PomodoroModule, PomodoroPorts } from "../../lib/features/ports";
-import {
-  adjustBreakMin, adjustWorkMin, formatClock, initialTimer, pause, progress,
-  remainingMs, resetTimer, resume, startWork, tick, STEP_MIN,
-  type PomodoroSettings, type PomodoroTimer,
-} from "./engine";
-import { appendSessions, parseStored, type PomodoroStored } from "./storage";
+import { formatClock, STEP_MIN } from "./engine";
+import { countSessionsFor } from "./storage";
+import { createPomodoroController, type PomodoroController, type PomodoroSnapshot } from "./controller";
 
 type Lang = "vi" | "en";
 const STR = {
   vi: {
-    title: "Pomodoro", work: "Tập trung", break: "Nghỉ", idle: "Sẵn sàng",
+    title: "Hẹn giờ tập trung", work: "Đang tập trung", break: "Đang nghỉ", idle: "Chưa chạy",
     start: "Bắt đầu", pause: "Tạm dừng", resume: "Tiếp tục", reset: "Đặt lại",
-    markDone: "Đánh dấu đã học xong", workMin: "Thời lượng tập trung (phút)",
-    breakMin: "Thời lượng nghỉ (phút)", sound: "Âm thanh", vibrate: "Rung",
-    noLesson: "Hãy mở một bài trước khi bắt đầu.", sessions: "Phiên đã hoàn thành",
-    done: "Đã ghi nhận hoàn thành.", missing: "Bài không còn tồn tại.",
+    markDone: "Đánh dấu đã xong", workMin: "Phút làm", breakMin: "Phút nghỉ",
+    sound: "Chuông khi hết giờ", vibrate: "Rung khi hết giờ",
+    sessions: "Phiên tập trung đã hoàn thành",
+    clear: "Xoá dữ liệu hẹn giờ", clearQ: "Xoá hết cài đặt hẹn giờ và phiên đã ghi?",
+    clearYes: "Xoá", cancel: "Huỷ",
   },
   en: {
-    title: "Pomodoro", work: "Focus", break: "Break", idle: "Ready",
+    title: "Focus timer", work: "Focusing", break: "On a break", idle: "Not running",
     start: "Start", pause: "Pause", resume: "Resume", reset: "Reset",
-    markDone: "Mark lesson done", workMin: "Focus minutes",
-    breakMin: "Break minutes", sound: "Sound", vibrate: "Vibrate",
-    noLesson: "Open a lesson before starting.", sessions: "Finished sessions",
-    done: "Marked done.", missing: "That lesson no longer exists.",
+    markDone: "Mark done", workMin: "Work minutes", breakMin: "Break minutes",
+    sound: "Chime when time is up", vibrate: "Vibrate when time is up",
+    sessions: "Focus sessions completed for this lesson",
+    clear: "Clear timer data", clearQ: "Clear all timer settings and recorded sessions?",
+    clearYes: "Clear", cancel: "Cancel",
   },
 } as const;
 
-function beep() {
-  try {
-    const Ctx = window.AudioContext;
-    if (!Ctx) return;
-    const ctx = new Ctx();
-    const osc = ctx.createOscillator();
-    osc.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.15);
-    void ctx.close();
-  } catch { /* sound is best-effort */ }
-}
-
-export function createPomodoroPanel(ports: PomodoroPorts): ComponentType<{ lang: Lang }> {
-  return function PomodoroPanel({ lang }: { lang: Lang }) {
+export function createPomodoroPanel(ports: PomodoroPorts): ComponentType<{ lang: Lang; controller?: PomodoroController }> {
+  return function PomodoroPanel({ lang, controller: given }: { lang: Lang; controller?: PomodoroController }) {
     const t = STR[lang];
-    const [stored, setStored] = useState<PomodoroStored>(() => parseStored(ports.storage.get()));
-    const [timer, setTimer] = useState<PomodoroTimer>(initialTimer());
+    // Fallback owns a private controller only when the host did not supply
+    // the shared app-level one (direct embedding/tests).
+    const own = useMemo(() => (given ? null : createPomodoroController(ports)), [given, ports]);
+    const controller = given ?? own!;
+    const [snap, setSnap] = useState<PomodoroSnapshot>(() => controller.snapshot());
     const [, setNowTick] = useState(0);
-    const storedRef = useRef(stored);
-    storedRef.current = stored;
-    const timerRef = useRef(timer);
-    timerRef.current = timer;
+    const [confirmClear, setConfirmClear] = useState(false);
 
-    function persist(next: PomodoroStored) {
-      storedRef.current = next;
-      setStored(next);
-      ports.storage.set(next);
-    }
-
+    useEffect(() => controller.subscribe((s) => { setSnap(s); }), [controller]);
     useEffect(() => {
-      const off = ports.clock.every(1000, () => {
-        const now = ports.clock.now();
-        const result = tick(timerRef.current, storedRef.current.settings, now);
-        if (result.timer !== timerRef.current) {
-          timerRef.current = result.timer;
-          setTimer(result.timer);
-        }
-        if (result.completed.length > 0) {
-          persist(appendSessions(storedRef.current, result.completed));
-        }
-        if (result.finishedWork || result.finishedBreak) {
-          if (storedRef.current.settings.sound) beep();
-          if (storedRef.current.settings.vibrate) { try { navigator.vibrate?.(200); } catch { /* best-effort */ } }
-        }
-        setNowTick((n) => n + 1);
-      });
-      return off;
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [ports]);
+      const id = window.setInterval(() => setNowTick((n) => n + 1), 250);
+      return () => window.clearInterval(id);
+    }, []);
+    useEffect(() => () => { own?.dispose(); }, [own]);
 
-    const settings: PomodoroSettings = stored.settings;
-    const now = ports.clock.now();
-    const remaining = remainingMs(timer, now);
-    const pct = Math.round(progress(timer, settings, now) * 100);
-
-    function updateSettings(next: PomodoroSettings) {
-      persist({ ...storedRef.current, settings: next });
-    }
-
-    function start() {
-      const selection = ports.lesson.selection();
-      if (!selection) {
-        ports.notify({ vi: t.noLesson, en: STR.en.noLesson });
-        return;
-      }
-      const next = startWork(timerRef.current, settings, ports.clock.now(), selection);
-      timerRef.current = next;
-      setTimer(next);
-    }
-
-    function markDone() {
-      const lessonId = timer.pendingDoneLessonId;
-      if (!lessonId) return;
-      const result = ports.lesson.writeDone(lessonId, true);
-      if (!result.ok) {
-        ports.notify({ vi: t.missing, en: STR.en.missing });
-        return;
-      }
-      const next = { ...timerRef.current, pendingDoneLessonId: null };
-      timerRef.current = next;
-      setTimer(next);
-      ports.notify({ vi: t.done, en: STR.en.done });
-    }
-
+    const { stored, timer } = snap;
+    const settings = stored.settings;
+    const remaining = controller.remainingMs();
+    const pct = Math.round(controller.progress() * 100);
     const phaseLabel = timer.phase === "work" ? t.work : timer.phase === "break" ? t.break : t.idle;
+    const selId = timer.lessonId ?? ports?.lesson?.selection?.()?.id ?? null;
+    const idle = timer.phase === "idle";
 
     return (
-      <div data-testid="pomodoro-panel">
-        <div className="setting-row">
-          <div className="label-group">
-            <span className="row-title">{t.title}</span>
-            <span className="row-desc">{phaseLabel}{timer.lessonText ? ` · ${timer.lessonText}` : ""}</span>
-          </div>
-          <span aria-live="polite" data-testid="pomodoro-clock">{formatClock(timer.phase === "idle" ? settings.workMin * 60_000 : remaining)}</span>
+      <div data-testid="pomodoro-panel" className="pomodoro-panel">
+        <div className="pomodoro-head">
+          <span className="row-title">{t.title}</span>
+          <span className="row-desc" data-testid="pomodoro-phase">{phaseLabel}{timer.lessonText ? ` · ${timer.lessonText}` : ""}</span>
         </div>
-        <div style={{ height: 8, borderRadius: 999, background: "var(--chip)", overflow: "hidden" }} role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-          <div style={{ width: `${pct}%`, height: "100%", background: "var(--green)" }} />
+        <div className="pomodoro-clock" aria-live="polite" data-testid="pomodoro-clock">
+          {formatClock(idle ? settings.workMin * 60_000 : remaining)}
         </div>
-        <div className="pomodoro-actions" style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
-          {timer.phase === "idle" && <button type="button" className="btn" data-testid="pomodoro-start" onClick={start}>{t.start}</button>}
+        <div className="pomodoro-bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+          <div style={{ width: `${pct}%` }} />
+        </div>
+        <div className="pomodoro-actions">
+          {idle && (
+            <button type="button" className="btn pomodoro-main" data-testid="pomodoro-start" onClick={() => controller.start()}>
+              <span aria-hidden="true">▶</span> {t.start}
+            </button>
+          )}
           {timer.phase !== "idle" && !timer.paused && (
-            <button type="button" className="btn" data-testid="pomodoro-pause" onClick={() => { const n = pause(timerRef.current, ports.clock.now()); timerRef.current = n; setTimer(n); }}>{t.pause}</button>
+            <button type="button" className="btn" data-testid="pomodoro-pause" onClick={() => controller.pause()}>{t.pause}</button>
           )}
           {timer.paused && (
-            <button type="button" className="btn" data-testid="pomodoro-resume" onClick={() => { const n = resume(timerRef.current, ports.clock.now()); timerRef.current = n; setTimer(n); }}>{t.resume}</button>
+            <button type="button" className="btn" data-testid="pomodoro-resume" onClick={() => controller.resume()}>{t.resume}</button>
           )}
           {timer.phase !== "idle" && (
-            <button type="button" className="btn" data-testid="pomodoro-reset" onClick={() => { timerRef.current = resetTimer(); setTimer(resetTimer()); }}>{t.reset}</button>
+            <button type="button" className="btn" data-testid="pomodoro-reset" onClick={() => controller.reset()}>{t.reset}</button>
           )}
           {timer.pendingDoneLessonId && (
-            <button type="button" className="btn" data-testid="pomodoro-mark-done" onClick={markDone}>{t.markDone}</button>
+            <button type="button" className="btn" data-testid="pomodoro-mark-done" onClick={() => controller.markDone()}>{t.markDone}</button>
           )}
         </div>
-        <div className="setting-row">
-          <span className="row-title">{t.workMin}: {settings.workMin}</span>
-          <span>
-            <button type="button" className="btn" data-testid="pomodoro-work-minus" aria-label={`${t.workMin} -`} onClick={() => updateSettings(adjustWorkMin(settings, timer, -STEP_MIN))}>−</button>{" "}
-            <button type="button" className="btn" data-testid="pomodoro-work-plus" aria-label={`${t.workMin} +`} onClick={() => updateSettings(adjustWorkMin(settings, timer, STEP_MIN))}>+</button>
-          </span>
-        </div>
-        <div className="setting-row">
-          <span className="row-title">{t.breakMin}: {settings.breakMin}</span>
-          <span>
-            <button type="button" className="btn" data-testid="pomodoro-break-minus" aria-label={`${t.breakMin} -`} onClick={() => updateSettings(adjustBreakMin(settings, timer, -STEP_MIN))}>−</button>{" "}
-            <button type="button" className="btn" data-testid="pomodoro-break-plus" aria-label={`${t.breakMin} +`} onClick={() => updateSettings(adjustBreakMin(settings, timer, STEP_MIN))}>+</button>
-          </span>
-        </div>
+        {idle && (
+          <>
+            <div className="setting-row">
+              <span className="row-title">{t.workMin}: {settings.workMin}</span>
+              <span>
+                <button type="button" className="btn" data-testid="pomodoro-work-minus" aria-label={`${t.workMin} -`} onClick={() => controller.adjustWork(-STEP_MIN)}>−</button>{" "}
+                <button type="button" className="btn" data-testid="pomodoro-work-plus" aria-label={`${t.workMin} +`} onClick={() => controller.adjustWork(STEP_MIN)}>+</button>
+              </span>
+            </div>
+            <div className="setting-row">
+              <span className="row-title">{t.breakMin}: {settings.breakMin}</span>
+              <span>
+                <button type="button" className="btn" data-testid="pomodoro-break-minus" aria-label={`${t.breakMin} -`} onClick={() => controller.adjustBreak(-STEP_MIN)}>−</button>{" "}
+                <button type="button" className="btn" data-testid="pomodoro-break-plus" aria-label={`${t.breakMin} +`} onClick={() => controller.adjustBreak(STEP_MIN)}>+</button>
+              </span>
+            </div>
+          </>
+        )}
         <div className="setting-row">
           <label htmlFor="pomodoro-sound">{t.sound}</label>
-          <input id="pomodoro-sound" className="switch-input" type="checkbox" role="switch" aria-checked={settings.sound} checked={settings.sound} onChange={(e) => updateSettings({ ...settings, sound: e.target.checked })} />
+          <input id="pomodoro-sound" className="switch-input" type="checkbox" role="switch" aria-checked={settings.sound} checked={settings.sound} onChange={(e) => controller.updateSettings({ ...settings, sound: e.target.checked })} />
         </div>
         <div className="setting-row">
           <label htmlFor="pomodoro-vibrate">{t.vibrate}</label>
-          <input id="pomodoro-vibrate" className="switch-input" type="checkbox" role="switch" aria-checked={settings.vibrate} checked={settings.vibrate} onChange={(e) => updateSettings({ ...settings, vibrate: e.target.checked })} />
+          <input id="pomodoro-vibrate" className="switch-input" type="checkbox" role="switch" aria-checked={settings.vibrate} checked={settings.vibrate} onChange={(e) => controller.updateSettings({ ...settings, vibrate: e.target.checked })} />
         </div>
-        <p className="section-sub" data-testid="pomodoro-sessions">{t.sessions}: {stored.sessions.length}</p>
+        <p className="section-sub" data-testid="pomodoro-sessions">{t.sessions}: {countSessionsFor(stored, selId)}</p>
+        {!confirmClear ? (
+          <button type="button" className="btn" data-testid="pomodoro-clear" onClick={() => setConfirmClear(true)}>{t.clear}</button>
+        ) : (
+          <div className="pomodoro-clear-confirm" role="alertdialog" aria-label={t.clearQ}>
+            <span>{t.clearQ}</span>
+            <span>
+              <button type="button" className="btn" data-testid="pomodoro-clear-confirm" onClick={() => { controller.clearData(); setConfirmClear(false); }}>{t.clearYes}</button>{" "}
+              <button type="button" className="btn" data-testid="pomodoro-clear-cancel" onClick={() => setConfirmClear(false)}>{t.cancel}</button>
+            </span>
+          </div>
+        )}
       </div>
     );
   };
@@ -180,12 +136,12 @@ export function createPomodoroPanel(ports: PomodoroPorts): ComponentType<{ lang:
 const pomodoroModule: PomodoroModule = {
   Panel: null,
   create(): PomodoroHandle {
-    // The panel is a React component created per-port-set by the host via
-    // `createPomodoroPanel`; the handle only exists for registry symmetry.
-    return { dispose() { /* panel owns its timer subscription */ } };
+    return { dispose() { /* panel owns its controller subscription */ } };
   },
 };
 
-export { appendSessions, defaultStored, parseStored, POMODORO_STORAGE_KEY, POMODORO_STORAGE_VERSION, MAX_SESSIONS } from "./storage";
+export { appendSessions, clearPomodoroData, countSessionsFor, defaultStored, parseStored, POMODORO_STORAGE_KEY, POMODORO_STORAGE_VERSION, MAX_SESSIONS } from "./storage";
+export { createPomodoroController } from "./controller";
+export type { PomodoroController } from "./controller";
 export { createPomodoroPanel as createPanel };
 export default pomodoroModule;

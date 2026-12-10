@@ -62,3 +62,67 @@ test("pomodoro toggle is always visible, chunk absent while off, panel loads whe
   const afterOff = await page.evaluate(() => localStorage.getItem("kwantalk.pomodoro.v1"));
   expect(afterOff).toContain('"enabled":false');
 });
+
+test("chip mirrors running timer, stepper hidden while running, clear-data 2-step (ADR 0042 amended)", async ({ page }) => {
+  await stubSpeech(page);
+  // Seed: enabled + timer running with 24:30 left, attached to "lesson-1";
+  // one prior session for that lesson, settings non-default.
+  await page.addInitScript(() => {
+    const now = Date.now();
+    localStorage.setItem("kwantalk.pomodoro.v1", JSON.stringify({
+      v: 1, enabled: true,
+      settings: { workMin: 30, breakMin: 5, sound: false, vibrate: true },
+      sessions: [{ lessonId: "lesson-1", endedAt: now - 1000, workMin: 25 }],
+      timer: { phase: "work", lessonId: "lesson-1", lessonText: "Bài mẫu", endsAt: now + 24 * 60_000 + 30_000, remainingMs: 24 * 60_000 + 30_000, paused: false, pendingDoneLessonId: null },
+    }));
+  });
+  await page.goto("/");
+  const chip = page.getByTestId("pomodoro-chip");
+  await expect(chip).toBeVisible();
+  await expect(chip).toContainText("24:");
+  const chipText = (await chip.textContent())?.trim() ?? "";
+  await chip.click();
+  const clock = page.getByTestId("pomodoro-clock");
+  await expect(clock).toBeVisible();
+  const clockText = (await clock.textContent())?.trim() ?? "";
+  const toSec = (s: string) => { const m = s.match(/(\d+):(\d+)/); return m ? Number(m[1]) * 60 + Number(m[2]) : -1; };
+  expect(Math.abs(toSec(chipText) - toSec(clockText))).toBeLessThanOrEqual(1);
+  // Stepper hidden while running.
+  await expect(page.getByTestId("pomodoro-work-plus")).toHaveCount(0);
+  await expect(page.getByTestId("pomodoro-break-plus")).toHaveCount(0);
+  // Sessions counted per attached lesson.
+  await expect(page.getByTestId("pomodoro-sessions")).toContainText("1");
+
+  // Clear-data: first click only asks; confirm resets settings+sessions, keeps enabled.
+  await page.getByTestId("pomodoro-clear").click();
+  await expect(page.getByTestId("pomodoro-clear-confirm")).toBeVisible();
+  let stored = JSON.parse(await page.evaluate(() => localStorage.getItem("kwantalk.pomodoro.v1") ?? "{}"));
+  expect(stored.sessions.length).toBe(1);
+  await page.getByTestId("pomodoro-clear-confirm").click();
+  await expect(page.getByTestId("pomodoro-sessions")).toContainText("0");
+  await expect(page.getByTestId("pomodoro-clock")).toContainText("25:00");
+  stored = JSON.parse(await page.evaluate(() => localStorage.getItem("kwantalk.pomodoro.v1") ?? "{}"));
+  expect(stored.enabled).toBe(true);
+  expect(stored.sessions).toEqual([]);
+  expect(stored.settings).toEqual({ workMin: 25, breakMin: 5, sound: true, vibrate: false });
+  expect(stored.timer.phase).toBe("idle");
+});
+
+test("sleep catch-up: reopening past endsAt records exactly one session (ADR 0042 amended)", async ({ page }) => {
+  await stubSpeech(page);
+  await page.addInitScript(() => {
+    const now = Date.now();
+    localStorage.setItem("kwantalk.pomodoro.v1", JSON.stringify({
+      v: 1, enabled: true,
+      settings: { workMin: 25, breakMin: 5, sound: true, vibrate: false },
+      sessions: [],
+      timer: { phase: "work", lessonId: "lesson-1", lessonText: "Bài mẫu", endsAt: now - 60_000, remainingMs: 0, paused: false, pendingDoneLessonId: null },
+    }));
+  });
+  await page.goto("/settings");
+  await expect(page.getByTestId("pomodoro-panel")).toBeVisible();
+  await expect(page.getByTestId("pomodoro-phase")).toContainText("Đang nghỉ");
+  const stored = JSON.parse(await page.evaluate(() => localStorage.getItem("kwantalk.pomodoro.v1") ?? "{}"));
+  expect(stored.sessions.length).toBe(1);
+  expect(stored.sessions[0].lessonId).toBe("lesson-1");
+});

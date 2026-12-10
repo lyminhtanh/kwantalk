@@ -21,3 +21,36 @@ Pomodoro is the second opt-in package behind `src/lib/features/registry.ts`, aft
 
 - ADR 0037: superseded only for the Pomodoro toggle row in Settings (PO-O5). Every other block keeps its enabled-following visibility rule.
 - ADR 0040: not superseded. The registry/ports shape is reused as-is; the pomodoro manifest is a second consumer proving the pilot generalizes. Cloud voice behaviour, keys, and events are untouched.
+
+---
+
+## Amendment (2026-12-10): app-level controller, KwanMind-style panel
+
+Supersedes the panel-ownership and persistence parts above (PO-O4/O7 panel
+half); engine, gắn-bài, PO-O6 and the single storage key are unchanged.
+
+- **Owner:** timer + interval move to an app-level host controller
+  (`src/features/pomodoro/controller.ts`, mounted by `PomodoroHost` in
+  `src/app/app-chrome.tsx`). Settings is one entrance among three: (a) the
+  floating chip/entry on lesson screens, (b) the chip while the panel is
+  closed, (c) the Settings panel. All share one controller instance.
+- **Persistence:** the running timer snapshot (`endsAt`, phase, `lessonId`,
+  `lessonText` snapshot, paused, `pendingDoneLessonId`) is stored under the
+  existing `kwantalk.pomodoro.v1` key, so closing the panel — or reopening
+  the app — restores the exact phase. On restore a wall-clock tick catches
+  up a sleep past `endsAt`: exactly one session recorded, land in break (or
+  idle if the break also elapsed), with a catch-up notice. Turning the
+  toggle off disposes the controller and resets the timer (settings and
+  sessions preserved, no partial session recorded).
+- **Panel (KwanMind mẫu):** title "Hẹn giờ tập trung", textual status
+  ("Chưa chạy" / "Đang tập trung" / "Đang nghỉ"), large centred clock
+  (`pomodoro-clock` kept), labels "Phút làm"/"Phút nghỉ", steppers shown
+  only while idle, round ▶ primary button ≥44px with text, per-lesson
+  session count, "Chuông khi hết giờ" (default on) / "Rung khi hết giờ"
+  (default off), defaults 25/5 unchanged.
+- **"Xoá dữ liệu hẹn giờ":** two-step confirm; on confirm it stops the
+  timer, clears all sessions and resets settings to defaults, keeps
+  `enabled`, and never touches lessons or done state.
+- **Chip:** shows remaining `mm:ss` (≤1s drift vs panel) while running and
+  opens the panel; positioned clear of the mini player / guide FAB / play
+  button at 390px. Expiry still never interrupts audio or auto-marks done.
