@@ -1,0 +1,98 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+// Minimal speechSynthesis mock: voices arrive asynchronously, like Chrome Android (ADR 0085).
+function installMock({ hang = false } = {}) {
+  const listeners = new Set();
+  const state = { voices: [], spoken: [], cancelled: 0 };
+  const synth = {
+    getVoices: () => state.voices,
+    addEventListener: (_event, fn) => listeners.add(fn),
+    removeEventListener: (_event, fn) => listeners.delete(fn),
+    speak(utterance) {
+      state.spoken.push(utterance);
+      if (hang) return; // silent hang: neither onend nor onerror
+      queueMicrotask(() => utterance.onend?.());
+    },
+    cancel() {
+      state.cancelled += 1;
+    },
+  };
+  globalThis.window = globalThis;
+  globalThis.speechSynthesis = synth;
+  globalThis.SpeechSynthesisUtterance = class {
+    constructor(text) {
+      this.text = text;
+    }
+  };
+  return {
+    state,
+    emitVoices(voices) {
+      state.voices = voices;
+      for (const fn of [...listeners]) fn();
+    },
+  };
+}
+
+const { loadVoices, pickBrowserVoice, utteranceWatchdogMs, VOICES_WAIT_MS } = await import("./browser.ts");
+const voices = [
+  { voiceURI: "greet-en", name: "Google US English", lang: "en-US" },
+  { voiceURI: "greet-en-gb", name: "Google UK English", lang: "en-GB" },
+  { voiceURI: "greet-vi", name: "Google Tiếng Việt", lang: "vi-VN" },
+];
+
+test("pickBrowserVoice: a stored voiceURI that no longer exists remaps to the same language", () => {
+  assert.equal(pickBrowserVoice(voices, "browser:stale-uri", "en-US")?.voiceURI, "greet-en");
+  assert.equal(pickBrowserVoice(voices, "browser:stale-uri", "en-GB")?.voiceURI, "greet-en-gb");
+  assert.equal(pickBrowserVoice(voices, "browser:greet-vi", "vi-VN")?.voiceURI, "greet-vi");
+  // No stored choice: leave the browser default (by lang) untouched, as before.
+  assert.equal(pickBrowserVoice(voices, undefined, "en"), undefined);
+  assert.equal(pickBrowserVoice(voices, undefined, "fr-FR"), undefined);
+});
+
+test("utteranceWatchdogMs: at least 12s, scales with length/rate, capped at 60s", () => {
+  assert.equal(utteranceWatchdogMs("hello world", 1), 12_000);
+  assert.ok(utteranceWatchdogMs(Array(30).fill("word").join(" "), 1) > 12_000);
+  assert.ok(utteranceWatchdogMs(Array(30).fill("word").join(" "), 2) < utteranceWatchdogMs(Array(30).fill("word").join(" "), 1));
+  assert.equal(utteranceWatchdogMs(Array(1000).fill("word").join(" "), 0.5), 60_000);
+});
+
+test("loadVoices waits for voiceschanged instead of concluding empty on the first call", async () => {
+  const mock = installMock();
+  const pending = loadVoices(globalThis.speechSynthesis, 5_000);
+  queueMicrotask(() => mock.emitVoices(voices));
+  assert.deepEqual(await pending, voices);
+});
+
+test("loadVoices resolves empty after the timeout when no voices ever arrive", async () => {
+  installMock();
+  assert.deepEqual(await loadVoices(globalThis.speechSynthesis, 20), []);
+  assert.ok(VOICES_WAIT_MS >= 3000);
+});
+
+test("browser speak waits for voices and assigns the remapped voice", async () => {
+  const mock = installMock();
+  const { browserEngine } = await import("./browser.ts");
+  const pending = browserEngine.speak("hello", { lang: "en-US", rate: 1, voiceId: "browser:stale-uri" });
+  queueMicrotask(() => mock.emitVoices(voices));
+  await pending;
+  assert.equal(mock.state.spoken.length, 1);
+  assert.equal(mock.state.spoken[0].voice?.voiceURI, "greet-en");
+});
+
+test("browser speak rejects on a silent hang (watchdog) so fallback can downgrade", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    const mock = installMock({ hang: true });
+    mock.state.voices = voices;
+    const { browserEngine } = await import("./browser.ts");
+    const pending = browserEngine.speak("hello world", { lang: "en-US", rate: 1 });
+    const assertion = assert.rejects(pending, /timed out/);
+    await Promise.resolve();
+    t.mock.timers.tick(12_000);
+    await assertion;
+    assert.equal(mock.state.cancelled, 1);
+  } finally {
+    t.mock.timers.reset();
+  }
+});

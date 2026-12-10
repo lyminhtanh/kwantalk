@@ -811,7 +811,10 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const playPairs = useCallback(async (kind: "lesson" | "difficult" | "pair" | "practice", lessonId: string, items: PlayItem[], resumePhase?: PlayPhase) => {
-    if (!("speechSynthesis" in window)) {
+    // ADR 0085: only a missing speechSynthesis with no other engine able to speak is "unsupported".
+    // A configured cloud voice (registered by ensureEnabledFeatures below) must still get its chance;
+    // when speechSynthesis exists, a playback failure is reported as playbackFail, never as unsupported.
+    if (!("speechSynthesis" in window) && !ENGINES.some((engine) => engine.id !== "browser" && engine.supports("en-US"))) {
       setNotice(`${tx(uiLangRef.current, "notice.speechUnsupported", {})} ${tx(uiLangRef.current, "notice.speechUnsupportedNext", {})}`);
       return;
     }
