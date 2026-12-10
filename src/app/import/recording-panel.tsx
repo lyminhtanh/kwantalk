@@ -114,15 +114,17 @@ export function RecordingPanel({ onResult, pair, only, uiLang = "vi" }: { onResu
     let fileSource: FileSource | undefined;
     let translator: TranslatorInstance | null = null;
     try {
-      // ADR 0070: recording a tab/microphone must not capture the app's own playback
-      // (mini-player TTS bleeding into the mic). Stop it before opening mic/tab audio.
-      // File uploads keep playing — the user chose a file, not a live capture.
-      if (source !== "file") stopPlayback();
       const track = source === "tab"
         ? await captureTabAudio()
         : source === "microphone"
           ? await captureMicrophoneAudio()
           : (fileSource = await trackFromFile(file as File)).track;
+      // ADR 0070 + ADR 0095: recording a tab/microphone must not capture the app's own
+      // playback (mini-player TTS bleeding into the mic), so stop it — but only after
+      // capture succeeded. Stopping first would lose the learner's place when permission
+      // is refused, the share picker is cancelled, or no device/track exists.
+      // File uploads keep playing — the user chose a file, not a live capture.
+      if (source !== "file") stopPlayback();
       const recorder = source === "file" ? undefined : recordTrack(track);
       // Live translation only when the pair's pack is already on the device; recording never waits on a download.
       try {

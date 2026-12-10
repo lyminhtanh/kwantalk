@@ -618,8 +618,8 @@ test("settings opens the guide with the cloud voice answer", async ({ page }) =>
 });
 
 /** Fake tab capture, microphone, and speech recognition. Recognition "hears" two phrases shortly after start(track). */
-async function stubRecording(page: Page, opts: { recognition?: "available" | "unavailable" | "none" | "error"; microphone?: "ok" | "denied" | "none" } = {}) {
-  await page.addInitScript(({ mode, microphone }) => {
+async function stubRecording(page: Page, opts: { recognition?: "available" | "unavailable" | "none" | "error"; microphone?: "ok" | "denied" | "none"; tab?: "ok" | "denied" } = {}) {
+  await page.addInitScript(({ mode, microphone, tab }) => {
     const w = window as unknown as Record<string, unknown>;
     const fakeStream = async () => {
       const context = new AudioContext();
@@ -629,7 +629,9 @@ async function stubRecording(page: Page, opts: { recognition?: "available" | "un
       oscillator.start();
       return destination.stream;
     };
-    navigator.mediaDevices.getDisplayMedia = fakeStream;
+    navigator.mediaDevices.getDisplayMedia = tab === "denied"
+      ? async () => { throw new DOMException("cancelled", "NotAllowedError"); }
+      : fakeStream;
     navigator.mediaDevices.getUserMedia = async () => {
       if (microphone === "denied") throw new DOMException("denied", "NotAllowedError");
       if (microphone === "none") return new MediaStream();
@@ -664,7 +666,7 @@ async function stubRecording(page: Page, opts: { recognition?: "available" | "un
       abort() { this.stop(); }
     }
     Object.defineProperty(window, "SpeechRecognition", { value: FakeRecognition, configurable: true, writable: true });
-  }, { mode: opts.recognition ?? "available", microphone: opts.microphone ?? "ok" });
+  }, { mode: opts.recognition ?? "available", microphone: opts.microphone ?? "ok", tab: opts.tab ?? "ok" });
 }
 
 const audioRows = (page: Page) =>
@@ -772,6 +774,22 @@ test("record with the device microphone, review sentences, and keep the audio", 
   await expect.poll(() => audioRows(page)).toBe(1);
 });
 
+/** Start the sample lesson, exit to the mini-player, resume it, and return the speech-cancel count. Caller registers stubBrowser then stubRecording first (order matters: stubBrowser clears SpeechRecognition). */
+async function resumeSampleInMini(page: Page) {
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  await page.getByTestId("sample-lesson").locator("button.play-fab").click();
+  const stage = page.getByRole("dialog");
+  await expect(stage.getByText("Nghe…")).toBeVisible({ timeout: 15_000 });
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __hasPendingUtterance: () => boolean }).__hasPendingUtterance())).toBe(true);
+  await stage.getByRole("button", { name: "Thoát" }).click();
+  const mini = page.getByTestId("mini-player");
+  await expect(mini).toBeVisible();
+  await mini.getByRole("button", { name: "Phát nhanh" }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __hasPendingUtterance: () => boolean }).__hasPendingUtterance())).toBe(true);
+  return page.evaluate(() => (window as unknown as { __speechCancelled: number }).__speechCancelled);
+}
+
 test("beginning a microphone recording stops current playback but keeps the mini-player (ADR 0070)", async ({ page }) => {
   await stubBrowser(page, { heldSpeech: true });
   await stubRecording(page);
@@ -800,6 +818,35 @@ test("beginning a microphone recording stops current playback but keeps the mini
   await expect(page.getByTestId("mini-player")).toBeVisible();
   await expect(page.getByTestId("recording-indicator")).toContainText("Đang ghi");
   await page.getByRole("button", { name: /^Dừng/ }).click();
+});
+
+test("refusing the microphone keeps current playback and its place (ADR 0095)", async ({ page }) => {
+  await stubBrowser(page, { heldSpeech: true });
+  await stubRecording(page, { microphone: "denied" });
+  const cancelsBefore = await resumeSampleInMini(page);
+  await gotoTab(page, "Nhập");
+  await page.waitForLoadState("networkidle");
+  await openMoreWays(page);
+  await page.getByRole("button", { name: "Ghi âm bằng micro" }).click();
+  await expect(page.locator(".error-box")).toContainText("chưa cho phép micro");
+  // Nothing was recorded, so playback must be untouched: no new cancel, utterance still pending.
+  expect(await page.evaluate(() => (window as unknown as { __speechCancelled: number }).__speechCancelled)).toBe(cancelsBefore);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __hasPendingUtterance: () => boolean }).__hasPendingUtterance())).toBe(true);
+  await expect(page.getByTestId("mini-player")).toBeVisible();
+});
+
+test("cancelling tab share keeps current playback and its place (ADR 0095)", async ({ page }) => {
+  await stubBrowser(page, { heldSpeech: true });
+  await stubRecording(page, { tab: "denied" });
+  const cancelsBefore = await resumeSampleInMini(page);
+  await gotoTab(page, "Nhập");
+  await page.waitForLoadState("networkidle");
+  await openMoreWays(page);
+  await page.getByRole("button", { name: "Ghi âm từ tab" }).click();
+  await expect(page.locator(".error-box")).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { __speechCancelled: number }).__speechCancelled)).toBe(cancelsBefore);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __hasPendingUtterance: () => boolean }).__hasPendingUtterance())).toBe(true);
+  await expect(page.getByTestId("mini-player")).toBeVisible();
 });
 
 test("microphone recording explains when the microphone is refused", async ({ page }) => {
