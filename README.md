@@ -31,7 +31,7 @@ giãn cách. App lưu bài trên thiết bị nên học được cả khi mất
 
 | Tính năng | Ghi chú |
 |---|---|
-| Luyện câu khó | Câu được đánh dấu khó hoặc <code>last &lt; LOW_SCORE</code>; mỗi phiên tối đa 10 câu, chấm Ổn / Chưa ổn |
+| Luyện câu khó | Câu được đánh dấu khó hoặc <code>last &lt; LOW_SCORE</code>; mỗi phiên tối đa theo cỡ phiên đã chọn (5/10/20, mặc định 10), chấm Ổn / Chưa ổn |
 | Lịch ôn giãn cách | Thang [10 phút, 1 giờ, 5 giờ, 1 ngày, 5 ngày, 25 ngày] (`REVIEW_INTERVALS_MS` trong `src/lib/review.ts`) |
 | Nhớ trạng thái mở rộng lịch ôn | Tuỳ chọn "hiện tất cả" được lưu (`src/lib/review-schedule.ts`, ADR 0079) |
 | Hẹn giờ tập trung (Pomodoro) | `src/features/pomodoro/` |
