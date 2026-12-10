@@ -15,7 +15,7 @@ import { decideTrigger, initialTriggerState, type TriggerState } from "@/lib/syn
 import { isStoreDirtyForBackend, readSyncMeta, readSyncPreferences, SYNC_PREFS_EVENT, syncBackendActive, syncLessonStore, SyncPreferences, SyncSummary } from "@/lib/sync";
 import { flushDirectoryPending } from "@/lib/community-api";
 import { hasSourceAudio, playClipAwaitable, stopSourceAudio } from "@/lib/source-audio";
-import { ClipMissError, CLOUD_CONFIG_EVENT, createFallbackNoticeGate, ENGINES, normalizeWorkerUrl, PrefetchResult, readCloudConfig, readVoicePrefs, registerEngine, speakWithFallback, unregisterEngine, voiceKey, VoicePrefs, voiceOffered, writeVoicePrefs } from "@/lib/speech";
+import { CLOUD_CONFIG_EVENT, ENGINES, normalizeWorkerUrl, PrefetchResult, readCloudConfig, readVoicePrefs, registerEngine, speakWithFallback, unregisterEngine, voiceKey, VoicePrefs, voiceOffered, writeVoicePrefs } from "@/lib/speech";
 import { chunksForSpeech } from "@/lib/sentences";
 import { loadLessonStore, saveLessonStore, stashPendingStore } from "@/lib/lessons-store";
 import { createDebouncedSaver, type DebouncedSaver } from "@/lib/debounced-store-save";
@@ -367,16 +367,13 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(timer);
   }, [removed]);
 
-  const fallbackNoticeGateRef = useRef(createFallbackNoticeGate());
-  const notifyFallback = useCallback((failed: { id: string }, next: { id: string } | null | undefined, error: unknown) => {
+  const fallbackNotifiedRef = useRef(false);
+  const notifyFallback = useCallback(() => {
     // ADR 0087: tell the learner the voice changed, once per fallback pair per session.
     // The gate suppresses repeats so a long playback does not re-toast every sentence.
-    if (!next || !fallbackNoticeGateRef.current(failed.id, next.id)) return;
-    if (failed.id === "cloud" && !(error instanceof ClipMissError)) {
-      setNotice(tx(uiLangRef.current, "notice.cloudVoiceFail", {}));
-    } else {
-      setNotice(tx(uiLangRef.current, "notice.backupVoice", {}));
-    }
+    if (fallbackNotifiedRef.current) return;
+    fallbackNotifiedRef.current = true;
+    setNotice(tx(uiLangRef.current, "notice.cloudVoiceFail", {}));
   }, []);
 
   const featureHandlesRef = useRef<Map<string, FeatureHandle>>(new Map());

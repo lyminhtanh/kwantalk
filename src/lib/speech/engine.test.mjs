@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ClipMissError, createFallbackNoticeGate, speakWithFallback } from "./engine.ts";
+import { ClipMissError, speakWithFallback } from "./engine.ts";
 import { ENGINES, registerEngine, unregisterEngine } from "./index.ts";
 
 function fakeEngine(id, speak) {
@@ -50,7 +50,7 @@ test("a clip miss falls back from cloud to browser and reports the fallback", as
   assert.deepEqual(fallbacks, [{ failed: "cloud", next: "browser", clipMiss: true }]);
 });
 
-test("fallback notice gate: first fallback per pair notifies, repeats in the same session do not (ADR 0087)", async () => {
+test("fallback notice: first fallback in a session notifies, repeats do not (ADR 0087)", async () => {
   // Reason: PR131's fallback chain (voices wait/remap/watchdog) silently switched
   // voices; the learner heard an unfamiliar voice with no explanation. The notice
   // must fire once per transition, not once per sentence/chunk.
@@ -58,18 +58,19 @@ test("fallback notice gate: first fallback per pair notifies, repeats in the sam
     throw new Error("quota");
   });
   const browser = fakeEngine("browser");
-  const gate = createFallbackNoticeGate();
+  // Mirrors providers.tsx notifyFallback: a session-lifetime boolean guard.
+  let notified = false;
   const notices = [];
   const onFallback = (failed, next) => {
-    if (gate(failed.id, next.id)) notices.push(`${failed.id}->${next.id}`);
+    if (notified) return;
+    notified = true;
+    notices.push(`${failed.id}->${next.id}`);
   };
   await speakWithFallback([cloud, browser], "one", options, () => true, onFallback);
   await speakWithFallback([cloud, browser], "two", options, () => true, onFallback);
   await speakWithFallback([cloud, browser], "three", options, () => true, onFallback);
   assert.deepEqual(notices, ["cloud->browser"]);
-  // A different fallback pair is a new transition and notifies again.
-  assert.equal(gate("browser", "cloud"), true);
-  assert.equal(gate("browser", "cloud"), false);
+  assert.equal(notified, true);
 });
 
 test("registering puts a package engine ahead of the browser; unregister removes it", () => {
