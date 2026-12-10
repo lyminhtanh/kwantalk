@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { parseGitLog, parseRecentChangesJson } from "./src/lib/recent-changes.ts";
 import type { NextConfig } from "next";
 
 const isPagesStatic = process.env.PAGES_STATIC === "1";
@@ -15,6 +16,12 @@ const buildCommit = (() => {
   try { return execFileSync("git", ["rev-parse", "--short=12", "HEAD"], { encoding: "utf8" }).trim() || "dev"; } catch { return "dev"; }
 })();
 const buildTime = new Date().toISOString();
+// ADR 0078: bake 20 recent non-merge commits for the version popup. Preset env (tests) wins; no .git -> [].
+const recentChangesJson = (() => {
+  if (process.env.NEXT_PUBLIC_RECENT_CHANGES) return JSON.stringify(parseRecentChangesJson(process.env.NEXT_PUBLIC_RECENT_CHANGES));
+  if (!existsSync(new URL(".git", import.meta.url))) return "[]";
+  try { return JSON.stringify(parseGitLog(execFileSync("git", ["log", "-60", "--no-merges", "--pretty=format:%h%x1f%ad%x1f%s", "--date=short"], { encoding: "utf8" }))); } catch { return "[]"; }
+})();
 
 const nextConfig: NextConfig = {
   ...(isPagesStatic
@@ -28,7 +35,7 @@ const nextConfig: NextConfig = {
   // shortcut: static export does not support Cache Components yet, so those two flags are Vercel-only; re-enable for export when Next supports it.
   ...(isPagesStatic ? {} : { cacheComponents: true, partialPrefetching: true }),
   // Exposed so the client registers the service worker under the same base this build used (ADR 0043).
-  env: { NEXT_PUBLIC_APP_BASE_PATH: isPagesStatic ? pagesBasePath.replace(/\/$/, "") : "", NEXT_PUBLIC_APP_VERSION: appVersion, NEXT_PUBLIC_BUILD_COMMIT: buildCommit, NEXT_PUBLIC_BUILD_TIME: buildTime },
+  env: { NEXT_PUBLIC_APP_BASE_PATH: isPagesStatic ? pagesBasePath.replace(/\/$/, "") : "", NEXT_PUBLIC_APP_VERSION: appVersion, NEXT_PUBLIC_BUILD_COMMIT: buildCommit, NEXT_PUBLIC_BUILD_TIME: buildTime, NEXT_PUBLIC_RECENT_CHANGES: recentChangesJson },
   turbopack: {
     rules: {
       "*.css": {

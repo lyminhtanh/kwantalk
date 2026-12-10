@@ -244,3 +244,39 @@ test("settings version footer: visible empty/matching search, hidden otherwise, 
   await expect(page.getByTestId("app-version-diag")).toBeVisible();
   await expect(page.getByTestId("app-version-diag")).toContainText("Asia/Ho_Chi_Minh");
 });
+
+test("version line opens recent-changes popup, Esc closes and returns focus (ADR 0078)", async ({ page }) => {
+  await stubSpeech(page);
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  const btn = page.getByTestId("app-version-line");
+  await expect(btn).toBeVisible();
+  await btn.click();
+  const modal = page.getByTestId("recent-changes-modal");
+  await expect(modal).toBeVisible();
+  await expect(modal.getByRole("heading", { name: "Thay đổi gần đây" })).toBeVisible();
+  await expect(page.getByTestId("app-version-diag")).toContainText("Asia/Ho_Chi_Minh");
+  const items = page.getByTestId("recent-change");
+  const count = await items.count();
+  expect(count, "at most 20 baked entries").toBeLessThanOrEqual(20);
+  if (count > 0) {
+    await expect(items.first()).toContainText(/\d{4}-\d{2}-\d{2}/);
+    const selected = await items.first().evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const sel = window.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(range);
+      return sel?.toString() ?? "";
+    });
+    expect(selected.trim().length).toBeGreaterThan(0);
+  } else {
+    await expect(modal).toContainText("Chưa có dữ liệu thay đổi");
+  }
+  await page.keyboard.press("Escape");
+  await expect(modal).toBeHidden();
+  await expect(btn).toBeFocused();
+  const search = page.getByTestId("settings-search");
+  await search.fill("phiên bản");
+  await expect(page.getByTestId("app-version-footer")).toBeVisible();
+});

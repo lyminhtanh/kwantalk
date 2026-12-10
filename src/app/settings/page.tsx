@@ -12,7 +12,7 @@ import { GUIDE_EVENT } from "../guide-chat";
 import { PracticeSession } from "../practice";
 import { applyTheme, readThemePref, ThemePref } from "@/lib/theme";
 import { t, tx, type TKey } from "@/lib/i18n";
-import { APP_VERSION, BUILD_COMMIT, BUILD_MODE, appVersionLine, formatBuildDateTime } from "@/lib/build-info";
+import { APP_RECENT_CHANGES, APP_VERSION, BUILD_COMMIT, BUILD_MODE, appVersionLine, formatBuildDateTime } from "@/lib/build-info";
 import { useLessons } from "./../providers";
 import { usePomodoroController } from "../pomodoro-host";
 import type { PomodoroController } from "@/features/pomodoro/controller";
@@ -754,7 +754,8 @@ export default function SettingsPage() {
   const pwaDialogRef = useDialogFocus(pwaOpen, () => setPwaOpen(false));
   const [pref, setPref] = useState<ThemePref>("system");
   const [searchQuery, setSearchQuery] = useState("");
-  const [diagOpen, setDiagOpen] = useState(false);
+  const [changelogOpen, setChangelogOpen] = useState(false);
+  const changelogDialogRef = useDialogFocus(changelogOpen, () => setChangelogOpen(false));
   const settingsRef = useRef<HTMLDivElement>(null);
 
   const VOICE_LANGS = [
@@ -957,15 +958,34 @@ export default function SettingsPage() {
         <p>{t(uiLang, "settings.localNote2")}</p>
       </div>
       <div className="app-version-footer" data-testid="app-version-footer">
-        <button type="button" className="app-version-line" data-testid="app-version-line" aria-expanded={diagOpen} onClick={() => setDiagOpen((v) => !v)}>
-          {appVersionLine()}<span className="visually-hidden"> {t(uiLang, "settings.appVersion")}</span>
+        <button type="button" className="app-version-line" data-testid="app-version-line" aria-haspopup="dialog" onClick={() => setChangelogOpen(true)}>
+          {appVersionLine()}<span className="visually-hidden"> {t(uiLang, "settings.appVersion")}</span><span aria-hidden="true"> ›</span>
         </button>
-        {diagOpen && (
-          <div className="app-version-diag" data-testid="app-version-diag">
-            <p>{t(uiLang, "settings.diagBuildTime").replace("{time}", formatBuildDateTime())}</p>
-            <p>{t(uiLang, "settings.diagCommit").replace("{commit}", BUILD_COMMIT.slice(0, 12))} · v{APP_VERSION}</p>
-            <p>{t(uiLang, "settings.diagMode").replace("{mode}", BUILD_MODE)}</p>
-            <button type="button" className="app-version-reload" onClick={() => window.location.reload()}>{t(uiLang, "settings.reloadPage")}</button>
+        {changelogOpen && (
+          <div className="modal-backdrop" data-testid="recent-changes-modal" onClick={() => setChangelogOpen(false)}>
+            <div ref={(el) => { changelogDialogRef.current = el; }} className="modal recent-changes-modal" role="dialog" aria-modal="true" aria-label={t(uiLang, "settings.recentTitle")} onClick={(event) => event.stopPropagation()}>
+              <h3>{t(uiLang, "settings.recentTitle")}</h3>
+              <p className="recent-changes-current">{appVersionLine()}</p>
+              <div className="app-version-diag" data-testid="app-version-diag">
+                <p>{t(uiLang, "settings.diagBuildTime").replace("{time}", formatBuildDateTime())}</p>
+                <p>{t(uiLang, "settings.diagCommit").replace("{commit}", BUILD_COMMIT.slice(0, 12))} · v{APP_VERSION}</p>
+                <p>{t(uiLang, "settings.diagMode").replace("{mode}", BUILD_MODE)}</p>
+                <button type="button" className="app-version-reload" onClick={() => window.location.reload()}>{t(uiLang, "settings.reloadPage")}</button>
+              </div>
+              {APP_RECENT_CHANGES.length ? (
+                <ul className="recent-changes-list" data-testid="recent-changes-list">
+                  {APP_RECENT_CHANGES.map((change) => (
+                    <li key={`${change.sha}-${change.date}-${change.title}`} data-testid="recent-change" className="recent-change">
+                      <span className="recent-change-date">{change.date}</span>
+                      <span className="recent-change-title">{change.title}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p>{t(uiLang, "settings.recentEmpty")}</p>
+              )}
+              <button type="button" className="btn primary" onClick={() => setChangelogOpen(false)}>{t(uiLang, "settings.closeModal")}</button>
+            </div>
           </div>
         )}
       </div>

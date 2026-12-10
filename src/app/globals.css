@@ -33,6 +33,12 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .app-version-diag { margin-top: 6px; color: var(--muted); font-size: var(--kt-font-caption); line-height: 1.5; }
 .app-version-diag p { margin: 0 0 4px; }
 .app-version-reload { border: 0; background: none; padding: 0; color: var(--muted); font-size: var(--kt-font-caption); font-family: inherit; text-decoration: underline; cursor: pointer; }
+.recent-changes-modal { max-height: min(80vh, 640px); display: flex; flex-direction: column; }
+.recent-changes-current { margin: 0; }
+.recent-changes-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; display: grid; gap: 8px; }
+.recent-changes-list .recent-change { display: flex; gap: 10px; font-size: 14px; line-height: 1.5; }
+.recent-change-date { color: var(--muted); flex: none; font-size: var(--kt-font-caption); padding-top: 2px; }
+.recent-change-title { overflow-wrap: anywhere; }
 
 .tabbar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;

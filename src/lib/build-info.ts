@@ -1,4 +1,5 @@
-// Build metadata injected at build time via next.config.ts env (ADR 0077).
+import { parseRecentChangesJson, type RecentChange } from "./recent-changes.ts";
+// Build metadata injected at build time via next.config.ts env (ADR 0077/0078).
 export const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION || "dev";
 export const BUILD_COMMIT = process.env.NEXT_PUBLIC_BUILD_COMMIT || "dev";
 export const BUILD_TIME = process.env.NEXT_PUBLIC_BUILD_TIME || "";
@@ -20,3 +21,6 @@ export function appVersionLine(): string {
   if (date) parts.push(date);
   return parts.join(" · ");
 }
+
+/** ADR 0078: recent changes baked at build time from git log (empty when unavailable). */
+export const APP_RECENT_CHANGES: RecentChange[] = parseRecentChangesJson(process.env.NEXT_PUBLIC_RECENT_CHANGES);
