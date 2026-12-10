@@ -342,6 +342,7 @@ function PlayerStage() {
             <div className="player-transport" data-testid="reveal-transport">
               {prevButton}
               {replaySentenceButton}
+              {!gradeHeld && <button type="button" className="btn self-grade-tap" data-testid="self-grade-tap" onClick={holdGrade}>{t(uiLang, "player.selfGrade")}</button>}
               {loopSentenceButton}
               {nextButton}
               {rateButton}
