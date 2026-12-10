@@ -1,4 +1,4 @@
-# ADR 0075: Library icons move to the shared set at 20px; delete-sentence uses a trash icon
+# ADR 0076: Library icons move to the shared set at 20px; delete-sentence uses a trash icon
 
 Date: 2026-12-10
 

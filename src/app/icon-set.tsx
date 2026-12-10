@@ -2,7 +2,8 @@ import { BRAND_SIZE } from "@/lib/brand";
 
 export type IconName =
   | "play" | "pause" | "prev" | "next" | "replay" | "close" | "loop" | "moon"
-  | "mic" | "text" | "search" | "dots" | "up" | "down" | "trash" | "headphones";
+  | "mic" | "text" | "search" | "dots" | "up" | "down" | "trash" | "headphones"
+  | "home" | "clock" | "library" | "settings" | "cloud";
 
 const FILLED: ReadonlySet<IconName> = new Set(["play", "pause", "dots"]);
 
@@ -23,6 +24,11 @@ const PATHS: Record<IconName, React.ReactNode> = {
   down: <path d="M5 9l7 7 7-7" />,
   trash: <><path d="M4 7h16M10 11v6M14 11v6M6.5 7l1 13h9l1-13M9.5 7V5a1.5 1.5 0 0 1 1.5-1.5h2A1.5 1.5 0 0 1 14.5 5v2" /></>,
   headphones: <><path d="M4 15v-2a8 8 0 0 1 16 0v2" /><path d="M4 15h2.5v5H4zM17.5 15H20v5h-2.5z" /></>,
+  home: <><path d="M4 11l8-7 8 7" /><path d="M6 9.5V20h12V9.5" /><path d="M10 20v-5h4v5" /></>,
+  clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
+  library: <><path d="M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6z" /><path d="M6 21V3" /><path d="M9.5 7.5H16" /></>,
+  settings: <><circle cx="12" cy="12" r="3.2" /><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1" /></>,
+  cloud: <path d="M17.5 19H9a4.5 4.5 0 1 1 .42-8.98 6 6 0 0 1 11.58 1.6A4 4 0 0 1 17.5 19z" />,
 };
 
 /** Shared icon set (ADR 0073): 24px grid, stroke 1.8 round caps/joins,

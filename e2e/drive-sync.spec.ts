@@ -178,6 +178,10 @@ async function enableDrive(page: Page) {
   await expect(page.getByTestId(CLOUD)).toHaveAttribute("aria-label", /đã đồng bộ\. Bấm để đồng bộ ngay/, { timeout: 15_000 });
   await expect(page.getByTestId(CLOUD)).toContainText("Đã đồng bộ");
   await expect(page.getByTestId(CLOUD).locator(".sync-dot-clean")).toBeVisible();
+  // ADR 0075: the cloud glyph is the shared SVG icon, not the Unicode cloud;
+  // the dot and six-state aria-label above are unchanged.
+  await expect(page.getByTestId(CLOUD).locator(".sync-cloud-icon svg")).toBeVisible();
+  await expect(page.getByTestId(CLOUD)).not.toContainText("☁");
 }
 
 async function readDriveMeta(page: Page) {

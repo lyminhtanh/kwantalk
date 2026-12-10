@@ -2195,7 +2195,7 @@ test("lesson cards keep the primaries on the card and the rest in the overflow m
   await openLessonMenu(card);
   await card.getByRole("button", { name: "Sửa câu" }).click();
   await expect(card.getByLabel("Sửa câu Anh 1")).toBeVisible();
-  // ADR 0075: pair-tools icons come from the shared set at 20px (no raw glyphs),
+  // ADR 0076: pair-tools icons come from the shared set at 20px (no raw glyphs),
   // and the tile classification label is visible text — not only a hover title.
   await expect(card.locator(".lib-tile-label")).toBeVisible();
   await expect(card.locator(".lib-tile-label")).toHaveText("Văn bản");
