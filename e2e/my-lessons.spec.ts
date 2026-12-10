@@ -774,9 +774,8 @@ test("record with the device microphone, review sentences, and keep the audio", 
   await expect.poll(() => audioRows(page)).toBe(1);
 });
 
-/** Start the sample lesson, exit to the mini-player, resume it, and return the speech-cancel count. */
+/** Start the sample lesson, exit to the mini-player, resume it, and return the speech-cancel count. Caller registers stubBrowser then stubRecording first (order matters: stubBrowser clears SpeechRecognition). */
 async function resumeSampleInMini(page: Page) {
-  await stubBrowser(page, { heldSpeech: true });
   await page.goto("/");
   await page.waitForLoadState("networkidle");
   await page.getByTestId("sample-lesson").locator("button.play-fab").click();
@@ -822,6 +821,7 @@ test("beginning a microphone recording stops current playback but keeps the mini
 });
 
 test("refusing the microphone keeps current playback and its place (ADR 0095)", async ({ page }) => {
+  await stubBrowser(page, { heldSpeech: true });
   await stubRecording(page, { microphone: "denied" });
   const cancelsBefore = await resumeSampleInMini(page);
   await gotoTab(page, "Nhập");
@@ -836,6 +836,7 @@ test("refusing the microphone keeps current playback and its place (ADR 0095)", 
 });
 
 test("cancelling tab share keeps current playback and its place (ADR 0095)", async ({ page }) => {
+  await stubBrowser(page, { heldSpeech: true });
   await stubRecording(page, { tab: "denied" });
   const cancelsBefore = await resumeSampleInMini(page);
   await gotoTab(page, "Nhập");
