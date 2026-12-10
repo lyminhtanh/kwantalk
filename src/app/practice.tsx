@@ -20,7 +20,7 @@ const LISTEN_MS = 6000;
 const LEVEL_LABEL: Record<string, TKey> = { correct: "level.correct", close: "level.close", wrong: "level.wrong", silent: "level.silent" };
 
 type Item = { lessonId: string; pairId: string };
-type Phase = "prompt" | "listening" | "heard" | "answer" | "done";
+type Phase = "prompt" | "ready" | "listening" | "heard" | "answer" | "done";
 
 const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 const cancelSpeech = () => ENGINES.forEach((engine) => engine.cancel());
@@ -41,6 +41,8 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
   useKeepAwake(true);
   const run = useRef(0);
   const ear = useRef<Listening | null>(null);
+  const readyResolve = useRef<(() => void) | null>(null);
+  const releaseReady = () => { const resolve = readyResolve.current; readyResolve.current = null; resolve?.(); };
   const storeRef = useRef(store);
 
   useEffect(() => {
@@ -113,6 +115,13 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
       if (!alive() || !listenMode) return;
       let correct = false;
       for (let attempt = 1; attempt <= MAX_TRIES && alive(); attempt += 1) {
+        // ADR 0095: never open the mic/count down until the learner taps ready
+        // (first try and every retry alike, so a retry pause is user-paced).
+        setTries(attempt - 1);
+        setPhase("ready");
+        await new Promise<void>((resolve) => { readyResolve.current = resolve; });
+        readyResolve.current = null;
+        if (!alive()) return;
         setTries(attempt);
         setPhase("listening");
         const listening = listen({ lang: "en-US", allowNetwork: speaking === "network", windowMs: LISTEN_MS });
@@ -134,9 +143,21 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
           correct = true;
           break;
         }
-        if (attempt < MAX_TRIES) await wait(1200);
+        // No auto-retry: the next loop iteration parks on the ready button.
       }
       if (!alive()) return;
+      if (!correct) {
+        // ADR 0097: tries exhausted in mic mode — park on the answer phase so
+        // the learner can self-grade over the machine verdict (or skip) instead
+        // of finishItem auto-scheduling from the machine's score.
+        setPhase("answer");
+        try {
+          await speakText(found.pair.english, ttsLang(langPair.practice));
+        } catch (error) {
+          console.error("Could not speak the model answer", error);
+        }
+        return;
+      }
       finishItem(item, correct);
       try {
         await speakText(found.pair.english, ttsLang(langPair.practice));
@@ -150,6 +171,7 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
 
     return () => {
       run.current += 1;
+      releaseReady();
       ear.current?.cancel();
       cancelSpeech();
     };
@@ -171,6 +193,7 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
   // record a late attempt or grade the skipped sentence.
   function skip() {
     run.current += 1;
+    releaseReady();
     ear.current?.cancel();
     ear.current = null;
     cancelSpeech();
@@ -180,12 +203,14 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
   function grade(remembered: boolean) {
     const item = items[position];
     if (!item) return;
+    cancelSpeech();
     finishItem(item, remembered);
     advance();
   }
 
   function close() {
     run.current += 1;
+    releaseReady();
     ear.current?.cancel();
     cancelSpeech();
     onClose();
@@ -195,6 +220,7 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
   // graded sentences now carry a future due date, skipped/overflow ones remain.
   function restart() {
     run.current += 1;
+    releaseReady();
     ear.current?.cancel();
     ear.current = null;
     cancelSpeech();
@@ -270,22 +296,27 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
                     {last.level !== "correct" && tries < MAX_TRIES && <p className="hint">{t(uiLang, "practice.tryAgain")}</p>}
                   </>
                 )}
-                {last && (last.level === "correct" || tries >= MAX_TRIES) && <p className="practice-answer">{current.pair.english}</p>}
+                {last && phase !== "answer" && (last.level === "correct" || tries >= MAX_TRIES) && <p className="practice-answer">{current.pair.english}</p>}
               </div>
             )}
 
             {effectiveSelfGrade && phase === "prompt" && (
               <button className="btn primary" onClick={() => void reveal()}>{t(uiLang, "practice.showAnswer")}</button>
             )}
-            {effectiveSelfGrade && phase === "answer" && (
+            {phase === "answer" && (
               <>
+                {!effectiveSelfGrade && <p className="hint" data-testid="practice-mic-override-hint">{t(uiLang, "practice.micOverrideHint")}</p>}
                 <p className="practice-answer">{current.pair.english}</p>
                 <div className="card-actions">
-                  <button className="btn primary" onClick={() => grade(true)}>{t(uiLang, "player.ok")}</button>
-                  <button className="btn" onClick={() => grade(false)}>{t(uiLang, "player.notOk")}</button>
+                  <button className="btn primary" data-testid="practice-mic-override-ok" onClick={() => grade(true)}>{t(uiLang, "player.ok")}</button>
+                  <button className="btn" data-testid="practice-mic-override-not-ok" onClick={() => grade(false)}>{t(uiLang, "player.notOk")}</button>
                 </div>
                 <p className="hint" data-testid="practice-grade-hint">{t(uiLang, "practice.gradeHint")}</p>
               </>
+            )}
+            {!effectiveSelfGrade && phase === "listening" && secondsLeft <= 2 && <p className="hint" role="status">{t(uiLang, "practice.almostOutOfTime")}</p>}
+            {!effectiveSelfGrade && phase === "ready" && (
+              <button type="button" className="btn primary practice-ready" data-testid="practice-ready" onClick={releaseReady}>{t(uiLang, tries > 0 ? "practice.readyAgain" : "practice.ready")}</button>
             )}
             {!effectiveSelfGrade && <p className="hint">{t(uiLang, "practice.sayHint")}</p>}
             <button className="btn practice-skip" data-testid="practice-skip" onClick={skip}>{t(uiLang, "practice.skip")}</button>

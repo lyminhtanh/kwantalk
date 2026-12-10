@@ -119,6 +119,7 @@ async function seedWorker(page: Page, url = "https://voice.test") {
 
 async function gotoTab(page: Page, name: string) {
   if (name === "Nhập") {
+    // ADR 0096: on /my-lessons the only visible "Thêm bài" link is the global header one
     await page.getByRole("link", { name: /Thêm bài/ }).click();
     return;
   }
@@ -257,9 +258,13 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
   await first.getByLabel("Chuyển xuống").first().click();
   await expect(first.getByLabel("Sửa câu Anh 1")).toHaveValue("Hello there.");
 
-  // remove + undo
+  // remove + undo (ADR 0098: undo is a visible ≥48px touch target, not underlined inline text)
   await first.getByLabel("Xóa câu").first().click();
-  await page.getByRole("button", { name: "Hoàn tác" }).click();
+  const undoBtn = page.getByRole("button", { name: "Hoàn tác" });
+  const undoBox = await undoBtn.boundingBox();
+  expect(undoBox).not.toBeNull();
+  expect(undoBox!.height).toBeGreaterThanOrEqual(48);
+  await undoBtn.click();
   await expect(first.getByLabel("Sửa câu Anh 1")).toHaveValue("Hello there.");
   await openLessonMenu(first);
   await first.getByRole("button", { name: "Xong" }).click();
@@ -1632,14 +1637,40 @@ test("practice with speaking mode: retries, model answer, schedule, and the queu
   await page.getByRole("button", { name: "Bắt đầu ôn tập" }).click();
   const session = page.getByRole("dialog", { name: "Ôn tập" });
   await expect(session.getByText("Chào buổi sáng.")).toBeVisible();
-  await expect(session.getByTestId("practice-feedback")).toContainText("✓ Máy nghe đúng", { timeout: 15_000 });
+  // ADR 0095: nothing is listened to (and no countdown runs) until the learner taps sẵn sàng.
+  await expect(session.getByTestId("practice-ready")).toHaveText("Tôi đã sẵn sàng");
+  await expect(session.getByTestId("practice-seconds-left")).toHaveCount(0);
+  await session.getByTestId("practice-ready").click();
+  // first attempt is heard as "good evening" (wrong) — the retry parks on the ready button, no countdown.
+  await expect(session.getByTestId("practice-ready")).toHaveText("Nghe tôi nói lại (vẫn câu này)", { timeout: 15_000 });
+  await expect(session.getByTestId("practice-seconds-left")).toHaveCount(0);
+  await session.getByTestId("practice-ready").click();
+  await expect(session.getByTestId("practice-feedback")).toContainText("Máy nghe đúng", { timeout: 15_000 });
   await expect(session.getByText("Hẹn gặp lại.")).toBeVisible({ timeout: 10_000 });
-  await expect(session.getByTestId("practice-feedback")).toContainText("lần 3/3", { timeout: 15_000 });
-  await expect(session.getByTestId("practice-summary")).toHaveText("Đã ôn 2 câu · Ổn 1", { timeout: 15_000 });
+  await session.getByTestId("practice-ready").click();
+  // ADR 0095: retries are user-paced too — the same sentence, only after tapping again.
+  await expect(session.getByTestId("practice-ready")).toHaveText("Nghe tôi nói lại (vẫn câu này)", { timeout: 15_000 });
+  await expect(session.getByTestId("practice-seconds-left")).toHaveCount(0);
+  await session.getByTestId("practice-ready").click();
+  await expect(session.getByTestId("practice-ready")).toHaveText("Nghe tôi nói lại (vẫn câu này)", { timeout: 15_000 });
+  await session.getByTestId("practice-ready").click();
+  // ADR 0097: 3 wrong mic tries no longer auto-schedules from the machine score.
+  // The learner parks on the answer phase and self-grades over the machine verdict.
+  const overrideHint = session.getByTestId("practice-mic-override-hint");
+  await expect(overrideHint).toBeVisible({ timeout: 15_000 }); // why: machine mishears accents/bad mics
+  await expect(overrideHint).toContainText("Máy nghe sai?");
+  await expect(session.getByTestId("practice-grade-hint")).toHaveText("Ổn: hẹn ôn xa hơn lần trước · Chưa ổn: 10 phút nữa gặp lại");
+  await expect(session.getByTestId("practice-mic-override-ok")).toHaveText("Ổn");
+  await expect.poll(async () => (await storedPairs(page))[1].review).toBeUndefined(); // nothing scheduled yet
+  await session.getByTestId("practice-mic-override-ok").click();
+  await expect(session.getByTestId("practice-summary")).toHaveText("Đã ôn 2 câu · Ổn 2", { timeout: 15_000 });
 
   // the model answer was spoken after each sentence
   const english = (await spoken(page)).filter((line) => line.startsWith("en-US"));
   expect(english).toEqual(["en-US:Good morning.", "en-US:See you soon."]);
+  // ADR 0097: the override click can land before the debounced save flushes the
+  // third attempt record — poll the persisted store instead of reading it once.
+  await expect.poll(async () => (await storedPairs(page))[1].stats?.attempts, { timeout: 10_000 }).toBe(3);
   const pairs = await storedPairs(page);
   // ADR 0057: plain-words seconds were shown while listening (observed above).
   const seenSeconds = await page.evaluate(() => (window as unknown as { __seenSeconds: string[] }).__seenSeconds);
@@ -1650,20 +1681,25 @@ test("practice with speaking mode: retries, model answer, schedule, and the queu
   expect(pairs[1].stats?.attempts).toBe(3);
   expect(pairs[0].review!.due).toBeGreaterThan(now + 55 * 60_000);
   expect(pairs[0].review!.due).toBeLessThan(now + 65 * 60_000);
-  expect(pairs[1].review!.due).toBeGreaterThan(now);
-  expect(pairs[1].review!.due).toBeLessThan(now + 11 * 60_000);
+  // ADR 0097: self-grading Ổn over the machine's 3 misses schedules far (~1h, step 1), not the machine's 10 minutes.
+  expect(pairs[1].review!.due).toBeGreaterThan(now + 55 * 60_000);
+  expect(pairs[1].review!.due).toBeLessThan(now + 65 * 60_000);
+  expect(pairs[1].review?.step).toBe(1);
   expect(pairs[2].review).toBeUndefined();
 
   await session.getByRole("button", { name: "Về Cài đặt" }).click();
   await gotoTab(page, "Học");
-  await expect(page.getByTestId("hard-count")).toHaveText("Ôn 1 câu khó");
+  // ADR 0097: both sentences ended Ổn (step 1, due ~1h out), so no difficult
+  // sentence is due right now — the hard-count chip is absent until then.
+  await expect(page.getByTestId("hard-count")).toHaveCount(0);
 
   await page.clock.setFixedTime(now + 2 * 3600_000);
   await page.reload();
   await gotoTab(page, "Cài đặt");
   await openAdvanced(page);
   await page.getByRole("button", { name: "Bắt đầu ôn tập" }).click();
-  await expect(page.getByRole("dialog", { name: "Ôn tập" }).getByText("Hẹn gặp lại.")).toBeVisible();
+  // Both are due again; the earlier-due first sentence leads the queue.
+  await expect(page.getByRole("dialog", { name: "Ôn tập" }).getByText("Chào buổi sáng.")).toBeVisible();
 });
 
 test("practice without speaking mode: reveal, hear the model, and grade yourself", async ({ page }) => {

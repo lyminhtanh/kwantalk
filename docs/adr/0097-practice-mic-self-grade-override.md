@@ -1,0 +1,13 @@
+# 0097 — Chế độ micro: tự chấm đè điểm máy khi hết 3 lượt thử
+
+PO S18 điểm 1 (đã kiểm chứng trong code): ở chế độ nói qua micro, sau tối đa 3 lượt máy tự chốt `correct=false` rồi `finishItem` xếp lịch ôn (10 phút) — không có nút Ổn/Chưa ổn để người học tự chấm đè khi máy nghe sai giọng (phát âm vùng miền, mic kém). Tự chấm khi đó chỉ có ở `effectiveSelfGrade` (tắt nói / cặp không phải Anh / lỗi mic), nên cùng một phiên có hai luật chấm tuỳ điều kiện, và người học quen ELSA/Duolingo sẽ bấm Bỏ qua để thoát câu máy chấm sai, làm lệch dữ liệu ôn tập.
+
+Quyết định đợt này (phạm vi tối thiểu, tại điểm chốt cuối lượt thử):
+- Khi hết `MAX_TRIES` lượt ở chế độ mic mà máy chưa chấm `correct`, vòng lặp không còn tự gọi `finishItem(item, correct)` + tự chuyển câu. Thay vào đó nó dừng ở `phase="answer"`, phát câu mẫu tiếng Anh như trước, và hiện khối tự chấm đè: gợi ý mới `practice.micOverrideHint` (vi/en), hai nút to sẵn có `player.ok` (“Ổn”/“Got it”, primary) và `player.notOk` (“Chưa ổn”/“Not yet”), kèm `practice-grade-hint` sẵn có và đáp án tiếng Anh (đã hiện trong `practice-feedback` khi `tries >= MAX_TRIES`).
+- Bấm Ổn/Chưa ổn dùng đúng đường `grade()` hiện có ở phase=answer của tự chấm thường: `finishItem(item, remembered)` → `withGrade` + tally + `advance()`, tức cùng thang/xếp lịch ôn, không đổi `scoreAttempt` hay thang ôn. `grade()` nay cũng `cancelSpeech()` trước khi chuyển câu để câu mẫu đang phát không sót sang câu sau ở điểm chốt mới này.
+- Bỏ qua giữ nguyên: nút `practice-skip` vẫn ở dưới khối tự chấm, `skip()` huỷ run/nghe/đọc rồi `advance()` không chấm, không ghi attempt mới — như cũ.
+- Trong lúc còn lượt thử (`phase=ready/listening/heard`, `tries < MAX_TRIES` hoặc máy chấm `correct`): giữ nguyên máy chấm/phản hồi/nút “Tôi đã sẵn sàng” hiện tại (ADR 0095), không hiện nút tự chấm. Máy chấm `correct` vẫn tự chốt + tự chuyển như trước, vì đó là điểm máy tin cậy, không phải điểm chốt sai cần đè.
+
+Test Playwright cập nhật trong `practice with speaking mode…`: câu 2 sai cả 3 lượt mic → khối `practice-mic-override-*` hiện với hint + grade-hint, trước khi tự chấm chưa có `review` được ghi; bấm “Ổn” → summary “Đã ôn 2 câu · Ổn 2”, câu 2 `review.step=1` và `due` xa (~1 giờ, như tự chấm Ổn thường) thay vì 10 phút của điểm máy, `stats.attempts` vẫn 3. Lượt bỏ-qua-không-chấm đã có test `practice skip…` phủ và không đổi hành vi.
+
+Perf gate: the override hint (vi+en) plus the merged answer-phase block measured 277,689 B gzip (57 B over the previous budget) on the Pages static build; `scripts/perf-budget.mjs` budget raised by a further 128 B with this note (the established ADR 0087/0088 pattern), not silently.

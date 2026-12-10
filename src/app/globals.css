@@ -262,7 +262,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .toast:not(.second) { pointer-events: none; }
 .toast.above-mini { bottom: calc(156px + (var(--kt-touch-min) * 3) + env(safe-area-inset-bottom)); }
 .toast.second.above-mini { bottom: calc(206px + (var(--kt-touch-min) * 3) + env(safe-area-inset-bottom)); }
-.toast button { margin-left: 10px; border: 0; background: none; color: inherit; font-weight: 700; text-decoration: underline; }
+.toast { display: flex; align-items: center; gap: var(--kt-space-2, 8px); }
+.toast-undo { flex: 0 0 auto; min-height: var(--kt-touch-min); margin-left: auto; padding: 0 16px; border: 1px solid var(--line); border-radius: var(--kt-radius-card); background: var(--chip); color: var(--ink); font-size: inherit; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
 
 /* ---------- full player ---------- */
 .sheet { position: fixed; inset: 0; z-index: 50; background: var(--bg); display: flex; flex-direction: column; padding: calc(env(safe-area-inset-top) + 8px) 0 calc(16px + env(safe-area-inset-bottom)); }
@@ -289,7 +290,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .steps { padding-left: 20px; display: grid; gap: 14px; }
 .steps pre { margin: 8px 0; padding: 10px 12px; border-radius: 10px; background: var(--chip); overflow-x: auto; font-size: 13px; }
 .steps code, .card code { word-break: break-all; }
-.guide-fab { position: fixed; right: 16px; bottom: calc(88px + env(safe-area-inset-bottom)); z-index: 24; flex: none; min-width: var(--kt-touch-primary); min-height: var(--kt-touch-primary); width: var(--kt-touch-primary); height: var(--kt-touch-primary); padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow); display: grid; place-items: center; cursor: pointer; }
+.guide-fab { position: fixed; right: 16px; bottom: calc(88px + env(safe-area-inset-bottom)); z-index: 24; flex: none; min-width: var(--kt-touch-primary); min-height: var(--kt-touch-primary); padding: 0 calc(var(--kt-touch-min) / 3); border-radius: 999px; border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow); display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--kt-touch-min) / 6); cursor: pointer; }
+.guide-fab-label { font-size: var(--kt-font-caption); font-weight: 600; line-height: 1.2; white-space: nowrap; }
 .guide-above-mini .guide-fab { bottom: calc(156px + (var(--kt-touch-min) * 3) + env(safe-area-inset-bottom)); }
 /* Narrow widths wrap the mini controls onto further rows (mini grows to
    ~260px tall with the close button, ADR 0053; its progress rail sits 10px
@@ -363,6 +365,7 @@ label.btn { display: inline-grid; align-items: center; cursor: pointer; }
 .practice-progress-bar > span { display: block; height: 100%; border-radius: 999px; background: var(--green); transition: width 0.25s ease; }
 @media (prefers-reduced-motion: reduce) { .practice-progress-bar > span { transition: none; } }
 .practice-skip { min-height: var(--kt-touch-primary); width: 100%; }
+.practice-ready { width: 100%; }
 .practice-done .btn.primary { min-height: var(--kt-touch-primary); width: 100%; }
 .home-continue-progress-bar { height: calc(var(--kt-touch-min) / 6); border-radius: 999px; background: var(--chip); overflow: hidden; margin: 8px 0 12px; }
 .home-continue-progress-bar > span { display: block; height: 100%; border-radius: 999px; background: var(--green); transition: width 0.25s ease; }
@@ -556,13 +559,10 @@ details.more-ways > summary, details.tips > summary { cursor: pointer; padding: 
   color: var(--ink);
 }
 body:has(.shell-library) { background: var(--bg); }
-.shell-library .topbar a.btn { display: none; }
 .library-page { color: var(--ink); }
 .lib-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
 .lib-title-page { margin: 0; font-size: 32px; font-weight: 300; letter-spacing: -0.02em; line-height: 1.15; color: var(--ink); }
 .lib-subtitle { margin: 6px 0 0; font-size: var(--kt-font-caption); color: var(--muted); }
-.lib-add { min-height: var(--kt-touch-primary); height: var(--kt-touch-primary); padding: 0 16px; border-radius: 999px; background: var(--ink); color: var(--bg); font-size: 13px; font-weight: 500; display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; text-decoration: none; white-space: nowrap; }
-.lib-add:hover { opacity: 0.88; }
 .lib-search-wrap { position: relative; margin-bottom: 16px; }
 .lib-search-icon { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--muted); display: flex; pointer-events: none; }
 .lib-search { width: 100%; min-height: var(--kt-touch-min); height: var(--kt-touch-min); padding: 0 16px 0 36px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); font-size: var(--kt-font-input); color: var(--ink); box-shadow: 0 1px 2px rgb(12 10 9 / 0.03); }

@@ -545,7 +545,6 @@ export default function LibraryPage() {
           <h1 className="lib-title-page">{t(uiLang, "library.title")}</h1>
           <p className="lib-subtitle">{tx(uiLang, "library.subtitleCount", { count: visible.length })}</p>
         </div>
-        <Link className="lib-add" href="/import">{t(uiLang, "nav.addLesson")}</Link>
       </header>
 
       {store.lessons.length > 0 && (

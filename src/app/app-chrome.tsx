@@ -621,7 +621,7 @@ export function AppChrome({ children }: { children: ReactNode }) {
         })}
       </nav>
       {sheetOpen && activeId && <PlayerStage />}
-      {removed && <div className={`toast second${miniOpen ? " above-mini" : ""}`} role="status">{t(uiLang, "toast.pairRemoved")} <button onClick={undoRemove}>{t(uiLang, "toast.undo")}</button></div>}
+      {removed && <div className={`toast second${miniOpen ? " above-mini" : ""}`} role="status">{t(uiLang, "toast.pairRemoved")} <button className="toast-undo" onClick={undoRemove}>{t(uiLang, "toast.undo")}</button></div>}
       {notice && <div className={`toast${miniOpen ? " above-mini" : ""}`} role="status">{notice}</div>}
     </PomodoroHost>
   );
