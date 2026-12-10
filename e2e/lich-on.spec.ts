@@ -113,6 +113,8 @@ test("mốc thang khoảng cách vắng ở mặt trang, chỉ có trong chi ti�
       currentIndex: 0,
       completed: false,
     };
+    // Expose the seeded real due so the test can derive the expected rung dates the same way the page does (ADR 0074).
+    (window as unknown as Record<string, unknown>).__ladderDue = now - 60_000;
     localStorage.setItem("pimsleur.custom-lessons.v1", JSON.stringify({ version: 1, lessons: [lesson] }));
     localStorage.setItem("kwankii.schedule.v1", JSON.stringify({ enabled: true }));
   });
@@ -138,6 +140,20 @@ test("mốc thang khoảng cách vắng ở mặt trang, chỉ có trong chi ti�
   await expect(ladder).toBeVisible();
   await expect(page.getByText("Lần ôn kế tiếp sau mỗi lần Ổn kéo dài hơn")).toBeVisible();
   for (const milestone of ladderMilestones) await expect(ladder.getByText(milestone, { exact: true })).toBeVisible();
+
+  // ADR 0074: mỗi mức kèm ngày/giờ cụ thể neo vào mốc due thật của câu (step 2 => mốc neo = due - 5 giờ;
+  // mức 25 ngày rơi vào neo + 25 ngày), không tính từ hôm nay. Mức hiện tại vẫn giữ lớp cur tô đậm.
+  const due = await page.evaluate(() => (window as unknown as { __ladderDue: number }).__ladderDue);
+  const anchor = due - 5 * 3_600_000;
+  const WD = ["Chủ nhật", "Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy"];
+  const at25 = new Date(anchor + 25 * 86_400_000);
+  const expected25 = `${WD[at25.getDay()]}, ${at25.getDate()}/${at25.getMonth() + 1}`;
+  await expect(ladder.getByTestId("schedule-ladder-date-5")).toHaveText(expected25);
+  const at10m = new Date(anchor + 10 * 60_000);
+  const hh = String(at10m.getHours()).padStart(2, "0");
+  const mm = String(at10m.getMinutes()).padStart(2, "0");
+  await expect(ladder.getByTestId("schedule-ladder-date-0")).toHaveText(`${hh}:${mm}`);
+  await expect(ladder.locator("span.cur")).toContainText("5 giờ");
 });
 
 test("tab Lịch ôn gắn badge số câu đến hạn thật, kể cả khi tắt Nhắc ôn (ADR 0054)", async ({ page }) => {
