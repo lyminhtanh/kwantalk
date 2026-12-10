@@ -71,6 +71,45 @@ export async function endNextUtterance(page: Page) {
 }
 
 
+// Like stubSpeech, but utterance number `failFrom` (1-based) onwards fires
+// onerror instead of onend, simulating a mid-playback speech failure on a
+// browser that DOES support speechSynthesis (e.g. mobile Chrome dropping it).
+export async function stubFailingSpeech(page: Page, failFrom: number) {
+  await page.addInitScript((from) => {
+    const w = window as unknown as Record<string, unknown>;
+    Object.defineProperty(window, "SpeechRecognition", { value: undefined, configurable: true, writable: true });
+    Object.defineProperty(window, "webkitSpeechRecognition", { value: undefined, configurable: true, writable: true });
+    class Utter {
+      text: string; lang = ""; voice: { voiceURI: string } | null = null; onend: (() => void) | null = null; onerror: (() => void) | null = null;
+      constructor(text: string) { this.text = text; }
+    }
+    w.SpeechSynthesisUtterance = Utter;
+    let count = 0;
+    let pending: Utter | null = null;
+    Object.defineProperty(window, "speechSynthesis", {
+      value: {
+        speak(u: Utter) {
+          count += 1;
+          pending = u;
+          const shouldFail = count >= from;
+          setTimeout(() => {
+            if (pending !== u) return;
+            pending = null;
+            if (shouldFail) u.onerror?.(); else u.onend?.();
+          }, 20);
+        },
+        cancel() { pending = null; },
+        getVoices: () => [
+          { voiceURI: "en-a", name: "Alice", lang: "en-US" },
+          { voiceURI: "vi-a", name: "Linh", lang: "vi-VN" },
+        ],
+        addEventListener() {},
+        removeEventListener() {},
+      },
+    });
+  }, failFrom);
+}
+
 // A SpeechRecognition that "hears" one fixed phrase shortly after start(), for guide voice-input tests.
 export async function stubRecognition(page: Page, transcript: string) {
   await page.addInitScript((text) => {
