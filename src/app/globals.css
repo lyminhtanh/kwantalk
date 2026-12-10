@@ -476,7 +476,9 @@ details.more-ways > summary, details.tips > summary { cursor: pointer; padding: 
 .dt { padding: 0 14px 14px; display: flex; flex-direction: column; gap: 14px; }
 .dt small { color: var(--muted); }
 .lad { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.lad span { padding: 4px 10px; border-radius: 999px; background: var(--chip); font-size: 13px; }
+.lad span { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 4px 10px; border-radius: 14px; background: var(--chip); font-size: 13px; }
+.lad span b { font-weight: 500; }
+.lad span small { font-size: var(--kt-font-meta); color: inherit; opacity: 0.75; }
 .lad span.on { background: var(--hl-bg); color: var(--hl-ink); }
 .lad span.cur { background: var(--ink); color: var(--bg); }
 .hs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }

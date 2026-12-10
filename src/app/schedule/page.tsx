@@ -104,9 +104,22 @@ export default function SchedulePage() {
         <div>
           <small>{t(uiLang, "schedule.ladderTitle")}</small>
           <div className="lad" data-testid="schedule-ladder">
-            {IV_KEYS.map((key, index) => (
-              <span key={key} className={index < item.level ? "on" : index === item.level ? "cur" : ""}>{t(uiLang, key)}</span>
-            ))}
+            {IV_KEYS.map((key, index) => {
+              // Anchor on this sentence's real last grade, not today: nextReview
+              // sets due = gradeAt + interval[level], so gradeAt = due - interval[level].
+              // An unscheduled sentence has no due; fall back to its last grade, else now.
+              const anchorMs = item.unscheduled
+                ? (grades.length ? Date.parse(grades[grades.length - 1].at) : nowMs)
+                : item.dueMs - REVIEW_INTERVALS_MS[item.level];
+              const atMs = anchorMs + REVIEW_INTERVALS_MS[index];
+              const sub = REVIEW_INTERVALS_MS[index] >= DAY_MS ? dayLabel(atMs, uiLang) : timeLabel(atMs, uiLang);
+              return (
+                <span key={key} className={index < item.level ? "on" : index === item.level ? "cur" : ""}>
+                  <b>{t(uiLang, key)}</b>
+                  <small data-testid={`schedule-ladder-date-${index}`}>{sub}</small>
+                </span>
+              );
+            })}
           </div>
         </div>
         <div>
