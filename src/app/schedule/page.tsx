@@ -13,6 +13,8 @@ const WD_EN = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday",
 const WS_VI = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
 const WS_EN = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 const GROUP_KEYS: TKey[] = ["schedule.groupDue", "schedule.groupToday", "schedule.groupTomorrow", "schedule.groupWeek", "schedule.groupLater"];
+// ADR 0066: render cap only — stored grades are never trimmed here.
+const HISTORY_PAGE_SIZE = 50;
 const IV_KEYS: TKey[] = ["schedule.iv0", "schedule.iv1", "schedule.iv2", "schedule.iv3", "schedule.iv4", "schedule.iv5"];
 
 function dayLabel(atMs: number, lang: string): string {
@@ -35,6 +37,7 @@ export default function SchedulePage() {
   const [openKey, setOpenKey] = useState<string | null>(null);
   // Opens with only today's line + Ôn ngay prominent; everything else behind this toggle (closed by default).
   const [showAll, setShowAll] = useState(false);
+  const [historyLimit, setHistoryLimit] = useState(HISTORY_PAGE_SIZE);
 
   useEffect(() => {
     const read = () => setEnabled(readSchedulePrefs().enabled);
@@ -218,7 +221,7 @@ export default function SchedulePage() {
           </div>
           <div className="tl">
             {history.length === 0 && <p className="muted">{t(uiLang, "schedule.emptyDay")}</p>}
-            {history.map((event, index) => {
+            {history.slice(0, historyLimit).map((event, index) => {
               const label = dayLabel(event.atMs, uiLang);
               const previous = history[index - 1];
               const showHead = !previous || dayLabel(previous.atMs, uiLang) !== label;
@@ -234,7 +237,7 @@ export default function SchedulePage() {
                 unscheduled: event.pair.review === undefined,
               };
               return (
-                <div key={`${key}-${index}`}>
+                <div key={`${key}-${index}`} data-testid="schedule-history-item">
                   {showHead && <div className="sh"><b>{label}</b></div>}
                   <div className="it">
                     <span className={`nd ${event.ok ? "ok" : "no"}`} />
@@ -250,6 +253,9 @@ export default function SchedulePage() {
                 </div>
               );
             })}
+            {history.length > historyLimit && (
+              <button type="button" className="lib-show-more" data-testid="schedule-history-show-more" onClick={() => setHistoryLimit((count) => count + HISTORY_PAGE_SIZE)}>{tx(uiLang, "schedule.showMoreHistory", { remaining: history.length - historyLimit })}</button>
+            )}
           </div>
         </>
       )}
