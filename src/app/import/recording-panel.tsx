@@ -17,18 +17,23 @@ const transcriber = TRANSCRIBERS[0];
 type LiveEntry = { text: string; translation?: string; pending: boolean };
 const clock = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, "0")}`;
 
-const ERRORS: Record<string, string> = {
-  unsupported: "Trình duyệt này không ghi âm được tab. Hãy dùng Chrome trên máy tính, hoặc tải file âm thanh lên.",
-  "no-audio": "Chưa có âm thanh. Khi chọn tab, hãy bật “Chia sẻ âm thanh tab”.",
-  "bad-file": "Không đọc được file âm thanh này.",
-  "microphone-unsupported": "Trình duyệt này không dùng được micro. Hãy tải file âm thanh lên, hoặc đổi trình duyệt.",
-  "no-microphone": "Không tìm thấy micro trên máy này. Hãy cắm micro hoặc tải file âm thanh lên.",
-  "microphone-denied": "Bạn chưa cho phép micro cho trang này. Hãy cho phép micro trong trình duyệt rồi thử lại.",
-  NotAllowedError: "Bạn đã hủy chọn tab hoặc trình duyệt không cho phép.",
-  "not-allowed": "Trình duyệt không cho phép nhận dạng giọng nói.",
-  "language-not-supported": "Trình duyệt chưa hỗ trợ nhận dạng ngôn ngữ này ở chế độ này.",
-  network: "Không kết nối được dịch vụ nhận dạng. Thử lại hoặc cài gói nhận dạng trên máy.",
+type RecognitionKey =
+  | "notice.recognition.unsupported" | "notice.recognition.no-audio" | "notice.recognition.bad-file"
+  | "notice.recognition.microphone-unsupported" | "notice.recognition.no-microphone" | "notice.recognition.microphone-denied"
+  | "notice.recognition.NotAllowedError" | "notice.recognition.not-allowed" | "notice.recognition.language-not-supported"
+  | "notice.recognition.network";
+
+const RECOGNITION_KEYS: Record<string, RecognitionKey> = {
+  unsupported: "notice.recognition.unsupported", "no-audio": "notice.recognition.no-audio", "bad-file": "notice.recognition.bad-file",
+  "microphone-unsupported": "notice.recognition.microphone-unsupported", "no-microphone": "notice.recognition.no-microphone",
+  "microphone-denied": "notice.recognition.microphone-denied", NotAllowedError: "notice.recognition.NotAllowedError",
+  "not-allowed": "notice.recognition.not-allowed", "language-not-supported": "notice.recognition.language-not-supported", network: "notice.recognition.network",
 };
+
+/** Plain-language recognition/recording error for a raw failure code (ADR 0072); the raw code stays in the console only. */
+function recognitionError(lang: UiLang, code: string) {
+  return t(lang, RECOGNITION_KEYS[code] ?? "notice.recognition.generic");
+}
 
 /** `only` narrows the panel to one source tab on /import; omitted shows every source. */
 export function RecordingPanel({ onResult, pair, only, uiLang = "vi" }: { onResult: (result: RecordingResult) => void; pair: LangPair; only?: "record" | "file"; uiLang?: UiLang }) {
@@ -187,9 +192,12 @@ export function RecordingPanel({ onResult, pair, only, uiLang = "vi" }: { onResu
           }));
           liveTranslator.destroy?.();
         }
-        if (failures.length) setError(ERRORS[failures[0]] ?? `Nhận dạng bị lỗi (${failures[0]}).`);
+        if (failures.length) {
+          console.error("Speech recognition failed while recording", failures[0]);
+          setError(recognitionError(uiLang, failures[0]));
+        }
         if (!sentences.length) {
-          setError((current) => current || "Không nhận ra câu nào. Kiểm tra âm lượng và thử lại, hoặc gõ câu tay.");
+          setError((current) => current || t(uiLang, "notice.recognition.noSentences"));
           return;
         }
         const date = new Date().toLocaleDateString("vi-VN");
@@ -206,7 +214,7 @@ export function RecordingPanel({ onResult, pair, only, uiLang = "vi" }: { onResu
       const name = cause instanceof Error ? cause.name : "";
       const code = name === "NotAllowedError" ? "NotAllowedError" : name === "NotFoundError" || name === "OverconstrainedError" ? "no-microphone" : cause instanceof Error ? cause.message : "unknown";
       console.error("Could not start recording", cause);
-      setError(code === "NotAllowedError" && source === "microphone" ? ERRORS["microphone-denied"] : ERRORS[code] ?? "Không bắt đầu được. Thử lại hoặc dùng file âm thanh.");
+      setError(code === "NotAllowedError" && source === "microphone" ? recognitionError(uiLang, "microphone-denied") : RECOGNITION_KEYS[code] ? recognitionError(uiLang, code) : t(uiLang, "notice.recognition.startFail"));
     }
   }
 

@@ -515,9 +515,9 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       const message = error instanceof Error ? error.message : "Lỗi không xác định.";
       console.error("Cross-device sync failed", error);
-      setSyncStatus({ state: "error", message: `Đồng bộ chưa xong: ${message}` });
+      setSyncStatus({ state: "error", message: tx(uiLangRef.current, "notice.syncFail", {}) });
       if (lastSyncError.current !== message) {
-        setNotice(tx(uiLangRef.current, "notice.syncFail", { message }));
+        setNotice(tx(uiLangRef.current, "notice.syncFail", {}));
         lastSyncError.current = message;
       }
       if (readSyncPreferences().backend === "google-drive") applyTrigger(decideTrigger({ type: "sync-failed", trigger, drive: true }, triggerStateRef.current));
@@ -672,7 +672,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
       console.error("Could not download synced recording", error);
       const message = error instanceof Error ? error.message : "Lỗi không xác định.";
       if (lastSyncError.current !== message) {
-        setNotice(tx(uiLangRef.current, "notice.recordingFail", { message }));
+        setNotice(tx(uiLangRef.current, "notice.recordingFail", {}));
         lastSyncError.current = message;
       }
     });

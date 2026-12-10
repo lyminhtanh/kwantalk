@@ -617,7 +617,7 @@ test("settings opens the guide with the cloud voice answer", async ({ page }) =>
 });
 
 /** Fake tab capture, microphone, and speech recognition. Recognition "hears" two phrases shortly after start(track). */
-async function stubRecording(page: Page, opts: { recognition?: "available" | "unavailable" | "none"; microphone?: "ok" | "denied" | "none" } = {}) {
+async function stubRecording(page: Page, opts: { recognition?: "available" | "unavailable" | "none" | "error"; microphone?: "ok" | "denied" | "none" } = {}) {
   await page.addInitScript(({ mode, microphone }) => {
     const w = window as unknown as Record<string, unknown>;
     const fakeStream = async () => {
@@ -639,7 +639,7 @@ async function stubRecording(page: Page, opts: { recognition?: "available" | "un
     class FakeRecognition {
       lang = ""; continuous = false; interimResults = false; processLocally?: boolean;
       onresult: ((event: unknown) => void) | null = null; onerror: unknown = null; onend: (() => void) | null = null;
-      static available = async () => mode;
+      static available = async () => (mode === "error" ? "available" : mode);
       static install = async () => true;
       private timers: number[] = [];
       private results: { isFinal: boolean; 0: { transcript: string } }[] = [];
@@ -649,6 +649,7 @@ async function stubRecording(page: Page, opts: { recognition?: "available" | "un
       }
       start(track?: MediaStreamTrack) {
         (w.__recNetwork as boolean[]).push(this.processLocally !== true);
+        if (mode === "error") { this.timers.push(window.setTimeout(() => (this.onerror as ((e: unknown) => void) | null)?.({ error: "audio-capture" }), 200)); return; }
         if (!track) {
           // microphone: answer with the next scripted phrase, or stay silent for ""
           const phrase = ((w.__heard as string[] | undefined) ?? []).shift();
@@ -674,6 +675,21 @@ const audioRows = (page: Page) =>
       count.onsuccess = () => resolve(count.result);
     };
   }));
+
+test("a recognition failure shows a plain next step, never the raw error code (ADR 0072)", async ({ page }) => {
+  await stubBrowser(page);
+  await stubRecording(page, { recognition: "error" });
+  await page.goto("/import");
+  await page.waitForLoadState("networkidle");
+  await openMoreWays(page);
+  await page.getByRole("button", { name: "Ghi âm bằng micro" }).click();
+  await page.waitForTimeout(500);
+  await page.getByRole("button", { name: /^Dừng/ }).click();
+  const box = page.locator(".error-box");
+  await expect(box).toContainText("Chưa nhận dạng được giọng nói. Hãy kiểm tra micro và âm lượng, rồi thử ghi âm lại ở màn Thêm bài.");
+  await expect(box).not.toContainText("audio-capture");
+  await expect(box).not.toContainText("(");
+});
 
 test("record a tab, review sentences, keep the audio, play it back, and delete it with the lesson", async ({ page }) => {
   await stubBrowser(page);
