@@ -187,6 +187,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .import-page .pair-row { display: block; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 12px; margin-bottom: 10px; }
 .import-page .pair-index { display: inline-block; margin-bottom: 6px; font-weight: 600; }
 .import-page .pair-fields input { border-radius: 10px; padding: 10px; }
+.pair-keep { display: inline-flex; align-items: center; gap: 8px; min-height: var(--kt-touch-min); min-width: var(--kt-touch-min); padding: 0 10px; margin-bottom: 6px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font-size: var(--kt-font-caption); font-weight: 600; cursor: pointer; }
+.pair-keep input { width: 24px; height: 24px; accent-color: var(--green); margin: 0; }
+.pair-excluded { opacity: 0.55; }
 .save-bar { position: fixed; left: 12px; right: 12px; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 26; max-width: 696px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px 10px 16px; border-radius: 18px; background: var(--ink); color: var(--on-green); box-shadow: var(--shadow); }
 .save-bar.above-mini { bottom: calc(154px + env(safe-area-inset-bottom)); }
 .save-bar-text { font-size: 13px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

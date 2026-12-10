@@ -195,7 +195,8 @@ async function createLesson(page: Page, title: string, lines: string) {
   await page.locator("#lesson-title").fill(title);
 }
 
-const save = (page: Page) => page.getByRole("button", { name: /Lưu bài học/ });
+// ADR 0068: CTA reads "Lưu thành bài học (N câu)", so match the counted wording.
+const save = (page: Page) => page.getByRole("button", { name: /Lưu thành bài học \(\d+ câu\)/ });
 
 /** Secondary card actions (edit, tags, original audio, delete) live in the ⋮ overflow menu. */
 async function openLessonMenu(card: Locator) {
@@ -692,6 +693,9 @@ test("record a tab, review sentences, keep the audio, play it back, and delete i
   for (const [index, text] of ["Xin chào.", "Bạn khỏe không?", "Tôi khỏe."].entries()) {
     await page.getByLabel(`Nghĩa tiếng Việt ${index + 1}`).fill(text);
   }
+  // ADR 0068: unticking sentence 2 drops it from the saved lesson; sentences 1 and 3 keep their clips.
+  await page.getByLabel("Giữ câu 2 trong bài lưu").click();
+  await expect(page.getByRole("button", { name: "Lưu thành bài học (2 câu)" })).toBeVisible();
   await save(page).click();
   await expect.poll(() => audioRows(page)).toBe(1);
 
@@ -703,6 +707,8 @@ test("record a tab, review sentences, keep the audio, play it back, and delete i
   await expect(card.getByRole("button", { name: "Nghe bản gốc" })).toBeVisible();
   await card.getByRole("button", { name: "Sửa câu", exact: true }).click();
   await expect(card.getByLabel("Nghe câu gốc 2 (xấp xỉ)")).toBeVisible();
+  // ADR 0068: sentence 3 survived the untick (now index 2) with its own recording clip.
+  await expect(card.getByLabel("Nghe câu gốc 1 (xấp xỉ)")).toBeVisible();
   await openLessonMenu(card);
   await card.getByRole("button", { name: "Nghe bản gốc" }).click();
   await openLessonMenu(card);
@@ -714,7 +720,7 @@ test("record a tab, review sentences, keep the audio, play it back, and delete i
   await card.getByTestId("delete-confirm").getByRole("button", { name: "Xóa âm thanh" }).click();
   await expect(card.getByRole("button", { name: "Nghe bản gốc" })).toHaveCount(0);
   expect(await audioRows(page)).toBe(0);
-  await expect(card).toContainText("3 câu");
+  await expect(card).toContainText("2 câu");
 });
 
 test("record with the device microphone, review sentences, and keep the audio", async ({ page }) => {
@@ -2274,8 +2280,8 @@ test("adding a lesson into a new Japanese vault stores its language pair", async
 
   await page.getByLabel("Câu cần học").fill("こんにちは。 | Xin chào.\nありがとうございます。 | Cảm ơn bạn rất nhiều.");
   await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Lưu bài học" })).toBeVisible();
-  await page.getByRole("button", { name: "Lưu bài học" }).click();
+  await expect(page.getByRole("button", { name: "Lưu thành bài học (2 câu)" })).toBeVisible();
+  await page.getByRole("button", { name: "Lưu thành bài học (2 câu)" }).click();
 
   await expect.poll(async () => {
     const lessons = ((await readLessonStore(page)).lessons ?? []) as unknown as { langPair?: { practice: string }; pairs?: { english: string }[] }[];
