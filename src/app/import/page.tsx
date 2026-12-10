@@ -11,7 +11,7 @@ import { DEFAULT_LANG_PAIR, langLabel, LANGS, parseLines, pairKey, sameLangPair,
 import { chunkTexts, clipsForRefined, pipeLeftTexts, readStripFillers, refineAvailable, refineChunk, smartSplitText, writeStripFillers, type RefineStatus } from "@/lib/refine";
 import { splitLongSentence, TimedSentence } from "@/lib/sentences";
 import { ENGINES, fetchCloudHealth, readCloudConfig, writeCloudHealth } from "@/lib/speech";
-import { t, tx } from "@/lib/i18n";
+import { formatQuotaReset, t, tx } from "@/lib/i18n";
 import { readVaultPrefs, readVaultSelected, vaultPairsOf, VAULTS_EVENT } from "@/lib/vaults";
 import { RecordingPanel, RecordingResult } from "./recording-panel";
 import { FeedSection } from "../my-lessons/feed-section";
@@ -206,7 +206,7 @@ export default function ImportPage() {
     const outcome = await reviewLines(config, [{ id: 0, en: pair.english, vi: pair.vietnamese }], { langs: reviewLangs() });
     setPolishingId(null);
     if (outcome.status !== "ok") {
-      setReviewNote(REVIEW_MESSAGES[outcome.status]);
+      setReviewNote(outcome.status === "quota" ? tx(uiLang, "import.refineQuota", { reset: formatQuotaReset(uiLang) }) : REVIEW_MESSAGES[outcome.status]);
       return;
     }
     const suggestion = outcome.suggestions.find((item) => item.id === 0);
@@ -293,7 +293,7 @@ export default function ImportPage() {
         quota: "import.refineQuota",
         error: "import.refineError",
       } as const;
-      const reason = lastStatus === "ok" ? t(uiLang, "import.refineError") : t(uiLang, statusKeys[lastStatus]);
+      const reason = lastStatus === "ok" ? t(uiLang, "import.refineError") : lastStatus === "quota" ? tx(uiLang, "import.refineQuota", { reset: formatQuotaReset(uiLang) }) : t(uiLang, statusKeys[lastStatus]);
       setRefineNote(`${t(uiLang, "import.refineFallback")} ${reason}`);
       return;
     }
