@@ -111,13 +111,13 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 /* ADR 0063: while the mini picker is open it rises ~180px above the chip
    into the guide FAB's zone, so the FAB lifts by that much (same offset
    pattern as `.guide-above-mini` at narrow widths, PR73). */
-.mini-rate-picker-open .guide-fab { bottom: calc(156px + var(--kt-touch-min) + 196px + env(safe-area-inset-bottom)); }
+.mini-rate-picker-open .guide-fab { bottom: calc(156px + (var(--kt-touch-min) * 3) + 196px + env(safe-area-inset-bottom)); }
 /* ADR 0065: mini sleep chip + picker — chip shares the loop-btn labelled-chip
    look on the token floor; its 5-preset picker is ~112px taller than the
    3-option rate picker, so the FAB lifts by that much more while it is open. */
 .mini-sleep { display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--kt-touch-min) / 6); min-width: var(--kt-touch-min); min-height: var(--kt-touch-min); font-size: var(--kt-font-body); font-weight: 600; white-space: nowrap; flex: 0 0 auto; }
 .mini-sleep-picker { left: auto; right: 0; transform: none; }
-.mini-sleep-picker-open .guide-fab { bottom: calc(156px + var(--kt-touch-min) + 308px + env(safe-area-inset-bottom)); }
+.mini-sleep-picker-open .guide-fab { bottom: calc(156px + (var(--kt-touch-min) * 3) + 308px + env(safe-area-inset-bottom)); }
 @media (max-width: 559px) {
   .mini-rate-picker-open .guide-above-mini .guide-fab { bottom: calc(320px + var(--kt-touch-min) + 196px + env(safe-area-inset-bottom)); }
   .mini-sleep-picker-open .guide-above-mini .guide-fab { bottom: calc(320px + var(--kt-touch-min) + 308px + env(safe-area-inset-bottom)); }
@@ -201,7 +201,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .pair-keep input { width: 24px; height: 24px; accent-color: var(--green); margin: 0; }
 .pair-excluded { opacity: 0.55; }
 .save-bar { position: fixed; left: 12px; right: 12px; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 26; max-width: 696px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px 10px 16px; border-radius: 18px; background: var(--ink); color: var(--on-green); box-shadow: var(--shadow); }
-.save-bar.above-mini { bottom: calc(154px + env(safe-area-inset-bottom)); }
+.save-bar.above-mini { bottom: calc(156px + (var(--kt-touch-min) * 3) + env(safe-area-inset-bottom)); }
 .save-bar-text { font-size: 13px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .save-bar-actions { display: flex; gap: 8px; align-items: center; flex: 0 0 auto; }
 .save-bar .btn.primary { background: var(--on-green); border-color: var(--on-green); color: var(--ink); }
@@ -246,6 +246,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .toast.above-mini { bottom: calc(156px + var(--kt-touch-min) + env(safe-area-inset-bottom)); }
 .toast.second.above-mini { bottom: calc(206px + var(--kt-touch-min) + env(safe-area-inset-bottom)); }
 .toast:not(.second) { pointer-events: none; }
+.toast.above-mini { bottom: calc(156px + (var(--kt-touch-min) * 3) + env(safe-area-inset-bottom)); }
+.toast.second.above-mini { bottom: calc(206px + (var(--kt-touch-min) * 3) + env(safe-area-inset-bottom)); }
 .toast button { margin-left: 10px; border: 0; background: none; color: inherit; font-weight: 700; text-decoration: underline; }
 
 /* ---------- full player ---------- */
@@ -274,7 +276,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .steps pre { margin: 8px 0; padding: 10px 12px; border-radius: 10px; background: var(--chip); overflow-x: auto; font-size: 13px; }
 .steps code, .card code { word-break: break-all; }
 .guide-fab { position: fixed; right: 16px; bottom: calc(88px + env(safe-area-inset-bottom)); z-index: 24; flex: none; min-width: var(--kt-touch-primary); min-height: var(--kt-touch-primary); width: var(--kt-touch-primary); height: var(--kt-touch-primary); padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow); display: grid; place-items: center; cursor: pointer; }
-.guide-above-mini .guide-fab { bottom: calc(156px + var(--kt-touch-min) + env(safe-area-inset-bottom)); }
+.guide-above-mini .guide-fab { bottom: calc(156px + (var(--kt-touch-min) * 3) + env(safe-area-inset-bottom)); }
 /* Narrow widths wrap the mini controls onto further rows (mini grows to
    ~260px tall with the close button, ADR 0053; its progress rail sits 10px
    above it), so the FAB must clear that wrapped height or the mini covers
