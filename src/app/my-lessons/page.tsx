@@ -567,7 +567,7 @@ export default function LibraryPage() {
       {difficult.length > 0 && (
         <>
           <div className="section-head">
-            <h2>{t(uiLang, "library.difficult")} <span className="muted">{difficult.length}</span></h2>
+            <h2>{t(uiLang, "library.difficult")} · <span className="muted">{tx(uiLang, "library.difficultCount", { count: difficult.length })}</span></h2>
             {playing?.kind === "difficult"
               ? <button type="button" className="btn" onClick={stopPlayback}>{t(uiLang, "library.stop")}</button>
               : <button type="button" className="btn" onClick={playDifficult}>{t(uiLang, "library.playDifficult")}</button>}

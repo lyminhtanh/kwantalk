@@ -267,7 +267,7 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
   await expect(sheet(page).getByTestId("difficult-hint")).toBeVisible();
   await expect(sheet(page).getByTestId("difficult-hint")).toContainText("đã vào danh sách Câu khó");
   await sheet(page).getByRole("button", { name: "Thoát" }).click();
-  await expect(page.getByText("Câu khó 1")).toBeVisible();
+  await expect(page.getByText("Câu khó · 1 câu")).toBeVisible();
   await expect(page.getByTestId("difficult-explain")).toBeVisible();
   await page.reload();
   await expect(page.getByTestId("difficult-explain")).toHaveCount(0);
@@ -1144,7 +1144,7 @@ test("speaking mode scores a wrong answer, shows what was heard, saves stats, an
   }).toBe(true);
   await page.reload();
   await gotoTab(page, "Thư viện");
-  await expect(page.getByText("Câu khó 1")).toBeVisible();
+  await expect(page.getByText("Câu khó · 1 câu")).toBeVisible();
 });
 
 test("speaking mode counts only heard answers in the lesson summary", async ({ page }) => {
@@ -1480,7 +1480,7 @@ test("practice with speaking mode: retries, model answer, schedule, and the queu
   await save(page).click();
   await gotoTab(page, "Thư viện");
   await markDifficult(page, "Daily", 2);
-  await expect(page.getByText("Câu khó 2")).toBeVisible();
+  await expect(page.getByText("Câu khó · 2 câu")).toBeVisible();
 
   await gotoTab(page, "Học");
   await expect(page.getByTestId("hard-count")).toHaveText("Ôn 2 câu khó");
