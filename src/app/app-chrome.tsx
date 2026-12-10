@@ -607,8 +607,8 @@ export function AppChrome({ children }: { children: ReactNode }) {
         })}
       </nav>
       {sheetOpen && activeId && <PlayerStage />}
-      {removed && <div className="toast second" role="status">{t(uiLang, "toast.pairRemoved")} <button onClick={undoRemove}>{t(uiLang, "toast.undo")}</button></div>}
-      {notice && <div className="toast" role="status">{notice}</div>}
+      {removed && <div className={`toast second${activeId && !sheetOpen && store.lessons.some((lesson) => lesson.id === activeId) ? " above-mini" : ""}`} role="status">{t(uiLang, "toast.pairRemoved")} <button onClick={undoRemove}>{t(uiLang, "toast.undo")}</button></div>}
+      {notice && <div className={`toast${activeId && !sheetOpen && store.lessons.some((lesson) => lesson.id === activeId) ? " above-mini" : ""}`} role="status">{notice}</div>}
     </>
   );
 }
