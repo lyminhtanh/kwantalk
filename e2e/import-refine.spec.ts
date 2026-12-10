@@ -245,3 +245,16 @@ test("import paste hint sits above the textarea as one merged line (ADR 0058)", 
   });
   expect(order, "hint must precede the textarea in DOM order").toBe(true);
 });
+
+// ADR 0096: English-only paste must not look unsavable. The kept-count line
+// says a missing Vietnamese meaning is fine.
+test("English-only paste: count line says missing meaning still saves (ADR 0096)", async ({ page }) => {
+  await stubBrowser(page, { cloud: false });
+  await page.goto("/import");
+  await page.waitForLoadState("networkidle");
+
+  await page.getByLabel("Câu cần học").fill("I would like a cup of coffee.");
+  await page.getByRole("button", { name: "Nghe thử" }).click();
+  await expect(page.getByText("1 câu đã nhận — thiếu nghĩa vẫn lưu được")).toBeVisible();
+  await expect(page.getByText(/hợp lệ/)).toHaveCount(0);
+});
