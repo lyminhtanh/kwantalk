@@ -154,6 +154,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .hint { color: var(--muted); font-size: var(--kt-font-caption); margin: 10px 0 16px; }
 .difficult-hint { background: var(--chip); border-radius: 12px; padding: 10px 12px; color: var(--ink); }
 .hint code { background: var(--chip); padding: 1px 5px; border-radius: 4px; }
+.rec-tips { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.rec-tip { background: var(--chip); border-radius: 12px; padding: 10px 12px; color: var(--ink); font-size: var(--kt-font-caption); }
+.rec-tip p { margin: 4px 0 0; color: var(--muted); }
+.rec-limit-note { display: inline-flex; align-items: center; font-size: var(--kt-font-meta); color: var(--muted); }
+@media (max-width: 559px) { .rec-tips { grid-template-columns: 1fr; } }
 .error-box { margin: 12px 0; padding: 12px; border-radius: 12px; border: 1px solid var(--danger); color: var(--danger); font-size: 14px; }
 .error-box p { margin: 2px 0; }
 .progress-note { color: var(--muted); font-size: 13px; margin: 8px 0; }

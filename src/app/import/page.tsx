@@ -575,8 +575,8 @@ export default function ImportPage() {
         </>
       )}
 
-      {tab === "record" && <RecordingPanel only="record" onResult={acceptRecording} pair={chosenPair} />}
-      {tab === "file" && <RecordingPanel only="file" onResult={acceptRecording} pair={chosenPair} />}
+      {tab === "record" && <RecordingPanel only="record" onResult={acceptRecording} pair={chosenPair} uiLang={uiLang} />}
+      {tab === "file" && <RecordingPanel only="file" onResult={acceptRecording} pair={chosenPair} uiLang={uiLang} />}
 
       {(errors.length > 0 || previewPairs.length > 0) && (
         <section aria-label={t(uiLang, "import.check")}>
