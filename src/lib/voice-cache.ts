@@ -94,6 +94,18 @@ export async function listClips(): Promise<Clip[]> {
   return withStore("readonly", (store) => wrap<Clip[]>(store.getAll()));
 }
 
+/** True when every non-empty sentence has a stored clip (any speaker — playback accepts any, ADR 0010). */
+export function allTextsStored(texts: string[], clips: Pick<Clip, "key">[]): boolean {
+  const wanted = [...new Set(texts.map((text) => text.replace(/\s+/g, " ").trim()).filter(Boolean))];
+  if (!wanted.length) return false;
+  const stored = new Set(clips.map((clip) => {
+    const first = clip.key.indexOf("|");
+    const second = first < 0 ? -1 : clip.key.indexOf("|", first + 1);
+    return second < 0 ? "" : clip.key.slice(second + 1);
+  }));
+  return wanted.every((text) => stored.has(text));
+}
+
 export async function voiceStats(): Promise<{ count: number; bytes: number }> {
   const clips = await listClips();
   return { count: clips.length, bytes: clips.reduce((sum, clip) => sum + clip.size, 0) };

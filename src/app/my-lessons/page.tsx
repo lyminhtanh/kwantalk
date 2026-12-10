@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { startTransition, useEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { deleteAudio, getAudio, listAudio, MAX_TOTAL_BYTES, saveAudio, totalAudioBytes } from "@/lib/audio-store";
 import { buildLessonExport } from "@/lib/backup";
 import { readCloudConfig } from "@/lib/speech";
@@ -9,11 +9,12 @@ import { playSourceAudio, stopSourceAudio } from "@/lib/source-audio";
 import { duplicateLesson, editPairText, langLabel, lessonLangPair, pairKey, withGrade, type LangPair, type Lesson } from "@/lib/lessons";
 import { t, tx } from "@/lib/i18n";
 import { readVaultPrefs, readVaultSelected, vaultPairsOf, VAULTS_EVENT, writeVaultSelected } from "@/lib/vaults";
+import { allTextsStored, listClips } from "@/lib/voice-cache";
 import { BrandMark } from "../brand-mark";
 import { Icon } from "../icon-set";
 import { useLessons } from "../providers";
 
-function LessonCard({ lesson, hasAudio, onFilterTag, onAudioRemoved, onAudioAdded }: { lesson: Lesson; hasAudio: boolean; onFilterTag: (tag: string) => void; onAudioRemoved: (lessonId: string) => void; onAudioAdded: (lessonId: string) => void }) {
+function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved, onAudioAdded, onPrefetchDone }: { lesson: Lesson; hasAudio: boolean; downloaded: boolean; onFilterTag: (tag: string) => void; onAudioRemoved: (lessonId: string) => void; onAudioAdded: (lessonId: string) => void; onPrefetchDone: () => void }) {
   const { patchLesson, removePair, deleteLesson, playing, openLesson, playLesson, stopPlayback, playOne, setStore, store } = useLessons();
   const [editing, setEditing] = useState(false);
   const [renaming, setRenaming] = useState(false);
@@ -50,6 +51,7 @@ function LessonCard({ lesson, hasAudio, onFilterTag, onAudioRemoved, onAudioAdde
       setNotice(t(uiLang, "card.prefetchFail"));
     } finally {
       setPrefetchProgress("");
+      onPrefetchDone();
     }
   }
 
@@ -220,6 +222,7 @@ function LessonCard({ lesson, hasAudio, onFilterTag, onAudioRemoved, onAudioAdde
             <span>{tx(uiLang, "card.sentences", { count: lesson.pairs.length })}</span>
             <span aria-hidden="true">·</span>
             <span className={started ? "lib-meta-status" : undefined}>{status}</span>
+            {downloaded && <span className="lib-downloaded-badge" data-testid="downloaded-badge"><Icon name="download" size={16} />{t(uiLang, "card.downloadedBadge")}</span>}
           </p>
           {started && (
             <div className="lib-progress" aria-hidden="true"><span style={{ width: `${percent}%` }} /></div>
@@ -354,6 +357,15 @@ export default function LibraryPage() {
     return () => clearTimeout(timer);
   }, [query]);
   const [audioIds, setAudioIds] = useState<ReadonlySet<string>>(new Set());
+  const [downloadedIds, setDownloadedIds] = useState<ReadonlySet<string>>(new Set());
+  const refreshDownloaded = useCallback(async () => {
+    try {
+      const clips = await listClips();
+      setDownloadedIds(new Set(store.lessons.filter((lesson) => allTextsStored(lesson.pairs.map((pair) => pair.english), clips)).map((lesson) => lesson.id)));
+    } catch (error) { console.error("Could not check downloaded lessons", error); }
+  }, [store.lessons]);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- downloaded state comes from IndexedDB on mount
+  useEffect(() => { void refreshDownloaded(); }, [refreshDownloaded]);
   const [sourceFilter, setSourceFilter] = useState<"all" | "recording" | "in-progress">("all");
   const [sortKey, setSortKey] = useState<"saved" | "newest" | "oldest" | "title">("saved");
   const filterKey = `${debouncedQuery}|${completedOnly}|${difficultOnly}|${sourceFilter}|${vaultKeySel}|${sortKey}`;
@@ -526,7 +538,7 @@ export default function LibraryPage() {
                 <button type="button" className="lib-clear" onClick={clearFilters}>{t(uiLang, "library.clearFilters")}</button>
               </div>
             )
-            : (<>{visible.slice(0, renderLimit).map((lesson) => <LessonCard key={lesson.id} lesson={lesson} hasAudio={audioIds.has(lesson.id)} onFilterTag={filterTag} onAudioRemoved={audioRemoved} onAudioAdded={(id) => setAudioIds((cur) => new Set(cur).add(id))} />)}
+            : (<>{visible.slice(0, renderLimit).map((lesson) => <LessonCard key={lesson.id} lesson={lesson} hasAudio={audioIds.has(lesson.id)} downloaded={downloadedIds.has(lesson.id)} onFilterTag={filterTag} onAudioRemoved={audioRemoved} onAudioAdded={(id) => setAudioIds((cur) => new Set(cur).add(id))} onPrefetchDone={() => void refreshDownloaded()} />)}
               {visible.length > renderLimit && (
                 <button type="button" className="lib-show-more" data-testid="library-show-more" onClick={() => startTransition(() => setRenderBatch({ key: filterKey, count: renderLimit + PAGE_SIZE }))}>{t(uiLang, "library.showMore")}</button>
               )}</>)}

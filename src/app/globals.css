@@ -597,6 +597,7 @@ body:has(.shell-library) { background: var(--bg); }
 .lib-dots:hover { color: var(--ink); background: var(--chip); }
 .lib-meta { margin: 4px 0 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: var(--kt-font-meta); color: var(--muted); }
 .lib-meta-status { color: var(--ink); font-weight: 500; }
+.lib-downloaded-badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; background: var(--chip); color: var(--ink); font-weight: 500; }
 .lib-progress { margin-top: 10px; height: 1.5px; width: 100%; background: var(--line); border-radius: 999px; overflow: hidden; }
 .lib-progress > span { display: block; height: 100%; background: var(--ink); transition: width 0.3s ease; }
 .lib-tags { margin-top: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }

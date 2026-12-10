@@ -3,7 +3,7 @@ import { BRAND_SIZE } from "@/lib/brand";
 export type IconName =
   | "play" | "pause" | "prev" | "next" | "replay" | "close" | "loop" | "moon"
   | "mic" | "text" | "search" | "dots" | "up" | "down" | "trash" | "headphones"
-  | "home" | "clock" | "library" | "settings" | "cloud";
+  | "home" | "clock" | "library" | "settings" | "cloud" | "download";
 
 const FILLED: ReadonlySet<IconName> = new Set(["play", "pause", "dots"]);
 
@@ -29,6 +29,7 @@ const PATHS: Record<IconName, React.ReactNode> = {
   library: <><path d="M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6z" /><path d="M6 21V3" /><path d="M9.5 7.5H16" /></>,
   settings: <><circle cx="12" cy="12" r="3.2" /><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1" /></>,
   cloud: <path d="M17.5 19H9a4.5 4.5 0 1 1 .42-8.98 6 6 0 0 1 11.58 1.6A4 4 0 0 1 17.5 19z" />,
+  download: <><path d="M12 4v11" /><path d="M7 11l5 5 5-5" /><path d="M4.5 19.5h15" /></>,
 };
 
 /** Shared icon set (ADR 0073): 24px grid, stroke 1.8 round caps/joins,
