@@ -1632,6 +1632,7 @@ test("practice without speaking mode: reveal, hear the model, and grade yourself
   await session.getByRole("button", { name: "Xem đáp án" }).click();
   await expect(session.getByText("Good night.")).toBeVisible();
   await expect.poll(async () => (await spoken(page)).includes("en-US:Good night.")).toBe(true);
+  await expect(session.getByTestId("practice-grade-hint")).toHaveText("Ổn: hẹn ôn xa hơn lần trước · Chưa ổn: 10 phút nữa gặp lại"); // ADR 0084: not permanent, intervals from review.ts
   await session.getByRole("button", { name: "Ổn", exact: true }).click();
 
   await expect(session.getByText("Chào mừng.")).toBeVisible();
@@ -2634,6 +2635,6 @@ test("library card shows the Downloaded badge only when every sentence is stored
   });
   await page.reload();
   await page.waitForLoadState("networkidle");
-  await expect(page.getByTestId("lesson-Stored offline").getByTestId("downloaded-badge")).toContainText("Đã tải");
+  await expect(page.getByTestId("lesson-Stored offline").getByTestId("downloaded-badge")).toContainText("Đã tải · nghe được không cần mạng");
   await expect(page.getByTestId("lesson-Partly stored").getByTestId("downloaded-badge")).toHaveCount(0);
 });

@@ -278,6 +278,7 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
                   <button className="btn primary" onClick={() => grade(true)}>{t(uiLang, "player.ok")}</button>
                   <button className="btn" onClick={() => grade(false)}>{t(uiLang, "player.notOk")}</button>
                 </div>
+                <p className="hint" data-testid="practice-grade-hint">{t(uiLang, "practice.gradeHint")}</p>
               </>
             )}
             {!effectiveSelfGrade && <p className="hint">{t(uiLang, "practice.sayHint")}</p>}
