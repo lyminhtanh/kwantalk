@@ -822,6 +822,23 @@ test("recording needs consent when only network recognition exists,", async ({ p
   await expect(page.getByRole("button", { name: "Ghi âm từ tab" })).toBeEnabled();
 });
 
+test("recording guide splits into two tip cards with the limit note by the controls (ADR 0069)", async ({ page }) => {
+  await stubBrowser(page);
+  await stubRecording(page);
+  await page.goto("/import");
+  await page.waitForLoadState("networkidle");
+  await openMoreWays(page);
+  await expect(page.getByTestId("rec-tip-tab")).toContainText("Khuyên dùng");
+  await expect(page.getByTestId("rec-tip-tab")).toContainText("Chia sẻ âm thanh tab");
+  await expect(page.getByTestId("rec-tip-microphone")).toContainText("máy/loa khác");
+  await expect(page.getByText(/hãy tôn trọng bản quyền/)).toHaveCount(0);
+  const note = page.getByTestId("rec-limit-note");
+  await expect(note).toContainText("10 phút");
+  await expect(note).toContainText("học cá nhân");
+  await expect(note.locator("xpath=ancestor::*[contains(@class,'card-actions')]")).toHaveCount(1);
+  await expect(page.locator(".card-actions")).toContainText("10 phút");
+});
+
 test("recording explains when speech recognition is missing", async ({ page }) => {
   await stubBrowser(page);
   await stubRecording(page, { recognition: "none" });

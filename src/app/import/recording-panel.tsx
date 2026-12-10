@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createBrowserTranslator, installTranslatorPack, TranslatorAvailability, TranslatorInstance, translatorAvailability } from "@/lib/browser-translate";
 import { captureMicrophoneAudio, captureTabAudio, FileSource, MAX_RECORDING_MS, recordTrack, trackFromFile } from "@/lib/capture";
 import { langLabel, ttsLang, type LangPair } from "@/lib/lessons";
+import { t, tx, type UiLang } from "@/lib/i18n";
 import { toTimedSentences, TimedSentence } from "@/lib/sentences";
 import { useKeepAwake } from "../use-keep-awake";
 import { Availability, Segment, TRANSCRIBERS, TranscribeSession } from "@/lib/transcribe";
@@ -29,7 +30,7 @@ const ERRORS: Record<string, string> = {
 };
 
 /** `only` narrows the panel to one source tab on /import; omitted shows every source. */
-export function RecordingPanel({ onResult, pair, only }: { onResult: (result: RecordingResult) => void; pair: LangPair; only?: "record" | "file" }) {
+export function RecordingPanel({ onResult, pair, only, uiLang = "vi" }: { onResult: (result: RecordingResult) => void; pair: LangPair; only?: "record" | "file"; uiLang?: UiLang }) {
   const recognitionLang = ttsLang(pair.practice);
   const pairKey = `${pair.practice}|${pair.meaning}`;
   const [availabilityState, setAvailabilityState] = useState<{ lang: string; value: Availability | "checking" }>({ lang: "", value: "checking" });
@@ -208,7 +209,19 @@ export function RecordingPanel({ onResult, pair, only }: { onResult: (result: Re
   return (
     <section className="card" aria-label="Ghi âm hoặc tải file âm thanh">
       <h3>Tạo bài từ âm thanh</h3>
-      <p className="hint">Mở video trong một tab Chrome khác, bấm “Ghi âm từ tab”, chọn tab đó và bật “Chia sẻ âm thanh tab”. Hoặc phát video bằng loa của một máy khác, để máy này gần loa trong phòng yên, không đeo tai nghe rồi bấm “Ghi âm bằng micro”. Chữ hiện ra khi âm thanh phát, kèm bản dịch của từng câu đã xong nếu trình duyệt có gói dịch. Tối đa 10 phút. Chỉ dùng để học cá nhân, hãy tôn trọng bản quyền video.</p>
+      {only !== "file" && (
+        <div className="rec-tips">
+          <div className="rec-tip" data-testid="rec-tip-tab">
+            <strong>{t(uiLang, "import.recTabTitle")}</strong>
+            <p>{t(uiLang, "import.recTabHint")}</p>
+          </div>
+          <div className="rec-tip" data-testid="rec-tip-microphone">
+            <strong>{t(uiLang, "import.recMicTitle")}</strong>
+            <p>{t(uiLang, "import.recMicHint")}</p>
+          </div>
+        </div>
+      )}
+      <p className="hint">{t(uiLang, "import.recLiveNote")}</p>
 
       {supported && availability === "downloadable" && (
         <div className="setting-row">
@@ -253,6 +266,7 @@ export function RecordingPanel({ onResult, pair, only }: { onResult: (result: Re
               </label>}
             </>
           )}
+        {only !== "file" && <span className="rec-limit-note" data-testid="rec-limit-note">{tx(uiLang, "import.recLimitNote", { minutes: Math.round(MAX_RECORDING_MS / 60000) })}</span>}
       </div>
 
       {error && <div className="error-box" role="alert"><p>{error}</p></div>}
