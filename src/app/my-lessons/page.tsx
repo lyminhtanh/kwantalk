@@ -350,6 +350,7 @@ export default function LibraryPage() {
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [completedOnly, setCompletedOnly] = useState(false);
   const [difficultOnly, setDifficultOnly] = useState(false);
+  const [downloadedOnly, setDownloadedOnly] = useState(false);
   const [renderBatch, setRenderBatch] = useState({ key: "", count: PAGE_SIZE });
   const [difficultBatch, setDifficultBatch] = useState({ key: "", count: PAGE_SIZE });
 
@@ -369,7 +370,7 @@ export default function LibraryPage() {
   useEffect(() => { void refreshDownloaded(); }, [refreshDownloaded]);
   const [sourceFilter, setSourceFilter] = useState<LibrarySourceFilter>("all");
   const [sortKey, setSortKey] = useState<LibrarySortKey>("saved");
-  const filterKey = `${debouncedQuery}|${completedOnly}|${difficultOnly}|${sourceFilter}|${vaultKeySel}|${sortKey}`;
+  const filterKey = `${debouncedQuery}|${completedOnly}|${difficultOnly}|${downloadedOnly}|${sourceFilter}|${vaultKeySel}|${sortKey}`;
   const renderLimit = renderBatch.key === filterKey ? renderBatch.count : PAGE_SIZE;
   const difficultLimit = difficultBatch.key === filterKey ? difficultBatch.count : PAGE_SIZE;
 
@@ -391,6 +392,7 @@ export default function LibraryPage() {
       setQuery(prefs.query);
       setSourceFilter(prefs.sourceFilter);
       setCompletedOnly(prefs.completedOnly);
+      setDownloadedOnly(prefs.downloadedOnly);
       setDifficultOnly(prefs.difficultOnly);
       setSortKey(prefs.sortKey);
     };
@@ -431,8 +433,9 @@ export default function LibraryPage() {
   // "how many would I get if I switched this on?" and never collapses to 0
   // just because it is already on.
   const facetBase = (lesson: Lesson) => inVault(lesson) && matchesSearch(lesson);
-  const completedCount = store.lessons.filter((lesson) => facetBase(lesson) && inSourceFilter(lesson) && (!difficultOnly || lesson.pairs.some((pair) => pair.difficult)) && lesson.completed).length;
-  const difficultCount = store.lessons.filter((lesson) => facetBase(lesson) && inSourceFilter(lesson) && (!completedOnly || lesson.completed) && lesson.pairs.some((pair) => pair.difficult)).length;
+  const completedCount = store.lessons.filter((lesson) => facetBase(lesson) && inSourceFilter(lesson) && (!difficultOnly || lesson.pairs.some((pair) => pair.difficult)) && (!downloadedOnly || downloadedIds.has(lesson.id)) && lesson.completed).length;
+  const difficultCount = store.lessons.filter((lesson) => facetBase(lesson) && inSourceFilter(lesson) && (!completedOnly || lesson.completed) && (!downloadedOnly || downloadedIds.has(lesson.id)) && lesson.pairs.some((pair) => pair.difficult)).length;
+  const downloadedCount = store.lessons.filter((lesson) => facetBase(lesson) && inSourceFilter(lesson) && (!completedOnly || lesson.completed) && (!difficultOnly || lesson.pairs.some((pair) => pair.difficult)) && downloadedIds.has(lesson.id)).length;
   // Vault pills follow the same facet rule (ADR 0054/0068): count lessons
   // passing every OTHER active filter (search, source, completed, difficult),
   // before the vault filter itself applies.
@@ -440,14 +443,16 @@ export default function LibraryPage() {
     matchesSearch(lesson) &&
     inSourceFilter(lesson) &&
     (!completedOnly || lesson.completed) &&
+    (!downloadedOnly || downloadedIds.has(lesson.id)) &&
     (!difficultOnly || lesson.pairs.some((pair) => pair.difficult)) &&
     (key === "all" || pairKey(lessonLangPair(lesson)) === key)).length;
   const sourceCount = (value: typeof sourceFilter) => store.lessons.filter((lesson) =>
     facetBase(lesson) &&
     (!completedOnly || lesson.completed) &&
+    (!downloadedOnly || downloadedIds.has(lesson.id)) &&
     (!difficultOnly || lesson.pairs.some((pair) => pair.difficult)) &&
     (value === "all" || (value === "recording" ? audioIds.has(lesson.id) : lesson.currentIndex > 0 && !lesson.completed))).length;
-  const filtered = store.lessons.filter((lesson) => inVault(lesson) && inSourceFilter(lesson) && (!completedOnly || lesson.completed) && (!difficultOnly || lesson.pairs.some((pair) => pair.difficult)) && (!searching || queryTokens.every((token) => haystacks.get(lesson.id)?.includes(token))));
+  const filtered = store.lessons.filter((lesson) => inVault(lesson) && inSourceFilter(lesson) && (!completedOnly || lesson.completed) && (!downloadedOnly || downloadedIds.has(lesson.id)) && (!difficultOnly || lesson.pairs.some((pair) => pair.difficult)) && (!searching || queryTokens.every((token) => haystacks.get(lesson.id)?.includes(token))));
   const visible = sortKey === "saved"
     ? filtered
     : [...filtered].sort((a, b) => sortKey === "title"
@@ -456,9 +461,9 @@ export default function LibraryPage() {
   const difficult = useMemo(
     () => (searching
       ? []
-      : store.lessons.flatMap((lesson) => lesson.pairs.filter((pair) => pair.difficult).map((pair) => ({ lesson, pair }))).filter(({ lesson }) => inVault(lesson) && inSourceFilter(lesson) && (!completedOnly || lesson.completed))),
+      : store.lessons.flatMap((lesson) => lesson.pairs.filter((pair) => pair.difficult).map((pair) => ({ lesson, pair }))).filter(({ lesson }) => inVault(lesson) && inSourceFilter(lesson) && (!completedOnly || lesson.completed) && (!downloadedOnly || downloadedIds.has(lesson.id)))),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- inVault and inSourceFilter read page state
-    [store.lessons, searching, vaultOn, vaultKeySel, sourceFilter, audioIds, completedOnly],
+    [store.lessons, searching, vaultOn, vaultKeySel, sourceFilter, audioIds, completedOnly, downloadedOnly, downloadedIds],
   );
 
   const [difficultExplainSeen] = useState<boolean | null>(() =>
@@ -493,21 +498,23 @@ export default function LibraryPage() {
   function clearFilters() {
     setQuery("");
     setCompletedOnly(false);
+    setDownloadedOnly(false);
     setDifficultOnly(false);
     setSourceFilter("all");
     setSortKey(LIBRARY_PREFS_DEFAULTS.sortKey);
-    // ADR 0085: drop the remembered prefs key itself, not just reset fields.
+    // ADR 0086: drop the remembered prefs key itself, not just reset fields.
     clearLibraryPrefs();
     chooseVault("all");
   }
 
-  // ADR 0085: any non-default narrowing filter (search, source, vault,
-  // completed, difficult) hides lessons — say so above the list. Sort alone
-  // hides nothing, so it never triggers the notice.
+  // ADR 0086: any non-default narrowing filter (search, source, vault,
+  // completed, downloaded, difficult) hides lessons — say so above the
+  // list. Sort alone hides nothing, so it never triggers the notice.
   const hasActiveFilter =
     query.trim().length > 0 ||
     sourceFilter !== LIBRARY_PREFS_DEFAULTS.sourceFilter ||
     completedOnly !== LIBRARY_PREFS_DEFAULTS.completedOnly ||
+    downloadedOnly !== LIBRARY_PREFS_DEFAULTS.downloadedOnly ||
     difficultOnly !== LIBRARY_PREFS_DEFAULTS.difficultOnly ||
     (vaultOn && vaultKeySel !== "all");
 
@@ -549,6 +556,7 @@ export default function LibraryPage() {
             </div>
             <div className="lib-pills" role="group" aria-label={t(uiLang, "library.extraFiltersLabel")}>
               <button type="button" aria-pressed={completedOnly} className="lib-pill" onClick={() => { const next = !completedOnly; setCompletedOnly(next); persistPrefs({ completedOnly: next }); }}>{t(uiLang, "library.filterCompleted")}<span className="lib-pill-count" data-testid="count-completed">{tx(uiLang, "library.filterCompletedCount", { count: completedCount })}</span></button>
+              <button type="button" aria-pressed={downloadedOnly} className="lib-pill" onClick={() => { const next = !downloadedOnly; setDownloadedOnly(next); persistPrefs({ downloadedOnly: next }); }}>{t(uiLang, "library.filterDownloaded")}<span className="lib-pill-count" data-testid="count-downloaded">{tx(uiLang, "library.filterDownloadedCount", { count: downloadedCount })}</span></button>
               <button type="button" aria-pressed={difficultOnly} className="lib-pill" onClick={() => { const next = !difficultOnly; setDifficultOnly(next); persistPrefs({ difficultOnly: next }); }}>{t(uiLang, "library.filterHasDifficult")}<span className="lib-pill-count" data-testid="count-difficult">{tx(uiLang, "library.filterDifficultCount", { count: difficultCount })}</span></button>
             </div>
             <select className="lib-sort" aria-label={t(uiLang, "library.sortLabel")} value={sortKey} onChange={(event) => { const next = event.target.value as LibrarySortKey; setSortKey(next); persistPrefs({ sortKey: next }); }}>

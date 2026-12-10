@@ -12,13 +12,13 @@ test("library prefs: defaults, merge-on-write, invalid values sanitised (ADR 008
     assert.deepEqual(readLibraryPrefs(), LIBRARY_PREFS_DEFAULTS);
     writeLibraryPrefs({ completedOnly: true, sortKey: "title" });
     assert.deepEqual(readLibraryPrefs(), { ...LIBRARY_PREFS_DEFAULTS, completedOnly: true, sortKey: "title" });
-    writeLibraryPrefs({ query: "Agile", sourceFilter: "in-progress", difficultOnly: true });
-    assert.deepEqual(readLibraryPrefs(), { query: "Agile", sourceFilter: "in-progress", completedOnly: true, difficultOnly: true, sortKey: "title" });
+    writeLibraryPrefs({ query: "Agile", sourceFilter: "in-progress", difficultOnly: true, downloadedOnly: true });
+    assert.deepEqual(readLibraryPrefs(), { query: "Agile", sourceFilter: "in-progress", completedOnly: true, downloadedOnly: true, difficultOnly: true, sortKey: "title" });
     writeLibraryPrefs({ completedOnly: false });
     assert.equal(readLibraryPrefs().completedOnly, false);
     assert.equal(readLibraryPrefs().sortKey, "title");
 
-    store["kwankii.library.v1"] = JSON.stringify({ query: 42, sourceFilter: "bogus", sortKey: "bogus", completedOnly: "yes" });
+    store["kwankii.library.v1"] = JSON.stringify({ query: 42, sourceFilter: "bogus", sortKey: "bogus", completedOnly: "yes", downloadedOnly: "yes" });
     assert.deepEqual(readLibraryPrefs(), LIBRARY_PREFS_DEFAULTS);
 
     store["kwankii.library.v1"] = "{not json";
