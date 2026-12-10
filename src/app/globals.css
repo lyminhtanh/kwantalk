@@ -262,7 +262,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .toast:not(.second) { pointer-events: none; }
 .toast.above-mini { bottom: calc(156px + (var(--kt-touch-min) * 3) + env(safe-area-inset-bottom)); }
 .toast.second.above-mini { bottom: calc(206px + (var(--kt-touch-min) * 3) + env(safe-area-inset-bottom)); }
-.toast button { margin-left: 10px; border: 0; background: none; color: inherit; font-weight: 700; text-decoration: underline; }
+.toast { display: flex; align-items: center; gap: var(--kt-space-2, 8px); }
+.toast-undo { flex: 0 0 auto; min-height: var(--kt-touch-min); margin-left: auto; padding: 0 16px; border: 1px solid var(--line); border-radius: var(--kt-radius-card); background: var(--chip); color: var(--ink); font-size: inherit; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
 
 /* ---------- full player ---------- */
 .sheet { position: fixed; inset: 0; z-index: 50; background: var(--bg); display: flex; flex-direction: column; padding: calc(env(safe-area-inset-top) + 8px) 0 calc(16px + env(safe-area-inset-bottom)); }
