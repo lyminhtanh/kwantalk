@@ -3,13 +3,15 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { t, tx } from "@/lib/i18n";
-import { dueCount, overdueDueCount } from "@/lib/review-schedule";
+import { dueCount, dueQueue, overdueDueCount, scheduleItems } from "@/lib/review-schedule";
+import { SESSION_SIZE } from "@/lib/review";
+import { readPracticePrefs } from "@/lib/practice-prefs";
 import { byLastListenedDesc } from "@/lib/lessons";
 import { useLessons } from "./providers";
 import { SkeletonCard } from "./skeleton";
 
 export default function Home() {
-  const { store, hydrated, openLesson, playLesson, playDifficult, uiLang } = useLessons();
+  const { store, hydrated, openLesson, playLesson, playDifficult, playReviewItems, uiLang } = useLessons();
   // ADR 0061: same dueCount/null source as the schedule tab badge (ADR 0054)
   // and the Lịch ôn hero line (ADR 0052) — refreshed on the minute.
   const [nowMs, setNowMs] = useState<number | null>(null);
@@ -22,6 +24,17 @@ export default function Home() {
   const todayDueCount = nowMs === null ? 0 : dueCount(store, nowMs);
   // ADR 0067: count only feeds the "includes overdue sentences" subline.
   const overdueCount = nowMs === null ? 0 : overdueDueCount(store, nowMs);
+  // ADR 0095: same Ôn ngay mechanism as Lịch ôn (ADR 0094) — dueQueue capped at
+  // the chosen session size, oldest first, played via playReviewItems.
+  const [sessionSize, setSessionSize] = useState(SESSION_SIZE);
+  useEffect(() => {
+    const read = () => setSessionSize(readPracticePrefs().sessionSize);
+    read();
+    window.addEventListener("storage", read);
+    return () => window.removeEventListener("storage", read);
+  }, []);
+  const playCount = nowMs === null ? 0 : Math.min(sessionSize, dueQueue(scheduleItems(store), nowMs).length);
+  const playItems = nowMs === null ? [] : dueQueue(scheduleItems(store), nowMs).slice(0, playCount).map((item) => ({ lessonId: item.lessonId, pairId: item.pair.id }));
   const difficultLessons = store.lessons.filter((lesson) => lesson.pairs.some((pair) => pair.difficult));
   const difficultCount = difficultLessons.reduce((total, lesson) => total + lesson.pairs.filter((pair) => pair.difficult).length, 0);
   const sample = store.lessons.find((lesson) => lesson.sample);
@@ -77,7 +90,7 @@ export default function Home() {
         <section className="home-today" data-testid="home-today-due" aria-label={t(uiLang, "nav.schedule")}>
           <p className="home-today-line" data-testid="home-today-line" role="status">{tx(uiLang, "home.todayDue", { count: todayDueCount })}</p>
           {overdueCount > 0 && <p className="due-overdue-note" data-testid="home-overdue-note">{t(uiLang, "due.includesOverdue")}</p>}
-          <Link href="/schedule" className={resumeLesson ? "btn home-today-btn" : "btn primary home-today-btn"} data-testid="home-today-review-now">{t(uiLang, "schedule.reviewNow")}</Link>
+          <button type="button" className={resumeLesson ? "btn home-today-btn" : "btn primary home-today-btn"} data-testid="home-today-review-now" onClick={() => playReviewItems(playItems)}>{tx(uiLang, "schedule.reviewNowCount", { n: playCount })}</button>
         </section>
       )}
 
