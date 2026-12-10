@@ -81,7 +81,7 @@ export default function Home() {
             <span style={{ width: `${resumeLesson.pairs.length ? Math.round(((resumeLesson.completed ? resumeLesson.pairs.length : resumeLesson.currentIndex) / resumeLesson.pairs.length) * 100) : 0}%` }} />
           </div>
           {resumeLesson.completed && <p className="muted" data-testid="home-continue-done-note">{t(uiLang, "home.continueDoneNote")}</p>}
-          <button type="button" className="btn primary home-first-cta" onClick={() => startRecent(resumeLesson)}>{t(uiLang, "home.continueLearning")}</button>
+          <button type="button" className="btn primary home-first-cta" onClick={() => startRecent(resumeLesson)}>{resumeLesson.completed ? t(uiLang, "player.listenAgainFromStart") : t(uiLang, "home.continueLearning")}</button>
         </article>
       )}
 

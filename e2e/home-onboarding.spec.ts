@@ -93,6 +93,9 @@ test("home shows one Continue CTA above recent cards only for a mid-lesson Bài,
   // ADR 0081: the done note only explains a completed Bài; a Bài in progress
   // keeps the plain progress line.
   await expect(cta.getByTestId("home-continue-done-note")).toHaveCount(0);
+  // ADR 0100: a mid-lesson Bài keeps the plain "Tiếp tục học" label — pressing
+  // it really resumes mid-lesson.
+  await expect(cta.locator("button.home-first-cta")).toHaveText("Tiếp tục học");
   const box = await cta.locator("button.home-first-cta").boundingBox();
   expect(box?.height ?? 0).toBeGreaterThanOrEqual(52);
   const recentBox = await page.getByTestId("recent-lesson").first().boundingBox();
@@ -259,6 +262,10 @@ test("home Continue reopens most recently listened completed Bài at full progre
   // say plainly this Bài is done and the button replays it from the start.
   await expect(cta.getByTestId("home-continue-done-note")).toBeVisible();
   await expect(cta.getByTestId("home-continue-done-note")).toContainText("Bài đã học xong · bấm để nghe lại từ đầu");
+  // ADR 0100 (PO S01): tapping replays from Câu 1, so the button itself must
+  // say "Nghe lại từ đầu", not "Tiếp tục học" — a first-time user reads the
+  // latter as resuming mid-lesson. Reuses player.listenAgainFromStart.
+  await expect(cta.locator("button.home-first-cta")).toHaveText("Nghe lại từ đầu");
   await cta.locator("button.home-first-cta").click();
   await expect(page.getByRole("dialog", { name: /Bài quen đã xong/ })).toBeVisible({ timeout: 15_000 });
 });
