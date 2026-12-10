@@ -22,6 +22,6 @@ export function writePracticePrefs(value: Partial<PracticePrefs>): void {
     localStorage.setItem(PREFS_KEY, JSON.stringify({ sessionSize: normalizeSessionSize(merged.sessionSize) }));
   } catch (error) {
     console.error("Could not save practice settings", error);
-    throw new Error("Không lưu được cỡ phiên ôn trên máy này.");
+    throw new Error("Không lưu được cỡ lần ôn trên máy này.");
   }
 }

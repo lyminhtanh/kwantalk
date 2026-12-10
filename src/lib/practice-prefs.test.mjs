@@ -29,10 +29,11 @@ test("practice prefs: absent/invalid reads 10, a written size round-trips (ADR 0
 });
 
 test("session-size labels read clearly in vi and en (ADR 0090)", () => {
-  assert.equal(t("vi", "practice.sessionSizeLabel"), "Số câu mỗi phiên ôn");
+  // Plain words (ADR 0092): newcomers know "mỗi lần ôn", not "phiên ôn".
+  assert.equal(t("vi", "practice.sessionSizeLabel"), "Số câu mỗi lần ôn");
   assert.equal(tx("vi", "practice.sessionSizeOption", { n: 20 }), "20 câu");
-  assert.equal(t("en", "practice.sessionSizeLabel"), "Sentences per review session");
+  assert.equal(t("en", "practice.sessionSizeLabel"), "Sentences per review round");
   assert.equal(tx("en", "practice.sessionSizeOption", { n: 5 }), "5 sentences");
-  assert.ok(t("vi", "practice.sessionSizeHint").includes("phiên ôn tiếp theo"));
-  assert.ok(t("en", "practice.sessionSizeHint").includes("next session"));
+  assert.ok(t("vi", "practice.sessionSizeHint").includes("lần ôn sau"));
+  assert.ok(t("en", "practice.sessionSizeHint").includes("next review round"));
 });
