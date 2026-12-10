@@ -23,6 +23,7 @@ import { deleteActiveSyncData, deleteRemoteSyncData, readFirstSyncSnapshot, read
 import { disconnectGoogle, signInWithGoogle } from "@/lib/drive/auth";
 import { SegmentedRadio } from "../segmented-radio";
 import { useDialogFocus } from "../use-dialog-focus";
+import { APP_BUILD_TIME, APP_GIT_SHA, APP_VERSION, appVersionLine } from "@/lib/app-version";
 
 const OPTIONS: { value: ThemePref; labelKey: TKey }[] = [
   { value: "light", labelKey: "theme.light" },
@@ -823,6 +824,10 @@ export default function SettingsPage() {
         if (cardVisible) anyVisible = true;
       });
       root.querySelectorAll<HTMLElement>(".limits-note").forEach((note) => setDisplay(note, !q));
+      // ADR 0076: the version line shows when the query matches its text in either
+      // language ("Phiên bản" / "Version"), not only in the current UI language.
+      root.querySelectorAll<HTMLElement>(".app-version").forEach((el) =>
+        setDisplay(el, matches(el) || (!!q && normalizeSearch("Phiên bản Version").includes(q))));
       const noMatch = root.querySelector<HTMLElement>("[data-testid=settings-no-match]");
       if (noMatch) setDisplay(noMatch, Boolean(q) && !anyVisible);
     };
@@ -952,6 +957,7 @@ export default function SettingsPage() {
         <p>{t(uiLang, "settings.localNote1")}</p>
         <p>{t(uiLang, "settings.localNote2")}</p>
       </div>
+      <p className="app-version" data-testid="app-version">{appVersionLine(tx(uiLang, "about.version", { version: APP_VERSION }), APP_GIT_SHA, APP_BUILD_TIME)}</p>
       </div>
     </>
   );

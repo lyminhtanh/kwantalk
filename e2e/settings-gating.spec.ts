@@ -191,6 +191,71 @@ test("PO-T11: enabling Cloudflare and Drive while Settings is open shows the blo
   await expect(workerSyncToggle(page)).toBeVisible();
 });
 
+test("app version line sits last, is plain selectable text, and is found by settings search (ADR 0076)", async ({ page }) => {
+  await stubSpeech(page);
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  const line = page.getByTestId("app-version");
+  await expect(line).toBeVisible();
+  await expect(line).toContainText("KwanTalk · Phiên bản");
+  await expect(line).not.toContainText("undefined");
+  // last in the scroll area, after the second limits-note, plain text (ADR 0076)
+  const order = await page.evaluate(() => {
+    const notes = [...document.querySelectorAll(".limits-note")];
+    const version = document.querySelector(".app-version");
+    return [[...notes].at(-1), version].map((el) =>
+      el ? Math.round(el.getBoundingClientRect().top + window.scrollY) : -1);
+  });
+  expect(order[1]).toBeGreaterThan(order[0]);
+  const props = await line.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const sel = window.getSelection();
+    sel?.removeAllRanges();
+    sel?.addRange(range);
+    return {
+      fontSize: cs.fontSize,
+      color: cs.color,
+      userSelect: cs.userSelect,
+      selected: sel?.toString() ?? "",
+      role: el.getAttribute("role"),
+      tag: el.tagName,
+      scrollWidth: document.scrollingElement?.scrollWidth ?? 0,
+      innerWidth: window.innerWidth,
+    };
+  });
+  expect(props.fontSize).toBe("12px");
+  expect(props.userSelect).not.toBe("none");
+  expect(props.selected).toContain("Phiên bản");
+  expect(props.role).toBeNull();
+  expect(props.tag).toBe("P");
+  expect(props.scrollWidth).toBeLessThanOrEqual(props.innerWidth);
+  // 390 / 768 / 1440: one line, no horizontal overflow (ADR 0076).
+  for (const width of [390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(line).toBeVisible();
+    const box = await line.boundingBox();
+    expect(box?.height ?? 999, `version line stays on one line at ${width}px`).toBeLessThan(25);
+    const overflow = await page.evaluate(() => ({
+      scrollWidth: document.scrollingElement?.scrollWidth ?? 0,
+      innerWidth: window.innerWidth,
+    }));
+    expect(overflow.scrollWidth, `no horizontal overflow at ${width}px`).toBeLessThanOrEqual(overflow.innerWidth);
+  }
+  // search: 'phiên bản', accent-stripped 'phien ban' and 'version' all show the line;
+  // unrelated text hides it; clearing the search brings it back (ADR 0076).
+  const search = page.getByTestId("settings-search");
+  for (const query of ["phiên bản", "phien ban", "version"]) {
+    await search.fill(query);
+    await expect(line).toBeVisible();
+  }
+  await search.fill("zzz-khong-co-xyz");
+  await expect(line).toBeHidden();
+  await search.fill("");
+  await expect(line).toBeVisible();
+});
+
 test("settings search filters visible rows, hides empty groups, clearing restores all", async ({ page }) => {
   await stubSpeech(page);
   await page.goto("/settings");
