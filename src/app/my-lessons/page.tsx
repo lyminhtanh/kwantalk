@@ -518,6 +518,21 @@ export default function LibraryPage() {
     difficultOnly !== LIBRARY_PREFS_DEFAULTS.difficultOnly ||
     (vaultOn && vaultKeySel !== "all");
 
+  // ADR 0088: name the active filters (existing pill labels, lowercased)
+  // instead of the generic PR #130 wording, so a returning user sees WHICH
+  // toggle hid the rest. Joined with ", " when several are on.
+  const activeFilterNames: string[] = [];
+  if (query.trim().length > 0) activeFilterNames.push(tx(uiLang, "library.filterSearchName", { query: query.trim() }));
+  if (vaultOn && vaultKeySel !== "all") {
+    const pair = pairs.find((item) => pairKey(item) === vaultKeySel);
+    if (pair) activeFilterNames.push(pairLabel(pair).toLocaleLowerCase(uiLang === "vi" ? "vi" : "en"));
+  }
+  if (sourceFilter === "recording") activeFilterNames.push(t(uiLang, "library.filterRecording").toLocaleLowerCase(uiLang === "vi" ? "vi" : "en"));
+  if (sourceFilter === "in-progress") activeFilterNames.push(t(uiLang, "library.filterInProgress").toLocaleLowerCase(uiLang === "vi" ? "vi" : "en"));
+  if (completedOnly) activeFilterNames.push(t(uiLang, "library.filterCompleted").toLocaleLowerCase(uiLang === "vi" ? "vi" : "en"));
+  if (downloadedOnly) activeFilterNames.push(t(uiLang, "library.filterDownloaded").toLocaleLowerCase(uiLang === "vi" ? "vi" : "en"));
+  if (difficultOnly) activeFilterNames.push(t(uiLang, "library.filterHasDifficult").toLocaleLowerCase(uiLang === "vi" ? "vi" : "en"));
+
   return (
     <div className="library-page">
       <header className="lib-header">
@@ -571,7 +586,7 @@ export default function LibraryPage() {
 
       {store.lessons.length > 0 && hasActiveFilter && (
         <p className="lib-filter-notice" data-testid="library-filter-notice" role="status">
-          <span>{t(uiLang, "library.filterNotice")}</span>
+          <span>{activeFilterNames.length > 0 ? tx(uiLang, "library.filterNoticeNamed", { names: activeFilterNames.join(", ") }) : t(uiLang, "library.filterNotice")}</span>
           <button type="button" className="lib-clear" onClick={clearFilters}>{t(uiLang, "library.showAll")}</button>
         </p>
       )}

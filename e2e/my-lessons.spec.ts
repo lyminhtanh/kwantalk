@@ -2310,8 +2310,8 @@ test("library filters, sort and search are remembered across visits (ADR 0083)",
 // 0083) hides lessons, Thư viện says so above the list with a "Xem tất cả"
 // reset — otherwise a returning user thinks lessons are lost.
 // Lý do: phiên PO khách ảo 65 tuổi — lọc "Đang học dở" hôm qua, hôm nay mở
-// Thư viện tưởng mất bài vì không có lời nhắc nào.
-test("library shows a filter notice with Show all reset when filtered (ADR 0086)", async ({ page }) => {
+// Thư viện tưởng mất bài vì không có lời nhắc nào. ADR 0088: phiên PO khách ảo 65 tuổi điểm 4 — nhắc chung chung không nói rõ đang lọc theo nút nào trong ba nút giống nhau, nên dòng nhắc phải liệt kê tên lọc đang bật.
+test("library filter notice names the active filters with Show all reset (ADR 0086, 0088)", async ({ page }) => {
   await stubBrowser(page, { translator: false });
   const pair = (id: string, en: string, vi: string) => ({ id, english: en, vietnamese: vi, difficult: false });
   await page.addInitScript((lessons) => {
@@ -2332,8 +2332,16 @@ test("library shows a filter notice with Show all reset when filtered (ADR 0086)
   // Remembered filter applied: Beta hidden, notice + reset button visible.
   await expect(page.getByTestId("lesson-Alpha wip")).toBeVisible();
   await expect(page.getByTestId("lesson-Beta fresh")).toHaveCount(0);
-  await expect(page.getByTestId("library-filter-notice")).toContainText("Đang chỉ hiện bài theo bộ lọc đã chọn");
+  await expect(page.getByTestId("library-filter-notice")).toContainText("Đang chỉ hiện: đang học dở");
   await expect(page.getByTestId("library-filter-notice")).toContainText("Xem tất cả");
+
+  // ADR 0088: turning on a second filter names both, comma-joined, so the
+  // user sees exactly which look-alike pills are hiding lessons — not just
+  // the generic ADR 0086 wording.
+  await page.getByRole("button", { name: /Đã hoàn thành/ }).click();
+  await expect(page.getByTestId("library-filter-notice")).toContainText("Đang chỉ hiện: đang học dở, đã hoàn thành");
+  await page.getByRole("button", { name: /Có câu khó/ }).click();
+  await expect(page.getByTestId("library-filter-notice")).toContainText("đang học dở, đã hoàn thành, có câu khó");
 
   // One tap resets everything: all lessons back, notice gone, prefs dropped.
   await page.getByTestId("library-filter-notice").getByRole("button", { name: "Xem tất cả" }).click();
