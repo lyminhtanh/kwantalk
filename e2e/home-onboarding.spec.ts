@@ -179,3 +179,25 @@ test("home today CTA is absent when nothing is due", async ({ page }) => {
   await expect(page.getByTestId("sample-lesson")).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId("home-today-due")).toHaveCount(0);
 });
+
+// ADR 0066: resume/recent select by lastListenedAt, not store order. Store
+// order here is the reverse of listening recency: the older-saved Bài was
+// listened to most recently, so it must win Continue and head Recent even
+// though a newer-saved mid-lesson Bài exists. Legacy Bài without the field
+// still load (seeded store has none for the sample) and keep reversed order.
+test("home resume and recent follow lastListenedAt over store order (ADR 0066)", async ({ page }) => {
+  await stubSpeech(page);
+  const three = [pair("p1", "One.", "Một."), pair("p2", "Two.", "Hai."), pair("p3", "Three.", "Ba.")];
+  await seedStore(page, [
+    sampleLesson,
+    { ...sampleLesson, id: "listened-recently", sample: false, title: "Bài nghe hôm qua", completed: false, currentIndex: 1, pairs: three, lastListenedAt: "2026-12-09T08:00:00.000Z" },
+    { ...sampleLesson, id: "saved-newer-legacy", sample: false, title: "Bài lưu sau chưa nghe gần", completed: false, currentIndex: 2, pairs: three },
+    { ...sampleLesson, id: "listened-earlier", sample: false, title: "Bài nghe tuần trước", completed: false, currentIndex: 1, pairs: three, lastListenedAt: "2026-12-01T08:00:00.000Z" },
+  ]);
+  await page.goto("/");
+  const cta = page.getByTestId("home-continue");
+  await expect(cta).toBeVisible({ timeout: 15_000 });
+  await expect(cta).toContainText("Bài nghe hôm qua");
+  const titles = await page.getByTestId("recent-lesson").locator("h3").allTextContents();
+  expect(titles).toEqual(["Bài nghe hôm qua", "Bài nghe tuần trước", "Bài lưu sau chưa nghe gần"]);
+});
