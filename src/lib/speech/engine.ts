@@ -27,6 +27,21 @@ export class ClipMissError extends Error {
 export type PrefetchResult = { total: number; fetched: number; alreadyStored: number; stoppedBy: "quota" | "error" | "cancelled" | "offline" | null };
 
 /**
+ * Gate for the "using a backup voice" notice (ADR 0087): returns true only for
+ * the first fallback of each failed→next pair, so a long playback session that
+ * keeps falling back sentence after sentence gets one notice, not one per chunk.
+ */
+export function createFallbackNoticeGate(): (failedId: string, nextId: string) => boolean {
+  const seen = new Set<string>();
+  return (failedId, nextId) => {
+    const key = `${failedId}->${nextId}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  };
+}
+
+/**
  * Try each engine that supports the language, in order. The last error is thrown
  * when all fail. `shouldContinue` stops the chain after a cancel, so stopping
  * playback never starts the next engine.
