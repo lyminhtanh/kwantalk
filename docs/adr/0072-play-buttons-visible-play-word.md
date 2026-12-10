@@ -9,7 +9,7 @@ A first-time phone user (non-tech PO) guessed the green triangle on Home did not
 ## Decision
 
 1. Home recent-lesson and sample play fabs (`.play-fab`) gain a visible word under the triangle — `player.play` ("Phát" / "Play") — inside the same `--kt-size-fab` circle via `.play-fab-labelled` (flex column). The fab size token is unchanged, so the card row does not grow taller and cannot push into the mini player. Existing `aria-label`s are kept verbatim; the glyph and word spans are `aria-hidden`.
-2. The Library card play pill (`.lib-play`) gains an aria-hidden ▶ beside its word, and `card.playShort` changes from "Học"/"Learn" to "Phát"/"Play" (`player.play` wording). The completed ("Phát lại"/"Play again") and in-progress ("Tiếp tục"/resume) labels are unchanged.
+2. The Library card play pill (`.lib-play`) gains an aria-hidden ▶ beside its word, and `card.playShort` changes from "Học"/"Learn" to "Phát"/"Play" (`player.play` wording). The completed label changes from "Học lại" to "Phát lại" for the same reason ("Play again" in English was already correct); the in-progress "Tiếp tục" label is unchanged.
 3. The playing state is untouched: the Library pill still reads "Đang phát" and stops playback on tap; Home fabs keep their play-on-tap behaviour.
 
 ## Consequences

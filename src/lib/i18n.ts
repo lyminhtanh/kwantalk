@@ -86,7 +86,7 @@ const vi = {
   "card.exportFormat": "Chọn định dạng xuất",
   "card.sourceText": "Văn bản",
   "card.pause": "Tạm dừng",
-  "card.playAgain": "Học lại",
+  "card.playAgain": "Phát lại",
   "card.resume": "Tiếp tục",
   "card.playAll": "Phát cả bài",
   "card.openPlayer": "Mở trình phát",

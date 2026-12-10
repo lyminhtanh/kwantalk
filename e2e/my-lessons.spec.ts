@@ -285,7 +285,7 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
   expect(log.slice(0, 3)).toEqual(["en-US:Hello there.", "en-US:Hello there.", "vi-VN:Cảm ơn."]);
   expect(log).toHaveLength(5);
   await sheet(page).getByRole("button", { name: "Thoát" }).click();
-  await expect(first.getByRole("button", { name: /Học lại/ })).toBeVisible();
+  await expect(first.getByRole("button", { name: /Phát lại/ })).toBeVisible();
 
   // difficult review: each marked pair once
   await page.evaluate(() => ((window as unknown as { __spoken: string[] }).__spoken.length = 0));
@@ -296,7 +296,7 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
   await gotoTab(page, "Cài đặt");
   await setPauseScale(page, "3");
   await gotoTab(page, "Thư viện");
-  await first.getByRole("button", { name: /Học lại/ }).click();
+  await first.getByRole("button", { name: /Phát lại/ }).click();
   await sheet(page).getByRole("button", { name: "Thoát" }).click();
   await expect(sheet(page)).toHaveCount(0);
   await expect(first.getByText("đã hoàn thành")).toHaveCount(0);
@@ -1907,7 +1907,7 @@ test("the screen stays on while a lesson plays, is let go afterwards, comes back
   await openAdvanced(page);
   await page.getByLabel("Giữ màn hình sáng khi đang học").uncheck();
   await gotoTab(page, "Thư viện");
-  await page.getByTestId("lesson-Awake").getByRole("button", { name: /Tiếp tục|Học|Học lại/ }).click();
+  await page.getByTestId("lesson-Awake").getByRole("button", { name: /Tiếp tục|Phát/ }).click();
   await page.waitForTimeout(500);
   expect((await lockState(page)).length).toBe(2);
 });
