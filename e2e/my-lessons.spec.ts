@@ -2914,3 +2914,46 @@ test("library card face download button starts the download, shows progress, the
   await expect(card.getByTestId("lesson-menu-download")).toContainText("Đã tải");
   await expect(card.getByTestId("lesson-menu-download")).toBeDisabled();
 });
+
+// ADR 0100: the ended summary must lead straight back into practising the
+// sentences just self-graded "Chưa ổn" in that run — not via the global
+// difficult queue. With all-OK grades there is nothing to practise, so no button.
+test("ended screen: practice-not-ok button appears only with not-OK grades and replays exactly those sentences (ADR 0100)", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await stubBrowser(page);
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  await setPauseScale(page, "0.1");
+  await createLesson(page, "EndedNotOk", "Alpha one. | Một.\nBravo two. | Hai.\nCharlie three. | Ba.");
+  await save(page).click();
+  await gotoTab(page, "Thư viện");
+  const card = page.getByTestId("lesson-EndedNotOk");
+  await card.getByRole("button", { name: "Phát", exact: true }).click();
+  const notOk = sheet(page).getByTestId("self-grade").getByRole("button", { name: "Chưa ổn", exact: true });
+  const ok = sheet(page).getByTestId("self-grade").getByRole("button", { name: "Ổn", exact: true });
+  await notOk.click();
+  await notOk.click();
+  await ok.click();
+  await expect(sheet(page).getByText("Xong bài!")).toBeVisible({ timeout: 15_000 });
+  const practiceBtn = sheet(page).getByTestId("ended-practice-not-ok");
+  await expect(practiceBtn).toHaveText("Luyện lại 2 câu chưa ổn");
+  await page.evaluate(() => ((window as unknown as { __spoken: string[] }).__spoken.length = 0));
+  await practiceBtn.click();
+  // grade through the practice run (each reveal waits for a grade), then
+  // only the two not-OK sentences have been spoken again, in run order
+  await ok.click();
+  await ok.click();
+  await expect.poll(async () => (await spoken(page)).some((line) => line.includes("Bravo two."))).toBe(true);
+  const replayed = (await spoken(page)).filter((line) => line.startsWith("en-US:")).map((line) => line.slice("en-US:".length));
+  const deduped = replayed.filter((line, i) => line !== replayed[i - 1]);
+  expect(deduped).toEqual(["Alpha one.", "Bravo two."]);
+  await sheet(page).getByRole("button", { name: "Thoát" }).click();
+
+  // all-OK run: no not-OK sentences, so the button must not appear
+  await card.getByRole("button", { name: /Phát lại/ }).click();
+  await ok.click();
+  await ok.click();
+  await ok.click();
+  await expect(sheet(page).getByText("Xong bài!")).toBeVisible({ timeout: 15_000 });
+  await expect(sheet(page).getByTestId("ended-practice-not-ok")).toHaveCount(0);
+});

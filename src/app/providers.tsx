@@ -43,7 +43,7 @@ export type AttemptView = { lessonId: string; pairIndex: number; result: Attempt
 export type MicFailure = { lessonId: string; pairIndex: number; kind: "denied" | "fail" };
 export type Summary = { correct: number; total: number };
 export type PlayPhase = "listen" | "speak" | "reveal";
-export type PlayEnded = { ok: number; no: number; skipped: number; kind: "lesson" | "difficult" | "pair" | "practice"; lessonId: string; pairIndex: number };
+export type PlayEnded = { ok: number; no: number; skipped: number; kind: "lesson" | "difficult" | "pair" | "practice"; lessonId: string; pairIndex: number; notOkRefs: { lessonId: string; pairId: string }[] };
 export type SyncStatus = { state: "off" | "idle" | "syncing" | "success" | "error"; message: string; summary?: SyncSummary };
 export type SyncTrigger = "manual" | "grant" | "eod";
 
@@ -208,7 +208,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const holdResolve = useRef<(() => void) | null>(null);
   const pauseResolve = useRef<(() => void) | null>(null);
   const skipFlag = useRef(false);
-  const gradeCounts = useRef({ ok: 0, no: 0, skipped: 0 });
+  const gradeCounts = useRef({ ok: 0, no: 0, skipped: 0, notOkRefs: [] as { lessonId: string; pairId: string }[] });
   const replayRequested = useRef(false);
   const currentItem = useRef<PlayItem | null>(null);
   const sheetOpenRef = useRef(sheetOpen);
@@ -830,7 +830,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     cancelSpeech();
     listening.current?.cancel();
     if (kind === "lesson") tally.current = { correct: 0, total: 0 };
-    gradeCounts.current = { ok: 0, no: 0, skipped: 0 };
+    gradeCounts.current = { ok: 0, no: 0, skipped: 0, notOkRefs: [] };
     setPlayEnded(null);
     setSummary(null);
     setAttempt(null);
@@ -992,7 +992,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
           setGradeHeld(false);
           if (graded !== null) {
             if (graded) gradeCounts.current.ok += 1;
-            else gradeCounts.current.no += 1;
+            else { gradeCounts.current.no += 1; gradeCounts.current.notOkRefs.push({ lessonId: item.lessonId, pairId: item.pair.id }); }
             patchLesson(item.lessonId, (lesson) => ({
               ...lesson,
               lastListenedAt: new Date().toISOString(),
@@ -1030,7 +1030,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
       setSleepTimerState("off");
       sleepEndsAtRef.current = null;
       setSleepEndsAt(null);
-      setPlayEnded({ ok: gradeCounts.current.ok, no: gradeCounts.current.no, skipped: gradeCounts.current.skipped, kind, lessonId, pairIndex: items[items.length - 1]?.index ?? 0 });
+      setPlayEnded({ ok: gradeCounts.current.ok, no: gradeCounts.current.no, skipped: gradeCounts.current.skipped, kind, lessonId, pairIndex: items[items.length - 1]?.index ?? 0, notOkRefs: [...gradeCounts.current.notOkRefs] });
       setPlaying(null);
       setRevealed(false);
       setPlayPhase(null);
