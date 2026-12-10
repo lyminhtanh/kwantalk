@@ -23,6 +23,20 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
   const [confirmDelete, setConfirmDelete] = useState<"lesson" | "audio" | null>(null);
   const menuRef = useRef<HTMLElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const deleteConfirmRef = useRef<HTMLDivElement>(null);
+  const deleteCancelRef = useRef<HTMLButtonElement>(null);
+
+  // ADR 0101: the in-card confirm opens inline (ADR 0053); scroll it into view
+  // and focus the safe cancel button so opening delete never looks like a missed tap.
+  useEffect(() => {
+    if (!confirmDelete) return;
+    const box = deleteConfirmRef.current;
+    if (box) {
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      box.scrollIntoView({ block: "center", behavior: reduceMotion ? "auto" : "smooth" });
+    }
+    deleteCancelRef.current?.focus();
+  }, [confirmDelete]);
   const [sourcePlaying, setSourcePlaying] = useState(false);
   const { setNotice, voices, uiLang, prefetchVoiceClips } = useLessons();
   const [canPrefetch, setCanPrefetch] = useState(false);
@@ -298,11 +312,11 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
       )}
 
       {confirmDelete && (
-        <div className="lib-delete-confirm" role="alertdialog" aria-modal="false" aria-labelledby="lib-delete-confirm-title" data-testid="delete-confirm">
+        <div ref={deleteConfirmRef} className="lib-delete-confirm" role="alertdialog" aria-modal="false" aria-labelledby="lib-delete-confirm-title" data-testid="delete-confirm">
           <h3 id="lib-delete-confirm-title">{confirmDelete === "lesson" ? t(uiLang, "card.deleteLesson") : t(uiLang, "card.deleteAudio")}</h3>
           <p>{confirmDelete === "lesson" ? tx(uiLang, "card.deleteLessonConfirm", { title: lesson.title }) : tx(uiLang, "card.deleteAudioConfirm", { title: lesson.title })}</p>
           <div className="lib-delete-confirm-actions">
-            <button type="button" className="btn" onClick={() => setConfirmDelete(null)}>{t(uiLang, "card.cancelDelete")}</button>
+            <button ref={deleteCancelRef} type="button" className="btn" onClick={() => setConfirmDelete(null)}>{t(uiLang, "card.cancelDelete")}</button>
             <button type="button" className="btn danger lib-delete-confirm-yes" onClick={() => { const kind = confirmDelete; setConfirmDelete(null); if (kind === "lesson") deleteLesson(lesson); else void removeAudio(); }}>{confirmDelete === "lesson" ? t(uiLang, "card.deleteLesson") : t(uiLang, "card.deleteAudio")}</button>
           </div>
         </div>

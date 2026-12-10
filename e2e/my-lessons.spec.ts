@@ -2684,6 +2684,43 @@ test("library card menu is grouped, export is one entry, tags stay on the card, 
   await expect(card).toBeVisible();
 });
 
+// ADR 0101 (PO S09 point 1): opening delete on a lesson far down the list must
+// scroll the inline confirmation into view and focus the safe cancel button —
+// otherwise the user sees nothing change and thinks the tap missed.
+test("delete confirmation on the last lesson scrolls into view and focuses cancel (ADR 0101)", async ({ page }) => {
+  await stubBrowser(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.waitForTimeout(700); // let the first-run sample seed persist before replacing the store
+  const lessons = Array.from({ length: 15 }, (_, i) => ({
+    id: `far-${i}`,
+    title: i === 14 ? "FarLast" : `Bulk ${String(i).padStart(2, "0")}`,
+    pairs: [{ id: `far-${i}-p1`, english: `Sentence number ${i}.`, vietnamese: `Câu ${i}.`, difficult: false }],
+    tags: [],
+    completed: false,
+    currentIndex: 0,
+    createdAt: new Date(2026, 0, i + 1).toISOString(),
+    sample: false,
+  }));
+  await putLessonStore(page, { version: 1, lessons });
+  await page.reload();
+  await gotoTab(page, "Thư viện");
+  const card = page.getByTestId("lesson-FarLast");
+  await expect(card).toBeVisible();
+  await openLessonMenu(card);
+  await card.getByTestId("lesson-menu").getByRole("button", { name: "Xóa bài" }).click();
+  const confirm = card.getByTestId("delete-confirm");
+  await expect(confirm).toBeVisible();
+  // the box must actually be inside the viewport (scrolled there), not just in the DOM
+  await expect.poll(async () => {
+    const box = await confirm.boundingBox();
+    const viewport = page.viewportSize()!;
+    return Boolean(box && box.y >= -1 && box.y + box.height <= viewport.height + 1);
+  }).toBe(true);
+  // default focus is the safe cancel button, not the danger confirm button
+  await expect(confirm.getByRole("button", { name: "Không xoá" })).toBeFocused();
+});
+
 test("library renders capped batches over full-store filters, with cheap completed/difficult pills", async ({ page }) => {
   await stubBrowser(page);
   await page.goto("/");
