@@ -477,6 +477,7 @@ details.more-ways > summary, details.tips > summary { cursor: pointer; padding: 
 
 /* ---------- settings tiers ---------- */
 .settings-search { width: 100%; min-height: var(--kt-touch-min); font-size: var(--kt-font-input); padding: 0 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); margin: 0 0 6px; }
+.settings-no-match .btn { margin-bottom: 8px; }
 .settings-card { border: 1px solid var(--line); background: var(--surface); border-radius: 18px; padding: 0 16px; margin-bottom: 14px; }
 .settings-card .setting-row { flex-wrap: wrap; }
 .settings-card > .setting-row:first-child { border-top: 0; }

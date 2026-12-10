@@ -1,0 +1,5 @@
+# 0071 — Khi ô tìm Cài đặt không khớp mục nào, nút chữ “Hiện lại tất cả” xoá truy vấn trong một chạm
+
+Bổ sung ADR 0070 (ô tìm lọc hàng đang hiện, không đổi dữ liệu/hành vi, PR #95). Một virtual user điện thoại chậm tay, sợ bấm sai, gõ một chữ không đúng là mọi mục biến mất, chỉ còn dòng chữ nhỏ bảo xoá ô tìm — phải tự xoá từng chữ, chậm và sợ làm mất cài đặt cũ. Nay khi truy vấn không khớp mục nào, khối `settings-no-match` hiện thêm nút chữ rõ `settings.resetSearch` (“Hiện lại tất cả” / “Show all again”, i18n vi+en, class `btn` dùng token `--kt-touch-min` ≥48px qua `globals.css`) ngay dưới dòng báo không khớp; bấm một cái xoá truy vấn và hiện lại toàn bộ như cũ. Ô tìm giữ `type="search"` với nút xoá nhanh sẵn có của trình duyệt khi đã có chữ (không thêm nút xoá trùng). Cách lọc của PR95 giữ nguyên: nút chỉ xuất hiện trong trạng thái không khớp đã có, không đổi điều kiện lọc, dữ liệu hay hành vi hàng nào.
+
+Kiểm chứng: Playwright `e2e/settings-gating.spec.ts` bài “settings search filters visible rows…” (gõ truy vấn không khớp → nút “Hiện lại tất cả” hiện, cao ≥48px; bấm → ô tìm trống, mọi nhóm hiện lại, khối không khớp ẩn); các bài cũ giữ nguyên.
