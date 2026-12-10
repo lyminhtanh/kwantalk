@@ -1,42 +1,137 @@
-# Pimsleur Webapp
+# KwanTalk
 
-Webapp học tiếng Anh cho người Việt mới bắt đầu, theo PRD Pimsleur v3.
+KwanTalk là webapp học tiếng Anh theo phương pháp nghe–lặp lại (listen-and-repeat)
+dành cho người Việt mới bắt đầu và người học tự do nói chung. Nghe một câu, nhẩm
+đáp án, nghe lại giọng mẫu, tự chấm Ổn/Chưa ổn; câu khó được ôn lại theo lịch
+giãn cách. App lưu bài trên thiết bị nên học được cả khi mất mạng.
 
-## Chạy bằng Docker
+## Mục lục
+
+- [Tính năng](#tính-năng)
+- [Cách dùng nhanh](#cách-dùng-nhanh)
+- [Chạy phát triển cục bộ](#chạy-phát-triển-cục-bộ)
+- [Triển khai](#triển-khai)
+- [Cấu trúc thư mục](#cấu-trúc-thư-mục-chính)
+- [Riêng tư và offline](#riêng-tư-và-offline)
+- [Liên kết](#liên-kết)
+
+## Tính năng
+
+### Nghe và lặp lại
+
+| Tính năng | Ghi chú |
+|---|---|
+| Nghe câu, chờ nhẩm đáp, nghe lại giọng mẫu | Thứ tự cố định mỗi câu; có câu trước/sau |
+| Tốc độ đọc Chậm / Vừa / Nhanh (`Slow` / `Medium` / `Fast`) | Chỉnh nhanh trong khi học |
+| Hẹn giờ ngủ (sleep timer) | Dừng ở biên câu, không cắt giữa câu |
+| Mini player | Nghe tiếp khi chuyển màn hình khác trong app |
+| Nghe giọng gốc trước khi đọc máy | Bài có ghi âm nguồn thì phát audio gốc trước TTS |
+
+### Ôn tập và nhắc lịch
+
+| Tính năng | Ghi chú |
+|---|---|
+| Luyện câu khó | Câu được đánh dấu khó hoặc <code>last &lt; LOW_SCORE</code>; mỗi phiên tối đa 10 câu, chấm Ổn / Chưa ổn |
+| Lịch ôn giãn cách | Thang [10 phút, 1 giờ, 5 giờ, 1 ngày, 5 ngày, 25 ngày] (`REVIEW_INTERVALS_MS` trong `src/lib/review.ts`) |
+| Nhớ trạng thái mở rộng lịch ôn | Tuỳ chọn "hiện tất cả" được lưu (`src/lib/review-schedule.ts`, ADR 0079) |
+| Hẹn giờ tập trung (Pomodoro) | `src/features/pomodoro/` |
+
+### Tạo bài mới
+
+Trang **Thêm bài** (`src/app/import/`):
+
+- Dán văn bản, hoặc dán phụ đề SRT/VTT (tự tách câu).
+- Tải file lên.
+- Ghi âm bằng micro: hai thẻ hướng dẫn riêng (ghi câu của bạn / ghi từ ở từng tab);
+  ghi từ theo từng tab (`recording-panel.tsx`).
+- Trợ lý hướng dẫn trong lúc học trả lời các bước thiết lập và xử lý lỗi thường gặp
+  (`src/app/guide-chat.tsx`, `src/lib/guide/`).
+
+### Giọng đọc, đồng bộ và cộng đồng
+
+| Tính năng | Ghi chú |
+|---|---|
+| Giọng đọc máy của trình duyệt | Mặc định, không cần mạng |
+| Giọng đám mây qua Worker | `cloud-voice/worker/`; có bộ kiểm tra quota, trả 429 khi hết quota |
+| Đồng bộ Google Drive | `src/lib/drive/` |
+| Feed cộng đồng | Worker ở `feed/worker/`, danh mục ở `directory/worker/`; thư viện bài tải về có badge "Đã tải" (ADR 0081) |
+
+### Cài đặt và giao diện
+
+- Cài đặt có ô tìm kiếm; nút **Thay đổi gần nhất** mở popup gom nhóm theo phiên bản
+  (`src/lib/recent-changes.ts`, ADR 0078/0079).
+- Toàn bộ màu và giá trị hình ảnh đi qua design token (`src/lib/brand.ts` →
+  `brand-tokens.css`), không hardcode trong component.
+- Kích thước chạm và tương phản hướng tới người lớn tuổi và người mới học;
+  điều hướng bằng icon có chữ kèm theo, không chỉ dựa vào biểu tượng (`src/app/icon-set.tsx`).
+
+## Cách dùng nhanh
+
+1. Mở app, bấm **Thêm bài** và dán văn bản hoặc phụ đề SRT/VTT — hoặc mở một bài có sẵn.
+2. Bấm phát: nghe câu hỏi, nhẩm câu trả lời trong khoảng chờ, nghe giọng mẫu.
+3. Chấm **Ổn** nếu nói đúng ý, **Chưa ổn** nếu chưa — câu chưa ổn sẽ quay lại ở phiên luyện câu khó.
+4. Mở **Lịch ôn** để xem các câu sắp tới hạn; mở rộng danh sách nếu muốn xem tất cả.
+5. Khi mất mạng, học tiếp bài đã tải (badge "Đã tải" ở Thư viện) — app vẫn mở và phát được.
+
+## Chạy phát triển cục bộ
+
+Yêu cầu Node.js (project dùng `next 16.5`, `react 19`). Xem `package.json`:
 
 ```bash
-docker compose up -d --build
-docker compose ps
-docker compose logs -f web
+npm ci            # cài dependencies
+npm run dev       # chạy dev server (next dev)
+npm run lint      # eslint
+npm run typecheck # next typegen && tsc --noEmit
+npm run build     # production build; prebuild tự đồng bộ brand token,
+                  # cloud-voice, feed setup, guide và PWA
+npm run test:unit # unit test (node:test, không cần trình duyệt)
+npm test          # e2e (playwright)
 ```
 
-Mở `http://$TS_IP:18120` từ thiết bị đã nối tailnet.
-Cổng chỉ nghe trên địa chỉ Tailscale của máy chủ.
-Quyền truy cập phụ thuộc ACL của tailnet; mọi thiết bị được phép đều mở được app.
+Các script `sync:*` ở trên cũng chạy được riêng lẻ và có chế độ `--check` dùng trong CI
+(`test:worker`).
 
-```bash
-docker compose down
+## Triển khai
+
+Workflow `.github/workflows/kwantalk.yml` chạy trên push/PR, gồm các job:
+
+- **test** — bắt buộc (unit + e2e + worker checks); PR chỉ merge khi job này xanh.
+- **pages** — GitHub Pages (static export, `actions/deploy-pages`).
+- **deploy** — Vercel (`vercel build` + `vercel deploy --prebuilt`), production khi push `main`.
+- **release** — tạo GitHub Release từ các thay đổi đã merge.
+
+Không tự deploy cục bộ cho project đã ship qua CI ở trên: merge vào `main` rồi để
+workflow triển khai.
+
+## Cấu trúc thư mục chính
+
+```
+src/app/          # routes: trang chủ, import, schedule, settings, my-lessons, terms
+src/lib/          # logic lõi: review, lessons, sync, drive, guide, speech
+src/features/     # tính năng độc lập (pomodoro, ...)
+cloud-voice/      # Worker giọng đám mây + trang setup
+feed/, directory/ # Worker feed cộng đồng và mục lục bài
+docs/adr/         # Architecture Decision Records (mốc lịch sử tính năng)
+docs/legal/       # nguồn điều khoản /terms
+scripts/          # build helpers: sync brand, guide, PWA, feed
+public/           # assets tĩnh, manifest, service worker
 ```
 
-## Bản hiện tại
+## Riêng tư và offline
 
-- Màn hình nghe trước, dùng giọng đọc có sẵn trong trình duyệt.
-- Có nút nghe, câu trước/sau, đánh dấu câu khó, xem câu và chỉnh thời gian đáp.
-- Có web manifest và service worker lưu trang đã mở để xem lại khi mất mạng.
-- Bài nghe, đăng nhập, Supabase, R2 và nội dung 30 bài chưa được nối.
+- Bài học và tiến độ lưu trong IndexedDB/local storage trên thiết bị
+  (`src/lib/lessons-store.ts`, `audio-store.ts`) — xem lại được khi mất mạng.
+- Dịch vụ PWA (`build-pwa`) cache trang đã mở; Thư viện đánh dấu bài đã sẵn sàng offline.
+- Đồng bộ Drive và feed cộng đồng là tuỳ chọn, tắt được trong Cài đặt/trợ lý hướng dẫn.
+- Điều khoản sử dụng và quyền riêng tư: `/terms` (nguồn `docs/legal/`).
 
-Đây là bản khởi đầu; giọng đọc thử không thay cho audio TTS đã kiểm duyệt.
+## Liên kết
 
-## Chạy local
-
-```bash
-npm ci
-npm run dev
-npm run lint
-npm run typecheck
-npm run build
-```
+- Bản trực tiếp: GitHub Pages và Vercel (xem workflow `kwantalk.yml`, job `pages`/`deploy`).
+- Các thay đổi theo phiên bản: mục **Thay đổi gần nhất** trong Cài đặt của app.
+- Quyết định thiết kế: `docs/adr/`.
 
 ## Giấy phép
 
-Code được cấp theo [Apache License 2.0](LICENSE). Tên và logo KwanTalk không thuộc giấy phép đó — xem [TRADEMARKS.md](TRADEMARKS.md). Điều khoản sử dụng và quyền riêng tư nằm tại `/terms` (nguồn: `docs/legal/`).
+Code được cấp theo [Apache License 2.0](LICENSE). Tên và logo KwanTalk không thuộc
+giấy phép đó — xem [TRADEMARKS.md](TRADEMARKS.md).
