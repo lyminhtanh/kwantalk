@@ -58,6 +58,50 @@ test("mini-player: play/pause, prev/next, seek and speed only; pause steppers li
   await expect(dialog.getByText("Khoảng nói", { exact: true }).first()).toBeVisible();
 });
 
+// ADR 0089: the mini prev/next buttons (present since ADR 0050) get stable
+// testids mirroring stage-prev/stage-next and a locked last-sentence edge:
+// next disables on the final sentence exactly like the stage, prev steps back.
+test("mini-player: prev/next step sentences by testid, disabled at both ends (ADR 0089)", async ({ page }) => {
+  await stubSpeech(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByTestId("sample-lesson").locator("button.play-fab").click();
+  const stage = page.getByRole("dialog");
+  await expect(stage.getByText("Nói thành lời")).toBeVisible({ timeout: 15_000 });
+  await stage.getByRole("button", { name: "Thoát" }).click();
+  const mini = page.getByTestId("mini-player");
+  await expect(mini).toBeVisible();
+  const prev = mini.getByTestId("mini-prev");
+  const next = mini.getByTestId("mini-next");
+  await expect(prev).toHaveAccessibleName("Câu trước");
+  await expect(next).toHaveAccessibleName("Câu sau");
+  for (const btn of [prev, next]) {
+    const box = await btn.boundingBox();
+    expect(box!.height).toBeGreaterThanOrEqual(48);
+    expect(box!.width).toBeGreaterThanOrEqual(48);
+  }
+  await expect(prev).toBeDisabled(); // first sentence
+  await next.click();
+  await expect(mini).toContainText("2/4");
+  await prev.click();
+  await expect(mini).toContainText("1/4");
+  await expect(mini.getByTestId("mini-seek")).toHaveValue("1");
+  // Walk to the last sentence: next must disable there, prev stays enabled.
+  await next.click();
+  await next.click();
+  await next.click();
+  await expect(mini).toContainText("4/4");
+  await expect(mini.getByTestId("mini-seek")).toHaveValue("4");
+  await expect(next).toBeDisabled();
+  await expect(prev).toBeEnabled();
+  // A disabled button cannot be activated; the sentence stays put.
+  await next.click({ force: true }).catch(() => undefined);
+  await expect(mini).toContainText("4/4");
+  await prev.click();
+  await expect(mini).toContainText("3/4");
+  await expect(mini.getByTestId("mini-seek")).toHaveValue("3");
+});
+
 test("mini-player: close icon stops playback and hides the mini without opening the stage (ADR 0053)", async ({ page }) => {
   await stubSpeech(page);
   await page.goto("/");
