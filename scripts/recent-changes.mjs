@@ -1,11 +1,19 @@
-// Recent-changes list generated at build time from git log (ADR 0078). No AI, no network.
+// Recent-changes list generated at build time from git log (ADR 0078, grouped ADR 0079). No AI, no network.
 export const RECENT_CHANGES_LIMIT = 20;
 export const RECENT_CHANGES_SCAN = 60;
-const KEEP = /^(feat|fix|perf)(\([^)]*\))?!?:\s+/;
+export const RECENT_CHANGE_GROUPS = ["new", "fix", "improvement", "other"];
+const PREFIX = /^(feat|fix|perf|refactor|style|test|docs|chore)(\([^)]*\))?!?:\s+/;
 const DROP_SUBJECT = /\b(password|secret|api[_ -]?key|token)\b/i;
-
+export function classifySubject(subject) {
+  const m = String(subject ?? "").match(PREFIX);
+  if (!m) return null;
+  const type = m[1];
+  const group = type === "feat" ? "new" : type === "fix" ? "fix"
+    : ["perf", "refactor", "style", "test", "docs"].includes(type) ? "improvement" : "other";
+  return { type, group };
+}
 export function summarizeSubject(subject) {
-  let s = String(subject ?? "").replace(KEEP, "");
+  let s = String(subject ?? "").replace(PREFIX, "");
   s = s.replace(/\(\s*ADR\s*\d+[^)]*\)/gi, "");
   s = s.replace(/(\s*\(#\d+\))+\s*$/, "");
   s = s.replace(/\s+/g, " ").trim().replace(/[\s:,;-]+$/, "");
@@ -16,8 +24,7 @@ export function summarizeSubject(subject) {
   }
   return s;
 }
-
-/** Parse `git log --format=%cI%x1f%s%x1e` output; newest first, max 20 eligible. */
+/** Parse `git log --format=%cI%x1f%s%x1e`; newest first, max `limit` eligible in total. */
 export function parseRecentChanges(raw, { limit = RECENT_CHANGES_LIMIT } = {}) {
   const out = [];
   for (const record of String(raw ?? "").split("\x1e")) {
@@ -27,11 +34,18 @@ export function parseRecentChanges(raw, { limit = RECENT_CHANGES_LIMIT } = {}) {
     if (sep < 0) continue;
     const date = line.slice(0, sep).trim();
     const subject = line.slice(sep + 1).trim();
-    if (!KEEP.test(subject) || DROP_SUBJECT.test(subject)) continue;
+    const cls = classifySubject(subject);
+    if (!cls || DROP_SUBJECT.test(subject)) continue;
     const summary = summarizeSubject(subject);
     if (!summary || Number.isNaN(Date.parse(date))) continue;
-    out.push({ date, summary });
+    out.push({ date, summary, type: cls.type, group: cls.group });
     if (out.length >= limit) break;
   }
   return out;
+}
+/** Fixed group order; newest-first preserved inside each group; empty groups omitted. */
+export function groupRecentChanges(entries) {
+  return RECENT_CHANGE_GROUPS
+    .map((group) => ({ group, items: entries.filter((e) => e.group === group) }))
+    .filter((g) => g.items.length > 0);
 }

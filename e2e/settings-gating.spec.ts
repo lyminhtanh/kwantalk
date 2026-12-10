@@ -243,11 +243,20 @@ test("settings version footer: visible empty/matching search, hidden otherwise, 
   await page.getByTestId("app-version-line").click();
   await expect(page.getByTestId("recent-changes-modal")).toBeVisible();
   await expect(page.getByRole("dialog")).toContainText("Thay đổi gần đây");
-  await expect(page.getByTestId("app-version-diag")).toContainText("Asia/Ho_Chi_Minh");
+  // ADR 0079: technical Build/Commit/Mode diagnostics are gone; one small version line + reload remain.
+  await expect(page.getByTestId("app-version-diag")).toContainText(/KwanTalk · v/);
+  await expect(page.getByTestId("app-version-diag")).not.toContainText(/Build:|Commit:|Mode:|Asia\/Ho_Chi_Minh/);
   const list = page.getByTestId("recent-changes-list");
   if (await list.count()) {
-    expect(await list.locator("li").count()).toBeGreaterThan(0);
-    expect(await list.locator("li").count()).toBeLessThanOrEqual(20);
+    const items = list.locator("li");
+    expect(await items.count()).toBeGreaterThan(0);
+    expect(await items.count()).toBeLessThanOrEqual(20);
+    // Grouped by kind (ADR 0079): at least one localised heading precedes its items.
+    const headings = list.locator(".recent-changes-group-title");
+    expect(await headings.count()).toBeGreaterThan(0);
+    const groupNames = [/Tính năng mới/, /Sửa lỗi/, /Cải tiến/, /^Khác$/];
+    const seen = (await headings.allTextContents()).join(" | ");
+    expect(groupNames.some((re) => re.test(seen)), `group heading in: ${seen}`).toBe(true);
   } else {
     await expect(page.getByTestId("recent-changes-empty")).toBeVisible();
   }
