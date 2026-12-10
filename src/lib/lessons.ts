@@ -57,6 +57,8 @@ export type Lesson = {
   id: string;
   title: string;
   createdAt: string;
+  /** Last time this Bài was played/graded during playback (ADR 0066). Absent on older stores and never-listened Bài. */
+  lastListenedAt?: string;
   pairs: SentencePair[];
   currentIndex: number;
   completed: boolean;
@@ -140,6 +142,7 @@ function isLesson(value: unknown): value is Lesson {
     typeof lesson.id === "string" && lesson.id !== "" &&
     typeof lesson.title === "string" && lesson.title.trim() !== "" &&
     typeof lesson.createdAt === "string" &&
+    (lesson.lastListenedAt === undefined || (typeof lesson.lastListenedAt === "string" && lesson.lastListenedAt !== "" && Number.isFinite(Date.parse(lesson.lastListenedAt)))) &&
     typeof lesson.completed === "boolean" &&
     Array.isArray(lesson.pairs) && lesson.pairs.every(isPair) &&
     Number.isInteger(lesson.currentIndex) &&
@@ -152,6 +155,19 @@ function isLesson(value: unknown): value is Lesson {
     (lesson.sample === undefined || typeof lesson.sample === "boolean") &&
     (lesson.playPhase === undefined || lesson.playPhase === "listen" || lesson.playPhase === "speak" || lesson.playPhase === "reveal")
   );
+}
+
+/** Most-recently-listened first (ADR 0066). Bài with a timestamp come before those without; those without keep reversed store order (previous Home behaviour); ties keep reversed store order. Stable, does not mutate. */
+export function byLastListenedDesc(lessons: readonly Lesson[]): Lesson[] {
+  return lessons.map((lesson, index) => ({ lesson, index }))
+    .sort((a, b) => {
+      const at = a.lesson.lastListenedAt ? Date.parse(a.lesson.lastListenedAt) : Number.NaN;
+      const bt = b.lesson.lastListenedAt ? Date.parse(b.lesson.lastListenedAt) : Number.NaN;
+      const aHas = Number.isFinite(at), bHas = Number.isFinite(bt);
+      if (aHas && bHas && at !== bt) return bt - at;
+      if (aHas !== bHas) return aHas ? -1 : 1;
+      return b.index - a.index;
+    }).map(({ lesson }) => lesson);
 }
 
 export function isLessonStore(value: unknown): value is LessonStore {

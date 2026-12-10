@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { t, tx } from "@/lib/i18n";
 import { dueCount, overdueDueCount } from "@/lib/review-schedule";
+import { byLastListenedDesc } from "@/lib/lessons";
 import { useLessons } from "./providers";
 import { SkeletonCard } from "./skeleton";
 
@@ -19,14 +20,15 @@ export default function Home() {
     return () => window.clearInterval(id);
   }, []);
   const todayDueCount = nowMs === null ? 0 : dueCount(store, nowMs);
-  // ADR 0066: count only feeds the "includes overdue sentences" subline.
+  // ADR 0067: count only feeds the "includes overdue sentences" subline.
   const overdueCount = nowMs === null ? 0 : overdueDueCount(store, nowMs);
   const difficultLessons = store.lessons.filter((lesson) => lesson.pairs.some((pair) => pair.difficult));
   const difficultCount = difficultLessons.reduce((total, lesson) => total + lesson.pairs.filter((pair) => pair.difficult).length, 0);
   const sample = store.lessons.find((lesson) => lesson.sample);
-  const recent = [...store.lessons].reverse().filter((lesson) => !lesson.sample).slice(0, 3);
-  // ADR 0052: newest own Bài still in progress (store order is newest-last; there is no updatedAt).
-  const resumeLesson = [...store.lessons].reverse().find((lesson) => !lesson.sample && !lesson.completed && lesson.currentIndex > 0 && lesson.pairs.length > 0);
+  const recent = byLastListenedDesc(store.lessons.filter((lesson) => !lesson.sample)).slice(0, 3);
+  // ADR 0052 + 0066: own Bài still in progress, most recently listened first;
+  // Bài never listened to (no lastListenedAt) keep reversed store order.
+  const resumeLesson = byLastListenedDesc(store.lessons).find((lesson) => !lesson.sample && !lesson.completed && lesson.currentIndex > 0 && lesson.pairs.length > 0);
 
   function startSample() {
     if (!sample) return;

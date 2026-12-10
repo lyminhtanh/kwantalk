@@ -2364,15 +2364,18 @@ test("library renders capped batches over full-store filters, with cheap complet
   await expect(cards).toHaveCount(60);
   console.log(`LIBRARY_DOM_AFTER_60=${await page.evaluate(() => document.querySelectorAll("*").length)}`);
 
-  // Pill counts carry their unit (ADR 0065): a bare number reads as either
-  // sentences or lessons, so "Có câu khó" shows "… câu" like the Câu khó
-  // heading and "Đã hoàn thành" shows "… bài" — the numbers themselves are
-  // the unchanged ADR 0054 facet counts.
+  // Pill counts carry their unit (ADR 0065 for the toggle pills, ADR 0066
+  // extending the same unit to the source row): a bare number reads as
+  // either sentences or lessons, so "Có câu khó" shows "… câu" like the
+  // Câu khó heading, "Đã hoàn thành" shows "… bài", and the source pills
+  // (Tất cả / Ghi âm / Đang học dở) now show "… bài" too instead of a bare
+  // number the learner had to guess at — the numbers themselves are the
+  // unchanged ADR 0054 facet counts.
   await expect(page.getByTestId("count-completed")).toHaveText("5 bài");
   await expect(page.getByTestId("count-difficult")).toHaveText("40 câu");
-  await expect(page.getByTestId("count-source-all")).toHaveText(/6[56]/);
-  await expect(page.getByTestId("count-source-recording")).toHaveText("0");
-  await expect(page.getByTestId("count-source-in-progress")).toHaveText("0");
+  await expect(page.getByTestId("count-source-all")).toHaveText(/6[56] bài/);
+  await expect(page.getByTestId("count-source-recording")).toHaveText("0 bài");
+  await expect(page.getByTestId("count-source-in-progress")).toHaveText("0 bài");
   await page.getByRole("button", { name: "Đã hoàn thành" }).click();
   await expect(cards).toHaveCount(5);
   // Facet counts exclude their own pill: completed stays 5 while on, difficult narrows to the 5 completed lessons that have difficult pairs (i<5 ⊂ i<40).

@@ -154,7 +154,7 @@ test("tab Lịch ôn gắn badge số câu đến hạn thật, kể cả khi t�
       title: "Bài badge",
       createdAt: new Date(now - 86_400_000).toISOString(),
       pairs: [
-        // ADR 0066: p-over is due yesterday, so the "gồm cả câu đã trễ"
+        // ADR 0067: p-over is due yesterday, so the "gồm cả câu đã trễ"
         // subline must show (real previous-day overdue in the queue).
         mk("p-over", -86_400_000),
         mk("p-due", -60_000),
@@ -175,7 +175,7 @@ test("tab Lịch ôn gắn badge số câu đến hạn thật, kể cả khi t�
   await expect(badge).toBeVisible();
   await expect(page.getByRole("link", { name: "Lịch ôn. 2 câu cần ôn hôm nay" })).toBeVisible();
   await expect(page.getByRole("link", { name: /^Lịch ôn/ })).toHaveCount(1);
-  // ADR 0066: p-over due yesterday -> overdue subline on Home too.
+  // ADR 0067: p-over due yesterday -> overdue subline on Home too.
   await expect(page.getByTestId("home-overdue-note")).toContainText("gồm cả câu đã trễ");
   // Badge sits on the icon corner inside the tab; tabbar height unchanged.
   const navBox = await page.locator(".tabbar").boundingBox();
@@ -277,6 +277,45 @@ test("reminders switch toggles in place on /schedule and data stays visible when
   await expect(page.getByTestId("schedule-due-today")).toBeVisible();
 });
 
+// ADR 0066: long-tenure history — render capped at 50/batch, stored data intact.
+test("history renders only the first batch, Xem thêm reveals the rest (ADR 0066)", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    const now = Date.now();
+    const grades = Array.from({ length: 120 }, (_, i) => ({
+      id: `g-long-${i}`, at: new Date(now - i * 60_000).toISOString(), ok: i % 2 === 0,
+    }));
+    const lesson = {
+      id: "l-long", title: "Bài lịch sử dài", createdAt: new Date(now - 86_400_000).toISOString(),
+      pairs: [{
+        id: "p-long", english: "Long history sentence.", vietnamese: "Câu lịch sử dài.", difficult: true,
+        review: { step: 3, due: now + 86_400_000 }, grades,
+      }],
+      currentIndex: 0, completed: false,
+    };
+    localStorage.setItem("pimsleur.custom-lessons.v1", JSON.stringify({ version: 1, lessons: [lesson] }));
+    localStorage.setItem("kwankii.schedule.v1", JSON.stringify({ enabled: true }));
+  });
+  await page.goto("/schedule");
+  await page.getByTestId("schedule-show-all").click();
+  await page.getByRole("tab", { name: "Đã học" }).click();
+  const items = page.getByTestId("schedule-history-item");
+  await expect(items).toHaveCount(50);
+  // Stored data untouched: still 120 grades after paging through.
+  const more = page.getByTestId("schedule-history-show-more");
+  await expect(more).toContainText("70 lượt nữa");
+  const box = await more.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.height).toBeGreaterThanOrEqual(48);
+  await more.click();
+  await expect(items).toHaveCount(100);
+  await expect(more).toContainText("20 lượt nữa");
+  await more.click();
+  await expect(items).toHaveCount(120);
+  await expect(more).toHaveCount(0);
+  // All 120 seeded grades reachable (render cap only, data not trimmed — ADR 0066).
+});
+
 // ADR 0061 cross-check: with the same seed, Home's today line and the Lịch ôn
 // hero line must agree — both read dueCount (ADR 0054), never a recount.
 test("Home today count matches the Lịch ôn hero count for the same seed (ADR 0061)", async ({ page }) => {
@@ -297,7 +336,7 @@ test("Home today count matches the Lịch ôn hero count for the same seed (ADR 
   });
   await page.goto("/");
   await expect(page.getByTestId("home-today-line")).toContainText("Còn 3 câu cần ôn hôm nay", { timeout: 15_000 });
-  // ADR 0066: seeds due 60s ago today — counts agree, no overdue subline either side.
+  // ADR 0067: seeds due 60s ago today — counts agree, no overdue subline either side.
   await expect(page.getByTestId("home-overdue-note")).toHaveCount(0);
   await page.goto("/schedule");
   await expect(page.getByTestId("schedule-due-today")).toContainText("Còn 3 câu cần ôn hôm nay. Bấm Ôn ngay.");

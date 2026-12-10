@@ -1,4 +1,4 @@
-# 0066 — Due-count wording: "cần ôn hôm nay", overdue subline only when real
+# 0067 — Due-count wording: "cần ôn hôm nay", overdue subline only when real
 
 `dueCount` (ADR 0054) counts the whole due queue, including sentences whose
 due time fell on earlier days. The old lines — Home `home.todayDue`

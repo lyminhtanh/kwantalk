@@ -47,7 +47,7 @@ test("dueCount matches the due queue length, overdue included (ADR 0054)", () =>
   assert.equal(dueCount(storeWith([pair()]), NOW), 0);
 });
 
-test("overdueDueCount counts only scheduled sentences due before today (ADR 0066)", () => {
+test("overdueDueCount counts only scheduled sentences due before today (ADR 0067)", () => {
   const store = storeWith([
     pair({ id: "yesterday", review: { step: 0, due: NOW - DAY_MS } }),
     pair({ id: "earlier-today", review: { step: 1, due: NOW - 60_000 } }),
