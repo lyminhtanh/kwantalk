@@ -23,7 +23,7 @@ import { deleteActiveSyncData, deleteRemoteSyncData, readFirstSyncSnapshot, read
 import { disconnectGoogle, signInWithGoogle } from "@/lib/drive/auth";
 import { SegmentedRadio } from "../segmented-radio";
 import { useDialogFocus } from "../use-dialog-focus";
-import { APP_BUILD_TIME, APP_GIT_SHA, APP_VERSION, appVersionLine } from "@/lib/app-version";
+import { APP_BUILD_TIME, APP_GIT_SHA, APP_RECENT_CHANGES, APP_VERSION, appVersionLine } from "@/lib/app-version";
 
 const OPTIONS: { value: ThemePref; labelKey: TKey }[] = [
   { value: "light", labelKey: "theme.light" },
@@ -752,6 +752,8 @@ export default function SettingsPage() {
   const [syncPrefs, setSyncPrefs] = useState<SyncPreferences>({ backend: "off", audioEnabled: false });
   const [pwaOpen, setPwaOpen] = useState(false);
   const pwaDialogRef = useDialogFocus(pwaOpen, () => setPwaOpen(false));
+  const [changelogOpen, setChangelogOpen] = useState(false);
+  const changelogDialogRef = useDialogFocus(changelogOpen, () => setChangelogOpen(false));
   const [pref, setPref] = useState<ThemePref>("system");
   const [searchQuery, setSearchQuery] = useState("");
   const settingsRef = useRef<HTMLDivElement>(null);
@@ -957,7 +959,33 @@ export default function SettingsPage() {
         <p>{t(uiLang, "settings.localNote1")}</p>
         <p>{t(uiLang, "settings.localNote2")}</p>
       </div>
-      <p className="app-version" data-testid="app-version">{appVersionLine(tx(uiLang, "about.version", { version: APP_VERSION }), APP_GIT_SHA, APP_BUILD_TIME)}</p>
+      <p className="app-version" data-testid="app-version">
+        <button type="button" className="app-version-btn" data-testid="app-version-btn" aria-haspopup="dialog" onClick={() => setChangelogOpen(true)}>
+          {appVersionLine(tx(uiLang, "about.version", { version: APP_VERSION }), APP_GIT_SHA, APP_BUILD_TIME)}
+          <span className="app-version-chevron" aria-hidden="true"> ›</span>
+        </button>
+      </p>
+      {changelogOpen && (
+        <div className="modal-backdrop" data-testid="recent-changes-modal" onClick={() => setChangelogOpen(false)}>
+          <div ref={(el) => { changelogDialogRef.current = el; }} className="modal recent-changes-modal" role="dialog" aria-modal="true" aria-label={t(uiLang, "about.recentTitle")} onClick={(event) => event.stopPropagation()}>
+            <h3>{t(uiLang, "about.recentTitle")}</h3>
+            <p className="recent-changes-current">{appVersionLine(tx(uiLang, "about.version", { version: APP_VERSION }), APP_GIT_SHA, APP_BUILD_TIME)}</p>
+            {APP_RECENT_CHANGES.length ? (
+              <ul className="recent-changes-list" data-testid="recent-changes-list">
+                {APP_RECENT_CHANGES.map((change) => (
+                  <li key={`${change.sha}-${change.date}`} data-testid="recent-change">
+                    <span className="recent-change-date">{change.date}</span>
+                    <span className="recent-change-title">{change.title}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p>{t(uiLang, "about.recentEmpty")}</p>
+            )}
+            <button type="button" className="btn primary" onClick={() => setChangelogOpen(false)}>{t(uiLang, "settings.closeModal")}</button>
+          </div>
+        </div>
+      )}
       </div>
     </>
   );

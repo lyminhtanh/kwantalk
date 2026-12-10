@@ -286,3 +286,42 @@ test("settings search filters visible rows, hides empty groups, clearing restore
   await expect(page.getByRole("heading", { name: "Học tập & Âm thanh" })).toBeVisible();
   await expect(page.getByTestId("settings-no-match")).toBeHidden();
 });
+
+test("version line opens recent-changes popup, Esc closes and returns focus (ADR 0077)", async ({ page }) => {
+  await stubSpeech(page);
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  const btn = page.getByTestId("app-version-btn");
+  await expect(btn).toBeVisible();
+  await expect(btn).toContainText("Phiên bản");
+  await btn.click();
+  const modal = page.getByTestId("recent-changes-modal");
+  await expect(modal).toBeVisible();
+  await expect(modal.getByRole("heading", { name: "Thay đổi gần đây" })).toBeVisible();
+  await expect(modal).toContainText("Phiên bản");
+  const items = page.getByTestId("recent-change");
+  const count = await items.count();
+  expect(count, "at most 20 baked entries").toBeLessThanOrEqual(20);
+  if (count > 0) {
+    await expect(items.first()).toContainText(/\d{4}-\d{2}-\d{2}/);
+    // title text stays selectable/copyable inside the popup
+    const selected = await items.first().evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const sel = window.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(range);
+      return sel?.toString() ?? "";
+    });
+    expect(selected.trim().length).toBeGreaterThan(0);
+  } else {
+    await expect(modal).toContainText("Chưa có dữ liệu thay đổi");
+  }
+  await page.keyboard.press("Escape");
+  await expect(modal).toBeHidden();
+  await expect(btn).toBeFocused();
+  // after closing, searching 'phiên bản' still shows the version line (ADR 0076)
+  const search = page.getByTestId("settings-search");
+  await search.fill("phiên bản");
+  await expect(page.getByTestId("app-version")).toBeVisible();
+});

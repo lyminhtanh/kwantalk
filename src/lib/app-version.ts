@@ -1,4 +1,5 @@
 import { BRAND_NAME } from "./brand.ts";
+import { parseRecentChangesJson, type RecentChange } from "./recent-changes.ts";
 import pkg from "../../package.json" with { type: "json" };
 
 const version: string = pkg.version;
@@ -7,6 +8,8 @@ export const APP_NAME = BRAND_NAME;
 export const APP_VERSION = version;
 export const APP_GIT_SHA = process.env.NEXT_PUBLIC_GIT_SHA ?? "";
 export const APP_BUILD_TIME = process.env.NEXT_PUBLIC_BUILD_TIME ?? "";
+/** ADR 0077: recent changes baked at build time from `git log` (empty when unavailable). */
+export const APP_RECENT_CHANGES: RecentChange[] = parseRecentChangesJson(process.env.NEXT_PUBLIC_RECENT_CHANGES);
 
 /** Format an ISO build time as dd/mm/yyyy HH:mm in Asia/Ho_Chi_Minh; empty input stays empty. */
 export function formatBuildTime(iso: string): string {
