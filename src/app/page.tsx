@@ -67,6 +67,7 @@ export default function Home() {
           <div className="home-continue-progress-bar" role="progressbar" aria-label={t(uiLang, "home.continueProgressLabel")} aria-valuemin={0} aria-valuemax={resumeLesson.pairs.length} aria-valuenow={resumeLesson.completed ? resumeLesson.pairs.length : resumeLesson.currentIndex} aria-valuetext={tx(uiLang, "home.continueProgress", { n: resumeN, total: resumeLesson.pairs.length })} data-testid="home-continue-progress-bar">
             <span style={{ width: `${resumeLesson.pairs.length ? Math.round(((resumeLesson.completed ? resumeLesson.pairs.length : resumeLesson.currentIndex) / resumeLesson.pairs.length) * 100) : 0}%` }} />
           </div>
+          {resumeLesson.completed && <p className="muted" data-testid="home-continue-done-note">{t(uiLang, "home.continueDoneNote")}</p>}
           <button type="button" className="btn primary home-first-cta" onClick={() => startRecent(resumeLesson)}>{t(uiLang, "home.continueLearning")}</button>
         </article>
       )}

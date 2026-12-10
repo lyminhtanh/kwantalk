@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { LIBRARY_PREFS_DEFAULTS, readLibraryPrefs, writeLibraryPrefs } from "./library-prefs.ts";
 
-// ADR 0081: Thư viện filter/sort prefs — defaults on first visit, partial
+// ADR 0083: Thư viện filter/sort prefs — defaults on first visit, partial
 // writes merge, invalid stored values fall back to the defaults.
-test("library prefs: defaults, merge-on-write, invalid values sanitised (ADR 0081)", () => {
+test("library prefs: defaults, merge-on-write, invalid values sanitised (ADR 0083)", () => {
   const store = {};
   globalThis.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; } };
   globalThis.window = { dispatchEvent() {} };

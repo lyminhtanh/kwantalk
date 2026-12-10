@@ -1,4 +1,4 @@
-# 0081 — Thư viện remembers filter/sort choices across visits
+# 0083 — Thư viện remembers filter/sort choices across visits
 
 Context: the library page (`/my-lessons`) kept `query`, `sourceFilter`, `completedOnly`, `difficultOnly`, and `sortKey` in plain `useState`, so every visit reset them. With hundreds of lessons, a long-term user who habitually opens "chưa hoàn thành / có câu khó / sắp xếp theo tên" had to re-filter from scratch each time (long-term-user PO, điểm 1). Lịch ôn already solved the same shape for its expanded choice (ADR 0079, PR #119); this applies the same mechanism to Thư viện.
 

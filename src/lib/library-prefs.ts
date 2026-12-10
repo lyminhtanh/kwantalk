@@ -1,7 +1,7 @@
 const PREFS_KEY = "kwankii.library.v1";
 export const LIBRARY_PREFS_EVENT = "kwankii:library-preferences";
 
-// ADR 0081: the Thư viện filter/sort choices (search text, source pill,
+// ADR 0083: the Thư viện filter/sort choices (search text, source pill,
 // completed-only, has-difficult, sort) persist on this device across visits,
 // mirroring the Lịch ôn prefs (ADR 0079). Absent/invalid fields fall back to
 // the historical defaults, so a first visit looks exactly as before. The
