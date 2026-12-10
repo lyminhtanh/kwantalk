@@ -1734,9 +1734,9 @@ test("practice skip: progress bar advances without grading or recording an attem
   await expect(session.getByTestId("practice-summary")).toHaveText("Đã ôn 1 câu · Ổn 1", { timeout: 10_000 });
   await expect(bar).toHaveAttribute("aria-valuenow", "2");
   // the skipped sentence is still due: one contextual primary CTA continues into a fresh session from it
-  await expect(session.getByTestId("practice-remaining-due")).toHaveText("Còn 1 câu khó đến hạn ôn.");
+  await expect(session.getByTestId("practice-remaining-due")).toHaveText("Còn 1 câu tới hạn ôn.");
   const continueCta = session.getByTestId("practice-continue-cta");
-  await expect(continueCta).toHaveText("Ôn tiếp câu khó");
+  await expect(continueCta).toHaveText("Ôn tiếp câu tới hạn");
   await expect(session.getByTestId("practice-secondary-cta")).toHaveText("Về trang Học");
   const ctaBox = await continueCta.boundingBox();
   expect(ctaBox?.height).toBeGreaterThanOrEqual(52);
