@@ -37,13 +37,13 @@ export default function SchedulePage() {
   // Opens narrowed to today (offset 0 also catches overdue items: dayOffset clamps past days to 0).
   const [selectedDay, setSelectedDay] = useState<number | null>(0);
   const [openKey, setOpenKey] = useState<string | null>(null);
-  // Opens with only today's line + Ôn ngay prominent; everything else behind this toggle (closed by default).
+  // Opens with only today's line + Ôn ngay prominent; everything else behind this toggle (closed by default, ADR 0079: choice remembered in schedule prefs).
   const [showAll, setShowAll] = useState(false);
   const [historyLimit, setHistoryLimit] = useState(HISTORY_PAGE_SIZE);
   const [upcomingLimit, setUpcomingLimit] = useState(UPCOMING_PAGE_SIZE);
 
   useEffect(() => {
-    const read = () => setEnabled(readSchedulePrefs().enabled);
+    const read = () => { const prefs = readSchedulePrefs(); setEnabled(prefs.enabled); setShowAll(prefs.expanded); };
     read();
     window.addEventListener(SCHEDULE_PREFS_EVENT, read);
     window.addEventListener("storage", read);
@@ -183,7 +183,7 @@ export default function SchedulePage() {
         {queue.length > 0 && (
           <button type="button" className="btn primary sched-hero-btn" data-testid="schedule-review-now-hero" onClick={() => playReviewItems(queue.map((item) => ({ lessonId: item.lessonId, pairId: item.pair.id })))}>{t(uiLang, "schedule.reviewNow")}</button>
         )}
-        <button type="button" className="btn sched-show-all" data-testid="schedule-show-all" aria-expanded={showAll} onClick={() => setShowAll((v) => !v)}>{showAll ? t(uiLang, "schedule.showLess") : t(uiLang, "schedule.viewAll")}</button>
+        <button type="button" className="btn sched-show-all" data-testid="schedule-show-all" aria-expanded={showAll} onClick={() => { const next = !showAll; setShowAll(next); writeSchedulePrefs({ expanded: next }); }}>{showAll ? t(uiLang, "schedule.showLess") : t(uiLang, "schedule.viewAll")}</button>
       </div>
       {showAll && (<>
       <p className="section-sub">{t(uiLang, "schedule.sub")}</p>
