@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "./icon-set";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { FormEvent, useEffect, useRef, useState } from "react";
@@ -602,7 +603,7 @@ export function GuideChat() {
                   {soundOn ? <><path d="M15.5 8.5a5 5 0 0 1 0 7" /><path d="M18.4 5.6a9 9 0 0 1 0 12.8" /></> : <><path d="m16 9 5 6" /><path d="m21 9-5 6" /></>}
                 </svg>
               </button>
-              <button type="button" className="guide-close" aria-label="Đóng trợ lý" onClick={() => setOpen(false)}>✕</button>
+              <button type="button" className="guide-close" aria-label="Đóng trợ lý" onClick={() => setOpen(false)}><Icon name="close" /></button>
             </span>
           </div>
           <div className="guide-list" ref={listRef}>

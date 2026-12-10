@@ -783,8 +783,8 @@ test("beginning a microphone recording stops current playback but keeps the mini
   await stage.getByRole("button", { name: "Thoát" }).click();
   const mini = page.getByTestId("mini-player");
   await expect(mini).toBeVisible();
-  // Exit stops playback (mini shows ▶); resume from the mini so speech is held open again.
-  await mini.locator("button", { hasText: "▶" }).click();
+  // Exit stops playback; resume from the mini (ADR 0073: SVG play icon, locate by aria-label).
+  await mini.getByRole("button", { name: "Phát nhanh" }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { __hasPendingUtterance: () => boolean }).__hasPendingUtterance())).toBe(true);
   const cancelsBefore = await page.evaluate(() => (window as unknown as { __speechCancelled: number }).__speechCancelled);
 

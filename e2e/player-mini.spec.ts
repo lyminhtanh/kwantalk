@@ -14,6 +14,7 @@ test("playback failure mid-run: neutral notice, never claims speech is unsupport
 
 test("mini-player: play/pause, prev/next, seek and speed only; pause steppers live on the stage (ADR 0050)", async ({ page }) => {
   await stubSpeech(page);
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await page.getByTestId("sample-lesson").locator("button.play-fab").click();
   const stage = page.getByRole("dialog");
@@ -57,7 +58,7 @@ test("mini-player: play/pause, prev/next, seek and speed only; pause steppers li
   await expect(dialog.getByText("Khoảng nói", { exact: true }).first()).toBeVisible();
 });
 
-test("mini-player: ✕ stops playback and hides the mini without opening the stage (ADR 0053)", async ({ page }) => {
+test("mini-player: close icon stops playback and hides the mini without opening the stage (ADR 0053)", async ({ page }) => {
   await stubSpeech(page);
   await page.goto("/");
   await page.getByTestId("sample-lesson").locator("button.play-fab").click();
@@ -66,12 +67,16 @@ test("mini-player: ✕ stops playback and hides the mini without opening the sta
   await stage.getByRole("button", { name: "Thoát" }).click();
   const mini = page.getByTestId("mini-player");
   await expect(mini).toBeVisible();
-  // Resume from the mini so playback is actually running when ✕ is tapped.
+  // Resume from the mini so playback is actually running when the close icon is tapped.
   await mini.getByRole("button", { name: "Phát nhanh" }).click();
   await expect(mini.getByRole("button", { name: "Tạm dừng nhanh" })).toBeVisible({ timeout: 15_000 });
   const close = mini.getByTestId("mini-close");
   await expect(close).toBeVisible();
-  await expect(close).toHaveText("✕");
+  // ADR 0073: glyph replaced by shared SVG icon; locator by testid/aria, box 24px±1 at 390px.
+  await expect(close.locator("svg")).toBeVisible();
+  const iconBox = await close.locator("svg").boundingBox();
+  expect(Math.abs(iconBox!.width - 24)).toBeLessThanOrEqual(1);
+  expect(Math.abs(iconBox!.height - 24)).toBeLessThanOrEqual(1);
   await expect(mini.getByRole("button", { name: "Đóng trình phát nhỏ" })).toBeVisible();
   const box = await close.boundingBox();
   expect(box!.height).toBeGreaterThanOrEqual(48);
@@ -283,7 +288,7 @@ test("auto-loop: labelled stage toggle beside replay, aria-pressed on/off, clear
   await expect(loop).toHaveAttribute("aria-pressed", "false");
   await expect(loop).toHaveAttribute("aria-label", "Tự lặp câu này");
   // ADR 0057: a short visible word sits beside the glyph so the control is
-  // recognisable without relying on 🔁 alone; on-state swaps the word.
+  // recognisable without relying on the loop icon alone; on-state swaps the word.
   await expect(loop).toContainText("Tự lặp câu này");
   const box = (await loop.boundingBox())!;
   expect(box.height).toBeGreaterThanOrEqual(48);

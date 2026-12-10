@@ -112,6 +112,9 @@ export const BRAND_SIZE = {
   fab: "72px",
   switchThumb: "28px",
   switchTrackWidth: "56px",
+  iconSm: "16px",
+  iconMd: "20px",
+  iconLg: "24px",
 } as const;
 
 export const BRAND_FONT = {
