@@ -25,7 +25,7 @@ test("prompt text shows during the speaking pause by default", async ({ page }) 
   // toggle with the full visible word ("Tự lặp câu này", ADR 0061), so prompt text and the named
   // loop control are both readable without opening anything else.
   await expect(stage.getByTestId("stage-loop-sentence")).toContainText("Tự lặp câu này");
-  await expect(stage.getByTestId("hold-hint-early")).toHaveText("Nhấn giữ chuột lên câu khoảng nửa giây để dừng đếm, rồi bấm Ổn hoặc Chưa ổn.");
+  await expect(stage.getByTestId("hold-hint-early")).toHaveCount(0); // ADR 0099: no hold instruction before reveal (nothing to hold, no grade buttons yet)
   // ADR 0070: tapping the stage speed chip opens the direct picker overlay —
   // it must float above this screen without displacing prompt text/countdown,
   // and picking a rate closes it while the prompt stays put.
@@ -79,12 +79,12 @@ test("toggle off hides the prompt while listening and speaking", async ({ page }
   await expect(stage.getByTestId("prompt-text")).toHaveCount(0);
 });
 
-test("hold hint uses finger wording on a touch (coarse pointer) context (ADR 0074)", async ({ browser }) => {
+test("no early hold hint on a touch (coarse pointer) context before reveal (ADR 0099)", async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   const page = await context.newPage();
   await stubSpeech(page);
   const stage = await playSample(page);
   await expect(stage.getByText("Nói thành lời")).toBeVisible({ timeout: 15_000 });
-  await expect(stage.getByTestId("hold-hint-early")).toHaveText("Giữ tay lên câu khoảng nửa giây để dừng đếm và tự bấm Ổn hoặc Chưa ổn.");
+  await expect(stage.getByTestId("hold-hint-early")).toHaveCount(0); // ADR 0099: early hold hint removed; reveal wording tested in player-mini.spec.ts
   await context.close();
 });

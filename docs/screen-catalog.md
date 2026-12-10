@@ -17,7 +17,7 @@
 | S02 | Player toàn màn hình (stage) | `app-chrome.tsx` player dialog (`role=dialog`, `player-transport`, `stage-*`) | Nghe, chuyển câu trước/sau, tốc độ, lặp câu, giữ để đọc, tự chấm | Nhiều nút cùng hàng trên stage; nút giữ-đọc (`hold-to-read`) khó đoán — `app-chrome.tsx` |
 | S03 | Mini player + tốc độ/ngủ | `app-chrome.tsx` (`mini-player`, `mini-rate-picker`, `mini-sleep-picker`) | Thu nhỏ player, đổi tốc độ, hẹn giờ ngủ, đóng mini | Picker tốc độ và hẹn giờ ngủ là backdrop riêng, dễ lẫn nhau — `mini-rate-backdrop`/`mini-sleep-backdrop` |
 | S04 | Màn kết thúc bài (ended) | `app-chrome.tsx` (`ended`, `player.doneTitle`); `providers.tsx` `PlayEnded` | Xem tóm tắt đúng/chưa/đã bỏ qua → luyện tiếp hoặc đóng | — |
-| S05 | Tự chấm khi nghe (giữ/chạm) | `app-chrome.tsx` (`self-grade`, `self-grade-tap`, `holdGrade/gradeHeld`) | Giữ hoặc chạm để tự chấm biết/chưa biết | Cơ chế giữ dễ hiểu nhầm là tạm dừng — `hold-hint`, `hold-hint-early` trong `app-chrome.tsx` |
+| S05 | Tự chấm khi nghe (giữ/chạm) | `app-chrome.tsx` (`self-grade`, `self-grade-tap`, `holdGrade/gradeHeld`) | Giữ hoặc chạm để tự chấm biết/chưa biết | Cơ chế giữ dễ hiểu nhầm là tạm dừng — `hold-hint` trong `app-chrome.tsx` |
 
 ## Thư viện
 
