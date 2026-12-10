@@ -114,7 +114,7 @@ test("browser speak rejects on a silent hang (watchdog) so fallback can downgrad
     const { browserEngine } = await import("./browser.ts");
     const pending = browserEngine.speak("hello world", { lang: "en-US", rate: 1 });
     const assertion = assert.rejects(pending, /timed out/);
-    await Promise.resolve();
+    await new Promise((resolve) => setImmediate(resolve));
     t.mock.timers.tick(12_000);
     await assertion;
     assert.equal(mock.state.cancelled, 1);

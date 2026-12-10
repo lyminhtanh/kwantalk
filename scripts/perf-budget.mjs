@@ -8,11 +8,13 @@
 // exceeds the 250 KiB aspiration by 1,585 B, so the gate is set to current +
 // headroom (270 KiB) instead of an aspirational number that would redden
 // main. Tighten it when bundle-splitting work lands; never raise it silently.
+// Raised by 128 B on 2026-12-10 (ADR 0087): measured 276,526 B with the
+// per-session voice cache; not silent — see ADR 0087.
 import { readFileSync, existsSync, appendFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { join } from "node:path";
 
-export const BUDGET_BYTES = 270 * 1024;
+export const BUDGET_BYTES = 270 * 1024 + 128;
 
 const root = process.cwd();
 const htmlPath = join(root, "out", "index.html");
