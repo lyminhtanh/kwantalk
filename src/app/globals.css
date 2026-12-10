@@ -144,6 +144,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .home-today { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 16px; margin-top: 14px; }
 .home-today-line { margin: 0 0 12px; font-size: calc(var(--kt-font-body) * 1.5); font-weight: 700; line-height: 1.35; }
 .home-today-btn { width: 100%; min-height: var(--kt-touch-primary); }
+.due-overdue-note { margin: -6px 0 12px; color: var(--muted); font-size: var(--kt-font-caption); line-height: 1.35; }
 .home-recent-details { display: inline-flex; align-items: center; min-height: var(--kt-touch-min); font-size: var(--kt-font-caption); }
 .title-input { width: 100%; border: 0; background: none; font-size: 17px; font-weight: 600; padding: 0; }
 

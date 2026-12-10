@@ -130,14 +130,16 @@ test("home today CTA shows real due count at 390px and links to /schedule; hidde
   await page.goto("/");
   const today = page.getByTestId("home-today-due");
   await expect(today).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByTestId("home-today-line")).toContainText("Hôm nay còn 2 câu cần ôn");
+  await expect(page.getByTestId("home-today-line")).toContainText("Còn 2 câu cần ôn hôm nay");
+  // ADR 0066: both seeds due 60s ago (today), not previous-day overdue — no subline.
+  await expect(page.getByTestId("home-overdue-note")).toHaveCount(0);
   const btn = page.getByTestId("home-today-review-now");
   const box = await btn.boundingBox();
   expect(box?.height ?? 0).toBeGreaterThanOrEqual(52);
   await expect(btn).toHaveAttribute("href", "/schedule");
   await btn.click();
   await expect(page).toHaveURL(/\/schedule/);
-  await expect(page.getByTestId("schedule-due-today")).toContainText("Hôm nay còn 2 câu. Bấm Ôn ngay.");
+  await expect(page.getByTestId("schedule-due-today")).toContainText("Còn 2 câu cần ôn hôm nay. Bấm Ôn ngay.");
 });
 
 // ADR 0063: when continue + today + difficult all exist, DOM order is
