@@ -12,7 +12,7 @@ import { GUIDE_EVENT } from "../guide-chat";
 import { PracticeSession } from "../practice";
 import { applyTheme, readThemePref, ThemePref } from "@/lib/theme";
 import { t, tx, type TKey } from "@/lib/i18n";
-import { RECENT_CHANGES, appVersionLine, formatChangeDate, groupRecentChanges } from "@/lib/build-info";
+import { APP_VERSION, RECENT_CHANGES, appVersionLine, formatChangeDate, groupRecentChanges } from "@/lib/build-info";
 const RECENT_GROUP_LABEL = { new: "settings.recentChangesGroupNew", fix: "settings.recentChangesGroupFix", improvement: "settings.recentChangesGroupImprovement", other: "settings.recentChangesGroupOther" } as const;
 import { useLessons } from "./../providers";
 import { usePomodoroController } from "../pomodoro-host";
@@ -960,7 +960,7 @@ export default function SettingsPage() {
       </div>
       <div className="app-version-footer" data-testid="app-version-footer">
         <button type="button" className="app-version-line" data-testid="app-version-line" aria-haspopup="dialog" aria-expanded={recentOpen} onClick={() => setRecentOpen(true)}>
-          {appVersionLine()}<span className="visually-hidden"> {t(uiLang, "settings.appVersion")}</span>
+          {t(uiLang, "settings.recentChangesTitle")} · v{APP_VERSION}<span className="visually-hidden"> {t(uiLang, "settings.appVersion")}</span>
         </button>
       </div>
       {recentOpen && (
