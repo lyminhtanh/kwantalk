@@ -566,6 +566,8 @@ export function AppChrome({ children }: { children: ReactNode }) {
   const driveCloudState = syncStatus.state === "syncing" ? "syncing" : !online ? "offline" : syncStatus.state === "error" ? "error" : eodPending ? "pending" : syncDirty ? "dirty" : "clean";
   const driveCloudLabel = driveCloudState === "syncing" ? t(uiLang, "sync.cloudSyncing") : driveCloudState === "offline" ? t(uiLang, "sync.cloudOffline") : driveCloudState === "error" ? t(uiLang, "sync.cloudError") : driveCloudState === "pending" ? t(uiLang, "sync.eodPending") : driveCloudState === "dirty" ? t(uiLang, "sync.cloudDirty") : t(uiLang, "sync.cloudClean");
   const driveCloudShort = driveCloudState === "syncing" ? t(uiLang, "sync.cloudShortSyncing") : driveCloudState === "offline" ? t(uiLang, "sync.cloudShortOffline") : driveCloudState === "error" ? t(uiLang, "sync.cloudShortError") : driveCloudState === "pending" || driveCloudState === "dirty" ? t(uiLang, "sync.cloudShortPending") : t(uiLang, "sync.cloudShortClean");
+  // Same mini-open condition the guide FAB lifts on; toasts lift with it too.
+  const miniOpen = Boolean(activeId && !sheetOpen && store.lessons.some((lesson) => lesson.id === activeId));
 
   return (
     <>
@@ -580,7 +582,7 @@ export function AppChrome({ children }: { children: ReactNode }) {
         {children}
       </main>
       <MiniPlayer />
-      <div hidden={sheetOpen} className={activeId && !sheetOpen && store.lessons.some((lesson) => lesson.id === activeId) ? "guide-above-mini" : undefined}>
+      <div hidden={sheetOpen} className={miniOpen ? "guide-above-mini" : undefined}>
         <GuideChat />
       </div>
       <nav className="tabbar" aria-label={t(uiLang, "nav.mainLabel")}>
@@ -607,8 +609,8 @@ export function AppChrome({ children }: { children: ReactNode }) {
         })}
       </nav>
       {sheetOpen && activeId && <PlayerStage />}
-      {removed && <div className={`toast second${activeId && !sheetOpen && store.lessons.some((lesson) => lesson.id === activeId) ? " above-mini" : ""}`} role="status">{t(uiLang, "toast.pairRemoved")} <button onClick={undoRemove}>{t(uiLang, "toast.undo")}</button></div>}
-      {notice && <div className={`toast${activeId && !sheetOpen && store.lessons.some((lesson) => lesson.id === activeId) ? " above-mini" : ""}`} role="status">{notice}</div>}
+      {removed && <div className={`toast second${miniOpen ? " above-mini" : ""}`} role="status">{t(uiLang, "toast.pairRemoved")} <button onClick={undoRemove}>{t(uiLang, "toast.undo")}</button></div>}
+      {notice && <div className={`toast${miniOpen ? " above-mini" : ""}`} role="status">{notice}</div>}
     </>
   );
 }

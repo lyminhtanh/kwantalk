@@ -205,11 +205,18 @@ test("settings search filters visible rows, hides empty groups, clearing restore
   await expect(page.getByLabel("Giọng tiếng Anh")).toBeHidden();
   await expect(page.getByTestId("settings-no-match")).toBeHidden();
   // a query matching nothing shows the no-match note and hides every group
+  // Why: a novice who mistypes must not have to delete the query by hand —
+  // the labeled ≥48px "Hiện lại tất cả" button clears it in one tap (ADR 0071).
   await search.fill("zzz-khong-co-xyz");
   await expect(page.getByTestId("settings-no-match")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Giao diện & Ứng dụng" })).toBeHidden();
-  // clearing restores everything
-  await search.fill("");
+  const reset = page.getByTestId("settings-reset-search");
+  await expect(reset).toBeVisible();
+  await expect(reset).toHaveText("Hiện lại tất cả");
+  const resetBox = await reset.boundingBox();
+  expect(resetBox?.height ?? 0, "reset-search button is at least 48px tall").toBeGreaterThanOrEqual(48);
+  await reset.click();
+  await expect(search).toHaveValue("");
   await expect(page.getByLabel("Giọng tiếng Anh")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Học tập & Âm thanh" })).toBeVisible();
   await expect(page.getByTestId("settings-no-match")).toBeHidden();

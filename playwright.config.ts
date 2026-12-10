@@ -6,7 +6,7 @@ export default defineConfig({
   testDir: "./e2e",
   timeout: 30_000,
   use: { baseURL: `http://127.0.0.1:${port}` },
-  // ADR 0072: default project keeps every spec at its existing viewport
+  // ADR 0073: default project keeps every spec at its existing viewport
   // behaviour; the geometry spec alone runs at three named widths so CI
   // grows by two short spec runs, not by multiplying the whole suite.
   projects: [

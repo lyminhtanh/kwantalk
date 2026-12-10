@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 type Box = { x: number; y: number; width: number; height: number };
 import { stubSpeech } from "./fixtures/speech";
 
-// ADR 0072: geometry checks run under dedicated projects (mobile 390 /
+// ADR 0073: geometry checks run under dedicated projects (mobile 390 /
 // tablet 768x1024 / desktop 1440x900) instead of multiplying every spec.
 // Width is read from the project viewport, never hardcoded per test.
 
@@ -19,7 +19,7 @@ async function startMini(page: import("@playwright/test").Page) {
   await expect(page.getByTestId("mini-player")).toBeVisible();
 }
 
-test("shell has no horizontal overflow at this viewport width (ADR 0072)", async ({ page }) => {
+test("shell has no horizontal overflow at this viewport width (ADR 0073)", async ({ page }) => {
   const width = page.viewportSize()!.width;
   await stubSpeech(page);
   for (const path of ["/", "/my-lessons", "/import", "/settings"]) {
@@ -41,7 +41,7 @@ test("shell has no horizontal overflow at this viewport width (ADR 0072)", async
   }
 });
 
-test("mini, guide FAB and tabbar do not overlap at this viewport width (ADR 0072)", async ({ page }) => {
+test("mini, guide FAB and tabbar do not overlap at this viewport width (ADR 0073)", async ({ page }) => {
   const width = page.viewportSize()!.width;
   await startMini(page);
   const mini = (await page.getByTestId("mini-player").boundingBox())!;
@@ -60,7 +60,7 @@ test("mini, guide FAB and tabbar do not overlap at this viewport width (ADR 0072
   if (xIntersects) expect(fab.y + fab.height).toBeLessThanOrEqual(mini.y + 1);
 });
 
-test("save-bar and toast clear the mini-player at this viewport width (ADR 0072)", async ({ page }) => {
+test("save-bar and toast clear the mini-player at this viewport width (ADR 0073)", async ({ page }) => {
   await startMini(page);
   // SPA navigation (not goto) keeps the in-memory active lesson/mini alive.
   await page.locator(".topbar").getByRole("link", { name: /Thêm bài/ }).click();

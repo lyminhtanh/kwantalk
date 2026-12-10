@@ -110,6 +110,45 @@ test("sentence seek: dragging the mini and stage sliders lands on that sentence 
   expect(miniBox!.y + miniBox!.height).toBeLessThanOrEqual(tabBox!.y + 1);
 });
 
+test("save-bar clears the wrapped mini at 390px while composing during playback (ADR 0072)", async ({ page }) => {
+  await stubHeldSpeech(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByTestId("sample-lesson").locator("button.play-fab").click();
+  const stage = page.getByRole("dialog");
+  await expect(stage).toBeVisible({ timeout: 15_000 });
+  await stage.getByRole("button", { name: "Thoát" }).click();
+  const mini = page.getByTestId("mini-player");
+  await expect(mini).toBeVisible();
+  // In-app navigation keeps the playing lesson (and its mini) alive.
+  await page.getByRole("link", { name: /Thêm bài/ }).first().click();
+  await page.waitForLoadState("networkidle");
+  await page.getByLabel("Câu cần học").fill("One line to save while listening.");
+  await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
+  const saveBar = page.locator(".save-bar.above-mini");
+  await expect(saveBar).toBeVisible({ timeout: 15_000 });
+  await expect(mini).toBeVisible();
+  const [saveBox, miniBox] = await Promise.all([saveBar.boundingBox(), mini.boundingBox()]);
+  // save-bar bottom edge sits at or above the mini's top edge: no overlap.
+  expect(saveBox!.y + saveBox!.height).toBeLessThanOrEqual(miniBox!.y + 1);
+});
+
+test("toast lifts above the wrapped mini at 390px once the stage closes (ADR 0072)", async ({ page }) => {
+  await stubFailingSpeech(page, 2);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByTestId("sample-lesson").locator("button.play-fab").click();
+  const toast = page.locator(".toast");
+  await expect(toast).toContainText("Không phát được câu này.", { timeout: 15_000 });
+  const stage = page.getByRole("dialog");
+  await stage.getByRole("button", { name: "Thoát" }).click();
+  const mini = page.getByTestId("mini-player");
+  await expect(mini).toBeVisible();
+  await expect(toast).toHaveClass(/above-mini/);
+  const [toastBox, miniBox] = await Promise.all([toast.boundingBox(), mini.boundingBox()]);
+  expect(toastBox!.y + toastBox!.height).toBeLessThanOrEqual(miniBox!.y + 1);
+});
+
 test("stage transport: prev/next flank play while stopped and show while playing; pause steppers adjust the preset (ADR 0050)", async ({ page }) => {
   await stubSpeech(page);
   await page.goto("/");
