@@ -773,8 +773,6 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     }
     runId.current += 1;
     const myRun = runId.current;
-    await ensureEnabledFeatures();
-    if (runId.current !== myRun) return;
     cancelSpeech();
     listening.current?.cancel();
     if (kind === "lesson") tally.current = { correct: 0, total: 0 };
@@ -783,6 +781,8 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     setSummary(null);
     setAttempt(null);
     try {
+      await ensureEnabledFeatures();
+      if (runId.current !== myRun) return;
       for (const item of items) {
         if (runId.current !== myRun) return;
         currentItem.current = item;
@@ -976,7 +976,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       if (runId.current === myRun) {
         console.error("Playback failed", error);
-        setNotice("Không đọc được giọng nói trên trình duyệt này.");
+        setNotice(tx(uiLangRef.current, "notice.playbackFail", {}));
         setPlaying(null);
         setPlayPhase(null);
       }

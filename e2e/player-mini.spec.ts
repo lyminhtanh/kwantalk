@@ -1,5 +1,16 @@
 import { expect, test } from "@playwright/test";
-import { endNextUtterance, stubHeldSpeech, stubSpeech } from "./fixtures/speech";
+import { endNextUtterance, stubFailingSpeech, stubHeldSpeech, stubSpeech } from "./fixtures/speech";
+
+test("playback failure mid-run: neutral notice, never claims speech is unsupported (ADR 0066)", async ({ page }) => {
+  await stubFailingSpeech(page, 2);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByTestId("sample-lesson").locator("button.play-fab").click();
+  const toast = page.locator(".toast");
+  await expect(toast).toContainText("Không phát được câu này.", { timeout: 15_000 });
+  await expect(toast).not.toContainText("hỗ trợ");
+  await expect(toast).not.toContainText("Không đọc được giọng nói");
+});
 
 test("mini-player: play/pause, prev/next, seek and speed only; pause steppers live on the stage (ADR 0050)", async ({ page }) => {
   await stubSpeech(page);
