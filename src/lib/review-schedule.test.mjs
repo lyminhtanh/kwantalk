@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DAY_MS } from "./review.ts";
-import { dayOffset, dueCount, dueGroup, dueQueue, gradeHistory, overdueDueCount, scheduleItems } from "./review-schedule.ts";
+import { dayOffset, dueCount, dueGroup, dueQueue, gradeHistory, overdueDueCount, readSchedulePrefs, scheduleItems, writeSchedulePrefs } from "./review-schedule.ts";
 
 const NOW = Date.UTC(2026, 11, 6, 8, 0, 0);
 const pair = (overrides = {}) => ({ id: "p1", english: "Hello.", vietnamese: "Xin chào.", difficult: false, ...overrides });
@@ -66,6 +66,21 @@ test("due groups follow the mockup buckets", () => {
   assert.equal(dueGroup(NOW + 3 * DAY_MS, NOW), 3);
   assert.equal(dueGroup(NOW + 30 * DAY_MS, NOW), 4);
   assert.equal(dayOffset(NOW - 5 * DAY_MS, NOW), 0);
+});
+
+test("schedule prefs: expanded defaults false, writes merge without clobbering (ADR 0079)", () => {
+  const store = {};
+  globalThis.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; } };
+  globalThis.window = { dispatchEvent() {} };
+  try {
+    assert.deepEqual(readSchedulePrefs(), { enabled: false, expanded: false });
+    writeSchedulePrefs({ expanded: true });
+    assert.deepEqual(readSchedulePrefs(), { enabled: false, expanded: true });
+    writeSchedulePrefs({ enabled: true });
+    assert.deepEqual(readSchedulePrefs(), { enabled: true, expanded: true });
+    writeSchedulePrefs({ expanded: false });
+    assert.deepEqual(readSchedulePrefs(), { enabled: true, expanded: false });
+  } finally { delete globalThis.localStorage; delete globalThis.window; }
 });
 
 test("grade history comes back newest first across lessons", () => {

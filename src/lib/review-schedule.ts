@@ -4,21 +4,24 @@ import type { LessonStore, SentencePair } from "./lessons.ts";
 const PREFS_KEY = "kwankii.schedule.v1";
 export const SCHEDULE_PREFS_EVENT = "kwankii:schedule-preferences";
 
-export type SchedulePrefs = { enabled: boolean };
+// ADR 0079: `expanded` remembers the Lịch ôn show-all choice in this same
+// prefs object; absent/false (first visit) keeps the narrowed default.
+export type SchedulePrefs = { enabled: boolean; expanded: boolean };
 
 export const readSchedulePrefs = (): SchedulePrefs => {
   try {
     const value = JSON.parse(localStorage.getItem(PREFS_KEY) ?? "null") as Partial<SchedulePrefs> | null;
-    return { enabled: value?.enabled === true };
+    return { enabled: value?.enabled === true, expanded: value?.expanded === true };
   } catch (error) {
     console.error("Could not read schedule settings", error);
-    return { enabled: false };
+    return { enabled: false, expanded: false };
   }
 };
 
-export function writeSchedulePrefs(value: SchedulePrefs): void {
+export function writeSchedulePrefs(value: Partial<SchedulePrefs>): void {
   try {
-    localStorage.setItem(PREFS_KEY, JSON.stringify(value));
+    // Merge so toggling only `enabled` (guide/reminders) never clobbers `expanded`.
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ ...readSchedulePrefs(), ...value }));
     window.dispatchEvent(new Event(SCHEDULE_PREFS_EVENT));
   } catch (error) {
     console.error("Could not save schedule settings", error);

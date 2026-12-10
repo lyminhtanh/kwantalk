@@ -359,6 +359,46 @@ test("Home today count matches the Lịch ôn hero count for the same seed (ADR 
   await expect(page.getByTestId("schedule-overdue-note")).toHaveCount(0);
 });
 
+// ADR 0079: the show-all choice is remembered in kwankii.schedule.v1 across
+// visits — expanding once spares returning users the extra tap every entry;
+// collapsing is remembered too. First visit (no `expanded`) still narrowed.
+test("lựa chọn mở rộng/thu hẹp Lịch ôn được nhớ qua các lần vào (ADR 0079)", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    const now = Date.now();
+    const lesson = {
+      id: "l-remember", title: "Bài nhớ mở rộng", createdAt: new Date(now - 86_400_000).toISOString(),
+      pairs: [{
+        id: "p-remember", english: "Remembered sentence.", vietnamese: "Câu được nhớ.", difficult: true,
+        review: { step: 1, due: now - 60_000 },
+        grades: [{ id: "g-remember", at: new Date(now - 3_600_000).toISOString(), ok: true }],
+      }],
+      currentIndex: 0, completed: false,
+    };
+    localStorage.setItem("pimsleur.custom-lessons.v1", JSON.stringify({ version: 1, lessons: [lesson] }));
+    // No `expanded` key: first visit must open narrowed as before. Set-once:
+    // addInitScript re-runs on reload, and must not wipe the remembered choice.
+    if (!localStorage.getItem("kwankii.schedule.v1")) localStorage.setItem("kwankii.schedule.v1", JSON.stringify({ enabled: true }));
+  });
+  await page.goto("/schedule");
+  await expect(page.getByText("Remembered sentence.")).toBeHidden();
+  await expect(page.getByTestId("schedule-show-all")).toHaveText("Xem tất cả các ngày");
+
+  await page.getByTestId("schedule-show-all").click();
+  await expect(page.getByText("Remembered sentence.")).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("kwankii.schedule.v1"))).toContain('"expanded":true');
+
+  // Lý do: người quen xem lịch sử/sắp tới vào lại là mở sẵn, khỏi tốn 1–2 tap mỗi phiên.
+  await page.reload();
+  await expect(page.getByText("Remembered sentence.")).toBeVisible();
+  await expect(page.getByTestId("schedule-show-all")).toHaveText("Thu gọn");
+
+  await page.getByTestId("schedule-show-all").click();
+  await expect(page.getByText("Remembered sentence.")).toBeHidden();
+  await page.reload();
+  await expect(page.getByText("Remembered sentence.")).toBeHidden();
+});
+
 // ADR 0068: upcoming lists capped at 50/batch like history (ADR 0066); data/order intact.
 test("upcoming renders only the first batch, Xem thêm reveals the rest (ADR 0068)", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
