@@ -882,7 +882,7 @@ export default function SettingsPage() {
         <div className="setting-row">
           <div className="label-group">
             <span className="row-title">{t(uiLang, "settings.reviewHeading")}</span>
-            <span className="row-desc">{t(uiLang, "settings.reviewSub")}</span>
+            <span className="row-desc">{tx(uiLang, "settings.reviewSub", { n: sessionSize })}</span>
           </div>
           <button type="button" className="btn" onClick={() => { stopPlayback(); setPracticeOpen(true); }}>{t(uiLang, "settings.startReview")}</button>
         </div>

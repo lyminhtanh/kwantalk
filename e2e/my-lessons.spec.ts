@@ -1681,6 +1681,8 @@ test("practice session size: 5 chosen in Settings caps the session, 20 on the do
   await openAdvanced(page);
   await page.getByRole("radio", { name: "5 câu" }).click();
   await expect(page.getByRole("radio", { name: "5 câu" })).toHaveAttribute("aria-checked", "true");
+  // ADR 0091: the review row hint must name the chosen size, not a stale fixed 10
+  await expect(page.locator(".setting-row", { hasText: "Bắt đầu ôn tập" })).toContainText("Ôn tối đa 5 câu");
   expect(await page.evaluate(() => localStorage.getItem("kwankii.practice.v1"))).toContain('"sessionSize":5');
   await page.getByRole("button", { name: "Bắt đầu ôn tập" }).click();
   const session = page.getByRole("dialog", { name: "Ôn tập" });
