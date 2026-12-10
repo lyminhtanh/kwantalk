@@ -1669,6 +1669,35 @@ test("practice without speaking mode: reveal, hear the model, and grade yourself
   await expect(page.getByRole("dialog", { name: "Ôn tập" }).getByText("Chúc ngủ ngon.")).toBeVisible();
 });
 
+test("practice session size: 5 chosen in Settings caps the session, 20 on the done screen applies only to the next session (ADR 0090)", async ({ page }) => {
+  await stubBrowser(page);
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  await createLesson(page, "Size", "One. | Một.\nTwo. | Hai.\nThree. | Ba.\nFour. | Bốn.\nFive. | Năm.\nSix. | Sáu.");
+  await save(page).click();
+  await gotoTab(page, "Thư viện");
+  await markDifficult(page, "Size", 6);
+  await gotoTab(page, "Cài đặt");
+  await openAdvanced(page);
+  await page.getByRole("radio", { name: "5 câu" }).click();
+  await expect(page.getByRole("radio", { name: "5 câu" })).toHaveAttribute("aria-checked", "true");
+  expect(await page.evaluate(() => localStorage.getItem("kwankii.practice.v1"))).toContain('"sessionSize":5');
+  await page.getByRole("button", { name: "Bắt đầu ôn tập" }).click();
+  const session = page.getByRole("dialog", { name: "Ôn tập" });
+  // 6 due sentences but the chosen size caps this session at 5
+  await expect(session.getByTestId("practice-progress")).toHaveText("Câu 1/5");
+  await expect(session.getByTestId("practice-progress-bar")).toHaveAttribute("aria-valuemax", "5");
+  for (let i = 0; i < 5; i += 1) await session.getByTestId("practice-skip").click();
+  await expect(session.getByTestId("practice-summary")).toBeVisible({ timeout: 10_000 });
+  // resizing on the done screen does not reshape the finished session's items
+  await session.getByRole("radio", { name: "20 câu" }).click();
+  await expect(session.getByTestId("practice-progress-bar")).toHaveAttribute("aria-valuemax", "5");
+  expect(await page.evaluate(() => localStorage.getItem("kwankii.practice.v1"))).toContain('"sessionSize":20');
+  await session.getByTestId("practice-continue-cta").click();
+  // skipped sentences are still due: the restarted session now takes all 6
+  await expect(session.getByTestId("practice-progress")).toHaveText("Câu 1/6", { timeout: 10_000 });
+});
+
 test("practice skip: progress bar advances without grading or recording an attempt for the skipped sentence", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await stubBrowser(page);

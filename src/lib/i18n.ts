@@ -627,6 +627,9 @@ const vi = {
   "practice.sayHint": "Nói câu tiếng Anh sau khi nghe câu tiếng Việt. Nên dùng tai nghe.",
   "practice.gradeHint": "Ổn: hẹn ôn xa hơn lần trước · Chưa ổn: 10 phút nữa gặp lại",
   "guide.sendLabel": "Gửi",
+  "practice.sessionSizeLabel": "Số câu mỗi phiên ôn",
+  "practice.sessionSizeOption": "{n} câu",
+  "practice.sessionSizeHint": "Áp dụng từ phiên ôn tiếp theo, không đổi phiên đang chạy.",
   "practice.micFailSwitch": "Không nghe được qua micro. Lượt này chuyển sang tự chấm. Bạn tự bấm Ổn hoặc Chưa ổn ở dưới.",
 } as const;
 
@@ -1257,6 +1260,9 @@ const en: Record<keyof typeof vi, string> = {
   "practice.sayHint": "Say the English sentence after hearing the Vietnamese one. Headphones help.",
   "practice.gradeHint": "Got it: next review is further away than last time · Not yet: seen again in 10 minutes",
   "guide.sendLabel": "Send",
+  "practice.sessionSizeLabel": "Sentences per review session",
+  "practice.sessionSizeOption": "{n} sentences",
+  "practice.sessionSizeHint": "Applies from the next session, never mid-session.",
   "practice.micFailSwitch": "Could not hear you through the microphone. This round switches to self-grading. Tap Got it or Not yet below.",
 };
 
