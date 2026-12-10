@@ -1684,14 +1684,17 @@ test("practice with speaking mode: retries, model answer, schedule, and the queu
 
   await session.getByRole("button", { name: "Về Cài đặt" }).click();
   await gotoTab(page, "Học");
-  await expect(page.getByTestId("hard-count")).toHaveText("Ôn 1 câu khó");
+  // ADR 0097: both sentences ended Ổn (step 1, due ~1h out), so no difficult
+  // sentence is due right now — the hard-count chip is absent until then.
+  await expect(page.getByTestId("hard-count")).toHaveCount(0);
 
   await page.clock.setFixedTime(now + 2 * 3600_000);
   await page.reload();
   await gotoTab(page, "Cài đặt");
   await openAdvanced(page);
   await page.getByRole("button", { name: "Bắt đầu ôn tập" }).click();
-  await expect(page.getByRole("dialog", { name: "Ôn tập" }).getByText("Hẹn gặp lại.")).toBeVisible();
+  // Both are due again; the earlier-due first sentence leads the queue.
+  await expect(page.getByRole("dialog", { name: "Ôn tập" }).getByText("Chào buổi sáng.")).toBeVisible();
 });
 
 test("practice without speaking mode: reveal, hear the model, and grade yourself", async ({ page }) => {
