@@ -3,7 +3,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: pimsleur-webapp:local
+    image: kwantalk:local
     ports:
       - "$TS_IP:18120:3000"
     environment:
