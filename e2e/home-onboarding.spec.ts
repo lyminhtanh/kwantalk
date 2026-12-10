@@ -180,6 +180,10 @@ test("home priority order: continue above today above difficult, only continue i
   const hy = (await hard.boundingBox())!.y;
   expect(cy).toBeLessThan(ty);
   expect(ty).toBeLessThan(hy);
+  // ADR 0093: difficultCount counts every flagged pair in the library, which
+  // only partly overlaps today's due set — the subline must say so, not just
+  // how to leave the list.
+  await expect(hard.locator("..")).toContainText("có câu cũng tới hạn hôm nay, có câu chưa");
   await expect(cont.locator("button.home-first-cta")).toHaveClass(/primary/);
   await expect(page.getByTestId("home-today-review-now")).not.toHaveClass(/primary/);
   await expect(page.locator(".btn.primary").filter({ visible: true })).toHaveCount(1);
