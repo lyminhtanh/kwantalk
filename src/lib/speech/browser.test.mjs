@@ -4,10 +4,10 @@ import { test } from "node:test";
 // Minimal speechSynthesis mock: voices arrive asynchronously, like Chrome Android (ADR 0085).
 function installMock({ hang = false } = {}) {
   const listeners = new Set();
-  const state = { voices: [], spoken: [], cancelled: 0 };
+  const state = { voices: [], spoken: [], cancelled: 0, waits: 0 };
   const synth = {
     getVoices: () => state.voices,
-    addEventListener: (_event, fn) => listeners.add(fn),
+    addEventListener: (_event, fn) => { state.waits += 1; listeners.add(fn); },
     removeEventListener: (_event, fn) => listeners.delete(fn),
     speak(utterance) {
       state.spoken.push(utterance);
@@ -80,6 +80,32 @@ test("browser speak waits for voices and assigns the remapped voice", async () =
   assert.equal(mock.state.spoken[0].voice?.voiceURI, "greet-en");
 });
 
+test("browser speak waits only once per session: a second speak does not wait again once voices exist", async () => {
+  const mock = installMock();
+  const { browserEngine } = await import("./browser.ts");
+  const first = browserEngine.speak("hello", { lang: "en-US", rate: 1, voiceId: "browser:stale-uri" });
+  queueMicrotask(() => mock.emitVoices(voices));
+  await first;
+  const waitsAfterFirst = mock.state.waits;
+  assert.equal(waitsAfterFirst, 1);
+  // Even if getVoices() were to report empty again, the cached successful
+  // wait is reused: no new voiceschanged wait is registered (ADR 0087).
+  mock.state.voices = [];
+  await browserEngine.speak("again", { lang: "en-US", rate: 1, voiceId: "browser:stale-uri" });
+  assert.equal(mock.state.waits, waitsAfterFirst);
+  assert.equal(mock.state.spoken.length, 2);
+  assert.equal(mock.state.spoken[1].voice?.voiceURI, "greet-en");
+});
+
+test("loadVoices does not cache an empty timeout result, so a later call may wait again", async () => {
+  const mock = installMock();
+  const synth = globalThis.speechSynthesis;
+  assert.deepEqual(await loadVoices(synth, 20), []);
+  const pending = loadVoices(synth, 5_000);
+  queueMicrotask(() => mock.emitVoices(voices));
+  assert.deepEqual(await pending, voices);
+});
+
 test("browser speak rejects on a silent hang (watchdog) so fallback can downgrade", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   try {
@@ -88,7 +114,7 @@ test("browser speak rejects on a silent hang (watchdog) so fallback can downgrad
     const { browserEngine } = await import("./browser.ts");
     const pending = browserEngine.speak("hello world", { lang: "en-US", rate: 1 });
     const assertion = assert.rejects(pending, /timed out/);
-    await Promise.resolve();
+    await new Promise((resolve) => setImmediate(resolve));
     t.mock.timers.tick(12_000);
     await assertion;
     assert.equal(mock.state.cancelled, 1);

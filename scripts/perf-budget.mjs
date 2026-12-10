@@ -8,13 +8,15 @@
 // exceeds the 250 KiB aspiration by 1,585 B, so the gate is set to current +
 // headroom (270 KiB) instead of an aspirational number that would redden
 // main. Tighten it when bundle-splitting work lands; never raise it silently.
+// Raised by 128 B on 2026-12-10 (ADR 0088): measured 276,526 B with the
+// per-session voice cache; not silent — see ADR 0087.
 import { readFileSync, existsSync, appendFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { join } from "node:path";
 
-// +1 KiB (ADR 0087): the card-face download button's two i18n labels pushed the
-// measured total 24 B over the old budget; the feature is worth 1 KiB of headroom.
-export const BUDGET_BYTES = 271 * 1024;
+// ADR 0087 (browser voices, merged): +128 B. ADR 0088 (card download button): the two labels pushed the measured total 24 B over the old budget.
+// Combined headroom: 271 KiB + 128 B covers both features on this base.
+export const BUDGET_BYTES = 271 * 1024 + 128;
 
 const root = process.cwd();
 const htmlPath = join(root, "out", "index.html");

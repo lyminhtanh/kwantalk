@@ -1,4 +1,4 @@
-# ADR 0087: Library card face carries the offline-download button
+# ADR 0088: Library card face carries the offline-download button
 
 ## Status
 

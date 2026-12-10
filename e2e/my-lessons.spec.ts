@@ -2734,13 +2734,13 @@ test("library Downloaded pill filters to fully-stored lessons only and persists 
   expect(await page.evaluate(() => localStorage.getItem("kwankii.library.v1"))).toContain('"downloadedOnly":false');
 });
 
-// ADR 0087: offline download starts from a button on the card face (not only the
+// ADR 0088: offline download starts from a button on the card face (not only the
 // ⋯ menu): it shows done/total while downloading, then flips to the disabled
 // "Đã tải" state that matches the ADR 0082 badge. Reason: users from
 // YouTube/Spotify look for the download control on the row itself; a badge that
 // only reports state cannot start a download. The worker is routed here with a
 // delay so the in-progress label is observable before completion.
-test("library card face download button starts the download, shows progress, then the downloaded state (ADR 0087)", async ({ page }) => {
+test("library card face download button starts the download, shows progress, then the downloaded state (ADR 0088)", async ({ page }) => {
   await stubBrowser(page);
   await page.route("https://voice.test/**", async (route) => {
     const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
@@ -2779,7 +2779,7 @@ test("library card face download button starts the download, shows progress, the
   await expect(btn).toContainText("Đã tải", { timeout: 15_000 });
   await expect(btn).toBeDisabled();
   await expect(card.getByTestId("downloaded-badge")).toContainText("Đã tải · nghe được không cần mạng");
-  // the menu entry is kept and agrees (same flow/state, ADR 0087 decision 3)
+  // the menu entry is kept and agrees (same flow/state, ADR 0088 decision 3)
   await card.getByRole("button", { name: "Tùy chọn khác" }).click();
   await expect(card.getByTestId("lesson-menu")).toContainText("Tải giọng cho cả bài");
 });
