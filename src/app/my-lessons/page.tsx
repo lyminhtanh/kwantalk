@@ -214,6 +214,11 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
               {active
                 ? <button type="button" className="lib-play started" onClick={stopPlayback}>{t(uiLang, "card.playingNow")}</button>
                 : <button type="button" className={started ? "lib-play started" : "lib-play"} disabled={!lesson.pairs.length} onClick={play}><Icon name="play" size={20} />{lesson.completed ? t(uiLang, "card.playAgain") : started ? t(uiLang, "card.resume") : t(uiLang, "card.playShort")}</button>}
+              {canPrefetch && lesson.pairs.length > 0 && (prefetchProgress
+                ? <button type="button" className="lib-download" data-testid="card-download-btn" disabled aria-live="polite"><Icon name="download" size={20} />{tx(uiLang, "card.prefetching", { progress: prefetchProgress })}</button>
+                : downloaded
+                  ? <button type="button" className="lib-download is-downloaded" data-testid="card-download-btn" disabled><Icon name="download" size={20} />{t(uiLang, "card.downloadedBtn")}</button>
+                  : <button type="button" className="lib-download" data-testid="card-download-btn" onClick={(event) => { event.stopPropagation(); void prefetchVoice(); }}><Icon name="download" size={20} />{t(uiLang, "card.downloadBtn")}</button>)}
               <button ref={menuButtonRef} type="button" className="lib-dots" aria-label={t(uiLang, "card.menuLabel")} aria-haspopup="true" aria-expanded={menuOpen} onClick={() => setMenuOpen((value) => !value)}><Icon name="dots" size={20} /></button>
             </div>
           </div>
