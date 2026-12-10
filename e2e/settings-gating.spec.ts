@@ -274,7 +274,7 @@ test("settings version footer: visible empty/matching search, hidden otherwise, 
 // visible — a real-user screenshot showed a long list overflowing with a
 // swipe that did nothing and the close button pushed to the edge.
 test("recent-changes popup: list scrolls on phone viewport and Close stays visible", async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 640 });
+  await page.setViewportSize({ width: 360, height: 500 });
   await stubSpeech(page);
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
@@ -284,20 +284,29 @@ test("recent-changes popup: list scrolls on phone viewport and Close stays visib
   await expect(list).toBeVisible();
   const probe = await list.evaluate((el) => {
     const cs = getComputedStyle(el);
+    const dialog = el.closest(".modal");
     const before = el.scrollTop;
     el.scrollTop = el.scrollHeight;
-    return { overflowY: cs.overflowY, touchAction: cs.touchAction, scrollable: el.scrollHeight > el.clientHeight, moved: el.scrollTop > before, clientH: el.clientHeight, scrollH: el.scrollHeight };
+    return { overflowY: cs.overflowY, touchAction: cs.touchAction, scrollable: el.scrollHeight > el.clientHeight, moved: el.scrollTop > before, clientH: el.clientHeight, scrollH: el.scrollHeight, dialogDisplay: dialog ? getComputedStyle(dialog).display : "", dialogOverflow: dialog ? getComputedStyle(dialog).overflowY : "" };
   });
-  // Only assert the scroll change when content actually overflows this build's list.
-  if (probe.scrollable) {
-    expect(probe.overflowY).toMatch(/auto|scroll/);
-    expect(probe.moved, "list scrollTop must change").toBe(true);
-  }
+  // Regression (ADR 0103): .modal{display:grid} silently overrode the flex
+  // rule, so the list grew to full height and never scrolled on a phone.
+  expect(probe.dialogDisplay).toBe("flex");
+  expect(probe.dialogOverflow).toBe("hidden");
+  expect(probe.scrollable, `list must overflow its pane on a small phone: ${JSON.stringify(probe)}`).toBe(true);
+  expect(probe.overflowY).toMatch(/auto|scroll/);
+  expect(probe.moved, "list scrollTop must change").toBe(true);
   expect(probe.touchAction).toContain("pan-y");
+  // Real wheel/touch-style scroll over the list moves scrollTop back up.
+  await list.evaluate((el) => { el.scrollTop = 0; });
+  const box2 = await list.boundingBox();
+  await page.mouse.move(box2!.x + box2!.width / 2, box2!.y + box2!.height / 2);
+  await page.mouse.wheel(0, 600);
+  await expect.poll(async () => list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
   const close = page.getByRole("button", { name: "Đóng" });
   const box = await close.boundingBox();
   expect(box, "close button has a box").not.toBeNull();
-  expect(box!.y + box!.height).toBeLessThanOrEqual(640);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(500);
   expect(box!.y).toBeGreaterThanOrEqual(0);
   await close.click();
   await expect(page.getByTestId("recent-changes-modal")).toBeHidden();
