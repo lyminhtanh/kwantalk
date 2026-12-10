@@ -1771,6 +1771,7 @@ test("feed: imported lessons keep their source in a backup, so a restore does no
 
   // a fresh browser that has the source but not the imported list: the restored lesson hides the item
   await page.evaluate(() => localStorage.removeItem("kwankii.feeds.imported.v1"));
+  await page.waitForTimeout(600); // ADR 0064: let the debounced import write land before clearing IDB, or it resurrects the lesson
   await clearLessonStore(page);
   await page.reload();
   await gotoTab(page, "Nhập");
