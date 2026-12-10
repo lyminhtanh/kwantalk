@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { compareRevisions, fingerprint, isEodDue, localDayKey, mergeLessonRevisions, storeIsDirty } from "./sync-core.ts";
+import { compareRevisions, fingerprint, lessonContent, progressValues, isEodDue, localDayKey, mergeLessonRevisions, storeIsDirty } from "./sync-core.ts";
 
 const lesson = (id, title) => ({
   id,
@@ -184,4 +184,17 @@ test("EOD due uses the local calendar day and a missing marker is due exactly on
   assert.equal(isEodDue(mondayMorning, tuesday), true);
   assert.equal(isEodDue(tuesday, mondayMorning), false);
   assert.equal(isEodDue(mondayMorning, mondayMorning), false);
+});
+
+test("ADR 0066: lastListenedAt syncs as a progress field, absent on legacy lessons", () => {
+  const listened = { ...lesson("lesson", "Study"), lastListenedAt: "2026-12-09T08:00:00.000Z" };
+  assert.equal(progressValues(listened, "dev1")["lesson:lastListenedAt"], "2026-12-09T08:00:00.000Z");
+  assert.equal(lessonContent(listened).lastListenedAt, undefined, "content revision excludes progress field");
+  assert.equal("lesson:lastListenedAt" in progressValues(lesson("x", "X"), "dev1"), false, "legacy lesson has no field");
+  const field = (deviceId, changedAt, revisionId, value) => ({ deviceId, changedAt, revisionId, value });
+  const remote = { formatVersion: 1, deviceId: "phone", entityId: "lesson", changedAt: "2026-12-09T08:00:00.000Z", revisionId: "r", kind: "progress", fields: { "lesson:lastListenedAt": field("phone", "2026-12-09T08:00:00.000Z", "r", "2026-12-09T08:00:00.000Z") } };
+  const merged = mergeLessonRevisions({ version: 1, lessons: [lesson("lesson", "Study")] }, [remote], Date.now()).lessons[0];
+  assert.equal(merged.lastListenedAt, "2026-12-09T08:00:00.000Z");
+  const bad = { ...remote, fields: { "lesson:lastListenedAt": field("phone", "2026-12-09T08:00:00.000Z", "r", "bogus") } };
+  assert.equal(mergeLessonRevisions({ version: 1, lessons: [lesson("lesson", "Study")] }, [bad], Date.now()).lessons[0].lastListenedAt, undefined);
 });

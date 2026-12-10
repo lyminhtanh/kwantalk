@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildSampleLesson, isLessonStore, lessonLangPair, parseLines, pauseMs, promptTextForPair, SAMPLE_LESSON_ID, snapPauseScale, stepsForPair } from "./lessons.ts";
+import { buildSampleLesson, byLastListenedDesc, isLessonStore, lessonLangPair, parseLines, pauseMs, promptTextForPair, SAMPLE_LESSON_ID, snapPauseScale, stepsForPair } from "./lessons.ts";
 import { vaultPairsOf } from "./vaults.ts";
 
 const ids = () => {
@@ -179,4 +179,21 @@ test("a stored lesson accepts a resume playPhase and rejects bogus values", () =
   const base = { version: 1, lessons: [{ id: "l1", title: "T", createdAt: "", completed: false, currentIndex: 0, playPhase: "speak", pairs: [{ id: "p1", english: "Hi.", vietnamese: "", difficult: false }] }] };
   assert.equal(isLessonStore(base), true);
   assert.equal(isLessonStore({ ...base, lessons: [{ ...base.lessons[0], playPhase: "bogus" }] }), false);
+});
+
+test("ADR 0066: lastListenedAt is optional, must be a parseable date when present", () => {
+  const base = { id: "l1", title: "T", createdAt: "2026-12-05T00:00:00.000Z", currentIndex: 0, completed: false, pairs: [] };
+  assert.equal(isLessonStore({ version: 1, lessons: [base] }), true, "absent (legacy store) loads");
+  assert.equal(isLessonStore({ version: 1, lessons: [{ ...base, lastListenedAt: "2026-12-09T08:00:00.000Z" }] }), true);
+  assert.equal(isLessonStore({ version: 1, lessons: [{ ...base, lastListenedAt: "not-a-date" }] }), false);
+  assert.equal(isLessonStore({ version: 1, lessons: [{ ...base, lastListenedAt: 123 }] }), false);
+  assert.equal(isLessonStore({ version: 1, lessons: [{ ...base, lastListenedAt: "" }] }), false);
+});
+
+test("ADR 0066: byLastListenedDesc puts most-recently listened first, legacy lessons keep reversed store order", () => {
+  const mk = (id, lastListenedAt) => ({ id, title: id, createdAt: "2026-01-01T00:00:00.000Z", currentIndex: 0, completed: false, pairs: [], ...(lastListenedAt ? { lastListenedAt } : {}) });
+  const input = [mk("old-legacy"), mk("listened-older", "2026-12-01T00:00:00.000Z"), mk("new-legacy"), mk("listened-newest", "2026-12-09T00:00:00.000Z")];
+  assert.deepEqual(byLastListenedDesc(input).map((l) => l.id), ["listened-newest", "listened-older", "new-legacy", "old-legacy"]);
+  assert.deepEqual(input.map((l) => l.id), ["old-legacy", "listened-older", "new-legacy", "listened-newest"], "does not mutate input");
+  assert.deepEqual(byLastListenedDesc([mk("a"), mk("b"), mk("c")]).map((l) => l.id), ["c", "b", "a"]);
 });

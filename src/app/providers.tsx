@@ -790,7 +790,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         setMicFailure(null);
         setPlaying({ kind, lessonId: item.lessonId, pairIndex: item.index });
         const firstOfRun = item === items[0];
-        if (kind === "lesson") patchLesson(item.lessonId, (lesson) => ({ ...lesson, currentIndex: item.index, completed: false, playPhase: firstOfRun && resumePhase ? resumePhase : "listen" }));
+        if (kind === "lesson") patchLesson(item.lessonId, (lesson) => ({ ...lesson, currentIndex: item.index, completed: false, lastListenedAt: new Date().toISOString(), playPhase: firstOfRun && resumePhase ? resumePhase : "listen" }));
         setRevealed(false);
         setPlayPhase("listen");
         setPromptText(promptTextForPair(item.pair, orderRef.current));
@@ -935,6 +935,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
             else gradeCounts.current.no += 1;
             patchLesson(item.lessonId, (lesson) => ({
               ...lesson,
+              lastListenedAt: new Date().toISOString(),
               pairs: lesson.pairs.map((pair) => (pair.id === item.pair.id ? withGrade(pair, graded, Date.now()) : pair)),
             }));
             if (!graded) showDifficultHint(item.pair.id);
@@ -957,7 +958,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         }
       }
       if (kind === "lesson") {
-        patchLesson(lessonId, (lesson) => ({ ...lesson, currentIndex: 0, completed: true, playPhase: undefined }));
+        patchLesson(lessonId, (lesson) => ({ ...lesson, currentIndex: 0, completed: true, lastListenedAt: new Date().toISOString(), playPhase: undefined }));
         if (tally.current.total > 0) {
           setSummary({ ...tally.current });
           setNotice(tx(uiLangRef.current, "notice.lessonDoneSpeaking", { correct: tally.current.correct, total: tally.current.total }));

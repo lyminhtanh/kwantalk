@@ -34,6 +34,7 @@ export function lessonContent(lesson: Lesson): Lesson {
     pairs,
   };
   delete content.published;
+  delete content.lastListenedAt;
   return content;
 }
 
@@ -41,6 +42,7 @@ export function progressValues(lesson: Lesson, deviceId: string): Record<string,
   const fields: Record<string, unknown> = {
     "lesson:currentIndex": lesson.currentIndex,
     "lesson:completed": lesson.completed,
+    ...(lesson.lastListenedAt ? { "lesson:lastListenedAt": lesson.lastListenedAt } : {}),
   };
   for (const pair of lesson.pairs) {
     fields[`pair:${pair.id}:difficult`] = pair.difficult;
@@ -147,6 +149,7 @@ export function mergeLessonRevisions(local: LessonStore, revisions: LessonRevisi
     if (!lesson) continue;
     const currentIndex = fields.get("lesson:currentIndex")?.value;
     const completed = fields.get("lesson:completed")?.value;
+    const lastListenedAt = fields.get("lesson:lastListenedAt")?.value;
     const pairs = lesson.pairs.map((pair) => {
       const prefix = `pair:${pair.id}:`;
       const difficult = fields.get(`${prefix}difficult`)?.value;
@@ -209,6 +212,7 @@ export function mergeLessonRevisions(local: LessonStore, revisions: LessonRevisi
       pairs,
       ...(Number.isInteger(currentIndex) ? { currentIndex: Math.min(Number(currentIndex), Math.max(0, pairs.length - 1)) } : {}),
       ...(typeof completed === "boolean" ? { completed } : {}),
+      ...(typeof lastListenedAt === "string" && Number.isFinite(Date.parse(lastListenedAt)) ? { lastListenedAt } : {}),
     });
   }
   return { version: 1, lessons: [...lessons.values()] };
