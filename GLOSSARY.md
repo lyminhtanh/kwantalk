@@ -1,4 +1,4 @@
-# Pimsleur Webapp
+# KwanTalk
 
 This context describes lessons that learners create and study in the app.
 

@@ -204,20 +204,20 @@ TOTAL_STAGES=3
 export GH_REPO="${GH_REPO:-lyminhtanh/kwantalk}"
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-banner "Deploy pimsleur-webapp to Vercel from GitHub Actions"
+banner "Deploy kwantalk to Vercel from GitHub Actions"
 
 stage "Vercel: access token"
 say "CI needs a token to deploy. It is stored only as a GitHub secret."
 open_url "https://vercel.com/account/tokens"
-step "Click Create Token. Name: pimsleur-ci. Scope: your account. Expiry: your choice."
+step "Click Create Token. Name: kwantalk-ci. Scope: your account. Expiry: your choice."
 step "Copy the token."
 ask_secret VERCEL_TOKEN "Paste the token:"
 [[ -n "${VERCEL_TOKEN:-}" ]] || { warn "no token given"; exit 1; }
 
 stage "Vercel: create and link the project"
-say "This creates project pimsleur-webapp in your Vercel account and reads its IDs."
+say "This creates project kwantalk in your Vercel account and reads its IDs."
 confirm "Create or link the Vercel project now?" || { warn "stopped by you"; exit 1; }
-(cd "$APP_DIR" && VERCEL_TOKEN="$VERCEL_TOKEN" npx --yes vercel@latest link --yes --project pimsleur-webapp --token "$VERCEL_TOKEN")
+(cd "$APP_DIR" && VERCEL_TOKEN="$VERCEL_TOKEN" npx --yes vercel@latest link --yes --project kwantalk --token "$VERCEL_TOKEN")
 PROJECT_JSON="$APP_DIR/.vercel/project.json"
 [[ -f "$PROJECT_JSON" ]] || { warn "link did not write $PROJECT_JSON"; exit 1; }
 VERCEL_ORG_ID=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["orgId"])' "$PROJECT_JSON")
