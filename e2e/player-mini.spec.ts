@@ -122,19 +122,24 @@ test("stage transport: prev/next flank play while stopped and show while playing
   await expect(transport.getByTestId("stage-prev")).toBeVisible();
   await expect(transport.getByTestId("stage-next")).toBeVisible();
   await expect(transport.getByTestId("pause-inc")).toBeVisible();
-  // ADR 0051+0052: speed chip sits on the stage transport beside play, cycles like mini; label is the plain word · × value.
+  // ADR 0067: tap on the stage speed chip opens the direct picker (no blind
+  // cycle anymore); picking a level applies immediately and closes.
   await expect(transport.getByTestId("stage-rate")).toBeVisible();
   await expect(transport.getByTestId("stage-rate")).toHaveText("Vừa · 1×");
   await transport.getByTestId("stage-rate").click();
+  await expect(stage.getByTestId("stage-rate-picker")).toBeVisible();
+  await expect(transport.getByTestId("stage-rate")).toHaveText("Vừa · 1×"); // opening alone must not cycle
+  await stage.getByTestId("stage-rate-option-1.25").click();
+  await expect(stage.getByTestId("stage-rate-picker")).toHaveCount(0);
   await expect(transport.getByTestId("stage-rate")).toHaveText("Nhanh · 1.25×");
   await transport.getByTestId("stage-rate").click();
+  await stage.getByTestId("stage-rate-option-0.75").click();
   await expect(transport.getByTestId("stage-rate")).toHaveText("Chậm · 0.75×");
   await transport.getByTestId("stage-rate").click();
+  await stage.getByTestId("stage-rate-option-1").click();
   await expect(transport.getByTestId("stage-rate")).toHaveText("Vừa · 1×");
-  // ADR 0059: holding the stage chip opens the direct picker (tap still cycles
-  // above); the current rate is marked, picking applies + closes, and Esc /
-  // tapping outside close without changing the rate. The mini gained the same
-  // hold-to-pick in ADR 0063 (its own test below); its 390px fit is asserted there.
+  // ADR 0059/0067: holding the stage chip still opens the direct picker (tap
+  // now also opens it, above); picking applies + closes, Esc/outside close.
   await transport.getByTestId("stage-rate").click({ delay: 700 });
   const picker = stage.getByTestId("stage-rate-picker");
   await expect(picker).toBeVisible();
@@ -159,6 +164,8 @@ test("stage transport: prev/next flank play while stopped and show while playing
   await expect(picker).toHaveCount(0);
   await expect(transport.getByTestId("stage-rate")).toHaveText("Chậm · 0.75×");
   await transport.getByTestId("stage-rate").click();
+  await expect(stage.getByTestId("stage-rate-picker")).toBeVisible(); // ADR 0067: tap opens, does not cycle
+  await stage.getByTestId("stage-rate-option-1").click();
   await expect(transport.getByTestId("stage-rate")).toHaveText("Vừa · 1×");
   for (const btn of await transport.getByRole("button").all()) {
     const box = await btn.boundingBox();
@@ -415,22 +422,21 @@ test("mini-player: holding the speed chip opens the direct picker; tap still cyc
   await expect(mini).toBeVisible();
   const rate = mini.getByTestId("mini-rate");
   await expect(rate).toHaveText("Tốc độ: Vừa");
-  // ADR 0064: session-only hold hint sits beside the chip so a first-time
-  // user learns hold-to-pick; a tap-cycle alone must not dismiss it.
+  // ADR 0067: tap on the mini speed chip opens the picker directly (no blind
+  // cycle); the session hint now says tap-to-pick and hides after first open.
   const hint = mini.getByTestId("mini-rate-hint");
   await expect(hint).toBeVisible();
-  await expect(hint).toHaveText("giữ tay để chọn");
-  // Short tap still cycles (ADR 0059 fast path), picker stays closed.
+  await expect(hint).toHaveText("chạm để chọn tốc độ");
   await rate.click();
+  await expect(mini.getByTestId("mini-rate-picker")).toBeVisible();
+  await expect(rate).toHaveText("Tốc độ: Vừa"); // opening alone must not cycle
+  await mini.getByTestId("mini-rate-option-1.25").click();
   await expect(rate).toHaveText("Tốc độ: Nhanh");
-  await expect(mini.getByTestId("mini-rate-picker")).toHaveCount(0);
-  await expect(hint).toBeVisible();
-  // Hold ≈500ms opens the same 3-level picker as the stage (ADR 0059/0063).
+  await expect(hint).toHaveCount(0);
+  // Hold ≈500ms still opens the same 3-level picker as the stage (ADR 0059/0063).
   await rate.click({ delay: 700 });
   const picker = mini.getByTestId("mini-rate-picker");
   await expect(picker).toBeVisible();
-  // ADR 0064: first hold-open dismisses the hint for the rest of the session.
-  await expect(hint).toHaveCount(0);
   await expect(rate).toHaveText("Tốc độ: Nhanh"); // hold must not also cycle
   await expect(mini.getByTestId("mini-rate-option-0.75")).toHaveText("Chậm · 0.75×");
   await expect(mini.getByTestId("mini-rate-option-1")).toHaveText("Vừa · 1×");

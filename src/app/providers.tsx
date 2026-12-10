@@ -768,7 +768,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
 
   const playPairs = useCallback(async (kind: "lesson" | "difficult" | "pair" | "practice", lessonId: string, items: PlayItem[], resumePhase?: PlayPhase) => {
     if (!("speechSynthesis" in window)) {
-      setNotice(tx(uiLangRef.current, "notice.speechUnsupported", {}));
+      setNotice(`${tx(uiLangRef.current, "notice.speechUnsupported", {})} ${tx(uiLangRef.current, "notice.speechUnsupportedNext", {})}`);
       return;
     }
     runId.current += 1;

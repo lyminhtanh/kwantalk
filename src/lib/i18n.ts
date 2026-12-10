@@ -2,6 +2,7 @@ export type UiLang = "vi" | "en";
 
 const vi = {
   "notice.speechUnsupported": "Trình duyệt này không hỗ trợ đọc giọng nói.",
+  "notice.speechUnsupportedNext": "Bước tiếp theo: hãy mở bài bằng một trình duyệt khác có giọng đọc, hoặc vào Cài đặt — mục chọn giọng ở đầu trang — để kiểm tra: nếu ở đó không có giọng trình duyệt nào để chọn, trình duyệt hiện tại chưa có giọng đọc; giọng đám mây (nếu đã bật) vẫn có thể chọn ở cùng mục đó.",
   "notice.lessonDone": "Hoàn thành bài học.",
   "notice.lessonDoneSpeaking": "Hoàn thành bài học. Bạn nói đúng {correct}/{total} câu.",
   "notice.noPracticeSentence": "Bài này còn câu thiếu phần luyện.",
@@ -509,7 +510,7 @@ const vi = {
   "player.rateLabel": "Tốc độ {rate}x",
   "player.rateSpeedWord": "Tốc độ: {word}",
   "player.ratePick": "Chọn tốc độ",
-  "player.rateHoldHint": "giữ tay để chọn",
+  "player.rateHoldHint": "chạm để chọn tốc độ",
   "player.rateClose": "Đóng chọn tốc độ",
   "player.rateSlow": "Chậm",
   "player.rateNormal": "Vừa",
@@ -570,6 +571,7 @@ const vi = {
 
 const en: Record<keyof typeof vi, string> = {
   "notice.speechUnsupported": "This browser does not support speech.",
+  "notice.speechUnsupportedNext": "Next step: open the lesson in another browser with speech support, or go to Settings — the voice picker at the top of the page — to check: if no browser voice can be picked there, this browser has no speech; a cloud voice (if enabled) can still be picked in that same section.",
   "notice.lessonDone": "Lesson complete.",
   "notice.lessonDoneSpeaking": "Lesson complete. You said {correct}/{total} sentences correctly.",
   "notice.noPracticeSentence": "This lesson has a sentence without practice text.",
@@ -1077,7 +1079,7 @@ const en: Record<keyof typeof vi, string> = {
   "player.rateLabel": "Speed {rate}x",
   "player.rateSpeedWord": "Speed: {word}",
   "player.ratePick": "Choose speed",
-  "player.rateHoldHint": "hold to choose speed",
+  "player.rateHoldHint": "tap to choose speed",
   "player.rateClose": "Close speed picker",
   "player.rateSlow": "Slow",
   "player.rateNormal": "Normal",
