@@ -16,9 +16,9 @@ export type Review = { step: number; due: number };
 type ReviewablePair = { id: string; difficult: boolean; stats?: { last: number }; review?: Review };
 type ReviewableLesson<P extends ReviewablePair> = { id: string; pairs: P[] };
 
-/** Ổn moves the next review one interval further away; Chưa ổn brings it back to 10 minutes. */
+/** Ổn moves the next review one interval further away; Chưa ổn steps back at most two intervals (ADR 0106). */
 export function nextReview(previous: Review | undefined, correct: boolean, now: number): Review {
-  const step = correct ? Math.min((previous?.step ?? 0) + 1, MAX_REVIEW_STEP) : 0;
+  const step = correct ? Math.min((previous?.step ?? 0) + 1, MAX_REVIEW_STEP) : Math.max(0, (previous?.step ?? 0) - 2);
   return { step, due: now + REVIEW_INTERVALS_MS[step] };
 }
 

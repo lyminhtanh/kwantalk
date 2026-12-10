@@ -1659,7 +1659,7 @@ test("practice with speaking mode: retries, model answer, schedule, and the queu
   const overrideHint = session.getByTestId("practice-mic-override-hint");
   await expect(overrideHint).toBeVisible({ timeout: 15_000 }); // why: machine mishears accents/bad mics
   await expect(overrideHint).toContainText("Máy nghe sai?");
-  await expect(session.getByTestId("practice-grade-hint")).toHaveText("Ổn: hẹn ôn xa hơn lần trước · Chưa ổn: 10 phút nữa gặp lại");
+  await expect(session.getByTestId("practice-grade-hint")).toHaveText("Ổn: hẹn ôn xa hơn lần trước · Chưa ổn: lùi hai bậc, gặp lại sớm hơn");
   await expect(session.getByTestId("practice-mic-override-ok")).toHaveText("Ổn");
   await expect.poll(async () => (await storedPairs(page))[1].review).toBeUndefined(); // nothing scheduled yet
   await session.getByTestId("practice-mic-override-ok").click();
@@ -1722,7 +1722,7 @@ test("practice without speaking mode: reveal, hear the model, and grade yourself
   await session.getByRole("button", { name: "Xem đáp án" }).click();
   await expect(session.getByText("Good night.")).toBeVisible();
   await expect.poll(async () => (await spoken(page)).includes("en-US:Good night.")).toBe(true);
-  await expect(session.getByTestId("practice-grade-hint")).toHaveText("Ổn: hẹn ôn xa hơn lần trước · Chưa ổn: 10 phút nữa gặp lại"); // ADR 0084: not permanent, intervals from review.ts
+  await expect(session.getByTestId("practice-grade-hint")).toHaveText("Ổn: hẹn ôn xa hơn lần trước · Chưa ổn: lùi hai bậc, gặp lại sớm hơn"); // ADR 0084: not permanent, intervals from review.ts
   await session.getByRole("button", { name: "Ổn", exact: true }).click();
 
   await expect(session.getByText("Chào mừng.")).toBeVisible();

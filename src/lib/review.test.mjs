@@ -15,11 +15,16 @@ test("correct answers walk 1 hour, 5 hours, 1, 5, 25 days and stay at 25", () =>
   assert.deepEqual(gaps, [60, 300, 1440, 7200, 36000, 36000, 36000]);
 });
 
-test("a wrong answer goes back to 10 minutes from any step", () => {
-  const far = { step: 5, due: now + 25 * DAY_MS };
-  assert.deepEqual(nextReview(far, false, now), { step: 0, due: now + 600_000 });
+test("a wrong answer steps back at most two intervals, floored at step 0 (ADR 0106)", () => {
+  assert.deepEqual(nextReview({ step: 5, due: now + 25 * DAY_MS }, false, now), { step: 3, due: now + DAY_MS });
+  assert.deepEqual(nextReview({ step: 1, due: now + 3_600_000 }, false, now), { step: 0, due: now + 600_000 });
+  assert.deepEqual(nextReview({ step: 0, due: now + 600_000 }, false, now), { step: 0, due: now + 600_000 });
   assert.deepEqual(nextReview(undefined, false, now), { step: 0, due: now + 600_000 });
-  assert.equal(nextReview(nextReview(far, false, now), true, now).due - now, 3_600_000);
+});
+
+test("a correct answer stays put at the top step (25 days)", () => {
+  const far = { step: 5, due: now + 25 * DAY_MS };
+  assert.deepEqual(nextReview(far, true, now), { step: 5, due: now + 25 * DAY_MS });
 });
 
 test("practice hint and schedule ladder name the real intervals (ADR 0062)", () => {
