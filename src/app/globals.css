@@ -629,3 +629,18 @@ body:has(.shell-library) { background: var(--bg); }
 .skeleton-line-title{width:58%;height:16px}
 .skeleton-line-sub{width:82%;height:13px}
 .home-skeleton{margin-top:4px}
+
+/* Pomodoro panel/chip (ADR 0042 amended): tokens only, no hard-coded hex. */
+.pomodoro-panel { display: grid; gap: var(--kt-space-2, 8px); }
+.pomodoro-head { display: flex; flex-direction: column; gap: 2px; }
+.pomodoro-clock { text-align: center; font-size: calc(var(--kt-font-body) * 2.6); font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.pomodoro-bar { height: 8px; border-radius: 999px; background: var(--chip); overflow: hidden; }
+.pomodoro-bar > div { height: 100%; background: var(--green); transition: width .3s linear; }
+.pomodoro-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.pomodoro-main { min-width: var(--kt-touch-primary); min-height: var(--kt-touch-primary); border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 18px; font-weight: 700; }
+.pomodoro-clear-confirm { display: flex; flex-direction: column; gap: 8px; }
+.pomodoro-fab { position: fixed; left: 12px; bottom: calc(156px + env(safe-area-inset-bottom)); z-index: 26; min-height: var(--kt-touch-min); box-shadow: var(--shadow); }
+.pomodoro-sheet-backdrop { position: fixed; inset: 0; z-index: 40; background: var(--chip); display: flex; align-items: flex-end; justify-content: center; }
+.pomodoro-sheet { position: relative; width: 100%; max-width: 480px; max-height: 90dvh; overflow-y: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 18px 18px 0 0; padding: 16px; box-shadow: var(--shadow); }
+.pomodoro-sheet-close { position: absolute; top: 8px; right: 8px; }
+@media (min-width: 640px) { .pomodoro-sheet-backdrop { align-items: center; } .pomodoro-sheet { border-radius: 18px; } }

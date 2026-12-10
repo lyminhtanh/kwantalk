@@ -13,8 +13,9 @@ import { PracticeSession } from "../practice";
 import { applyTheme, readThemePref, ThemePref } from "@/lib/theme";
 import { t, tx, type TKey } from "@/lib/i18n";
 import { useLessons } from "./../providers";
-import { getFeatureManifest } from "@/lib/features/registry";
-import { POMODORO_KEY, readPomodoroEnabled, writePomodoroEnabled } from "@/lib/features/pomodoro-config";
+import { usePomodoroController } from "../pomodoro-host";
+import type { PomodoroController } from "@/features/pomodoro/controller";
+import { readPomodoroEnabled, writePomodoroEnabled } from "@/lib/features/pomodoro-config";
 import type { ComponentType } from "react";
 import { buildBackup, importBackup as readBackup } from "@/lib/backup";
 import { mergeImport } from "@/lib/lessons";
@@ -686,60 +687,29 @@ function BackupSettings() {
 
 
 function PomodoroSettings() {
-  const { store, activeId, patchLesson, setNotice, uiLang } = useLessons();
+  const { uiLang } = useLessons();
   const [on, setOn] = useState(false);
-  const [Panel, setPanel] = useState<ComponentType<{ lang: "vi" | "en" }> | null>(null);
-  const storeRef = useRef(store);
-  const activeRef = useRef(activeId);
-  useEffect(() => { storeRef.current = store; }, [store]);
-  useEffect(() => { activeRef.current = activeId; }, [activeId]);
+  const controller = usePomodoroController();
+  const [Panel, setPanel] = useState<ComponentType<{ lang: "vi" | "en"; controller?: PomodoroController }> | null>(null);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read the saved toggle once on the client
     setOn(readPomodoroEnabled());
   }, []);
 
+  // The app-level host (pomodoro-host) owns the controller + chunk load;
+  // Settings only flips `enabled` and renders the shared panel.
   useEffect(() => {
-    if (!on) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- hide panel when toggled off
-      setPanel(null); return;
-    }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- hide panel when off or host not ready
+    if (!on || !controller) { setPanel(null); return; }
     let alive = true;
-    const manifest = getFeatureManifest("pomodoro");
-    void manifest?.loader().then(async (mod) => {
-      const pkg = mod as unknown as { createPanel: (ports: unknown) => ComponentType<{ lang: "vi" | "en" }> };
+    void import("../../features/pomodoro").then(async (mod) => {
       if (!alive) return;
-      const ports = {
-        lesson: {
-          selection: () => {
-            const lesson = storeRef.current.lessons.find((item) => item.id === activeRef.current);
-            return lesson ? { id: lesson.id, text: lesson.title } : null;
-          },
-          writeDone: (lessonId: string, done: boolean) => {
-            const exists = storeRef.current.lessons.some((item) => item.id === lessonId);
-            if (!exists) return { ok: false as const, reason: "missing" as const };
-            patchLesson(lessonId, (item) => ({ ...item, completed: done }));
-            return { ok: true as const };
-          },
-        },
-        clock: {
-          now: () => Date.now(),
-          every: (ms: number, cb: () => void) => {
-            const id = setInterval(cb, ms);
-            return () => clearInterval(id);
-          },
-        },
-        storage: {
-          get: () => { try { const raw = localStorage.getItem(POMODORO_KEY); return raw ? JSON.parse(raw) : null; } catch { return null; } },
-          set: (value: unknown) => { try { localStorage.setItem(POMODORO_KEY, JSON.stringify(value)); } catch { /* ignore */ } },
-        },
-        notify: (message: { vi: string; en: string }) => setNotice(message[uiLang]),
-      };
-      setPanel(() => pkg.createPanel(ports));
+      const pkg = mod as unknown as { createPanel: (ports: unknown) => ComponentType<{ lang: "vi" | "en"; controller?: PomodoroController }> };
+      setPanel(() => pkg.createPanel({} as never));
     });
     return () => { alive = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [on]);
+  }, [on, controller]);
 
   return (
     <>
@@ -750,7 +720,7 @@ function PomodoroSettings() {
         </div>
         <input id="pomodoro-enabled" className="switch-input" type="checkbox" role="switch" aria-checked={on} checked={on} onChange={(e) => { const next = e.target.checked; setOn(next); writePomodoroEnabled(next); }} />
       </div>
-      {on && Panel && <Panel lang={uiLang} />}
+      {on && Panel && controller && <Panel lang={uiLang} controller={controller} />}
     </>
   );
 }

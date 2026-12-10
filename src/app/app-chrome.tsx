@@ -8,6 +8,7 @@ import { useOnline } from "@/lib/online";
 import { langLabel, lessonLangPair, neighbourPauseScale, PAUSE_PRESETS } from "@/lib/lessons";
 import { t, tx, type TKey, type UiLang } from "@/lib/i18n";
 import { GuideChat } from "./guide-chat";
+import { PomodoroHost } from "./pomodoro-host";
 import { SegmentedRadio } from "./segmented-radio";
 import { useDialogFocus } from "./use-dialog-focus";
 import { GRADE_WINDOW_MS, RATES, useLessons, type SleepTimerOption } from "./providers";
@@ -571,7 +572,7 @@ export function AppChrome({ children }: { children: ReactNode }) {
   const miniOpen = Boolean(activeId && !sheetOpen && store.lessons.some((lesson) => lesson.id === activeId));
 
   return (
-    <>
+    <PomodoroHost>
       {!online && <div className="offline-bar" role="status">{t(uiLang, "player.offline")}</div>}
       <main className={onLibrary ? "shell shell-library" : "shell"}>
         <div className="topbar">
@@ -612,6 +613,6 @@ export function AppChrome({ children }: { children: ReactNode }) {
       {sheetOpen && activeId && <PlayerStage />}
       {removed && <div className={`toast second${miniOpen ? " above-mini" : ""}`} role="status">{t(uiLang, "toast.pairRemoved")} <button onClick={undoRemove}>{t(uiLang, "toast.undo")}</button></div>}
       {notice && <div className={`toast${miniOpen ? " above-mini" : ""}`} role="status">{notice}</div>}
-    </>
+    </PomodoroHost>
   );
 }
