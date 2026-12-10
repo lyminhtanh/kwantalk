@@ -131,7 +131,8 @@ test("without a Worker, smart split merges and cleans by rule, pipe lines stay p
   await expect(page.getByLabel("Nghĩa tiếng Việt 1", { exact: true })).toHaveValue("Xin chào.");
 
   await expect(page.locator(".save-bar")).toContainText("1 câu");
-  await page.locator(".save-bar").getByRole("button", { name: "Lưu bài học" }).click();
+  // ADR 0068: the CTA now names the kept count, so the old plain "Lưu bài học" name is gone.
+  await page.locator(".save-bar").getByRole("button", { name: "Lưu thành bài học (1 câu)" }).click();
   await expect(page.getByText(/Đã lưu bài/)).toBeVisible();
   await expect(page.locator(".save-bar")).toHaveCount(0);
 });
@@ -170,7 +171,7 @@ test("beginner path at 390px: paste, listen, prominent save; advanced stays clos
 
   await page.getByLabel("Câu cần học").fill("Hello there. | Xin chào.");
   await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
-  const save = page.locator(".save-bar").getByRole("button", { name: "Lưu bài học" });
+  const save = page.locator(".save-bar").getByRole("button", { name: "Lưu thành bài học (1 câu)" });
   await expect(save).toBeVisible();
   const box = await save.boundingBox();
   expect(box?.height ?? 0).toBeGreaterThanOrEqual(52);
@@ -179,6 +180,36 @@ test("beginner path at 390px: paste, listen, prominent save; advanced stays clos
   await openAdvanced(page);
   await expect(page.getByRole("button", { name: "Tách câu thông minh" })).toBeVisible();
   await expect(page.getByRole("tab", { name: "Ghi âm bằng micro" })).toBeVisible();
+});
+
+// ADR 0068: on the review screen an unticked sentence stays out of the saved
+// lesson, translations can be hidden while checking the source, and the CTA
+// counts only the kept sentences.
+test("review ticks: unticked sentence is excluded, translation toggle is display-only, CTA counts kept", async ({ page }) => {
+  await stubBrowser(page, { cloud: false });
+  await page.goto("/import");
+  await page.waitForLoadState("networkidle");
+  await page.getByLabel("Câu cần học").fill("Hello there. | Xin chào.\nHow are you. | Bạn khỏe không?\nI am fine. | Tôi khỏe.");
+  await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
+  await expect(page.getByLabel(/^Câu tiếng Anh \d+$/)).toHaveCount(3);
+  await expect(page.getByRole("button", { name: "Lưu thành bài học (3 câu)" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Ẩn bản dịch" }).click();
+  await expect(page.getByLabel(/^Nghĩa tiếng Việt \d+$/)).toHaveCount(0);
+  await expect(page.getByLabel(/^Câu tiếng Anh \d+$/)).toHaveCount(3);
+  await page.getByRole("button", { name: "Hiện bản dịch" }).click();
+  await expect(page.getByLabel("Nghĩa tiếng Việt 2", { exact: true })).toHaveValue("Bạn khỏe không?");
+
+  await page.getByLabel("Giữ câu 2 trong bài lưu").click();
+  await expect(page.getByRole("button", { name: "Lưu thành bài học (2 câu)" })).toBeVisible();
+  await page.getByRole("button", { name: "Lưu thành bài học (2 câu)" }).click();
+  await expect(page.getByText(/Đã lưu bài/)).toBeVisible();
+
+  await page.goto("/my-lessons");
+  await expect(page.getByText("Hello there.")).toBeVisible();
+  // The library card names the lesson by its first sentence and counts its sentences; it does not list them all.
+  await expect(page.getByText(/2 câu/)).toBeVisible();
+  await expect(page.getByText("How are you.")).toHaveCount(0);
 });
 
 // ADR 0058: the subtitle paste hint must sit directly above the textarea on

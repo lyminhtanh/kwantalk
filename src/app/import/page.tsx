@@ -35,6 +35,10 @@ export default function ImportPage() {
   const [title, setTitle] = useState("");
   const [input, setInput] = useState("");
   const [previewPairs, setPreviewPairs] = useState<SentencePair[]>([]);
+  // Sentences the learner unticked in the review list (ADR 0068): excluded at save time only,
+  // so their removal never re-indexes the kept pairs' recording clips.
+  const [excludedIds, setExcludedIds] = useState<string[]>([]);
+  const [showTranslations, setShowTranslations] = useState(true);
   const [errors, setErrors] = useState<ParseError[]>([]);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState("");
@@ -170,6 +174,7 @@ export default function ImportPage() {
       }
     }
     setPreviewPairs(pairs);
+    setExcludedIds([]);
     setTitle((current) => current.trim() || pairs[0]?.english.trim().slice(0, 48) || current);
     setErrors(result.errors);
     setNonEnglish([]);
@@ -362,6 +367,7 @@ export default function ImportPage() {
     stopDraft();
     setInput("");
     setPreviewPairs([]);
+    setExcludedIds([]);
     setErrors([]);
     setRecording(null);
     setRawSnapshot(null);
@@ -465,11 +471,13 @@ export default function ImportPage() {
 
   function saveLesson() {
     stopDraft();
-    if (blocker || !previewPairs.length) {
+    // ADR 0068: unticked sentences drop out here, just before saving; kept pairs keep their clip as-is.
+    const keptPairs = previewPairs.filter((pair) => !excludedIds.includes(pair.id));
+    if (blocker || !keptPairs.length) {
       setNotice(blocker || t(uiLang, "import.needOne"));
       return;
     }
-    const lessonTitle = uniqueTitle(title.trim() || previewPairs[0]?.english.trim().slice(0, 48) || (uiLang === "en" ? "New lesson" : "Bài mới"), store.lessons.map((lesson) => lesson.title));
+    const lessonTitle = uniqueTitle(title.trim() || keptPairs[0]?.english.trim().slice(0, 48) || (uiLang === "en" ? "New lesson" : "Bài mới"), store.lessons.map((lesson) => lesson.title));
     const lessonId = crypto.randomUUID();
     setStore((current) => ({
       ...current,
@@ -477,7 +485,7 @@ export default function ImportPage() {
         id: lessonId,
         title: lessonTitle,
         createdAt: new Date().toISOString(),
-        pairs: previewPairs.map((pair) => ({ ...pair, english: pair.english.trim(), vietnamese: pair.vietnamese.trim() })),
+        pairs: keptPairs.map((pair) => ({ ...pair, english: pair.english.trim(), vietnamese: pair.vietnamese.trim() })),
         currentIndex: 0,
         completed: false,
         ...(vaultOn ? { langPair: chosenPair } : {}),
@@ -488,11 +496,18 @@ export default function ImportPage() {
     setRecording(null);
     setInput("");
     setPreviewPairs([]);
+    setExcludedIds([]);
     setErrors([]);
     setRawSnapshot(null);
     setRefineNote("");
     setNotice(tx(uiLang, "import.saved", { title: lessonTitle }));
   }
+
+  function togglePairKept(pairId: string, kept: boolean) {
+    setExcludedIds((current) => (kept ? current.filter((id) => id !== pairId) : current.includes(pairId) ? current : [...current, pairId]));
+  }
+
+  const keptPairs = previewPairs.filter((pair) => !excludedIds.includes(pair.id));
 
   function useNewVault() {
     if (newPractice === newMeaning) return;
@@ -584,6 +599,7 @@ export default function ImportPage() {
             <h2>{t(uiLang, "import.check")}</h2>
             {advancedOpen && previewPairs.some((pair) => !pair.vietnamese.trim()) && <button className="btn" disabled={busy || refining} onClick={() => void translateMissing()}>{busy ? t(uiLang, "import.translating") : t(uiLang, "import.translateMissing")}</button>}
             {advancedOpen && rawSnapshot && <button className="btn" disabled={refining} onClick={restoreRaw}>{t(uiLang, "import.restoreRaw")}</button>}
+            {previewPairs.length > 0 && <button type="button" className="btn small" aria-pressed={!showTranslations} onClick={() => setShowTranslations((value) => !value)}>{showTranslations ? t(uiLang, "import.hideTranslations") : t(uiLang, "import.showTranslations")}</button>}
             {previewPairs.length > 0 && (previewPlaying
               ? <button type="button" className="btn" onClick={stopDraft}>{t(uiLang, "import.stopListen")}</button>
               : <button type="button" className="btn" onClick={() => void playDraft(previewPairs)}>{t(uiLang, "import.listenAgain")}</button>)}
@@ -596,7 +612,7 @@ export default function ImportPage() {
           {Object.keys(suggestions).length > 1 && (
             <button className="btn primary" onClick={() => applySuggestions(Object.keys(suggestions))}>{tx(uiLang, "import.useAllSuggestions", { count: Object.keys(suggestions).length })}</button>
           )}
-          <p className="section-sub">{tx(uiLang, "import.validCount", { count: previewPairs.length })}</p>
+          <p className="section-sub">{tx(uiLang, "import.validCount", { count: keptPairs.length })}</p>
           {progress && <p className="progress-note" role="status">{progress}</p>}
           {nonEnglish.length > 0 && (
             <p className="progress-note" role="status" data-testid="language-warning">
@@ -613,11 +629,15 @@ export default function ImportPage() {
             </div>
           )}
           {previewPairs.map((pair, index) => (
-            <div className="pair-row" key={pair.id}>
+            <div className={`pair-row${excludedIds.includes(pair.id) ? " pair-excluded" : ""}`} key={pair.id}>
               <span className="pair-index">{index + 1}</span>
+              <label className="pair-keep">
+                <input type="checkbox" checked={!excludedIds.includes(pair.id)} aria-label={tx(uiLang, "import.keepSentence", { n: index + 1 })} onChange={(event) => togglePairKept(pair.id, event.target.checked)} />
+                {t(uiLang, "import.keepSentenceShort")}
+              </label>
               <div className="pair-fields">
                 <input aria-label={literalPair ? tx(uiLang, "import.practiceLabel", { n: index + 1 }) : tx(uiLang, "import.sentenceLabel", { n: index + 1 })} value={pair.english} onChange={(event) => updatePair(index, { english: event.target.value })} />
-                <input aria-label={literalPair ? tx(uiLang, "import.meaningLabel", { n: index + 1 }) : tx(uiLang, "import.meaningGenericLabel", { n: index + 1 })} value={pair.vietnamese} onChange={(event) => updatePair(index, { vietnamese: event.target.value })} placeholder={t(uiLang, "import.translationPlaceholder")} />
+                {showTranslations && <input aria-label={literalPair ? tx(uiLang, "import.meaningLabel", { n: index + 1 }) : tx(uiLang, "import.meaningGenericLabel", { n: index + 1 })} value={pair.vietnamese} onChange={(event) => updatePair(index, { vietnamese: event.target.value })} placeholder={t(uiLang, "import.translationPlaceholder")} />}
               </div>
               <div className="card-actions">
                 <button type="button" className="btn small" aria-label={tx(uiLang, "import.playSentence", { n: index + 1 })} aria-pressed={speakingPairId === pair.id} disabled={refining} onClick={() => void playPair(pair)}>{speakingPairId === pair.id ? <StopGlyph /> : <PlayGlyph />}{speakingPairId === pair.id ? t(uiLang, "import.stopListen") : t(uiLang, "import.listen")}</button>
@@ -684,10 +704,10 @@ export default function ImportPage() {
 
       {previewPairs.length > 0 && (
         <div className={`save-bar${activeId && !sheetOpen ? " above-mini" : ""}`}>
-          <span className="save-bar-text">{pairLabel(chosenPair)} · {tx(uiLang, "card.sentences", { count: previewPairs.length })}</span>
+          <span className="save-bar-text">{pairLabel(chosenPair)} · {tx(uiLang, "card.sentences", { count: keptPairs.length })}</span>
           <span className="save-bar-actions">
             <Link className="btn save-bar-link" href="/my-lessons">{t(uiLang, "import.openLibrary")}</Link>
-            <button type="button" className="btn primary" disabled={Boolean(blocker) || refining} onClick={saveLesson}>{t(uiLang, "import.saveLesson")}</button>
+            <button type="button" className="btn primary" disabled={Boolean(blocker) || refining || !keptPairs.length} onClick={saveLesson}>{tx(uiLang, "import.saveLessonCount", { count: keptPairs.length })}</button>
           </span>
         </div>
       )}
