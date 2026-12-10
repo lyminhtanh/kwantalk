@@ -80,6 +80,10 @@ test("chip mirrors running timer, stepper hidden while running, clear-data 2-ste
   const chip = page.getByTestId("pomodoro-chip");
   await expect(chip).toBeVisible();
   await expect(chip).toContainText("24:");
+  // ADR 0076: running chip says "focus" (not a bare clock / bare "Hẹn giờ"
+  // like the 🌙 sleep chip), and its aria-label gives the full meaning.
+  await expect(chip).toContainText("Tập trung: 24:");
+  await expect(chip).toHaveAttribute("aria-label", /^Hẹn giờ tập trung: còn 24:\d\d$/);
   const chipText = (await chip.textContent())?.trim() ?? "";
   await chip.click();
   const clock = page.getByTestId("pomodoro-clock");
@@ -106,6 +110,29 @@ test("chip mirrors running timer, stepper hidden while running, clear-data 2-ste
   expect(stored.sessions).toEqual([]);
   expect(stored.settings).toEqual({ workMin: 25, breakMin: 5, sound: true, vibrate: false });
   expect(stored.timer.phase).toBe("idle");
+});
+
+test("idle chip says 'Hẹn giờ tập trung', distinct from sleep chip, tap opens panel (ADR 0076)", async ({ page }) => {
+  await stubSpeech(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("kwantalk.pomodoro.v1", JSON.stringify({
+      v: 1, enabled: true,
+      settings: { workMin: 25, breakMin: 5, sound: true, vibrate: false },
+      sessions: [], timer: null,
+    }));
+  });
+  await page.goto("/");
+  // Idle chip only shows with a lesson selected (ADR 0042 amended): open the
+  // sample lesson, then leave the stage so the floating chip is reachable.
+  await page.getByTestId("sample-lesson").locator("button.play-fab").click();
+  await page.getByRole("dialog").getByRole("button", { name: "Thoát" }).click();
+  const open = page.getByTestId("pomodoro-open");
+  await expect(open).toBeVisible();
+  // Was bare "Hẹn giờ" — same word as the 🌙 sleep-timer chip; now unambiguous.
+  await expect(open).toContainText("Hẹn giờ tập trung");
+  await expect(open).toHaveAttribute("aria-label", "Hẹn giờ tập trung");
+  await open.click();
+  await expect(page.getByTestId("pomodoro-panel")).toBeVisible();
 });
 
 test("sleep catch-up: reopening past endsAt records exactly one session (ADR 0042 amended)", async ({ page }) => {

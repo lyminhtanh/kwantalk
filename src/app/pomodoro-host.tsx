@@ -12,6 +12,7 @@ import { getFeatureManifest } from "@/lib/features/registry";
 import type { PomodoroPorts } from "@/lib/features/ports";
 import type { PomodoroController } from "@/features/pomodoro/controller";
 import { formatClock } from "@/features/pomodoro/engine";
+import { t, tx } from "@/lib/i18n";
 
 const PomodoroCtx = createContext<PomodoroController | null>(null);
 export function usePomodoroController(): PomodoroController | null { return useContext(PomodoroCtx); }
@@ -96,6 +97,14 @@ export function PomodoroHost({ children }: { children: ReactNode }) {
 
   const timer = controller?.snapshot().timer;
   const running = Boolean(timer && timer.phase !== "idle");
+  // ADR 0076: chip label says "focus" (incl. while running) so it cannot be
+  // confused with the sleep-timer chip (🌙 "Hẹn giờ: …", player.sleepChip).
+  const chipText = running
+    ? tx(uiLang, "player.pomodoroChipRunning", { time: formatClock(controller!.remainingMs()) })
+    : t(uiLang, "player.pomodoroChipIdle");
+  const chipAria = running
+    ? tx(uiLang, "player.pomodoroAriaRunning", { time: formatClock(controller!.remainingMs()) })
+    : chipText;
   const hasLesson = Boolean(activeId);
   const showEntry = Boolean(controller && Panel && (running || hasLesson));
 
@@ -107,10 +116,10 @@ export function PomodoroHost({ children }: { children: ReactNode }) {
           type="button"
           className="chip pomodoro-fab"
           data-testid={running ? "pomodoro-chip" : "pomodoro-open"}
-          aria-label={uiLang === "vi" ? "Hẹn giờ tập trung" : "Focus timer"}
+          aria-label={chipAria}
           onClick={() => setOpen(true)}
         >
-          {"⏱ "}{running ? formatClock(controller!.remainingMs()) : uiLang === "vi" ? "Hẹn giờ" : "Timer"}
+          {"⏱ "}{chipText}
         </button>
       )}
       {open && Panel && controller && (
