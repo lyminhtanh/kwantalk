@@ -101,7 +101,7 @@ export default function Home() {
               <h3>{t(uiLang, "home.sample")}</h3>
               <p>{tx(uiLang, "home.sampleSub", { count: sample.pairs.length })}</p>
             </div>
-            <button type="button" className="play-fab" onClick={startSample} aria-label={t(uiLang, "voice.preview")}>▶</button>
+            <button type="button" className="play-fab play-fab-labelled" onClick={startSample} aria-label={t(uiLang, "voice.preview")}><span aria-hidden="true">▶</span><span className="play-fab-word" aria-hidden="true">{t(uiLang, "player.play")}</span></button>
           </div>
         </article>
       )}
@@ -125,7 +125,7 @@ export default function Home() {
             <p>{tx(uiLang, "card.sentences", { count: lesson.pairs.length })} · {lesson.completed ? t(uiLang, "card.completed") : tx(uiLang, "home.atSentence", { n: lesson.currentIndex + 1 })}</p>
             <Link href="/my-lessons" className="muted home-recent-details">{t(uiLang, "home.recentDetails")} ›</Link>
           </span>
-          <button type="button" className="play-fab" onClick={() => startRecent(lesson)} aria-label={tx(uiLang, "home.recentPlayAria", { title: lesson.title })}>▶</button>
+          <button type="button" className="play-fab play-fab-labelled" onClick={() => startRecent(lesson)} aria-label={tx(uiLang, "home.recentPlayAria", { title: lesson.title })}><span aria-hidden="true">▶</span><span className="play-fab-word" aria-hidden="true">{t(uiLang, "player.play")}</span></button>
         </article>
       ))}
     </>

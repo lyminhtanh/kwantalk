@@ -265,7 +265,7 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
   await first.getByRole("button", { name: "Xong" }).click();
 
   // mark the first pair difficult by self-grading Chưa ổn after its reveal
-  await first.getByRole("button", { name: "Học", exact: true }).click();
+  await first.getByRole("button", { name: "Phát", exact: true }).click();
   await sheet(page).getByTestId("self-grade").getByRole("button", { name: "Chưa ổn", exact: true }).click();
   await expect(sheet(page).getByTestId("difficult-hint")).toBeVisible();
   await expect(sheet(page).getByTestId("difficult-hint")).toContainText("đã vào danh sách Câu khó");
@@ -920,7 +920,7 @@ test("media session shows the lesson, follows playback, and handles lock-screen 
   await gotoTab(page, "Thư viện");
   expect((await media()).title).toBeNull();
 
-  await page.getByTestId("lesson-Media").getByRole("button", { name: "Học", exact: true }).click();
+  await page.getByTestId("lesson-Media").getByRole("button", { name: "Phát", exact: true }).click();
   await expect.poll(media).toMatchObject({ title: "Media", artist: "Câu 1/3", state: "playing" });
   expect(await page.evaluate(() => (window as unknown as { __silentPlays: number }).__silentPlays)).toBeGreaterThan(0);
 
@@ -1169,7 +1169,7 @@ test("speaking mode keeps the microphone on through a mid-sentence pause and hea
   await createLesson(page, "Pause", "See you soon. | Hẹn gặp lại.");
   await save(page).click();
   await gotoTab(page, "Thư viện");
-  await page.getByTestId("lesson-Pause").getByRole("button", { name: "Học", exact: true }).click();
+  await page.getByTestId("lesson-Pause").getByRole("button", { name: "Phát", exact: true }).click();
 
   const feedback = page.getByTestId("speaking-feedback");
   await expect(feedback).toContainText("✓ Máy nghe đúng", { timeout: 15_000 });
@@ -1187,7 +1187,7 @@ test("speaking mode scores a wrong answer, shows what was heard, saves stats, an
   await createLesson(page, "Say", "See you soon. | Hẹn gặp lại.");
   await save(page).click();
   await gotoTab(page, "Thư viện");
-  await page.getByTestId("lesson-Say").getByRole("button", { name: "Học", exact: true }).click();
+  await page.getByTestId("lesson-Say").getByRole("button", { name: "Phát", exact: true }).click();
 
   const feedback = page.getByTestId("speaking-feedback");
   await expect(feedback).toContainText("✗ Chưa đúng", { timeout: 15_000 });
@@ -1219,7 +1219,7 @@ test("speaking mode counts only heard answers in the lesson summary", async ({ p
   await createLesson(page, "Trio", "Good morning. | Chào buổi sáng.\nSee you soon. | Hẹn gặp lại.\nHave a nice day. | Chúc ngày tốt lành.");
   await save(page).click();
   await gotoTab(page, "Thư viện");
-  await page.getByTestId("lesson-Trio").getByRole("button", { name: "Học", exact: true }).click();
+  await page.getByTestId("lesson-Trio").getByRole("button", { name: "Phát", exact: true }).click();
   await gradeOk(page, 3);
   await expect(page.getByTestId("speaking-summary")).toContainText("Bạn nói đúng 2/2 câu", { timeout: 30_000 });
   await expect(page.getByTestId("speaking-feedback")).toContainText("Không nghe thấy gì");
@@ -1260,7 +1260,7 @@ test("a microphone failure mid-lesson forces self-grading for that sentence and 
   await createLesson(page, "MicFail", "Good morning. | Chào buổi sáng.\nSee you soon. | Hẹn gặp lại.");
   await save(page).click();
   await gotoTab(page, "Thư viện");
-  await page.getByTestId("lesson-MicFail").getByRole("button", { name: "Học", exact: true }).click();
+  await page.getByTestId("lesson-MicFail").getByRole("button", { name: "Phát", exact: true }).click();
 
   // The failed sentence gets the self-grade row instead of drifting past ungraded, and says why.
   await expect(page.getByTestId("self-grade")).toBeVisible({ timeout: 15_000 });
@@ -1335,7 +1335,7 @@ test("offline: tabs still switch, lessons still load and play", async ({ page, c
     await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
   }
   await expect(page.getByTestId("lesson-Offline")).toBeVisible();
-  await page.getByTestId("lesson-Offline").getByRole("button", { name: "Học", exact: true }).click();
+  await page.getByTestId("lesson-Offline").getByRole("button", { name: "Phát", exact: true }).click();
   await gradeOk(page, 1);
   await expect(page.getByRole("dialog").getByText("Xong bài!")).toBeVisible({ timeout: 15_000 });
   await context.setOffline(false);
@@ -1461,7 +1461,7 @@ test("a phone without a Worker plays stored voice from a zip, even offline, with
 
   await phone.setOffline(true);
   await gotoTab(mobile, "Thư viện");
-  await mobile.getByTestId("lesson-Trip").getByRole("button", { name: "Học", exact: true }).click();
+  await mobile.getByTestId("lesson-Trip").getByRole("button", { name: "Phát", exact: true }).click();
   await gradeOk(mobile, 2);
   await expect(mobile.getByRole("dialog").getByText("Xong bài!")).toBeVisible({ timeout: 15_000 });
   // 2 sentences x 2 English repeats, all from stored clips; the browser voice only spoke Vietnamese
@@ -1887,7 +1887,7 @@ test("the screen stays on while a lesson plays, is let go afterwards, comes back
   expect(await lockState(page)).toEqual([]);
 
   await gotoTab(page, "Thư viện");
-  await page.getByTestId("lesson-Awake").getByRole("button", { name: "Học", exact: true }).click();
+  await page.getByTestId("lesson-Awake").getByRole("button", { name: "Phát", exact: true }).click();
   await expect.poll(() => lockState(page)).toEqual(["held"]);
 
   // the browser drops the lock when the tab is hidden; coming back takes it again
@@ -2145,7 +2145,20 @@ test("lesson cards keep the primaries on the card and the rest in the overflow m
 
   const card = page.getByTestId("lesson-Bài mẫu");
   await expect(card.getByText("Mẫu", { exact: true })).toBeVisible();
-  await expect(card.getByRole("button", { name: "Học", exact: true })).toBeVisible();
+  // ADR 0072: pill wording changed Học->Phát (visible triangle + word) — the
+  // accessible name follows the visible label; action unchanged.
+  await expect(card.getByRole("button", { name: "Phát", exact: true })).toBeVisible();
+  await expect(card.locator("button.lib-play")).toContainText("▶");
+  await expect(card.locator("button.lib-play")).toContainText("Phát");
+  // ADR 0072 at 390px: the widened pill must not overlap the ⋯ menu button
+  // and the card must not overflow horizontally.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const playBox = await card.locator("button.lib-play").boundingBox();
+  const dotsBox = await card.getByRole("button", { name: "Tùy chọn khác" }).boundingBox();
+  expect(playBox!.x + playBox!.width).toBeLessThanOrEqual(dotsBox!.x);
+  expect(playBox!.height).toBeGreaterThanOrEqual(48);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
   await expect(card.getByRole("button", { name: "Mở trình phát" })).toHaveCount(0);
   await expect(card.getByRole("button", { name: "Sửa câu", exact: true })).toHaveCount(0);
   await expect(card.getByRole("button", { name: "Xóa bài" })).toHaveCount(0);
@@ -2229,7 +2242,7 @@ test("the last card clears the tab bar and the mini-player at a narrow width", a
   await expect.poll(lastBottom).toBeLessThanOrEqual(tabTop + 1);
 
   // with the mini-player docked, the last card still ends above it
-  await page.locator("article.card").first().getByRole("button", { name: "Học", exact: true }).click();
+  await page.locator("article.card").first().getByRole("button", { name: "Phát", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Thoát" }).click();
   await expect(page.getByTestId("mini-player")).toBeVisible();
   await scrollToEnd();

@@ -72,6 +72,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .sync-cloud:disabled { color: var(--muted); }
 .round-btn { min-width: var(--kt-touch-min); min-height: var(--kt-touch-min); width: var(--kt-touch-min); height: var(--kt-touch-min); border-radius: 50%; border: 0; background: var(--chip); }
 .play-fab { width: var(--kt-size-fab); height: var(--kt-size-fab); border-radius: 50%; border: 0; background: var(--ink); color: var(--bg); font-size: 28px; display: grid; place-items: center; }
+/* ADR 0072: visible Play word under the triangle inside the same fab token,
+   so the card row does not grow; aria-label still names the button. */
+.play-fab-labelled { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--kt-touch-min) / 12); flex: none; }
+.play-fab-labelled > span:first-child { line-height: 1; }
+.play-fab-word { font-size: var(--kt-font-meta); font-weight: 600; line-height: 1.2; white-space: nowrap; }
 .player-transport { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: calc(var(--kt-touch-min) / 4); padding-top: calc(var(--kt-touch-min) / 4); }
 .player-pause-stepper { display: inline-flex; align-items: center; gap: calc(var(--kt-touch-min) / 6); font-size: var(--kt-font-caption); }
 .player-pause-stepper .chip, .mini-rate, .stage-rate { min-width: var(--kt-touch-min); }
@@ -557,7 +562,7 @@ body:has(.shell-library) { background: var(--bg); }
 .lib-title-btn { text-align: left; background: none; border: 0; padding: 0; cursor: pointer; font-family: inherit; }
 .lib-title-btn:disabled { cursor: default; }
 .lib-title-actions { display: flex; align-items: center; gap: 12px; flex: none; }
-.lib-play { min-height: var(--kt-touch-primary); height: var(--kt-touch-primary); padding: 0 14px; border-radius: 999px; font-size: var(--kt-font-caption); font-weight: 500; border: 1px solid transparent; background: var(--chip); color: var(--ink); white-space: nowrap; }
+.lib-play { min-height: var(--kt-touch-primary); height: var(--kt-touch-primary); padding: 0 14px; border-radius: 999px; font-size: var(--kt-font-caption); font-weight: 500; border: 1px solid transparent; background: var(--chip); color: var(--ink); white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--kt-touch-min) / 8); flex: none; }
 .lib-play:hover { background: var(--chip); }
 .lib-play.started { background: var(--ink); color: var(--bg); }
 .lib-play.started:hover { opacity: 0.88; }

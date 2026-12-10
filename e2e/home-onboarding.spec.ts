@@ -54,6 +54,15 @@ test("recent lesson on Home plays immediately on its play button, details link k
   const card = page.getByTestId("recent-lesson").first();
   await expect(card).toContainText("Bài riêng E2E");
   await expect(card.getByRole("link", { name: /Xem bài trong Thư viện/ })).toBeVisible();
+  // ADR 0072: the triangle now carries the visible word "Phát" under it, inside
+  // the unchanged fab box (no taller card); aria-label is unchanged.
+  const fab = card.locator("button.play-fab");
+  await expect(fab).toContainText("Phát");
+  await expect(fab).toHaveAttribute("aria-label", "Phát ngay bài Bài riêng E2E");
+  const fabBox = await fab.boundingBox();
+  expect(fabBox!.height).toBeLessThanOrEqual(72);
+  expect(fabBox!.width).toBeLessThanOrEqual(72);
+  expect(fabBox!.height).toBeGreaterThanOrEqual(48);
   await card.locator("button.play-fab").click();
   await expect(page.getByRole("dialog", { name: /Bài riêng E2E/ })).toBeVisible({ timeout: 15_000 });
 });
