@@ -443,7 +443,7 @@ function MiniPlayer() {
   const miniRateHoldTimer = useRef<number | null>(null);
   const miniRateHeldRef = useRef(false);
   const [miniRatePickerOpen, setMiniRatePickerOpen] = useState(false);
-  // ADR 0064: sleep chip on the mini beside speed/loop — same presets as the
+  // ADR 0065: sleep chip on the mini beside speed/loop — same presets as the
   // stage (ADR 0062); a tap opens the picker, a choice applies immediately,
   // Esc or an outside tap closes. Mechanism (sentence-boundary stop) unchanged.
   const [miniSleepPickerOpen, setMiniSleepPickerOpen] = useState(false);
@@ -454,6 +454,9 @@ function MiniPlayer() {
     { value: "20", label: tx(uiLang, "player.sleepMinutes", { n: 20 }) },
     { value: "sentence-end", label: t(uiLang, "player.sleepEndSentence") },
   ];
+  // ADR 0064: session-only hint that holding the speed chip opens the picker;
+  // hidden for good once the picker has opened once this session (no storage).
+  const [miniRateHintSeen, setMiniRateHintSeen] = useState(false);
   useEffect(() => {
     if (!miniRatePickerOpen && !miniSleepPickerOpen) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setMiniRatePickerOpen(false); setMiniSleepPickerOpen(false); } };
@@ -461,7 +464,7 @@ function MiniPlayer() {
     // ADR 0063: the picker opens upward from the mini chip, into the guide
     // FAB's zone — lift the FAB by the picker height while it is open
     // (globals.css `.mini-rate-picker-open .guide-fab`, PR73-style offset).
-    // ADR 0064: the sleep picker is taller (5 presets), so it uses its own
+    // ADR 0065: the sleep picker is taller (5 presets), so it uses its own
     // taller FAB lift and the two pickers never open together.
     if (miniRatePickerOpen) document.body.classList.add("mini-rate-picker-open");
     if (miniSleepPickerOpen) document.body.classList.add("mini-sleep-picker-open");
@@ -489,7 +492,7 @@ function MiniPlayer() {
       <button type="button" className="icon-btn" data-testid="mini-replay-sentence" aria-label={t(uiLang, "player.replaySentence")} onClick={() => (isPlaying ? replayCurrent() : playOne(lesson, index))}>↻</button>
       {/* ADR 0057: same labelled loop toggle as the stage; the mini wraps, so
           it stays within the 390px width measured in player-mini.spec.
-          ADR 0064: sleep chip beside loop/speed (supersedes ADR 0062's mini
+          ADR 0065: sleep chip beside loop/speed (supersedes ADR 0062's mini
           omission); the mini wraps to another row at 390px instead of
           overflowing — measured in player-mini.spec. */}
       <button type="button" className="chip loop-btn" data-testid="mini-loop-sentence" aria-label={t(uiLang, "player.loopSentence")} aria-pressed={loopCurrent} onClick={() => setLoopCurrent(!loopCurrent)}><span aria-hidden="true">🔁</span><span>{t(uiLang, loopCurrent ? "player.loopVisibleOn" : "player.loopVisibleOff")}</span></button>
@@ -506,9 +509,10 @@ function MiniPlayer() {
           </>
         )}
       </span>
+      {!miniRateHintSeen && <span className="mini-rate-hint" data-testid="mini-rate-hint">{t(uiLang, "player.rateHoldHint")}</span>}
       <span className="rate-picker-wrap mini-rate-picker-wrap">
         <button type="button" className="chip mini-rate" data-testid="mini-rate" aria-haspopup="true" aria-expanded={miniRatePickerOpen} aria-label={tx(uiLang, "player.rateLabel", { rate })} title={tx(uiLang, "player.rateLabel", { rate })}
-          onPointerDown={() => { miniRateHeldRef.current = false; miniRateHoldTimer.current = window.setTimeout(() => { miniRateHeldRef.current = true; setMiniRatePickerOpen(true); setMiniSleepPickerOpen(false); }, 500); }}
+          onPointerDown={() => { miniRateHeldRef.current = false; miniRateHoldTimer.current = window.setTimeout(() => { miniRateHeldRef.current = true; setMiniRateHintSeen(true); setMiniRatePickerOpen(true); setMiniSleepPickerOpen(false); }, 500); }}
           onPointerUp={() => { if (miniRateHoldTimer.current !== null) { window.clearTimeout(miniRateHoldTimer.current); miniRateHoldTimer.current = null; } }}
           onPointerLeave={() => { if (miniRateHoldTimer.current !== null) { window.clearTimeout(miniRateHoldTimer.current); miniRateHoldTimer.current = null; } }}
           onContextMenu={(e) => e.preventDefault()}

@@ -26,7 +26,7 @@ test("mini-player: play/pause, prev/next, seek and speed only; pause steppers li
   // stays (ADR 0059 fast path), and ADR 0063 adds hold-to-pick on the mini.
   await expect(mini.getByTestId("mini-rate")).toHaveText("Tốc độ: Vừa");
   await expect(mini.getByRole("button", { name: /khoảng nói/ })).toHaveCount(0);
-  await expect(mini.getByRole("button")).toHaveCount(9); // open, prev, next, play/pause, replay sentence + labelled loop (ADR 0052/0057), sleep (ADR 0064), rate, close (ADR 0053)
+  await expect(mini.getByRole("button")).toHaveCount(9); // open, prev, next, play/pause, replay sentence + labelled loop (ADR 0052/0057), sleep (ADR 0065), rate, close (ADR 0053)
   await expect(mini.getByTestId("mini-replay-sentence")).toBeVisible();
   await expect(mini.getByRole("button", { name: "Nghe lại câu này" })).toBeVisible();
   for (const btn of await mini.getByRole("button").all()) {
@@ -323,7 +323,7 @@ test("sleep timer: stage chip presets arm a visible cancelable status; settings 
   await expect(dialog.getByTestId("sleep-status")).toHaveCount(0);
 });
 
-test("mini sleep chip: same presets as the stage, applies immediately, Esc/outside closes, fits 390px (ADR 0064)", async ({ page }) => {
+test("mini sleep chip: same presets as the stage, applies immediately, Esc/outside closes, fits 390px (ADR 0065)", async ({ page }) => {
   await stubSpeech(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
@@ -333,7 +333,7 @@ test("mini sleep chip: same presets as the stage, applies immediately, Esc/outsi
   await stage.getByRole("button", { name: "Thoát" }).click();
   const mini = page.getByTestId("mini-player");
   await expect(mini).toBeVisible();
-  // ADR 0064: the mini chip is the discoverable entry beside loop/speed,
+  // ADR 0065: the mini chip is the discoverable entry beside loop/speed,
   // naming the current preset in visible text on the token touch floor.
   const chip = mini.getByTestId("mini-sleep");
   await expect(chip).toContainText("Hẹn giờ: Tắt");
@@ -404,14 +404,22 @@ test("mini-player: holding the speed chip opens the direct picker; tap still cyc
   await expect(mini).toBeVisible();
   const rate = mini.getByTestId("mini-rate");
   await expect(rate).toHaveText("Tốc độ: Vừa");
+  // ADR 0064: session-only hold hint sits beside the chip so a first-time
+  // user learns hold-to-pick; a tap-cycle alone must not dismiss it.
+  const hint = mini.getByTestId("mini-rate-hint");
+  await expect(hint).toBeVisible();
+  await expect(hint).toHaveText("giữ tay để chọn");
   // Short tap still cycles (ADR 0059 fast path), picker stays closed.
   await rate.click();
   await expect(rate).toHaveText("Tốc độ: Nhanh");
   await expect(mini.getByTestId("mini-rate-picker")).toHaveCount(0);
+  await expect(hint).toBeVisible();
   // Hold ≈500ms opens the same 3-level picker as the stage (ADR 0059/0063).
   await rate.click({ delay: 700 });
   const picker = mini.getByTestId("mini-rate-picker");
   await expect(picker).toBeVisible();
+  // ADR 0064: first hold-open dismisses the hint for the rest of the session.
+  await expect(hint).toHaveCount(0);
   await expect(rate).toHaveText("Tốc độ: Nhanh"); // hold must not also cycle
   await expect(mini.getByTestId("mini-rate-option-0.75")).toHaveText("Chậm · 0.75×");
   await expect(mini.getByTestId("mini-rate-option-1")).toHaveText("Vừa · 1×");

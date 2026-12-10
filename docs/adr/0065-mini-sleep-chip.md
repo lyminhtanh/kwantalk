@@ -1,4 +1,4 @@
-# ADR 0064: Sleep-timer chip on the mini player
+# ADR 0065: Sleep-timer chip on the mini player
 
 Date: 2026-12-10
 Status: accepted
