@@ -2233,9 +2233,23 @@ test("vault chips filter the library by language pair when vaults are on", async
   await page.goto("/my-lessons");
 
   await expect(page.getByRole("radio", { name: "Việt–Anh" })).toBeVisible();
+  // Vault pills now carry a lesson count with unit (ADR 0068), same facet
+  // counting as the source/status pills: the all-vault pill counts every
+  // lesson, each pair pill counts only its own pair.
+  await expect(page.getByTestId("count-vault-all")).toHaveText("3 bài");
+  await expect(page.getByTestId("count-vault-en|vi")).toHaveText("2 bài");
+  await expect(page.getByTestId("count-vault-ja|vi")).toHaveText("1 bài");
   await page.getByRole("radio", { name: "Việt–Nhật" }).click();
   await expect(page.getByTestId("lesson-Du lịch")).toBeVisible();
   await expect(page.getByTestId("lesson-Cà phê sáng")).toHaveCount(0);
+  // Facet rule: vault counts obey the OTHER active filters (ADR 0054/0068) —
+  // turning on "Đã hoàn thành" (neither seed lesson is completed) drops
+  // every vault count to 0 even though the vault selection itself is unchanged.
+  await page.getByRole("button", { name: /Đã hoàn thành/ }).click();
+  await expect(page.getByTestId("count-vault-all")).toHaveText("0 bài");
+  await expect(page.getByTestId("count-vault-ja|vi")).toHaveText("0 bài");
+  await page.getByRole("button", { name: /Đã hoàn thành/ }).click();
+  await expect(page.getByTestId("count-vault-ja|vi")).toHaveText("1 bài");
 
   await page.getByRole("radio", { name: "Tất cả" }).click();
   await expect(page.getByTestId("lesson-Cà phê sáng")).toBeVisible();

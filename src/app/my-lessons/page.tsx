@@ -437,6 +437,15 @@ export default function LibraryPage() {
   const facetBase = (lesson: Lesson) => inVault(lesson) && matchesSearch(lesson);
   const completedCount = store.lessons.filter((lesson) => facetBase(lesson) && inSourceFilter(lesson) && (!difficultOnly || lesson.pairs.some((pair) => pair.difficult)) && lesson.completed).length;
   const difficultCount = store.lessons.filter((lesson) => facetBase(lesson) && inSourceFilter(lesson) && (!completedOnly || lesson.completed) && lesson.pairs.some((pair) => pair.difficult)).length;
+  // Vault pills follow the same facet rule (ADR 0054/0068): count lessons
+  // passing every OTHER active filter (search, source, completed, difficult),
+  // before the vault filter itself applies.
+  const vaultCount = (key: string) => store.lessons.filter((lesson) =>
+    matchesSearch(lesson) &&
+    inSourceFilter(lesson) &&
+    (!completedOnly || lesson.completed) &&
+    (!difficultOnly || lesson.pairs.some((pair) => pair.difficult)) &&
+    (key === "all" || pairKey(lessonLangPair(lesson)) === key)).length;
   const sourceCount = (value: typeof sourceFilter) => store.lessons.filter((lesson) =>
     facetBase(lesson) &&
     (!completedOnly || lesson.completed) &&
@@ -516,9 +525,9 @@ export default function LibraryPage() {
           <div className="lib-filter-row">
             {vaultOn && pairs.length > 0 && (
               <div className="lib-pills" role="radiogroup" aria-label={t(uiLang, "library.allVaults")}>
-                <button type="button" role="radio" aria-checked={vaultKeySel === "all"} className="lib-pill" onClick={() => chooseVault("all")}>{t(uiLang, "library.allVaults")}</button>
+                <button type="button" role="radio" aria-checked={vaultKeySel === "all"} className="lib-pill" onClick={() => chooseVault("all")}>{t(uiLang, "library.allVaults")}<span className="lib-pill-count" data-testid="count-vault-all">{tx(uiLang, "library.sourceCount", { count: vaultCount("all") })}</span></button>
                 {pairs.map((pair) => (
-                  <button key={pairKey(pair)} type="button" role="radio" aria-checked={vaultKeySel === pairKey(pair)} className="lib-pill" onClick={() => chooseVault(pairKey(pair))}>{pairLabel(pair)}</button>
+                  <button key={pairKey(pair)} type="button" role="radio" aria-checked={vaultKeySel === pairKey(pair)} className="lib-pill" onClick={() => chooseVault(pairKey(pair))}>{pairLabel(pair)}<span className="lib-pill-count" data-testid={`count-vault-${pairKey(pair)}`}>{tx(uiLang, "library.sourceCount", { count: vaultCount(pairKey(pair)) })}</span></button>
                 ))}
               </div>
             )}
