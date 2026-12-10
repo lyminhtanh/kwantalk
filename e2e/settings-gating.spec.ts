@@ -268,3 +268,37 @@ test("settings version footer: visible empty/matching search, hidden otherwise, 
   await page.getByTestId("recent-changes-modal").click({ position: { x: 2, y: 2 } });
   await expect(page.getByTestId("recent-changes-modal")).toBeHidden();
 });
+
+// ADR 0081: on a phone viewport the list inside "Thay đổi gần đây" must scroll
+// by touch (its grid/flex item must be allowed to shrink), and Đóng stays
+// visible — a real-user screenshot showed a long list overflowing with a
+// swipe that did nothing and the close button pushed to the edge.
+test("recent-changes popup: list scrolls on phone viewport and Close stays visible", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await stubSpeech(page);
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  await page.getByTestId("app-version-line").click();
+  await expect(page.getByTestId("recent-changes-modal")).toBeVisible();
+  const list = page.getByTestId("recent-changes-list");
+  await expect(list).toBeVisible();
+  const probe = await list.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    const before = el.scrollTop;
+    el.scrollTop = el.scrollHeight;
+    return { overflowY: cs.overflowY, touchAction: cs.touchAction, scrollable: el.scrollHeight > el.clientHeight, moved: el.scrollTop > before, clientH: el.clientHeight, scrollH: el.scrollHeight };
+  });
+  // Only assert the scroll change when content actually overflows this build's list.
+  if (probe.scrollable) {
+    expect(probe.overflowY).toMatch(/auto|scroll/);
+    expect(probe.moved, "list scrollTop must change").toBe(true);
+  }
+  expect(probe.touchAction).toContain("pan-y");
+  const close = page.getByRole("button", { name: "Đóng" });
+  const box = await close.boundingBox();
+  expect(box, "close button has a box").not.toBeNull();
+  expect(box!.y + box!.height).toBeLessThanOrEqual(640);
+  expect(box!.y).toBeGreaterThanOrEqual(0);
+  await close.click();
+  await expect(page.getByTestId("recent-changes-modal")).toBeHidden();
+});

@@ -33,8 +33,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .app-version-diag { margin-top: 6px; color: var(--muted); font-size: var(--kt-font-caption); line-height: 1.5; }
 .app-version-diag p { margin: 0 0 4px; }
 .app-version-reload { border: 0; background: none; padding: 0; color: var(--muted); font-size: var(--kt-font-caption); font-family: inherit; text-decoration: underline; cursor: pointer; }
-.recent-changes-modal { max-height: min(80dvh, 640px); overflow: hidden; }
-.recent-changes-groups { overflow-y: auto; min-height: 0; }
+.recent-changes-modal { display: flex; flex-direction: column; max-height: min(80dvh, 640px); overflow: hidden; }
+.recent-changes-modal > h3, .recent-changes-modal .app-version-diag, .recent-changes-modal > .btn { flex: none; }
+.recent-changes-groups { overflow-y: auto; flex: 1 1 auto; min-height: 0; touch-action: pan-y; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .recent-changes-group-title { margin: 10px 0 4px; color: var(--ink); font-size: var(--kt-font-caption); }
 .recent-changes-groups section:first-child .recent-changes-group-title { margin-top: 0; }
 .recent-changes-list { margin: 0; padding-left: 18px; color: var(--ink); font-size: var(--kt-font-caption); line-height: 1.5; user-select: text; }
