@@ -15,7 +15,7 @@ test("correct answers walk 1 hour, 5 hours, 1, 5, 25 days and stay at 25", () =>
   assert.deepEqual(gaps, [60, 300, 1440, 7200, 36000, 36000, 36000]);
 });
 
-test("a wrong answer steps back at most two intervals, floored at step 0 (ADR 0104)", () => {
+test("a wrong answer steps back at most two intervals, floored at step 0 (ADR 0106)", () => {
   assert.deepEqual(nextReview({ step: 5, due: now + 25 * DAY_MS }, false, now), { step: 3, due: now + DAY_MS });
   assert.deepEqual(nextReview({ step: 1, due: now + 3_600_000 }, false, now), { step: 0, due: now + 600_000 });
   assert.deepEqual(nextReview({ step: 0, due: now + 600_000 }, false, now), { step: 0, due: now + 600_000 });
