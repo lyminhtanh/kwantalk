@@ -18,7 +18,9 @@ import { join } from "node:path";
 // Combined headroom: 271 KiB + 128 B covers both features on this base.
 // ADR 0097 (mic self-grade override): measured 277,689 B, 57 B over; raised
 // by a further 128 B (new total +256 B over 271 KiB), not silent.
-export const BUDGET_BYTES = 271 * 1024 + 256;
+// ADR 0111 (visible hold chip): measured 277,779 B, 19 B over; raised by a
+// further 128 B (new total +384 B over 271 KiB), not silent.
+export const BUDGET_BYTES = 271 * 1024 + 384;
 
 const root = process.cwd();
 const htmlPath = join(root, "out", "index.html");
