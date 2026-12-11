@@ -4,6 +4,7 @@ import { readRefinedItems, RefineOutcome } from "./refine-core";
 
 export {
   chunkTexts,
+  clipsForPairs,
   clipsForRefined,
   pipeLeftTexts,
   readRefinedItems,

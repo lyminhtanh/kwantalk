@@ -11,6 +11,7 @@ import { SegmentedRadio } from "./segmented-radio";
 import { Attempt, scoreAttempt } from "@/lib/score";
 import { ENGINES } from "@/lib/speech";
 import { t, tx, type TKey } from "@/lib/i18n";
+import { hasSourceAudio, playClipAwaitable, stopSourceAudio } from "@/lib/source-audio";
 import { useLessons } from "./providers";
 import { useKeepAwake } from "./use-keep-awake";
 import { useDialogFocus } from "./use-dialog-focus";
@@ -27,7 +28,7 @@ const cancelSpeech = () => ENGINES.forEach((engine) => engine.cancel());
 
 /** A practice session: answer each sentence before hearing the model (ADR 0011). */
 export function PracticeSession({ onClose }: { onClose: () => void }) {
-  const { store, patchLesson, speakText, speaking, setNotice, uiLang, difficultHintPairId, showDifficultHint } = useLessons();
+  const { store, patchLesson, speakText, speaking, setNotice, uiLang, difficultHintPairId, showDifficultHint, originalFirst, rate } = useLessons();
   const router = useRouter();
   const [sessionSize, setSessionSize] = useState<SessionSize>(() => readPracticePrefs().sessionSize);
   const [items, setItems] = useState<Item[]>(() => reviewQueue(store.lessons, Date.now()).slice(0, readPracticePrefs().sessionSize).map((item) => ({ lessonId: item.lessonId, pairId: item.pair.id })));
@@ -68,6 +69,19 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
   // Effects read the latest store through the ref; rendering reads it directly.
   const find = (item: Item | undefined) => lookup(storeRef.current.lessons, item);
   const current = lookup(store.lessons, items[position]);
+
+  // ADR 0132: the model answer tries the recorded clip first (same rule as the
+  // lesson player, ADR 0074); TTS is only the per-sentence fallback.
+  async function speakModel(lessonId: string, pair: SentencePair, lang: string) {
+    if (originalFirst && pair.clip && (await hasSourceAudio(lessonId))) {
+      try {
+        if (await playClipAwaitable(lessonId, pair.clip, rate)) return;
+      } catch (error) {
+        console.error("Could not play the recorded clip", error);
+      }
+    }
+    await speakText(pair.english, lang);
+  }
 
   function record(item: Item, change: (pair: SentencePair) => SentencePair) {
     patchLesson(item.lessonId, (lesson) => ({ ...lesson, pairs: lesson.pairs.map((pair) => (pair.id === item.pairId ? change(pair) : pair)) }));
@@ -152,7 +166,7 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
         // of finishItem auto-scheduling from the machine's score.
         setPhase("answer");
         try {
-          await speakText(found.pair.english, ttsLang(langPair.practice));
+          await speakModel(found.lesson.id, found.pair, ttsLang(langPair.practice));
         } catch (error) {
           console.error("Could not speak the model answer", error);
         }
@@ -160,7 +174,7 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
       }
       finishItem(item, correct);
       try {
-        await speakText(found.pair.english, ttsLang(langPair.practice));
+        await speakModel(found.lesson.id, found.pair, ttsLang(langPair.practice));
       } catch (error) {
         console.error("Could not speak the model answer", error);
       }
@@ -174,6 +188,7 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
       releaseReady();
       ear.current?.cancel();
       cancelSpeech();
+      stopSourceAudio();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one run per sentence, and when self-grading turns on
   }, [position, selfGrade]);
@@ -182,7 +197,7 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
     if (!current) return;
     setPhase("answer");
     try {
-      await speakText(current.pair.english, ttsLang(lessonLangPair(current.lesson).practice));
+      await speakModel(current.lesson.id, current.pair, ttsLang(lessonLangPair(current.lesson).practice));
     } catch (error) {
       console.error("Could not speak the model answer", error);
     }
@@ -197,6 +212,7 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
     ear.current?.cancel();
     ear.current = null;
     cancelSpeech();
+    stopSourceAudio();
     advance();
   }
 
@@ -204,6 +220,7 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
     const item = items[position];
     if (!item) return;
     cancelSpeech();
+    stopSourceAudio();
     finishItem(item, remembered);
     advance();
   }
@@ -213,6 +230,7 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
     releaseReady();
     ear.current?.cancel();
     cancelSpeech();
+    stopSourceAudio();
     onClose();
   }
 
@@ -224,6 +242,7 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
     ear.current?.cancel();
     ear.current = null;
     cancelSpeech();
+    stopSourceAudio();
     setItems(reviewQueue(storeRef.current.lessons, Date.now()).slice(0, sessionSize).map((item) => ({ lessonId: item.lessonId, pairId: item.pair.id })));
     setPosition(0);
     setTries(0);

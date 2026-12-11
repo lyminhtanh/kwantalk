@@ -748,7 +748,10 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     let hasRecording = hasRecordingCacheRef.current.get(lessonId);
     if (hasRecording === undefined) {
       hasRecording = await hasSourceAudio(lessonId);
-      hasRecordingCacheRef.current.set(lessonId, hasRecording);
+      // ADR 0132: never cache a negative — the recording is saved asynchronously
+      // right after its lesson (import keepRecording), so a first check can race
+      // the write and would silence clips for the whole page session.
+      if (hasRecording) hasRecordingCacheRef.current.set(lessonId, hasRecording);
     }
     if (!hasRecording) return false;
     const clip = item.pair.clip;

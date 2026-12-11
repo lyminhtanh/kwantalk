@@ -64,6 +64,15 @@ export async function playClipAwaitable(lessonId: string, clip: Clip, rate = 1):
   current = entry;
   const safeRate = Number.isFinite(rate) && rate > 0 ? rate : 1;
   audio.playbackRate = safeRate;
+  // ADR 0132: seek only once metadata is in — seeking a fresh element before
+  // `loadedmetadata` can be dropped (or reject on play), silently losing the clip.
+  if (audio.readyState === 0) {
+    await new Promise<void>((resolve) => {
+      const timer = window.setTimeout(resolve, 3000);
+      audio.onloadedmetadata = () => { window.clearTimeout(timer); resolve(); };
+    });
+    if (current !== entry) return true;
+  }
   audio.currentTime = clip.startMs / 1000;
   const done = new Promise<void>((resolve) => {
     entry.resolveWait = resolve;

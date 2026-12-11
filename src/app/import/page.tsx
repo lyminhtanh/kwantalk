@@ -9,7 +9,7 @@ import { cleanPaste, stripSubtitleCues } from "@/lib/clean";
 import { findNonEnglish } from "@/lib/language";
 import { DEFAULT_LANG_PAIR, langLabel, LANGS, parseLines, pairKey, sameLangPair, ttsLang, type LangCode, type LangPair, type ParseError, type SentencePair } from "@/lib/lessons";
 import { createLessonFromPairs } from "@/lib/external-tools";
-import { chunkTexts, clipsForRefined, pipeLeftTexts, readStripFillers, refineAvailable, refineChunk, smartSplitText, writeStripFillers, type RefineStatus } from "@/lib/refine";
+import { chunkTexts, clipsForPairs, clipsForRefined, pipeLeftTexts, readStripFillers, refineAvailable, refineChunk, smartSplitText, writeStripFillers, type RefineStatus } from "@/lib/refine";
 import { splitLongSentence, TimedSentence } from "@/lib/sentences";
 import { ENGINES, fetchCloudHealth, readCloudConfig, writeCloudHealth } from "@/lib/speech";
 import { formatQuotaReset, t, tx } from "@/lib/i18n";
@@ -164,15 +164,16 @@ export default function ImportPage() {
     const result = parseLines(cleaned.text);
     let pairs = result.pairs;
     if (recording && !result.errors.length) {
-      if (pairs.length === recording.sentences.length) {
-        pairs = pairs.map((pair, index) => ({
-          ...pair,
-          clip: { startMs: recording.sentences[index].startMs, endMs: recording.sentences[index].endMs },
-          vietnamese: pair.vietnamese.trim() ? pair.vietnamese : recording.sentences[index].translation ?? pair.vietnamese,
-        }));
-      } else {
-        setNotice(t(uiLang, "import.clipsDropped"));
-      }
+      // ADR 0132: match clips by sentence content in order — cleanup may split or
+      // merge lines, so pair count need not equal sentence count. Unmatched pairs
+      // simply carry no clip and fall back to TTS per sentence.
+      const clips = clipsForPairs(recording.sentences, pairs.map((pair) => pair.english));
+      pairs = pairs.map((pair, index) => ({
+        ...pair,
+        ...(clips[index] ? { clip: clips[index] } : {}),
+        vietnamese: pair.vietnamese.trim() ? pair.vietnamese : recording.sentences[index]?.translation ?? pair.vietnamese,
+      }));
+      if (!clips.some(Boolean)) setNotice(t(uiLang, "import.clipsDropped"));
     }
     setPreviewPairs(pairs);
     setExcludedIds([]);

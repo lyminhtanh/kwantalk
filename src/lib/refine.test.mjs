@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chunkTexts, clipsForRefined, pipeLeftTexts, readRefinedItems, readStripFillers, smartSplitText, stripFillersAndStutters } from "./refine-core.ts";
+import { chunkTexts, clipsForPairs, clipsForRefined, pipeLeftTexts, readRefinedItems, readStripFillers, smartSplitText, stripFillersAndStutters } from "./refine-core.ts";
 import { liveDisplayPieces, splitLongSentence, toTimedSentences } from "./sentences.ts";
 
 test("fillers default to stripped when nothing is stored", () => {
@@ -141,4 +141,23 @@ test("clips follow refined lines by word position when lines are re-split", () =
   // One merged line covers the whole recording.
   assert.deepEqual(clipsForRefined(source, ["one two three four five six seven eight"]), [{ startMs: 0, endMs: 8000 }]);
   assert.deepEqual(clipsForRefined([], ["x"]), [undefined]);
+});
+
+test("ADR 0132: clipsForPairs maps by content when cleanup changes the count", () => {
+  const source = [
+    { text: "Good morning. How are you?", startMs: 0, endMs: 4000 },
+    { text: "See you soon.", startMs: 4000, endMs: 6000 },
+  ];
+  // Cleanup merged two sentences into one pair: span covers both source sentences.
+  assert.deepEqual(clipsForPairs(source, ["Good morning. How are you? See you soon."]), [{ startMs: 0, endMs: 6000 }]);
+  // Cleanup split one source sentence into two pairs: word-share sub-spans.
+  assert.deepEqual(clipsForPairs(source, ["Good morning.", "How are you?", "See you soon."]), [
+    { startMs: 0, endMs: 1600 },
+    { startMs: 1600, endMs: 4000 },
+    { startMs: 4000, endMs: 6000 },
+  ]);
+  // Unmatched text gets no clip (TTS fallback), and does not consume a span.
+  assert.deepEqual(clipsForPairs(source, ["Something else entirely.", "See you soon."]), [undefined, undefined]);
+  // Note: after an unmatched pair the cursor stays, so the next pair matches the FIRST span.
+  assert.deepEqual(clipsForPairs(source, ["Something else entirely.", "Good morning. How are you?"]), [undefined, { startMs: 0, endMs: 4000 }]);
 });
