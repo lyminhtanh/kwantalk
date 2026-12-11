@@ -115,7 +115,7 @@ export default function ImportPage() {
     setSpeakingPairId(null);
   }
 
-  // ADR 0133: previewing a just-recorded lesson plays the recorded slice per
+  // ADR 0138: previewing a just-recorded lesson plays the recorded slice per
   // sentence (from the in-session blob — no lessonId exists yet), TTS only when
   // the pair carries no clip.
   async function speakPreviewPair(pair: SentencePair): Promise<void> {

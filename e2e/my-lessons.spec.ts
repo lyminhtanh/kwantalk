@@ -3141,7 +3141,7 @@ test("edit sentence fields grow and tools are easy to tap on a small screen (ADR
   }
 });
 
-test("ADR 0133: import review (Nghe thử) plays the just-recorded blob slices, not TTS", async ({ page }) => {
+test("ADR 0138: import review (Nghe thử) plays the just-recorded blob slices, not TTS", async ({ page }) => {
   await stubBrowser(page);
   await stubRecording(page);
   await page.addInitScript(() => {

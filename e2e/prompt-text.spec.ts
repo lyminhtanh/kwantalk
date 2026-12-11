@@ -110,9 +110,9 @@ test("explicitly chosen en-first is kept (ADR 0132)", async ({ page }) => {
   await expect(stage.getByTestId("prompt-text")).toHaveText("I would like a cup of coffee.");
 });
 
-// ADR 0133: with speaking mode on and mic permission still undecided, the
+// ADR 0138: with speaking mode on and mic permission still undecided, the
 // first play asks for the microphone up front instead of failing mid-step.
-test("first listen asks for mic permission when speaking is on (ADR 0133)", async ({ page }) => {
+test("first listen asks for mic permission when speaking is on (ADR 0138)", async ({ page }) => {
   await stubSpeech(page);
   await page.addInitScript(() => {
     localStorage.setItem("kwankii.settings.v1", JSON.stringify({ speaking: "local" }));

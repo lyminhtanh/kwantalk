@@ -62,7 +62,7 @@ export async function playClipAwaitable(lessonId: string, clip: Clip, rate = 1):
 }
 
 /**
- * ADR 0133: same awaitable clip playback from an in-memory Blob that has no
+ * ADR 0138: same awaitable clip playback from an in-memory Blob that has no
  * lessonId yet — the import review screen previews slices of the just-recorded
  * audio (held only in the create-lesson session state) before the lesson is saved.
  */
