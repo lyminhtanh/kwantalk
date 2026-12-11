@@ -100,6 +100,15 @@ export function isGoogleDriveConfigured(clientId: string = googleClientId()): bo
   return clientId.length > 0;
 }
 
+// Intermediary deploy hosts (ADR 0124): only these two host groups cannot run the
+// Google OAuth redirect, so they get the local-folder sync instead. A custom
+// domain is deliberately NOT classified here — it may be registered as a Drive
+// origin, and only the allowlist in isDriveOriginSupported decides that.
+export function isIntermediaryDeployHost(hostname: string = window.location.hostname): boolean {
+  const host = hostname.toLowerCase();
+  return host.endsWith(".pages.dev") || host.endsWith(".github.io");
+}
+
 export function isDriveOriginSupported(hostname: string = window.location.hostname): boolean {
   // Both stable addresses while the rename settles (ADR 0027); localhost is for development.
   return hostname === "kwantalk.vercel.app" || hostname === "pimsleur-webapp.vercel.app" || hostname === "localhost" || hostname === "127.0.0.1";

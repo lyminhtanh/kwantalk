@@ -44,3 +44,15 @@ test("stored drive token is only usable well inside its lifetime", () => {
   assert.equal(isStoredTokenUsable({ token: "tok", expiresAt: 0 }, now), false);
   assert.equal(isStoredTokenUsable(null, now), false);
 });
+
+import { isIntermediaryDeployHost } from "./auth.ts";
+
+test("intermediary deploy hosts are exactly pages.dev and github.io (ADR 0124)", () => {
+  assert.equal(isIntermediaryDeployHost("kwantalk.pages.dev"), true);
+  assert.equal(isIntermediaryDeployHost("lyminhtanh.github.io"), true);
+  assert.equal(isIntermediaryDeployHost("kwantalk.vercel.app"), false);
+  assert.equal(isIntermediaryDeployHost("localhost"), false);
+  assert.equal(isIntermediaryDeployHost("127.0.0.1"), false);
+  assert.equal(isIntermediaryDeployHost("example.com"), false);
+  assert.equal(isIntermediaryDeployHost("pages.dev.evil.com"), false);
+});
