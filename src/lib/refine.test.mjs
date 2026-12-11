@@ -143,7 +143,7 @@ test("clips follow refined lines by word position when lines are re-split", () =
   assert.deepEqual(clipsForRefined([], ["x"]), [undefined]);
 });
 
-test("ADR 0132: clipsForPairs maps by content when cleanup changes the count", () => {
+test("ADR 0135: clipsForPairs maps by content when cleanup changes the count", () => {
   const source = [
     { text: "Good morning. How are you?", startMs: 0, endMs: 4000 },
     { text: "See you soon.", startMs: 4000, endMs: 6000 },

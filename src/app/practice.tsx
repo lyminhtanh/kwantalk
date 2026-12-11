@@ -70,7 +70,7 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
   const find = (item: Item | undefined) => lookup(storeRef.current.lessons, item);
   const current = lookup(store.lessons, items[position]);
 
-  // ADR 0132: the model answer tries the recorded clip first (same rule as the
+  // ADR 0135: the model answer tries the recorded clip first (same rule as the
   // lesson player, ADR 0074); TTS is only the per-sentence fallback.
   async function speakModel(lessonId: string, pair: SentencePair, lang: string) {
     if (originalFirst && pair.clip && (await hasSourceAudio(lessonId))) {

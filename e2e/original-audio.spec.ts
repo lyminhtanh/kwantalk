@@ -159,7 +159,7 @@ test("stopping mid-clip pauses the clip and no TTS leaks afterwards", async ({ p
   expect((await audioLog(page)).length).toBe(1);
 });
 
-test("ADR 0132: the practice screen (Luyện câu khó / ôn tập) plays the recorded clip, not TTS", async ({ page }) => {
+test("ADR 0135: the practice screen (Luyện câu khó / ôn tập) plays the recorded clip, not TTS", async ({ page }) => {
   await seed(page, { pairs: [{ id: "p1", english: "Good morning.", vietnamese: "Chào buổi sáng.", difficult: true, clip: { startMs: 1000, endMs: 3000 } }] });
   await page.getByRole("button", { name: "Bắt đầu ôn tập" }).click();
   const session = page.getByRole("dialog", { name: "Ôn tập" });

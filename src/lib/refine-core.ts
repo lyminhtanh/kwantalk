@@ -140,7 +140,7 @@ const wordCount = (text: string) => text.trim().split(/\s+/).filter(Boolean).len
 const normalizeWords = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter(Boolean).join(" ");
 
 /**
- * ADR 0132: maps preview pairs to timed recording sentences BY CONTENT, in order.
+ * ADR 0135: maps preview pairs to timed recording sentences BY CONTENT, in order.
  * A pair gets the span of the next 1-3 source sentences whose normalized words
  * join up exactly to the pair, or its word-share sub-span when cleanup split one
  * source sentence into consecutive pairs. Anything unmatched gets no clip

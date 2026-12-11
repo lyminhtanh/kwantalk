@@ -3140,3 +3140,46 @@ test("edit sentence fields grow and tools are easy to tap on a small screen (ADR
     }
   }
 });
+
+test("ADR 0133: import review (Nghe thử) plays the just-recorded blob slices, not TTS", async ({ page }) => {
+  await stubBrowser(page);
+  await stubRecording(page);
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>;
+    w.__clipLog = [] as { src: string; currentTime: number }[];
+    class FakeAudio {
+      onended: (() => void) | null = null; onerror: (() => void) | null = null; ontimeupdate: (() => void) | null = null; onloadedmetadata: (() => void) | null = null;
+      playbackRate = 1; loop = false; currentTime = 0; readyState = 4;
+      constructor(public src: string) {}
+      play() {
+        (w.__clipLog as unknown[]).push({ src: this.src, currentTime: this.currentTime });
+        setTimeout(() => this.onended?.(), 10);
+        return Promise.resolve();
+      }
+      pause() {}
+    }
+    w.Audio = FakeAudio;
+  });
+  await page.goto("/import");
+  await page.waitForLoadState("networkidle");
+  await openMoreWays(page);
+  await page.getByRole("button", { name: "Ghi âm từ tab" }).click();
+  await expect(page.getByTestId("live-text")).toContainText("Hello there. How are you today?");
+  await page.waitForTimeout(1200);
+  await page.getByRole("button", { name: /^Dừng/ }).click();
+  await expect(page.getByLabel("Câu cần học")).toHaveValue("Hello there.\nHow are you today?\nI am fine.");
+  const clipLog = () => page.evaluate(() => ((window as unknown as { __clipLog: { src: string; currentTime: number }[] }).__clipLog ?? []).filter((e) => e.src.startsWith("blob:")));
+  const spokenEn = () => page.evaluate(() => ((window as unknown as { __spoken: string[] }).__spoken ?? []).filter((line) => line.includes(":Hello there") || line.includes(":How are you") || line.includes(":I am fine")));
+
+  // Parsing auto-plays the draft preview: it must come from the recorded blob slices.
+  await page.getByTestId("import-parse-btn").click();
+  await expect.poll(async () => (await clipLog()).length, { timeout: 20_000 }).toBeGreaterThanOrEqual(1);
+  expect((await spokenEn()).length).toBe(0);
+
+  // Per-sentence "Nghe thử" in the review list plays that sentence's slice too.
+  const before = (await clipLog()).length;
+  await page.getByRole("button", { name: "Nghe thử" }).first().click();
+  await page.waitForTimeout(3000);
+  await expect.poll(async () => (await clipLog()).length, { timeout: 20_000 }).toBeGreaterThan(before);
+  expect((await spokenEn()).length).toBe(0);
+});

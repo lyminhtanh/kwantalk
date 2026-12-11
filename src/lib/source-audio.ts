@@ -58,13 +58,23 @@ export async function playClipAwaitable(lessonId: string, clip: Clip, rate = 1):
   stopSourceAudio();
   const stored = await getAudio(lessonId);
   if (!stored) return false;
-  const url = URL.createObjectURL(stored.blob);
+  return playBlobClipAwaitable(stored.blob, clip, rate);
+}
+
+/**
+ * ADR 0133: same awaitable clip playback from an in-memory Blob that has no
+ * lessonId yet — the import review screen previews slices of the just-recorded
+ * audio (held only in the create-lesson session state) before the lesson is saved.
+ */
+export async function playBlobClipAwaitable(blob: Blob, clip: Clip, rate = 1): Promise<boolean> {
+  stopSourceAudio();
+  const url = URL.createObjectURL(blob);
   const audio = new Audio(url);
   const entry: Entry = { audio, url };
   current = entry;
   const safeRate = Number.isFinite(rate) && rate > 0 ? rate : 1;
   audio.playbackRate = safeRate;
-  // ADR 0132: seek only once metadata is in — seeking a fresh element before
+  // ADR 0135: seek only once metadata is in — seeking a fresh element before
   // `loadedmetadata` can be dropped (or reject on play), silently losing the clip.
   if (audio.readyState === 0) {
     await new Promise<void>((resolve) => {

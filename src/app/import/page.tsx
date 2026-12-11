@@ -11,6 +11,7 @@ import { DEFAULT_LANG_PAIR, langLabel, LANGS, parseLines, pairKey, sameLangPair,
 import { createLessonFromPairs } from "@/lib/external-tools";
 import { chunkTexts, clipsForPairs, clipsForRefined, pipeLeftTexts, readStripFillers, refineAvailable, refineChunk, smartSplitText, writeStripFillers, type RefineStatus } from "@/lib/refine";
 import { splitLongSentence, TimedSentence } from "@/lib/sentences";
+import { playBlobClipAwaitable, stopSourceAudio } from "@/lib/source-audio";
 import { ENGINES, fetchCloudHealth, readCloudConfig, writeCloudHealth } from "@/lib/speech";
 import { formatQuotaReset, t, tx } from "@/lib/i18n";
 import { readVaultPrefs, readVaultSelected, vaultPairsOf, VAULTS_EVENT } from "@/lib/vaults";
@@ -107,10 +108,27 @@ export default function ImportPage() {
   const pairLabel = (pair: LangPair): string => tx(uiLang, "vault.pairLabel", { meaning: langLabel(pair.meaning, uiLang), practice: langLabel(pair.practice, uiLang) });
 
   function stopDraft() {
+    console.log("DEBUG stopDraft called", new Error().stack?.split("\n").slice(1,4).join(" | "));
     previewRun.current += 1;
     ENGINES.forEach((engine) => engine.cancel());
+    stopSourceAudio();
     setPreviewPlaying(false);
     setSpeakingPairId(null);
+  }
+
+  // ADR 0133: previewing a just-recorded lesson plays the recorded slice per
+  // sentence (from the in-session blob — no lessonId exists yet), TTS only when
+  // the pair carries no clip.
+  async function speakPreviewPair(pair: SentencePair): Promise<void> {
+    console.log("DEBUG speakPreviewPair", pair.english, "clip=", JSON.stringify(pair.clip), "hasRec=", Boolean(recording));
+    if (recording && pair.clip) {
+      try {
+        if (await playBlobClipAwaitable(recording.blob, pair.clip)) return;
+      } catch (error) {
+        console.error("Could not play the recorded clip", error);
+      }
+    }
+    await speakText(pair.english, ttsLang(chosenPair.practice));
   }
 
   async function playDraft(list: SentencePair[]) {
@@ -119,9 +137,11 @@ export default function ImportPage() {
     setPreviewPlaying(true);
     try {
       for (const pair of list) {
+        console.log("DEBUG loop top", pair.english, previewRun.current, mine);
         if (previewRun.current !== mine) return;
-        await speakText(pair.english, ttsLang(chosenPair.practice));
+        await speakPreviewPair(pair);
         if (previewRun.current !== mine) return;
+        console.log("DEBUG draft next", pair.english);
         await new Promise((resolve) => setTimeout(resolve, Math.round(600 * pauseScale)));
       }
     } catch (error) {
@@ -164,7 +184,7 @@ export default function ImportPage() {
     const result = parseLines(cleaned.text);
     let pairs = result.pairs;
     if (recording && !result.errors.length) {
-      // ADR 0132: match clips by sentence content in order — cleanup may split or
+      // ADR 0135: match clips by sentence content in order — cleanup may split or
       // merge lines, so pair count need not equal sentence count. Unmatched pairs
       // simply carry no clip and fall back to TTS per sentence.
       const clips = clipsForPairs(recording.sentences, pairs.map((pair) => pair.english));
@@ -333,7 +353,7 @@ export default function ImportPage() {
     setPreviewPlaying(false);
     setSpeakingPairId(pair.id);
     try {
-      await speakText(pair.english, ttsLang(chosenPair.practice));
+      await speakPreviewPair(pair);
     } catch (error) {
       console.error("Could not play the sentence", error);
     } finally {
