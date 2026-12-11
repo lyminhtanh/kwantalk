@@ -1,4 +1,4 @@
-# ADR 0115: Text-link touch targets, 16px selects, and re-verified tabbar safe-area
+# ADR 0117: Text-link touch targets, 16px selects, and re-verified tabbar safe-area
 
 Status: accepted
 

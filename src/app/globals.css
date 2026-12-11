@@ -23,7 +23,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .page-sub { margin: -10px 0 18px; color: var(--muted); font-size: var(--kt-font-body); }
 .section-head { display: flex; align-items: baseline; justify-content: space-between; margin: 26px 0 4px; }
 .section-head h2 { margin: 0; font-size: 20px; font-weight: 500; }
-/* Audit B issue 1 (ADR 0115): text-style links must still meet the 48px
+/* Audit B issue 1 (ADR 0117): text-style links must still meet the 48px
    touch token; the glyphs keep their size, only the hit area grows. */
 .text-link-touch { display: inline-flex; align-items: center; min-height: var(--kt-touch-min); }
 .section-sub { margin: 0 0 14px; color: var(--muted); font-size: var(--kt-font-caption); }

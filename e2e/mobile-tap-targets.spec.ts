@@ -1,6 +1,6 @@
 import { expect, Page, test } from "@playwright/test";
 
-// ADR 0115 (audit B issues 1-3): text-style links on home must meet the 48px
+// ADR 0117 (audit B issues 1-3): text-style links on home must meet the 48px
 // touch token, every select must render at >=16px so iOS does not auto-zoom,
 // and the tabbar must keep its safe-area bottom padding (ADR 0109).
 
@@ -20,14 +20,21 @@ async function stubSpeech(page: Page) {
 }
 
 for (const vp of [{ width: 360, height: 740 }, { width: 390, height: 844 }]) {
-  test(`home text links meet 48px touch target at ${vp.width}x${vp.height} (ADR 0115)`, async ({ page }) => {
+  test(`home text links meet 48px touch target at ${vp.width}x${vp.height} (ADR 0117)`, async ({ page }) => {
     await page.setViewportSize(vp);
     await stubSpeech(page);
     await page.goto("/");
     const viewAll = page.getByTestId("home-view-all");
     await expect(viewAll).toBeVisible();
-    const box = await viewAll.boundingBox();
-    expect(box?.height ?? 0, "view-all link height").toBeGreaterThanOrEqual(48);
+    // CI run 48717674833: boundingBox() returned null (height read as 0) at
+    // 360x740 when the section head sat below the fold before layout settled.
+    // Bring the real link into view and measure its rect directly instead.
+    await viewAll.scrollIntoViewIfNeeded();
+    const height = await viewAll.evaluate((el) => {
+      el.scrollIntoView({ block: "center" });
+      return el.getBoundingClientRect().height;
+    });
+    expect(height, "view-all link height").toBeGreaterThanOrEqual(48);
 
     // The sort select lives in the library; its label is the audit's 14px case.
     await page.goto("/my-lessons");
