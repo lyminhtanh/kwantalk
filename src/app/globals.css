@@ -632,6 +632,9 @@ body:has(.shell-library) { background: var(--bg); }
 .lib-delete-confirm-actions { display: flex; flex-wrap: wrap; gap: calc(var(--kt-touch-min) / 4); }
 .lib-delete-confirm-actions .btn { flex: 1 1 auto; min-height: var(--kt-touch-primary); font-size: var(--kt-font-body); }
 .lib-delete-confirm-yes { background: var(--danger); border-color: var(--danger); color: var(--surface); }
+/* ADR 0115: `.btn.danger` (0,2,0) sets text to var(--danger); this filled confirm
+   needs on-danger text on the danger fill, so out-specify it explicitly. */
+.lib-delete-confirm-actions .btn.danger.lib-delete-confirm-yes { color: var(--on-danger); font-weight: 700; }
 .lib-editing { margin-top: 12px; }
 .lib-empty { text-align: center; padding: 32px 16px; }
 .lib-empty p { margin: 0; font-size: 14px; color: var(--ink); }

@@ -2710,6 +2710,13 @@ test("library card menu is grouped, export is one entry, tags stay on the card, 
   await expect(confirm).toContainText("không hoàn tác được");
   const cancelBox = await confirm.getByRole("button", { name: "Không xoá" }).boundingBox();
   expect(cancelBox!.height).toBeGreaterThanOrEqual(48);
+  // ADR 0115: filled danger confirm label must be visible — text colour != fill colour
+  const yesStyle = await confirm.getByRole("button", { name: "Xóa bài" }).evaluate((el) => {
+    const s = getComputedStyle(el);
+    return { color: s.color, backgroundColor: s.backgroundColor };
+  });
+  expect(yesStyle.color).not.toEqual(yesStyle.backgroundColor);
+  await expect(confirm.getByRole("button", { name: "Xóa bài" })).toBeVisible();
   await confirm.getByRole("button", { name: "Không xoá" }).click();
   await expect(card.getByTestId("delete-confirm")).toHaveCount(0);
   await expect(card).toBeVisible();
