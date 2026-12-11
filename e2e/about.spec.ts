@@ -34,7 +34,7 @@ test("the about page presents the KwanTalk brand, palette and version", async ({
   await page.waitForLoadState("networkidle");
 
   await expect(page.getByRole("heading", { name: "Nghe và nói, nhẹ như mây" })).toBeVisible();
-  await expect(page.getByText("KwanTalk", { exact: true })).toBeVisible();
+  await expect(page.getByRole("main").getByText("KwanTalk", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Tên" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Linh vật" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Bảng màu" })).toBeVisible();
