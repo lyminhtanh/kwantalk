@@ -479,3 +479,54 @@ test("Ôn ngay plays at most the chosen session size out of a large backlog (ADR
   // Exactly 5 played ("5 câu ổn", 20 still due behind), not 25.
   await expect(stage.getByText(/5 câu ổn/)).toBeVisible({ timeout: 15_000 });
 });
+
+test("guide FAB does not overlap the sched-sum Ôn ngay button after scrollIntoView at 390px (ADR 0112)", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    const now = Date.now();
+    const lesson = {
+      id: "l-fab", title: "Bài FAB", createdAt: new Date(now - 86_400_000).toISOString(),
+      pairs: [{
+        id: "p-fab", english: "Fab sentence.", vietnamese: "Câu FAB.", difficult: true,
+        review: { step: 1, due: now - 60_000 },
+        grades: [{ id: "g-fab", at: new Date(now - 3_600_000).toISOString(), ok: false }],
+      }],
+      currentIndex: 0, completed: false,
+    };
+    localStorage.setItem("pimsleur.custom-lessons.v1", JSON.stringify({ version: 1, lessons: [lesson] }));
+    localStorage.setItem("kwankii.schedule.v1", JSON.stringify({ enabled: true }));
+  });
+  await page.goto("/schedule");
+  await page.getByTestId("schedule-show-all").click();
+  const fab = page.getByRole("button", { name: "Mở trợ lý hướng dẫn" });
+  await expect(fab).toBeVisible();
+  const sumBtn = page.getByTestId("schedule-review-now-sum");
+  await expect(sumBtn).toBeVisible();
+  await sumBtn.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(300);
+  const fabBox = await fab.boundingBox();
+  const btnBox = await sumBtn.boundingBox();
+  expect(fabBox).not.toBeNull();
+  expect(btnBox).not.toBeNull();
+  const overlaps =
+    btnBox!.x < fabBox!.x + fabBox!.width &&
+    btnBox!.x + btnBox!.width > fabBox!.x &&
+    btnBox!.y < fabBox!.y + fabBox!.height &&
+    btnBox!.y + btnBox!.height > fabBox!.y;
+  expect(overlaps, `sched-sum button ${JSON.stringify(btnBox)} overlaps guide FAB ${JSON.stringify(fabBox)}`).toBe(false);
+  // At the very bottom of the page the last content must also sit above the FAB.
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await page.waitForTimeout(300);
+  const fabBox2 = await fab.boundingBox();
+  const lastBox = await page.locator(".shell").boundingBox();
+  expect(lastBox).not.toBeNull();
+  expect(fabBox2).not.toBeNull();
+  // shell box extends over padding; check its last in-flow child's bottom instead.
+  const lastChildBottom = await page.evaluate(() => {
+    const shell = document.querySelector(".shell");
+    const el = shell?.lastElementChild as HTMLElement | null;
+    return el ? el.getBoundingClientRect().bottom : null;
+  });
+  expect(lastChildBottom).not.toBeNull();
+  expect(lastChildBottom!, "last shell content still under guide FAB at page bottom").toBeLessThanOrEqual(fabBox2!.y);
+});

@@ -216,7 +216,7 @@ export default function SchedulePage() {
               <small>{queue.length ? tx(uiLang, "schedule.dueNowSub", { today: todayCount, mastered: masteredCount }) : nextItem ? tx(uiLang, "schedule.nextDue", { text: dueText(nextItem) }) : t(uiLang, "schedule.emptyDay")}</small>
             </div>
             {queue.length > 0 && (
-              <button type="button" className="btn" onClick={() => playReviewItems(playItems)}>{tx(uiLang, "schedule.reviewNowCount", { n: playCount })}</button>
+              <button type="button" className="btn" data-testid="schedule-review-now-sum" onClick={() => playReviewItems(playItems)}>{tx(uiLang, "schedule.reviewNowCount", { n: playCount })}</button>
             )}
           </div>
 
