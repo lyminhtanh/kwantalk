@@ -536,6 +536,11 @@ details.more-ways > summary, details.tips > summary { cursor: pointer; padding: 
 .loop-cta { margin-top: 10px; }
 .countdown-ring .trk { fill: none; stroke: var(--line); stroke-width: 7; }
 .countdown-ring .prg { fill: none; stroke: var(--green); stroke-width: 7; stroke-linecap: round; stroke-dasharray: 327; stroke-dashoffset: 327; transform: rotate(-90deg); transform-box: fill-box; transform-origin: center; animation: ringfill linear forwards; }
+/* ADR 0129: the speak ring is driven by the shared mic deadline (inline dashoffset), not CSS time. */
+.countdown-ring .prg-driven { animation: none; }
+.speak-phase-label { display: inline-flex; align-items: center; gap: var(--kt-space-2, 8px); }
+.mic-live-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--danger); flex: none; }
+@media (prefers-reduced-motion: no-preference) { .mic-live-dot { animation: rec-pulse 1.2s ease-in-out infinite; } }
 @keyframes ringfill { to { stroke-dashoffset: 0; } }
 .stage-en { font-size: 32px; font-weight: 700; line-height: 1.2; overflow-wrap: var(--kt-overflow-wrap); }
 .stage-vi { font-size: 18px; color: var(--muted); overflow-wrap: var(--kt-overflow-wrap); }

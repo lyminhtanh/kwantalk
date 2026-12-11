@@ -1,50 +1,59 @@
 import { TRANSCRIBERS } from "./transcribe";
+import { createListenWindow } from "./listen-window";
 
 export type ListenOutcome = { heard: string; error?: string; cancelled: boolean };
 export type Listening = { done: Promise<ListenOutcome>; cancel: () => void };
 
-/** How long to wait for more words after a result, and how long past the window a person may still be speaking.
- * The settle gap must outlast a natural mid-sentence pause (a breath, a phrase break): the microphone
- * stays on until the learner falls silent for this long, not for a fixed 800ms after the first phrase. */
-const SETTLE_MS = 2000;
-const OVERRUN_MS = 3000;
-
 /**
- * Listens with the microphone for one spoken answer. It ends when a result has settled, when the window
- * passes with nobody speaking, or when speech runs past the window by more than OVERRUN_MS.
+ * Listens with the microphone for one spoken answer. The window ends at its single deadline
+ * (see listen-window.ts): `windowMs` while nobody speaks, extended by fresh speech instead of
+ * cutting it off, and never closed early by a settle timer mid-answer. `onDeadline` reports the
+ * initial deadline and every extension so the countdown ring can share the same clock (ADR 0129).
  */
-export function listen(options: { lang: string; allowNetwork: boolean; windowMs: number }): Listening {
+export function listen(options: {
+  lang: string;
+  allowNetwork: boolean;
+  windowMs: number;
+  onDeadline?: (deadlineAt: number, startedAt: number) => void;
+}): Listening {
   const transcriber = TRANSCRIBERS[0];
   const parts: string[] = [];
-  let speaking = false;
   let finished = false;
   let error: string | undefined;
   let cancelled = false;
-  let settle: number | undefined;
-  const timers: number[] = [];
+  let deadlineTimer: number | undefined;
   let session: { stop: () => Promise<void> } | null = null;
   let resolve: (outcome: ListenOutcome) => void = () => {};
   const done = new Promise<ListenOutcome>((r) => {
     resolve = r;
   });
 
+  const win = createListenWindow(Date.now(), options.windowMs);
+  options.onDeadline?.(win.deadlineAt, win.startedAt);
+
   const finish = () => {
     if (finished) return;
     finished = true;
-    timers.forEach((timer) => window.clearTimeout(timer));
-    window.clearTimeout(settle);
+    window.clearTimeout(deadlineTimer);
     const stopped = session ? session.stop().catch((cause: unknown) => console.error("Could not stop listening", cause)) : Promise.resolve();
     void stopped.then(() => resolve({ heard: parts.join(" ").trim(), error, cancelled }));
   };
 
-  /** (Re)arms the settle timer. Resuming speech cancels it (see onInterim), and firing while speech is
-   * still coming in re-arms instead of finishing — the mic must not die mid-sentence. */
-  const armSettle = () => {
-    window.clearTimeout(settle);
-    settle = window.setTimeout(() => {
-      if (speaking && !finished) armSettle();
-      else finish();
-    }, SETTLE_MS);
+  /** (Re)arms the wake-up at the current deadline. Firing while speech is still coming in re-arms
+   * at the extended deadline instead of finishing — the mic must not die mid-sentence. */
+  const armDeadline = () => {
+    window.clearTimeout(deadlineTimer);
+    deadlineTimer = window.setTimeout(() => {
+      if (win.due(Date.now())) finish();
+      else armDeadline();
+    }, Math.max(0, win.deadlineAt - Date.now()));
+  };
+
+  const noteActivity = () => {
+    const before = win.deadlineAt;
+    const deadlineAt = win.noteActivity(Date.now());
+    if (deadlineAt !== before) options.onDeadline?.(deadlineAt, win.startedAt);
+    armDeadline();
   };
 
   try {
@@ -53,23 +62,20 @@ export function listen(options: { lang: string; allowNetwork: boolean; windowMs:
       allowNetwork: options.allowNetwork,
       onSegment: (segment) => {
         parts.push(segment.text);
-        speaking = false;
-        armSettle();
+        win.noteSilence();
+        noteActivity();
+        win.noteSilence();
       },
       onInterim: (text) => {
-        speaking = text.length > 0;
-        // Speech resumed inside the settle gap: the answer is not over yet, keep the mic on.
-        if (text) window.clearTimeout(settle);
+        if (text) noteActivity();
+        else win.noteSilence();
       },
       onError: (code) => {
         error = code;
         finish();
       },
     });
-    timers.push(window.setTimeout(() => {
-      if (!speaking && !parts.length) finish();
-    }, options.windowMs));
-    timers.push(window.setTimeout(finish, options.windowMs + OVERRUN_MS));
+    armDeadline();
   } catch (cause) {
     console.error("Could not start listening", cause);
     error = "unsupported";
