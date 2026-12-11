@@ -1,4 +1,4 @@
-# 0138 — Xin quyền micro ngay lần nghe đầu tiên khi chế độ nói đang bật
+# 0133 — Xin quyền micro ngay lần nghe đầu tiên khi chế độ nói đang bật
 
 - Trạng thái: Chấp nhận
 - Ngày: 2026-12-11

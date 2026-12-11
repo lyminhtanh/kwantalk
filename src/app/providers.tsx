@@ -832,7 +832,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     return true;
   }, []);
 
-  // ADR 0138: on the first listen with speaking mode on, ask for the
+  // ADR 0133: on the first listen with speaking mode on, ask for the
   // microphone up front (still inside the play tap) instead of letting the
   // first speak step fail. Already-granted permissions are left alone; a
   // denial falls through to the existing mic-failure flow in the speak step.
