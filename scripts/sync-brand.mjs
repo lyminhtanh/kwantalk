@@ -23,6 +23,7 @@ function block(selector, palette, scheme, extra = []) {
     `--hl-bg: ${palette.highlightBg};`,
     `--hl-ink: ${palette.highlightInk};`,
     `--danger: ${palette.danger};`,
+    `--on-danger: ${palette.onDanger};`,
     `--warning: ${palette.warning};`,
     `--shadow: ${palette.shadow};`,
     `--kt-mint: ${BRAND_MINT};`,
