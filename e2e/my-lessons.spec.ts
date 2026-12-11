@@ -194,7 +194,7 @@ async function openMoreWays(page: Page) {
 async function createLesson(page: Page, title: string, lines: string) {
   await gotoTab(page, "Nhập");
   await page.getByLabel("Câu cần học").fill(lines);
-  await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
+  await page.getByTestId("import-parse-btn").click();
   await page.locator("#lesson-title").fill(title);
 }
 
@@ -222,7 +222,7 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
 
   // fix: mixed lines, blank ignored, duplicate kept
   await page.getByLabel("Câu cần học").fill("Hello there.\n\nHello there.\nThanks. | Cảm ơn.");
-  await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
+  await page.getByTestId("import-parse-btn").click();
   await expect(page.getByLabel("Câu tiếng Anh 3")).toHaveValue("Thanks.");
   // the language pack is already on the device, so missing meanings are filled in without a click
   await expect(page.getByLabel("Nghĩa tiếng Việt 1")).toHaveValue("VI(Hello there.)");
@@ -376,7 +376,7 @@ test("shows notice when Translator API is missing and keeps manual entry", async
   await page.goto("/import");
   await page.waitForLoadState("networkidle");
   await page.getByLabel("Câu cần học").fill("Good morning.");
-  await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
+  await page.getByTestId("import-parse-btn").click();
   await page.locator("#lesson-title").fill("Manual");
   await openImportAdvanced(page);
   await page.getByRole("button", { name: "Dịch câu còn thiếu" }).click();
@@ -752,7 +752,7 @@ test("record a tab, review sentences, keep the audio, play it back, and delete i
   await expect(page.getByLabel("Câu cần học")).toHaveValue("Hello there.\nHow are you today?\nI am fine.");
   expect((await page.evaluate(() => (window as unknown as { __recNetwork: boolean[] }).__recNetwork))[0]).toBe(false);
 
-  await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
+  await page.getByTestId("import-parse-btn").click();
   await expect(page.locator("#lesson-title")).toHaveValue(/^Ghi âm /);
   for (const [index, text] of ["Xin chào.", "Bạn khỏe không?", "Tôi khỏe."].entries()) {
     await page.getByLabel(`Nghĩa tiếng Việt ${index + 1}`).fill(text);
@@ -801,7 +801,7 @@ test("record with the device microphone, review sentences, and keep the audio", 
 
   await expect(page.getByLabel("Câu cần học")).toHaveValue("Hello there.\nHow are you today?\nI am fine.");
 
-  await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
+  await page.getByTestId("import-parse-btn").click();
   await expect(page.locator("#lesson-title")).toHaveValue(/^Ghi âm micro /);
   for (const [index, text] of ["Xin chào.", "Bạn khỏe không?", "Tôi khỏe."].entries()) {
     await page.getByLabel(`Nghĩa tiếng Việt ${index + 1}`).fill(text);
@@ -908,7 +908,7 @@ test("recording shows live translations and keeps them in the draft pairs", asyn
   await page.waitForTimeout(700);
   await page.getByRole("button", { name: /^Dừng/ }).click();
 
-  await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
+  await page.getByTestId("import-parse-btn").click();
   await expect(page.getByLabel("Nghĩa tiếng Việt 1", { exact: true })).toHaveValue("VI(Hello there.)");
   await expect(page.getByLabel("Nghĩa tiếng Việt 2", { exact: true })).toHaveValue("VI(How are you today?)");
   await expect(page.getByLabel("Nghĩa tiếng Việt 3", { exact: true })).toHaveValue("VI(I am fine.)");
@@ -939,7 +939,7 @@ test("deleting a lesson also deletes its recording", async ({ page }) => {
   await expect(page.getByTestId("live-text")).toContainText("Hello there.");
   await page.waitForTimeout(700);
   await page.getByRole("button", { name: /^Dừng/ }).click();
-  await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
+  await page.getByTestId("import-parse-btn").click();
   for (const index of [1, 2, 3]) await page.getByLabel(`Nghĩa tiếng Việt ${index}`).fill(`Câu ${index}`);
   await save(page).click();
   await expect.poll(() => audioRows(page)).toBe(1);
@@ -1048,7 +1048,7 @@ test("translation waits for a click when the language pack must be downloaded, a
   await page.goto("/import");
   await page.waitForLoadState("networkidle");
   await page.getByLabel("Câu cần học").fill("Good morning everyone.\nXin chào các bạn, hôm nay thế nào?\nOk.");
-  await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
+  await page.getByTestId("import-parse-btn").click();
   await page.locator("#lesson-title").fill("Mixed");
 
   await expect(page.getByTestId("language-warning")).toContainText("Câu 2");
@@ -1068,7 +1068,7 @@ async function recordLesson(page: Page) {
   await expect(page.getByTestId("live-text")).toContainText("Hello there.");
   await page.waitForTimeout(700);
   await page.getByRole("button", { name: /^Dừng/ }).click();
-  await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
+  await page.getByTestId("import-parse-btn").click();
   for (const index of [1, 2, 3]) await page.getByLabel(`Nghĩa tiếng Việt ${index}`).fill(`Câu ${index}`);
   await save(page).click();
   await expect.poll(() => audioRows(page)).toBe(1);
@@ -2144,7 +2144,7 @@ test("pasting the Discord lesson is split and cleaned by rules alone, with no AI
   await page.goto("/import");
   await page.waitForLoadState("networkidle");
   await page.getByLabel("Câu cần học").fill(DISCORD_PASTE);
-  await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
+  await page.getByTestId("import-parse-btn").click();
   await page.locator("#lesson-title").fill("Breakfast");
 
   await expect(page.getByTestId("clean-note")).toContainText("tách 10 dòng");
@@ -2252,7 +2252,7 @@ test("AI review explains each way it can fail, and stays available when the clou
   await page.getByLabel("Bật giọng đọc trên mạng").uncheck();
   await gotoTab(page, "Nhập");
   await page.getByLabel("Câu cần học").fill("Good morning. | Chào buổi sáng.");
-  await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
+  await page.getByTestId("import-parse-btn").click();
   await page.locator("#lesson-title").fill("Again");
   await openImportAdvanced(page);
   await expect(page.getByRole("button", { name: "Trau chuốt" })).toBeVisible();
@@ -2272,7 +2272,7 @@ test("preview rows delete a sentence and polish one with AI, even with the cloud
 
   await gotoTab(page, "Nhập");
   await page.getByLabel("Câu cần học").fill("I very hungry. | Tôi rất đói.\nGood night. | Chúc ngủ ngon.");
-  await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
+  await page.getByTestId("import-parse-btn").click();
   await page.locator("#lesson-title").fill("Polish rows");
   await openImportAdvanced(page);
 
@@ -2663,7 +2663,7 @@ test("adding a lesson into a new Japanese vault stores its language pair", async
   await expect(page.getByRole("radio", { name: "Việt–Nhật" })).toHaveAttribute("aria-checked", "true");
 
   await page.getByLabel("Câu cần học").fill("こんにちは。 | Xin chào.\nありがとうございます。 | Cảm ơn bạn rất nhiều.");
-  await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
+  await page.getByTestId("import-parse-btn").click();
   await expect(page.getByRole("button", { name: "Lưu thành bài học (2 câu)" })).toBeVisible();
   await page.getByRole("button", { name: "Lưu thành bài học (2 câu)" }).click();
 

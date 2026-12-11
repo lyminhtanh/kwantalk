@@ -172,7 +172,7 @@ test("save-bar clears the wrapped mini at 390px while composing during playback 
   await page.getByRole("link", { name: /Thêm bài/ }).first().click();
   await page.waitForLoadState("networkidle");
   await page.getByLabel("Câu cần học").fill("One line to save while listening.");
-  await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
+  await page.getByTestId("import-parse-btn").click();
   const saveBar = page.locator(".save-bar.above-mini");
   await expect(saveBar).toBeVisible({ timeout: 15_000 });
   await expect(mini).toBeVisible();

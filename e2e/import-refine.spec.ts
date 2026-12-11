@@ -183,7 +183,7 @@ test("beginner path at 390px: paste, listen, prominent save; advanced stays clos
   await expect(page.getByLabel("Câu cần học")).toBeVisible();
 
   await page.getByLabel("Câu cần học").fill("Hello there. | Xin chào.");
-  await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
+  await page.getByTestId("import-parse-btn").click();
   const save = page.locator(".save-bar").getByRole("button", { name: "Lưu thành bài học (1 câu)" });
   await expect(save).toBeVisible();
   const box = await save.boundingBox();
@@ -203,7 +203,7 @@ test("review ticks: unticked sentence is excluded, translation toggle is display
   await page.goto("/import");
   await page.waitForLoadState("networkidle");
   await page.getByLabel("Câu cần học").fill("Hello there. | Xin chào.\nHow are you. | Bạn khỏe không?\nI am fine. | Tôi khỏe.");
-  await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
+  await page.getByTestId("import-parse-btn").click();
   await expect(page.getByLabel(/^Câu tiếng Anh \d+$/)).toHaveCount(3);
   await expect(page.getByRole("button", { name: "Lưu thành bài học (3 câu)" })).toBeVisible();
 
@@ -254,7 +254,7 @@ test("English-only paste: count line says missing meaning still saves (ADR 0096)
   await page.waitForLoadState("networkidle");
 
   await page.getByLabel("Câu cần học").fill("I would like a cup of coffee.");
-  await page.getByRole("button", { name: "Nghe thử" }).click();
+  await page.getByTestId("import-parse-btn").click();
   await expect(page.getByText("1 câu đã nhận — thiếu nghĩa vẫn lưu được")).toBeVisible();
   await expect(page.getByText(/hợp lệ/)).toHaveCount(0);
 });

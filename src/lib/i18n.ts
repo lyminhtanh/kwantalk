@@ -164,6 +164,11 @@ const vi = {
   "import.linesLabel": "Câu cần học",
   "import.subtitleHint": "Dán chữ ở đây được. Dán cả đoạn phụ đề chép sẵn cũng được, máy tự bỏ số thứ tự và giờ chạy. Muốn chép phụ đề từ video: bấm … trên video → Mở bản chép lời → chép hết, rồi dán vào đây.",
   "import.listen": "Nghe thử",
+  // ADR 0128: the import page's step-1 submit only splits/previews; labelling
+  // it "Nghe thử" made it read as the create/save action. The save bar's
+  // primary button stays the one that creates the lesson.
+  "import.parse": "Tách câu & xem trước",
+  "import.parseHint": "Bước 1: app tách câu và phát thử để bạn sửa. Bước 2: bấm “Lưu bài học” ở thanh dưới cùng để tạo bài.",
   "import.stopListen": "Dừng nghe thử",
   "import.listenAgain": "Nghe thử lại",
   "import.tips": "Mẹo",
@@ -812,6 +817,8 @@ const en: Record<keyof typeof vi, string> = {
   "import.linesLabel": "Sentences to learn",
   "import.subtitleHint": "Paste text here. You can also paste a whole copied subtitle block — the app drops cue numbers and timestamps itself. To copy subtitles from a video: tap … on the video → Open transcript → copy all, then paste here.",
   "import.listen": "Listen",
+  "import.parse": "Split into sentences & preview",
+  "import.parseHint": "Step 1: the app splits the sentences and plays a preview so you can fix them. Step 2: tap “Save lesson” in the bottom bar to create the lesson.",
   "import.stopListen": "Stop listening",
   "import.listenAgain": "Listen again",
   "import.tips": "Tips",
