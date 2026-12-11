@@ -816,7 +816,7 @@ async function resumeSampleInMini(page: Page) {
   await page.waitForLoadState("networkidle");
   await page.getByTestId("sample-lesson").locator("button.play-fab").click();
   const stage = page.getByRole("dialog");
-  await expect(stage.getByText("Nghe…")).toBeVisible({ timeout: 15_000 });
+  await expect(stage.getByText(/Đang phát — Câu/)).toBeVisible({ timeout: 15_000 });
   await expect.poll(() => page.evaluate(() => (window as unknown as { __hasPendingUtterance: () => boolean }).__hasPendingUtterance())).toBe(true);
   await stage.getByRole("button", { name: "Thoát" }).click();
   const mini = page.getByTestId("mini-player");
@@ -833,7 +833,7 @@ test("beginning a microphone recording stops current playback but keeps the mini
   await page.waitForLoadState("networkidle");
   await page.getByTestId("sample-lesson").locator("button.play-fab").click();
   const stage = page.getByRole("dialog");
-  await expect(stage.getByText("Nghe…")).toBeVisible({ timeout: 15_000 });
+  await expect(stage.getByText(/Đang phát — Câu/)).toBeVisible({ timeout: 15_000 });
   await expect.poll(() => page.evaluate(() => (window as unknown as { __hasPendingUtterance: () => boolean }).__hasPendingUtterance())).toBe(true);
   await stage.getByRole("button", { name: "Thoát" }).click();
   const mini = page.getByTestId("mini-player");

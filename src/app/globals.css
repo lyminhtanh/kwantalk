@@ -67,7 +67,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .mini-progress { position: absolute; left: 12px; right: 12px; top: -10px; height: 6px; border-radius: 999px; background: var(--chip); overflow: hidden; }
 .mini-progress > span { display: block; height: 100%; background: var(--green); }
 .sentence-seek { display: flex; align-items: center; gap: calc(var(--kt-touch-min) / 4); min-height: var(--kt-touch-min); }
-.sentence-seek-input { flex: 1; min-width: 0; min-height: var(--kt-touch-min); accent-color: var(--green); margin: 0; }
+.sentence-seek-input { flex: 1; min-width: 0; min-height: var(--kt-touch-min); height: calc(var(--kt-touch-min) / 4); accent-color: var(--green); margin: 0; }
+.stage-status { color: var(--ink); font-size: var(--kt-font-body); font-weight: 700; margin: 0; }
 .sentence-seek-label { font-size: var(--kt-font-caption); color: var(--muted); white-space: nowrap; }
 .mini .sentence-seek { flex-basis: 100%; order: -1; }
 .player-stage .sentence-seek { padding: 0 2px; }
@@ -121,7 +122,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
    button sits just right of the chip) so its 3×touch-min width never
    overflows the 390px viewport; it opens upward like the stage picker and
    stays below the guide FAB, which clears the wrapped mini by ~320px. */
-.mini-rate-picker { left: auto; right: 0; transform: none; }
+.mini-rate-picker { left: 0; right: auto; transform: none; }
 /* ADR 0064: caption-token hint beside the mini speed chip (flex-wrap keeps
    the 390px mini inside the viewport); gone once the picker opened. */
 .mini-rate-hint { flex: 0 0 auto; color: var(--muted); font-size: var(--kt-font-caption); white-space: nowrap; }
