@@ -61,7 +61,7 @@ test("the show-text toggle is not offered while playing; it appears when stopped
 test("prompt text shows during the listening phase, before the speaking pause", async ({ page }) => {
   await stubHeldSpeech(page);
   const stage = await playSample(page);
-  await expect(stage.getByText("Nghe…", { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(stage.getByText(/Đang phát — Câu/, { exact: false })).toBeVisible({ timeout: 15_000 });
   await expect(stage.getByTestId("prompt-text")).toHaveText("Tôi muốn một tách cà phê.");
   await expect(stage.getByText("Nói thành lời")).toHaveCount(0);
   await expect(stage.getByRole("button", { name: "Hiện chữ" })).toHaveCount(0);
@@ -71,7 +71,7 @@ test("toggle off hides the prompt while listening and speaking", async ({ page }
   await stubHeldSpeech(page);
   await page.addInitScript(() => localStorage.setItem("kwankii.settings.v1", JSON.stringify({ showPromptText: false })));
   const stage = await playSample(page);
-  await expect(stage.getByText("Nghe…", { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(stage.getByText(/Đang phát — Câu/, { exact: false })).toBeVisible({ timeout: 15_000 });
   await expect(stage.getByTestId("prompt-text")).toHaveCount(0);
   await expect(stage.getByRole("button", { name: "Hiện chữ" })).toHaveCount(0);
   await endNextUtterance(page);

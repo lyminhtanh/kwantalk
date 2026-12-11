@@ -101,7 +101,6 @@ function SentenceSeek({ index, total, disabled, onSeek, testId }: { index: numbe
         onChange={(event) => { const next = Number(event.currentTarget.value) - 1; setPreview(null); onSeek(next); }}
         onPointerUp={(event) => setPreview(null)}
       />
-      <span className="sentence-seek-label" data-testid={testId ? `${testId}-label` : undefined}>{tx(uiLang, "media.detail", { n: shown + 1, total })}</span>
     </div>
   );
 }
@@ -111,7 +110,7 @@ function SentenceSeek({ index, total, disabled, onSeek, testId }: { index: numbe
 // RATES cycle itself (0.75/1/1.25 in providers.tsx) is unchanged.
 const RATE_WORDS: Record<number, TKey> = { 0.75: "player.rateSlow", 1: "player.rateNormal", 1.25: "player.rateFast" };
 function rateLabel(uiLang: UiLang, rate: number) {
-  return `${t(uiLang, RATE_WORDS[rate] ?? "player.rateNormal")} · ${rate}×`;
+  return `${tx(uiLang, "player.rateSpeedWord", { word: t(uiLang, RATE_WORDS[rate] ?? "player.rateNormal") })} · ${rate}×`;
 }
 
 // ADR 0061: visible sleep-timer status on the stage with an immediate cancel.
@@ -300,7 +299,7 @@ function PlayerStage() {
       <>
         <div className="wave" aria-hidden="true"><i /><i /><i /><i /><i /></div>
         {promptVisible && promptText && <p className="stage-prompt" data-testid="prompt-text">{promptText}</p>}
-        <p className="muted">{t(uiLang, "player.listening")}</p>
+        <p className="stage-status" role="status">{tx(uiLang, "player.playingNow", { n: index + 1, total: lesson.pairs.length })}</p>
         {/* The model sentence playing here is the "hear the result" moment, so the speaking grade belongs on this screen too, as soon as the attempt has been scored. */}
         <SpeakingFeedback lessonId={lesson.id} index={index} />
       </>

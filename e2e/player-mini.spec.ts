@@ -52,7 +52,7 @@ test("mini-player: play/pause, prev/next, seek and speed only; pause steppers li
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByTestId("stage-rate")).toBeVisible();
   // ADR 0052: rate chip shows the plain word first (Vừa/Chậm/Nhanh), × value kept small behind it.
-  await expect(dialog.getByTestId("stage-rate")).toHaveText("Vừa · 1×");
+  await expect(dialog.getByTestId("stage-rate")).toHaveText("Tốc độ: Vừa · 1×");
   await dialog.getByRole("button", { name: "Cài đặt phát" }).click();
   await expect(dialog.getByRole("button", { name: /Tốc độ/ })).toHaveCount(2); // stage transport + settings sheet (ADR 0051)
   await expect(dialog.getByText("Khoảng nói", { exact: true }).first()).toBeVisible();
@@ -143,7 +143,6 @@ test("sentence seek: dragging the mini and stage sliders lands on that sentence 
   await page.mouse.move(stageBox.x + stageBox.width * 0.1, stageBox.y + stageBox.height / 2);
   await page.mouse.down();
   await page.mouse.move(stageBox.x + stageBox.width * 0.75, stageBox.y + stageBox.height / 2);
-  await expect(stage.getByTestId("stage-seek-label")).toContainText("Câu 3/4");
   await page.mouse.up();
   await expect(stage.getByRole("heading", { name: "câu 3/4" })).toBeVisible({ timeout: 15_000 });
   await stage.getByRole("button", { name: "Thoát" }).click();
@@ -213,10 +212,10 @@ test("stage transport: prev/next flank play while stopped and show while playing
   // ADR 0067: tap on the stage speed chip opens the direct picker (no blind
   // cycle anymore); picking a level applies immediately and closes.
   await expect(transport.getByTestId("stage-rate")).toBeVisible();
-  await expect(transport.getByTestId("stage-rate")).toHaveText("Vừa · 1×");
+  await expect(transport.getByTestId("stage-rate")).toHaveText("Tốc độ: Vừa · 1×");
   await transport.getByTestId("stage-rate").click();
   await expect(stage.getByTestId("stage-rate-picker")).toBeVisible();
-  await expect(transport.getByTestId("stage-rate")).toHaveText("Vừa · 1×"); // opening alone must not cycle
+  await expect(transport.getByTestId("stage-rate")).toHaveText("Tốc độ: Vừa · 1×"); // opening alone must not cycle
   await stage.getByTestId("stage-rate-option-1.25").click();
   await expect(stage.getByTestId("stage-rate-picker")).toHaveCount(0);
   await expect(transport.getByTestId("stage-rate")).toHaveText("Nhanh · 1.25×");
@@ -225,7 +224,7 @@ test("stage transport: prev/next flank play while stopped and show while playing
   await expect(transport.getByTestId("stage-rate")).toHaveText("Chậm · 0.75×");
   await transport.getByTestId("stage-rate").click();
   await stage.getByTestId("stage-rate-option-1").click();
-  await expect(transport.getByTestId("stage-rate")).toHaveText("Vừa · 1×");
+  await expect(transport.getByTestId("stage-rate")).toHaveText("Tốc độ: Vừa · 1×");
   // ADR 0070: holding the stage chip 600ms must NOT open the picker (slow
   // hands); only release (click) opens it. Picking applies + closes, Esc/outside close.
   { const b=(await transport.getByTestId("stage-rate").boundingBox())!; await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(600); await expect(stage.getByTestId("stage-rate-picker")).toHaveCount(0); await page.mouse.up(); }
@@ -255,7 +254,7 @@ test("stage transport: prev/next flank play while stopped and show while playing
   await transport.getByTestId("stage-rate").click();
   await expect(stage.getByTestId("stage-rate-picker")).toBeVisible(); // ADR 0067: tap opens, does not cycle
   await stage.getByTestId("stage-rate-option-1").click();
-  await expect(transport.getByTestId("stage-rate")).toHaveText("Vừa · 1×");
+  await expect(transport.getByTestId("stage-rate")).toHaveText("Tốc độ: Vừa · 1×");
   for (const btn of await transport.getByRole("button").all()) {
     const box = await btn.boundingBox();
     expect(box!.height).toBeGreaterThanOrEqual(48);
@@ -521,7 +520,7 @@ test("resume phase: stopping during the speaking pause persists playPhase=speak"
   await page.goto("/");
   await page.getByTestId("sample-lesson").locator("button.play-fab").click();
   const stage = page.getByRole("dialog");
-  await expect(stage.getByText("Nghe…", { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(stage.getByText(/Đang phát — Câu/, { exact: false })).toBeVisible({ timeout: 15_000 });
   await endNextUtterance(page);
   await expect(stage.getByText("Nói thành lời")).toBeVisible({ timeout: 15_000 });
   await expect.poll(async () => page.evaluate(async () => {
@@ -569,7 +568,7 @@ test("mini-player: tap opens the direct picker, holding 600ms does not auto-open
   await expect(picker).toBeVisible();
   await expect(rate).toHaveText("Tốc độ: Nhanh"); // opening alone must not cycle
   await expect(mini.getByTestId("mini-rate-option-0.75")).toHaveText("Chậm · 0.75×");
-  await expect(mini.getByTestId("mini-rate-option-1")).toHaveText("Vừa · 1×");
+  await expect(mini.getByTestId("mini-rate-option-1")).toHaveText("Tốc độ: Vừa · 1×");
   await expect(mini.getByTestId("mini-rate-option-1.25")).toHaveAttribute("aria-pressed", "true");
   for (const opt of ["mini-rate-option-0.75", "mini-rate-option-1", "mini-rate-option-1.25"]) {
     const box = await mini.getByTestId(opt).boundingBox();
@@ -617,6 +616,6 @@ test("reveal hold hint uses finger wording on a touch (coarse pointer) context (
   await page.getByTestId("sample-lesson").locator("button.play-fab").click();
   const stage = page.getByRole("dialog");
   await expect(stage.getByTestId("self-grade")).toBeVisible({ timeout: 30_000 });
-  await expect(stage.getByTestId("hold-hint")).toHaveText("Chạm Tôi tự chấm, hoặc giữ tay lên câu khoảng nửa giây, để tự bấm Ổn hoặc Chưa ổn"); // ADR 0099: both ways named (tap + hold)
+  await expect(stage.getByTestId("hold-hint")).toHaveText("Chạm “Tôi tự chấm” để tự chấm. Hoặc giữ câu khoảng nửa giây."); // ADR 0099: both ways named (tap + hold)
   await context.close();
 });
