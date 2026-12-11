@@ -301,7 +301,8 @@ test("reveal phase: prev/next stay beside replay and the speed chip, instead of 
   // Hold hint names the real gesture (ADR 0056): holding the sentence ~500ms
   // stops the grade countdown (holdGrade), then Ổn/Chưa ổn settles it.
   // ADR 0074: default desktop context has a fine (mouse) primary pointer.
-  await expect(stage.getByTestId("hold-hint")).toHaveText("Chạm “Tôi tự chấm” để tự chấm. Hoặc nhấn giữ chuột khoảng nửa giây."); // ADR 0099: both ways named (tap + hold)
+  await expect(stage.getByTestId("hold-hint")).toHaveText("Chạm “Tôi tự chấm” để tự chấm. Hoặc nhấn giữ chuột khoảng nửa giây."); // ADR 0099/#180: both ways named (tap + hold); ADR 0111 chip below
+  await expect(stage.getByTestId("hold-chip")).toHaveText("Giữ ~½ giây"); // ADR 0111: hold affordance on the sentence, not hint-only
   const reveal = stage.getByTestId("reveal-transport");
   await expect(reveal.getByTestId("stage-prev")).toBeVisible();
   await expect(reveal.getByTestId("stage-next")).toBeVisible();
@@ -336,6 +337,8 @@ test("self-grade tap button: one tap beside replay enters held self-grade exactl
   await tap.click();
   // Same held state a successful 500ms hold produces: countdown ring paused.
   await expect(stage.getByRole("img", { name: "Đã giữ lâu, không đếm nữa" })).toBeVisible({ timeout: 15_000 });
+  await expect(stage.getByTestId("grade-held")).toHaveText("Đã giữ lâu, không đếm nữa"); // ADR 0111: held state visible, not ring-aria only
+  await expect(stage.getByTestId("hold-chip")).toHaveCount(0);
   await expect(stage.getByTestId("self-grade-tap")).toHaveCount(0);
   // Ổn/Chưa ổn still settle the grade from held mode.
   await stage.getByTestId("self-grade").getByRole("button", { name: "Chưa ổn", exact: true }).click();
@@ -352,6 +355,7 @@ test("self-grade hold still works after adding the tap button (ADR 0086)", async
   await page.waitForTimeout(700);
   await stage.getByTestId("hold-to-read").dispatchEvent("pointerup");
   await expect(stage.getByRole("img", { name: "Đã giữ lâu, không đếm nữa" })).toBeVisible({ timeout: 15_000 });
+  await expect(stage.getByTestId("grade-held")).toBeVisible(); // ADR 0111
   await stage.getByTestId("self-grade").getByRole("button", { name: "Ổn", exact: true }).click();
   await expect(stage.getByRole("heading", { name: "câu 2/4" })).toBeVisible({ timeout: 15_000 });
 });
@@ -616,6 +620,6 @@ test("reveal hold hint uses finger wording on a touch (coarse pointer) context (
   await page.getByTestId("sample-lesson").locator("button.play-fab").click();
   const stage = page.getByRole("dialog");
   await expect(stage.getByTestId("self-grade")).toBeVisible({ timeout: 30_000 });
-  await expect(stage.getByTestId("hold-hint")).toHaveText("Chạm “Tôi tự chấm” để tự chấm. Hoặc giữ câu khoảng nửa giây."); // ADR 0099: both ways named (tap + hold)
+  await expect(stage.getByTestId("hold-hint")).toHaveText("Chạm “Tôi tự chấm” để tự chấm. Hoặc giữ câu khoảng nửa giây."); // ADR 0099/#180: both ways named (tap + hold)
   await context.close();
 });

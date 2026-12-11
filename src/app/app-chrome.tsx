@@ -318,7 +318,7 @@ function PlayerStage() {
     body = (
       <>
         <div
-          className="holdable"
+          className={isPlaying && playPhase === "reveal" && !gradeHeld ? "holdable holdable-reveal" : "holdable"}
           data-testid="hold-to-read"
           onPointerDown={beginHold}
           onPointerUp={clearHoldTimer}
@@ -328,6 +328,7 @@ function PlayerStage() {
         >
           <div className="stage-en">{pair.english}</div>
           <div className="stage-vi">{pair.vietnamese.trim() ? pair.vietnamese : <small>{t(uiLang, "library.noTranslation")}</small>}</div>
+          {isPlaying && playPhase === "reveal" && !gradeHeld && <span className="hold-chip" data-testid="hold-chip">{t(uiLang, "player.holdChip")}</span>}
         </div>
         {isPlaying && playPhase === "reveal" && <p className="hold-hint" data-testid="hold-hint">{t(uiLang, finePointer ? "player.holdHintMouse" : "player.holdHint")}</p>}
         <SpeakingFeedback lessonId={lesson.id} index={index} />
@@ -337,11 +338,12 @@ function PlayerStage() {
               <circle className="trk" cx="60" cy="60" r="52" />
               <circle className="prg" cx="60" cy="60" r="52" style={{ animationDuration: `${GRADE_WINDOW_MS}ms`, animationPlayState: gradeHeld ? "paused" : "running" }} />
             </svg>
+            {gradeHeld && <p className="grade-held" data-testid="grade-held">{t(uiLang, "player.gradeHeld")}</p>}
             <div className="player-transport" data-testid="reveal-transport">
               <div className="player-transport-row">
                 {prevButton}
                 {replaySentenceButton}
-                {!gradeHeld && <button type="button" className="btn self-grade-tap" data-testid="self-grade-tap" onClick={holdGrade}>{t(uiLang, "player.selfGrade")}</button>}
+                {!gradeHeld && <button type="button" className="btn primary self-grade-tap" data-testid="self-grade-tap" onClick={holdGrade}>{t(uiLang, "player.selfGrade")}</button>}
                 {nextButton}
               </div>
               <div className="player-transport-chips">

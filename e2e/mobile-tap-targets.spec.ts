@@ -54,6 +54,9 @@ for (const vp of [{ width: 360, height: 740 }, { width: 390, height: 844 }]) {
     // The home page re-renders shortly after first paint (hydration/seed load),
     // detaching the node a held locator resolved to — re-query on each poll
     // instead of scrollIntoViewIfNeeded on a stale handle (observed on main too).
+    // CI run 48729045397: separate scroll then evaluate raced a re-render —
+    // "Element is not attached to the DOM". One evaluate call per poll
+    // scrolls and measures atomically.
     let height = 0;
     await expect.poll(async () => {
       const el = page.getByTestId("home-view-all");
