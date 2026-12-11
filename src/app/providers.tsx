@@ -43,7 +43,7 @@ export type AttemptView = { lessonId: string; pairIndex: number; result: Attempt
 export type MicFailure = { lessonId: string; pairIndex: number; kind: "denied" | "fail" };
 export type Summary = { correct: number; total: number };
 export type PlayPhase = "listen" | "speak" | "reveal";
-export type PlayEnded = { ok: number; no: number; skipped: number; kind: "lesson" | "difficult" | "pair" | "practice"; lessonId: string; pairIndex: number; notOkRefs: { lessonId: string; pairId: string }[] };
+export type PlayEnded = { ok: number; no: number; skipped: number; total: number; kind: "lesson" | "difficult" | "pair" | "practice"; lessonId: string; pairIndex: number; notOkRefs: { lessonId: string; pairId: string }[] };
 export type SyncStatus = { state: "off" | "idle" | "syncing" | "success" | "error"; message: string; summary?: SyncSummary };
 export type SyncTrigger = "manual" | "grant" | "eod";
 
@@ -1031,7 +1031,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
       setSleepTimerState("off");
       sleepEndsAtRef.current = null;
       setSleepEndsAt(null);
-      setPlayEnded({ ok: gradeCounts.current.ok, no: gradeCounts.current.no, skipped: gradeCounts.current.skipped, kind, lessonId, pairIndex: items[items.length - 1]?.index ?? 0, notOkRefs: [...gradeCounts.current.notOkRefs] });
+      setPlayEnded({ ok: gradeCounts.current.ok, no: gradeCounts.current.no, skipped: gradeCounts.current.skipped, total: items.length, kind, lessonId, pairIndex: items[items.length - 1]?.index ?? 0, notOkRefs: [...gradeCounts.current.notOkRefs] });
       setPlaying(null);
       setRevealed(false);
       setPlayPhase(null);
