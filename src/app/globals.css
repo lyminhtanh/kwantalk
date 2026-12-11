@@ -627,15 +627,16 @@ body:has(.shell-library) { background: var(--bg); }
 .lib-search { width: 100%; min-height: var(--kt-touch-min); height: var(--kt-touch-min); padding: 0 16px 0 36px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); font-size: var(--kt-font-input); color: var(--ink); box-shadow: 0 1px 2px rgb(12 10 9 / 0.03); }
 .lib-search::placeholder { color: var(--muted); }
 .lib-search:focus-visible { border-color: var(--focus-ring); }
-.lib-filter-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 24px; }
-.lib-pills { display: flex; flex-wrap: wrap; gap: 8px; }
-.lib-pill { min-height: var(--kt-touch-min); height: var(--kt-touch-min); padding: 0 14px; border-radius: 999px; font-size: var(--kt-font-caption); font-weight: 500; background: var(--surface); color: var(--ink); border: 1px solid var(--line); }
+.lib-filter-row { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; margin-bottom: 24px; max-width: 100%; min-width: 0; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.lib-filter-row::-webkit-scrollbar { display: none; }
+.lib-pills { display: flex; flex-wrap: nowrap; gap: 8px; flex: none; }
+.lib-pill { flex: none; white-space: nowrap; min-height: var(--kt-touch-min); height: var(--kt-touch-min); padding: 0 14px; border-radius: 999px; font-size: var(--kt-font-caption); font-weight: 500; background: var(--surface); color: var(--ink); border: 1px solid var(--line); }
 .lib-pill:hover { border-color: var(--ink); color: var(--ink); }
 .lib-pill[aria-checked="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 .lib-pill[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 .lib-pill-count { margin-inline-start: var(--kt-space-1, 4px); opacity: 0.65; font-variant-numeric: tabular-nums; }
 .lib-show-more { min-height: var(--kt-touch-primary); width: 100%; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: var(--kt-font-body); font-weight: 600; }
-.lib-sort { margin-left: auto; min-height: var(--kt-touch-min); height: var(--kt-touch-min); border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: var(--kt-font-input); font-weight: 500; padding: 0 10px; max-width: none; }
+.lib-sort { flex: none; white-space: nowrap; margin-left: 0; min-height: var(--kt-touch-min); height: var(--kt-touch-min); border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: var(--kt-font-input); font-weight: 500; padding: 0 10px; max-width: none; }
 .lib-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .lib-card { min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 16px; margin-bottom: 0; box-shadow: 0 1px 2px rgb(12 10 9 / 0.03); color: var(--ink); }
 .lib-card:hover { border-color: var(--line-strong); }
@@ -645,7 +646,7 @@ body:has(.shell-library) { background: var(--bg); }
 .lib-card-main { flex: 1; min-width: 0; }
 .lib-title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .lib-title { flex: 1; min-width: 0; font-size: var(--kt-font-body); font-weight: 500; line-height: 1.35; color: var(--ink); text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
-.lib-title-btn { text-align: left; background: none; border: 0; padding: 0; cursor: pointer; font-family: inherit; }
+.lib-title-btn { min-height: var(--kt-touch-min); padding-block: calc((var(--kt-touch-min) / 2) - 0.675em); text-align: left; background: none; border: 0; cursor: pointer; font-family: inherit; }
 .lib-title-btn:disabled { cursor: default; }
 .lib-title-actions { display: flex; align-items: center; gap: 12px; flex: none; }
 .lib-play { min-height: var(--kt-touch-primary); height: var(--kt-touch-primary); padding: 0 14px; border-radius: 999px; font-size: var(--kt-font-caption); font-weight: 500; border: 1px solid transparent; background: var(--chip); color: var(--ink); white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--kt-touch-min) / 8); flex: none; }
