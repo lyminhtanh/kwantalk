@@ -47,7 +47,7 @@ test("a run-on piece is cut near the middle at a clause boundary", () => {
   assert.match(pieces[pieces.length - 1], /\.$/);
 });
 
-test("pieces at or under the limit stay whole; over-long pieces without a clause mark cut at a word boundary (ADR 0132)", () => {
+test("pieces at or under the limit stay whole; over-long pieces without a clause mark cut at a word boundary (ADR 0134)", () => {
   assert.deepEqual(splitLongSentence("Short one."), ["Short one."]);
   // 55-word recognised run-on with no end punctuation (the reported screenshot case):
   // must become learnable <=22-word pieces, cut only between words, words preserved.
@@ -85,7 +85,7 @@ test("timed sentences split long segments and keep increasing spans", () => {
   assert.ok(sentence[sentence.length - 1].endMs <= 30000);
 });
 
-test("timed pieces cover their segment linearly by characters, with no overlap or gap (ADR 0132)", () => {
+test("timed pieces cover their segment linearly by characters, with no overlap or gap (ADR 0134)", () => {
   const long = Array.from({ length: 55 }, (_, i) => `word${i}`).join(" ");
   const sentences = toTimedSentences([{ text: long, atMs: 55000 }], 55000);
   assert.ok(sentences.length >= 3);

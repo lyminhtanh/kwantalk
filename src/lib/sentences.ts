@@ -7,7 +7,7 @@ const LEAD_MS = 1000;
 const TAIL_MS = 500;
 
 /**
- * Longest piece the no-AI splitter leaves whole (ADR 0132): 22 words — the top of the
+ * Longest piece the no-AI splitter leaves whole (ADR 0134): 22 words — the top of the
  * ~20–25-word shadowing practice range, so a recognised run-on becomes learnable pieces
  * instead of one 55-word sentence. Longer pieces are cut, never mid-word (see below).
  */
@@ -24,7 +24,7 @@ const capitalize = (text: string) => text.replace(/^[a-z]/, (letter) => letter.t
 const wordStart = (word: string) => word.replace(/^["'“‘(]+/, "").replace(/[^A-Za-z].*$/, "").toLowerCase();
 
 /**
- * Cuts one over-long piece (>22 words, ADR 0132) at the clause boundary nearest its middle,
+ * Cuts one over-long piece (>22 words, ADR 0134) at the clause boundary nearest its middle,
  * then repeats on each side. Boundary preference, in order: a clause end (, ; : ·) or a clause
  * starter (and/but/so/because/which/…) nearest the middle; otherwise the plain word boundary
  * nearest the middle — a recognised run-on often has no punctuation at all, and a word-boundary
@@ -64,7 +64,7 @@ export function splitLongSentence(text: string): string[] {
  * segment at real sentence ends, and cut an over-long piece (>22 words) at a clause boundary
  * nearest its middle — the same boundary rule as `splitLongSentence`, but WITHOUT its edits:
  * no added comma/period, no capitalisation, so nothing is invented while the learner watches.
- * With no clause mark at all it falls back to the word boundary nearest the middle (ADR 0132),
+ * With no clause mark at all it falls back to the word boundary nearest the middle (ADR 0134),
  * so the live list matches the stored split — still verbatim, never mid-word.
  */
 export function liveDisplayPieces(text: string): string[] {
@@ -92,7 +92,7 @@ export function liveDisplayPieces(text: string): string[] {
 /**
  * Turns recognition segments into sentences with approximate clips. A segment's `atMs` is when it finished,
  * so its sentences share the span from the previous segment's end to its own end, split linearly by
- * character position (ADR 0132): boundaries are shared between neighbours, so pieces of one segment
+ * character position (ADR 0134): boundaries are shared between neighbours, so pieces of one segment
  * cover its span exactly with no overlap and no gap — only the outer lead/tail padding remains.
  */
 export function toTimedSentences(segments: Segment[], totalMs: number, translations?: readonly (string | undefined)[]): TimedSentence[] {

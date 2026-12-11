@@ -159,7 +159,7 @@ import { neighbourPauseScale } from "./lessons.ts";
 test("chunksForSpeech splits a >22-word sentence without clause marks into word chunks", () => {
   const long = Array.from({ length: 30 }, (_, i) => `word${i + 1}`).join(" ") + ".";
   const chunks = chunksForSpeech(long);
-  // ADR 0132: splitLongSentence now cuts mark-less run-ons at a word boundary (<=22 words
+  // ADR 0134: splitLongSentence now cuts mark-less run-ons at a word boundary (<=22 words
   // each), so chunksForSpeech returns those pieces instead of ~10-word chunks.
   assert.ok(chunks.length >= 2);
   for (const chunk of chunks) assert.ok(chunk.trim().split(/\s+/).length <= 22, chunk);
