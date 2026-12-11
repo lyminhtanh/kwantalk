@@ -1,7 +1,7 @@
-# 0129 — Playback settings as bottom sheet / anchored popover with labelled groups
+# 0130 — Playback settings as bottom sheet / anchored popover with labelled groups
 
 - Status: Accepted (2026-12-11)
-- Lane: playback surface redesign (PO-DP1..DP10); 0129 was the largest free number on this branch while PR #194 (unmerged) may also claim 0129 — renumber if a collision appears at merge.
+- Lane: playback surface redesign (PO-DP1..DP10); Renumbered from 0129 to 0130 during rebase onto main: PR #195 (merged first) claimed 0129 for long-text wrap.
 
 ## Context
 

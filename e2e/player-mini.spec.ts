@@ -54,10 +54,10 @@ test("mini-player: play/pause, prev/next, seek and speed only; pause steppers li
   // ADR 0052: rate chip shows the plain word first (Vừa/Chậm/Nhanh), × value kept small behind it.
   await expect(dialog.getByTestId("stage-rate")).toHaveText("Tốc độ: Vừa · 1×");
   await dialog.getByRole("button", { name: "Cài đặt phát" }).click();
-  await expect(dialog.getByTestId("stage-settings-panel")).toBeVisible(); // ADR 0129: sheet/popover surface
+  await expect(dialog.getByTestId("stage-settings-panel")).toBeVisible(); // ADR 0130: sheet/popover surface
   await expect(dialog.getByTestId("stage-settings-panel")).toContainText("Thứ tự học");
   await expect(dialog.getByTestId("stage-settings-panel")).toContainText("ước tính");
-  await expect(dialog.getByRole("button", { name: /Tốc độ/ })).toHaveCount(1); // ADR 0129/PO-DP1: speed only on transport
+  await expect(dialog.getByRole("button", { name: /Tốc độ/ })).toHaveCount(1); // ADR 0130/PO-DP1: speed only on transport
   await expect(dialog.getByTestId("stage-pause-stepper")).toBeVisible(); // ADR 0115: stepper lives in Cài đặt phát
 });
 
@@ -466,7 +466,7 @@ test("sleep timer: stage chip presets arm a visible cancelable status; settings 
   await expect(dialog.getByRole("radio", { name: "Cuối câu này" })).toBeVisible();
   await dialog.getByRole("radio", { name: "5 phút" }).click();
   await expect(dialog.getByTestId("sleep-status")).toContainText(/Hẹn giờ tắt: còn [45]:\d\d/);
-  await dialog.getByTestId("stage-settings-close").click(); // ADR 0129: sheet covers the stage until closed
+  await dialog.getByTestId("stage-settings-close").click(); // ADR 0130: sheet covers the stage until closed
   const cancel = dialog.getByTestId("sleep-cancel");
   const box = (await cancel.boundingBox())!;
   expect(box.height).toBeGreaterThanOrEqual(48);
@@ -478,7 +478,7 @@ test("sleep timer: stage chip presets arm a visible cancelable status; settings 
   await dialog.getByRole("button", { name: "Cài đặt phát" }).click();
   await dialog.getByRole("radio", { name: "Cuối câu này" }).click();
   await expect(dialog.getByTestId("sleep-status")).toContainText("dừng sau câu này");
-  await dialog.getByTestId("stage-settings-close").click(); // ADR 0129: close the sheet before playing
+  await dialog.getByTestId("stage-settings-close").click(); // ADR 0130: close the sheet before playing
   await dialog.locator("button.play-fab").click();
   await expect(dialog.getByRole("button", { name: "Cài đặt phát" })).toBeVisible({ timeout: 30_000 });
   await expect(dialog.getByRole("heading", { name: "câu 1/4" })).toBeVisible();
