@@ -398,7 +398,7 @@ function PlayerStage() {
       <div className="player-head">
         <button type="button" className="icon-btn" aria-label={t(uiLang, "player.exit")} onClick={exit}><Icon name="close" /></button>
         <h2>{ended ? lesson.title : <>{playing?.kind === "difficult" && <span className="source-badge" data-testid="difficult-session-badge">{tx(uiLang, "player.difficultBadge", { n: store.lessons.reduce((s, l) => s + l.pairs.filter((p) => p.difficult).length, 0) })}</span>}{tx(uiLang, "player.sentenceOf", { n: index + 1, total: lesson.pairs.length })}</>}</h2>
-        <span style={{ width: 40 }} aria-hidden="true" />
+        <button ref={settingsButtonRef} type="button" className="icon-btn" data-testid="stage-settings" aria-expanded={settingsOpen} aria-label={t(uiLang, "player.settings")} onClick={() => (settingsOpen ? closeSettings() : setSettingsOpen(true))}><Icon name="settings" /></button>
       </div>
       <SleepTimerStatus />
       {!ended && lesson.pairs.length > 1 && (
@@ -444,9 +444,8 @@ function PlayerStage() {
       ) : ended ? (
         <button type="button" className="btn primary" onClick={exit}>{t(uiLang, "player.backHome")}</button>
       ) : null}
-      {!ended && !isPlaying && (
+      {!ended && (
         <div className="playback-settings-wrap">
-          <button ref={settingsButtonRef} type="button" className="chip playback-settings-toggle" data-testid="stage-settings" aria-expanded={settingsOpen} onClick={() => (settingsOpen ? closeSettings() : setSettingsOpen(true))}>{settingsOpen ? t(uiLang, "player.settingsCollapse") : t(uiLang, "player.settings")}</button>
           {settingsOpen && (
           <>
           <button type="button" className="playback-settings-backdrop" data-testid="stage-settings-backdrop" aria-label={t(uiLang, "player.closeSettings")} onClick={closeSettings} />

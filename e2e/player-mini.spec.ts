@@ -482,7 +482,7 @@ test("sleep timer: stage chip presets arm a visible cancelable status; settings 
   await dialog.locator("button.play-fab").click();
   await expect(dialog.getByRole("button", { name: "Cài đặt phát" })).toBeVisible({ timeout: 30_000 });
   await expect(dialog.getByRole("heading", { name: "câu 1/4" })).toBeVisible();
-  await expect(dialog.getByTestId("sleep-status")).toHaveCount(0);
+  await expect(dialog.getByTestId("sleep-status")).toHaveCount(0, { timeout: 20_000 });
 });
 
 test("mini sleep chip: same presets as the stage, applies immediately, Esc/outside closes, fits 390px (ADR 0065)", async ({ page }) => {

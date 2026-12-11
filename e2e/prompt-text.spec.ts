@@ -14,9 +14,9 @@ test("prompt text shows during the speaking pause by default", async ({ page }) 
   // ADR 0048: seconds left inside the countdown ring, not the ring alone.
   await expect(stage.getByTestId("speak-seconds-left")).toHaveText(/^Còn \d+ giây$/);
   await expect(stage.getByTestId("prompt-text")).toHaveText("Tôi muốn một tách cà phê.");
-  // While playing, the settings chips are hidden (ADR 0045).
   await expect(stage.getByRole("button", { name: "Hiện chữ" })).toHaveCount(0);
-  await expect(stage.getByRole("button", { name: "Cài đặt phát" })).toHaveCount(0);
+  // Settings stays reachable while playing: top-right gear button (ADR 0140).
+  await expect(stage.getByTestId("stage-settings")).toBeVisible();
   // ADR 0050: the stage transport (prev/next + pause steppers) shows while
   // playing, below the body — it must not displace prompt text or countdown.
   await expect(stage.getByTestId("player-transport")).toBeVisible();
