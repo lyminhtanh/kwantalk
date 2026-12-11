@@ -1,6 +1,6 @@
 import { expect, Page, test } from "@playwright/test";
 
-/** Mock SpeechRecognition (standard start() arity 0) + fake mic track + MediaRecorder stub (ADR 0138). */
+/** Mock SpeechRecognition (standard start() arity 0) + fake mic track + MediaRecorder stub (ADR 0142). */
 async function stubRecognition(page: Page) {
   await page.addInitScript(() => {
     const w = window as unknown as Record<string, unknown>;

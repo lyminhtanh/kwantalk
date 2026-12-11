@@ -1,4 +1,4 @@
-# 0138 — Recognition must hear the track: audible playback, transient restart, honest processLocally
+# 0142 — Recognition must hear the track: audible playback, transient restart, honest processLocally
 
 Status: accepted (bug fix, both import paths produced zero sentences)
 

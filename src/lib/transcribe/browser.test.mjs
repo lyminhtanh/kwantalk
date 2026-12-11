@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-// ADR 0138: fake Recognition covering standard start() (no track param),
+// ADR 0142: fake Recognition covering standard start() (no track param),
 // track-feeding start(track), transient-error restart, and processLocally gating.
 function install({ startArity = 0, availableResult = "available", failFirstWithNetwork = false } = {}) {
   const instances = [];
