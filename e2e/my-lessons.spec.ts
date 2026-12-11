@@ -2697,10 +2697,18 @@ test("library card menu is grouped, export is one entry, tags stay on the card, 
   const dangerColor = await menu.getByRole("button", { name: "Xóa bài" }).evaluate((el) => getComputedStyle(el).color);
   const normalColor = await menu.getByRole("button", { name: "Nhân bản bài" }).evaluate((el) => getComputedStyle(el).color);
   expect(dangerColor).not.toEqual(normalColor);
-  // menu does not cover the bottom tabbar
+  // ADR 0115: menu is one full-width column inside the card (no staggered 2-col wrap),
+  // and the floating assistant FAB is hidden while it is open
+  const groupBoxes = await menu.locator(".lib-menu-group").evaluateAll((els) => els.map((el) => el.getBoundingClientRect().left));
+  expect(Math.max(...groupBoxes) - Math.min(...groupBoxes)).toBeLessThanOrEqual(1);
+  const itemWidths = await menu.locator(".lib-menu-item:visible").evaluateAll((els) => els.map((el) => el.getBoundingClientRect().width));
+  // export-format items sit inside the padded export sheet, so allow its padding/border inset
+  expect(Math.max(...itemWidths) - Math.min(...itemWidths)).toBeLessThanOrEqual(12);
+  await expect(page.locator(".guide-fab")).toBeHidden();
+  // menu stays in-flow inside the card (page scrolls to reach the danger group; it never overlays the tabbar)
   const navBox = await page.getByRole("navigation", { name: "Điều hướng chính" }).boundingBox();
   const menuBox = await menu.boundingBox();
-  expect(menuBox!.y + menuBox!.height).toBeLessThanOrEqual(navBox!.y + 1);
+  expect(menuBox!.y).toBeLessThan(navBox!.y);
   // deleting a lesson asks in a large readable in-app confirmation naming the lesson and the consequence
   await menu.getByRole("button", { name: "Xóa bài" }).click();
   const confirm = card.getByTestId("delete-confirm");

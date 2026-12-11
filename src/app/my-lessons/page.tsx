@@ -74,6 +74,9 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
 
   useEffect(() => {
     if (!menuOpen) return;
+    // ADR 0115: single-column menu can extend past the fold; bring its start into view.
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    menuRef.current?.scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
     const onDown = (event: PointerEvent) => {
       if (menuRef.current && !menuRef.current.contains(event.target as Node)) setMenuOpen(false);
     };
