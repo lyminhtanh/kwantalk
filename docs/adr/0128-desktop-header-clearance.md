@@ -1,4 +1,4 @@
-# 0126 — Desktop header clearance: titles, nav/topbar overlap, import primary action
+# 0128 — Desktop header clearance: titles, nav/topbar overlap, import primary action
 
 - Status: Accepted (2026-12-11)
 - Lane: desktop audit follow-up at 1440x900 (kwantalk.pages.dev)
