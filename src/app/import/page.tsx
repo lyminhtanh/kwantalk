@@ -9,8 +9,9 @@ import { cleanPaste, stripSubtitleCues } from "@/lib/clean";
 import { findNonEnglish } from "@/lib/language";
 import { DEFAULT_LANG_PAIR, langLabel, LANGS, parseLines, pairKey, sameLangPair, ttsLang, type LangCode, type LangPair, type ParseError, type SentencePair } from "@/lib/lessons";
 import { createLessonFromPairs } from "@/lib/external-tools";
-import { chunkTexts, clipsForRefined, pipeLeftTexts, readStripFillers, refineAvailable, refineChunk, smartSplitText, writeStripFillers, type RefineStatus } from "@/lib/refine";
+import { chunkTexts, clipsForPairs, clipsForRefined, pipeLeftTexts, readStripFillers, refineAvailable, refineChunk, smartSplitText, writeStripFillers, type RefineStatus } from "@/lib/refine";
 import { splitLongSentence, TimedSentence } from "@/lib/sentences";
+import { playBlobClipAwaitable, stopSourceAudio } from "@/lib/source-audio";
 import { ENGINES, fetchCloudHealth, readCloudConfig, writeCloudHealth } from "@/lib/speech";
 import { formatQuotaReset, t, tx } from "@/lib/i18n";
 import { readVaultPrefs, readVaultSelected, vaultPairsOf, VAULTS_EVENT } from "@/lib/vaults";
@@ -109,8 +110,23 @@ export default function ImportPage() {
   function stopDraft() {
     previewRun.current += 1;
     ENGINES.forEach((engine) => engine.cancel());
+    stopSourceAudio();
     setPreviewPlaying(false);
     setSpeakingPairId(null);
+  }
+
+  // ADR 0138: previewing a just-recorded lesson plays the recorded slice per
+  // sentence (from the in-session blob — no lessonId exists yet), TTS only when
+  // the pair carries no clip.
+  async function speakPreviewPair(pair: SentencePair): Promise<void> {
+    if (recording && pair.clip) {
+      try {
+        if (await playBlobClipAwaitable(recording.blob, pair.clip)) return;
+      } catch (error) {
+        console.error("Could not play the recorded clip", error);
+      }
+    }
+    await speakText(pair.english, ttsLang(chosenPair.practice));
   }
 
   async function playDraft(list: SentencePair[]) {
@@ -120,7 +136,7 @@ export default function ImportPage() {
     try {
       for (const pair of list) {
         if (previewRun.current !== mine) return;
-        await speakText(pair.english, ttsLang(chosenPair.practice));
+        await speakPreviewPair(pair);
         if (previewRun.current !== mine) return;
         await new Promise((resolve) => setTimeout(resolve, Math.round(600 * pauseScale)));
       }
@@ -164,15 +180,16 @@ export default function ImportPage() {
     const result = parseLines(cleaned.text);
     let pairs = result.pairs;
     if (recording && !result.errors.length) {
-      if (pairs.length === recording.sentences.length) {
-        pairs = pairs.map((pair, index) => ({
-          ...pair,
-          clip: { startMs: recording.sentences[index].startMs, endMs: recording.sentences[index].endMs },
-          vietnamese: pair.vietnamese.trim() ? pair.vietnamese : recording.sentences[index].translation ?? pair.vietnamese,
-        }));
-      } else {
-        setNotice(t(uiLang, "import.clipsDropped"));
-      }
+      // ADR 0135: match clips by sentence content in order — cleanup may split or
+      // merge lines, so pair count need not equal sentence count. Unmatched pairs
+      // simply carry no clip and fall back to TTS per sentence.
+      const clips = clipsForPairs(recording.sentences, pairs.map((pair) => pair.english));
+      pairs = pairs.map((pair, index) => ({
+        ...pair,
+        ...(clips[index] ? { clip: clips[index] } : {}),
+        vietnamese: pair.vietnamese.trim() ? pair.vietnamese : recording.sentences[index]?.translation ?? pair.vietnamese,
+      }));
+      if (!clips.some(Boolean)) setNotice(t(uiLang, "import.clipsDropped"));
     }
     setPreviewPairs(pairs);
     setExcludedIds([]);
@@ -332,7 +349,7 @@ export default function ImportPage() {
     setPreviewPlaying(false);
     setSpeakingPairId(pair.id);
     try {
-      await speakText(pair.english, ttsLang(chosenPair.practice));
+      await speakPreviewPair(pair);
     } catch (error) {
       console.error("Could not play the sentence", error);
     } finally {

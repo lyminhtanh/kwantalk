@@ -500,7 +500,7 @@ test("voice picker saves a voice per language and uses it for speech", async ({ 
   await expect(page.getByLabel("Giọng tiếng Việt").locator("option")).toHaveCount(2);
 
   await page.getByLabel("Giọng tiếng Anh").selectOption({ label: "Bob (en-GB)" });
-  await page.getByRole("button", { name: "Nghe thử" }).first().click();
+  await page.getByRole("button", { name: "Nghe thử", exact: true }).first().click();
   await expect.poll(() => spoken(page)).toContain("en-US@en-b:Hello, this is how I sound.");
 
   await page.reload();
@@ -548,18 +548,18 @@ test("cloud voice speaks English through the worker, caches audio, and falls bac
   await expect(page.getByText(/Kết nối được/)).toBeVisible();
 
   // disabled until switched on: English still uses the browser voice
-  await page.getByRole("button", { name: "Nghe thử" }).first().click();
+  await page.getByRole("button", { name: "Nghe thử", exact: true }).first().click();
   await expect.poll(async () => (await spoken(page)).length).toBe(1);
   expect(calls).toBe(0);
 
   await page.getByLabel("Bật giọng đọc trên mạng").check();
   await expect(page.getByLabel("Giọng tiếng Anh").locator("option")).toHaveCount(3 + 12);
-  await page.getByRole("button", { name: "Nghe thử" }).first().click();
+  await page.getByRole("button", { name: "Nghe thử", exact: true }).first().click();
   await expect.poll(() => calls).toBe(1);
   expect(auth[0]).toBe("Bearer secret-key");
 
   // same sentence again comes from the browser cache, not the worker
-  await page.getByRole("button", { name: "Nghe thử" }).first().click();
+  await page.getByRole("button", { name: "Nghe thử", exact: true }).first().click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { __played: number }).__played)).toBe(2);
   expect(calls).toBe(1);
 
@@ -572,7 +572,7 @@ test("cloud voice speaks English through the worker, caches audio, and falls bac
   // another speaker: the sentence stored under the first speaker plays instead of a new request (ADR 0010)
   quota = true;
   await page.getByLabel("Giọng tiếng Anh").selectOption({ label: "Luna (đám mây) (en-US)" });
-  await page.getByRole("button", { name: "Nghe thử" }).first().click();
+  await page.getByRole("button", { name: "Nghe thử", exact: true }).first().click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { __played: number }).__played)).toBe(3);
   expect(calls).toBe(1);
 
@@ -581,7 +581,7 @@ test("cloud voice speaks English through the worker, caches audio, and falls bac
   await page.getByRole("button", { name: "Xóa các câu giọng đọc đã lưu trên máy này" }).click();
   await expect(page.getByTestId("voice-store")).toContainText("Đã lưu 0 câu", { timeout: 10_000 });
   const before = (await spoken(page)).length;
-  await page.getByRole("button", { name: "Nghe thử" }).first().click();
+  await page.getByRole("button", { name: "Nghe thử", exact: true }).first().click();
   await expect.poll(async () => (await spoken(page)).length).toBe(before + 1);
   expect(calls).toBe(2);
   // (ADR 0089) the notice now also reassures: a strange new voice is not a mistake and learning continues
@@ -1158,17 +1158,17 @@ test("voice store: saves spoken sentences, prefetches a lesson, stops at the quo
 
   // switching the store off means every play asks the worker
   await page.getByLabel("Lưu câu đã đọc trên máy").uncheck();
-  await page.getByRole("button", { name: "Nghe thử" }).first().click();
+  await page.getByRole("button", { name: "Nghe thử", exact: true }).first().click();
   await expect.poll(() => requested.length).toBe(1);
-  await page.getByRole("button", { name: "Nghe thử" }).first().click();
+  await page.getByRole("button", { name: "Nghe thử", exact: true }).first().click();
   await expect.poll(() => requested.length).toBe(2);
   await expect(page.getByTestId("voice-store")).toContainText("Đã lưu 0 câu");
 
   // switching it on stores the sentence, and a replay is free
   await page.getByLabel("Lưu câu đã đọc trên máy").check();
-  await page.getByRole("button", { name: "Nghe thử" }).first().click();
+  await page.getByRole("button", { name: "Nghe thử", exact: true }).first().click();
   await expect(page.getByTestId("voice-store")).toContainText("Đã lưu 1 câu", { timeout: 10_000 });
-  await page.getByRole("button", { name: "Nghe thử" }).first().click();
+  await page.getByRole("button", { name: "Nghe thử", exact: true }).first().click();
   await page.waitForTimeout(300);
   expect(requested.length).toBe(3);
 
@@ -3139,4 +3139,49 @@ test("edit sentence fields grow and tools are easy to tap on a small screen (ADR
       expect(Math.min(box!.width, box!.height), name).toBeGreaterThanOrEqual(48);
     }
   }
+});
+
+test("ADR 0138: import review (Nghe thử) plays the just-recorded blob slices, not TTS", async ({ page }) => {
+  await stubBrowser(page);
+  await stubRecording(page);
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>;
+    w.__clipLog = [] as { src: string; currentTime: number }[];
+    class FakeAudio {
+      onended: (() => void) | null = null; onerror: (() => void) | null = null; ontimeupdate: (() => void) | null = null; onloadedmetadata: (() => void) | null = null;
+      playbackRate = 1; loop = false; currentTime = 0; readyState = 4;
+      constructor(public src: string) {}
+      play() {
+        (w.__clipLog as unknown[]).push({ src: this.src, currentTime: this.currentTime });
+        setTimeout(() => this.onended?.(), 10);
+        return Promise.resolve();
+      }
+      pause() {}
+    }
+    w.Audio = FakeAudio;
+  });
+  await page.goto("/import");
+  await page.waitForLoadState("networkidle");
+  await openMoreWays(page);
+  await page.getByRole("button", { name: "Ghi âm từ tab" }).click();
+  await expect(page.getByTestId("live-text")).toContainText("Hello there. How are you today?");
+  await page.waitForTimeout(1200);
+  await page.getByRole("button", { name: /^Dừng/ }).click();
+  await expect(page.getByLabel("Câu cần học")).toHaveValue("Hello there.\nHow are you today?\nI am fine.");
+  const clipLog = () => page.evaluate(() => ((window as unknown as { __clipLog: { src: string; currentTime: number }[] }).__clipLog ?? []).filter((e) => e.src.startsWith("blob:")));
+  const spokenEn = () => page.evaluate(() => ((window as unknown as { __spoken: string[] }).__spoken ?? []).filter((line) => line.includes(":Hello there") || line.includes(":How are you") || line.includes(":I am fine")));
+
+  // Parsing auto-plays the draft preview: it must come from the recorded blob slices.
+  await page.getByTestId("import-parse-btn").click();
+  await expect.poll(async () => (await clipLog()).length, { timeout: 20_000 }).toBeGreaterThanOrEqual(1);
+  expect((await spokenEn()).length).toBe(0);
+
+  // Per-sentence "Nghe thử" in the review list plays that sentence's slice too.
+  // Wait for the autoplayed draft to settle first (its stop button disappears).
+  await expect(page.getByRole("button", { name: "Dừng nghe thử" })).toBeHidden({ timeout: 8_000 }).catch(() => undefined);
+  const before = (await clipLog()).length;
+  // The sticky save bar can cover the row button; dispatch the click on the element.
+  await page.locator(".pair-row").first().getByRole("button", { name: /Nghe thử/ }).evaluate((el) => (el as HTMLElement).click());
+  await expect.poll(async () => (await clipLog()).length, { timeout: 10_000 }).toBeGreaterThan(before);
+  expect((await spokenEn()).length).toBe(0);
 });

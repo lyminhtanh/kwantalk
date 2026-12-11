@@ -137,6 +137,59 @@ const wordCount = (text: string) => text.trim().split(/\s+/).filter(Boolean).len
  * Gives each refined line the approximate recording span its words came from. Refined lines are matched
  * to the source by word position, so re-splitting or dropping fillers keeps a usable clip per line.
  */
+const normalizeWords = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter(Boolean).join(" ");
+
+/**
+ * ADR 0135: maps preview pairs to timed recording sentences BY CONTENT, in order.
+ * A pair gets the span of the next 1-3 source sentences whose normalized words
+ * join up exactly to the pair, or its word-share sub-span when cleanup split one
+ * source sentence into consecutive pairs. Anything unmatched gets no clip
+ * (honest TTS fallback) instead of a wrong-index clip.
+ */
+export function clipsForPairs(
+  source: readonly { startMs: number; endMs: number; text: string }[],
+  texts: readonly string[],
+): ({ startMs: number; endMs: number } | undefined)[] {
+  const normalized = source.map((sentence) => normalizeWords(sentence.text));
+  let cursor = 0;
+  let consumed = 0; // words of source[cursor] already handed to earlier split pairs
+  return texts.map((text) => {
+    const target = normalizeWords(text);
+    if (!target) return undefined;
+    for (let take = 1; take <= 3 && cursor + take <= source.length; take += 1) {
+      const joined = normalized.slice(cursor, cursor + take).join(" ");
+      const joinedWords = joined.split(" ").filter(Boolean);
+      const tail = joinedWords.slice(consumed);
+      if (tail.join(" ") === target) {
+        const firstWords = normalized[cursor].split(" ").filter(Boolean).length;
+        const startMs = consumed && firstWords
+          ? Math.round(source[cursor].startMs + (consumed / firstWords) * (source[cursor].endMs - source[cursor].startMs))
+          : source[cursor].startMs;
+        const clip = { startMs, endMs: source[cursor + take - 1].endMs };
+        cursor += take;
+        consumed = 0;
+        return clip;
+      }
+    }
+    const here = normalized[cursor];
+    if (here) {
+      const words = here.split(" ").filter(Boolean);
+      const rest = words.slice(consumed);
+      if (rest.slice(0, target.split(" ").length).join(" ") === target && rest.length > target.split(" ").length) {
+        const share = target.split(" ").length / words.length;
+        const from = consumed / words.length;
+        const clip = {
+          startMs: Math.round(source[cursor].startMs + from * (source[cursor].endMs - source[cursor].startMs)),
+          endMs: Math.round(source[cursor].startMs + (from + share) * (source[cursor].endMs - source[cursor].startMs)),
+        };
+        consumed += target.split(" ").length;
+        return clip;
+      }
+    }
+    return undefined;
+  });
+}
+
 export function clipsForRefined(
   source: readonly TimedSentence[],
   refinedTexts: readonly string[],

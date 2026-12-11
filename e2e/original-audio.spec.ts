@@ -5,7 +5,7 @@ import { stubSpeech } from "./fixtures/speech";
 // flow, fall back to TTS per step when a clip is missing, and honour the Settings toggle.
 // Real audio cannot be heard headless, so Audio is mocked and its seeks/rate/pauses logged.
 
-type PairSeed = { id: string; english: string; vietnamese: string; clip?: { startMs: number; endMs: number } };
+type PairSeed = { id: string; english: string; vietnamese: string; difficult?: boolean; clip?: { startMs: number; endMs: number } };
 
 async function seed(page: Page, opts: { pairs: PairSeed[]; storeAudio?: boolean; settings?: Record<string, unknown>; heldAudio?: boolean }) {
   await stubSpeech(page);
@@ -157,4 +157,16 @@ test("stopping mid-clip pauses the clip and no TTS leaks afterwards", async ({ p
   await page.waitForTimeout(600);
   expect(await spoken(page)).toEqual(spokenAtStop);
   expect((await audioLog(page)).length).toBe(1);
+});
+
+test("ADR 0135: the practice screen (Luyện câu khó / ôn tập) plays the recorded clip, not TTS", async ({ page }) => {
+  await seed(page, { pairs: [{ id: "p1", english: "Good morning.", vietnamese: "Chào buổi sáng.", difficult: true, clip: { startMs: 1000, endMs: 3000 } }] });
+  await page.getByRole("button", { name: "Bắt đầu ôn tập" }).click();
+  const session = page.getByRole("dialog", { name: "Ôn tập" });
+  await expect(session.getByText("Chào buổi sáng.")).toBeVisible({ timeout: 20_000 });
+  await session.getByRole("button", { name: /Xem đáp án/ }).click();
+  await expect.poll(async () => (await audioLog(page)).length, { timeout: 20_000 }).toBe(1);
+  expect((await audioLog(page)).map((e) => e.currentTime)).toEqual([1]);
+  await page.waitForTimeout(500);
+  expect((await spoken(page)).filter((line) => line.startsWith("en-US"))).toEqual([]);
 });
