@@ -47,10 +47,18 @@ test("a run-on piece is cut near the middle at a clause boundary", () => {
   assert.match(pieces[pieces.length - 1], /\.$/);
 });
 
-test("pieces at or under the limit, and pieces without a boundary, stay whole", () => {
+test("pieces at or under the limit stay whole; over-long pieces without a clause mark cut at a word boundary (ADR 0134)", () => {
   assert.deepEqual(splitLongSentence("Short one."), ["Short one."]);
-  const oneClause = Array.from({ length: 30 }, (_, i) => `word${i}`).join(" ");
-  assert.deepEqual(splitLongSentence(oneClause), [oneClause]);
+  // 55-word recognised run-on with no end punctuation (the reported screenshot case):
+  // must become learnable <=22-word pieces, cut only between words, words preserved.
+  const runOn = Array.from({ length: 55 }, (_, i) => `word${i}`).join(" ");
+  const pieces = splitLongSentence(runOn);
+  assert.ok(pieces.length >= 3, pieces.join(" | "));
+  for (const piece of pieces) assert.ok(piece.trim().split(/\s+/).length <= 22, piece);
+  assert.equal(pieces.join(" ").replace(/[.,]/g, "").toLowerCase().split(/\s+/).join(" "), runOn);
+  // a single spaceless long token is never cut mid-word
+  const longWord = "a".repeat(200);
+  assert.deepEqual(splitLongSentence(longWord), [longWord]);
 });
 
 test("live display pieces split at sentence ends without inventing punctuation (ADR 0070)", () => {
@@ -62,7 +70,10 @@ test("live display pieces split at sentence ends without inventing punctuation (
   // every recognised word survives verbatim: no added comma/period, no capitalisation
   assert.equal(pieces.join(" "), long);
   const oneClause = Array.from({ length: 30 }, (_, i) => `word${i}`).join(" ");
-  assert.deepEqual(liveDisplayPieces(oneClause), [oneClause]);
+  const cut = liveDisplayPieces(oneClause);
+  assert.ok(cut.length >= 2);
+  for (const piece of cut) assert.ok(piece.split(/\s+/).length <= 22, piece);
+  assert.equal(cut.join(" "), oneClause);
 });
 
 test("timed sentences split long segments and keep increasing spans", () => {
@@ -72,6 +83,23 @@ test("timed sentences split long segments and keep increasing spans", () => {
   assert.equal(sentence[0].startMs, 0);
   for (let i = 1; i < sentence.length; i += 1) assert.ok(sentence[i].startMs >= sentence[i - 1].startMs);
   assert.ok(sentence[sentence.length - 1].endMs <= 30000);
+});
+
+test("timed pieces cover their segment linearly by characters, with no overlap or gap (ADR 0134)", () => {
+  const long = Array.from({ length: 55 }, (_, i) => `word${i}`).join(" ");
+  const sentences = toTimedSentences([{ text: long, atMs: 55000 }], 55000);
+  assert.ok(sentences.length >= 3);
+  for (const sentence of sentences) assert.ok(sentence.text.trim().split(/\s+/).length <= 22, sentence.text);
+  // interior boundaries are shared exactly: no overlap, no gap between pieces
+  for (let i = 0; i < sentences.length - 1; i += 1) {
+    assert.equal(sentences[i + 1].startMs, sentences[i].endMs, `pieces ${i}/${i + 1} must share a boundary`);
+  }
+  // clamped to the recording bounds, monotonic, and the union spans the segment
+  assert.equal(sentences[0].startMs, 0);
+  assert.ok(sentences[sentences.length - 1].endMs <= 55000);
+  for (let i = 1; i < sentences.length; i += 1) assert.ok(sentences[i].startMs >= sentences[i - 1].startMs);
+  // a short segment is unchanged: one sentence, no internal split
+  assert.deepEqual(toTimedSentences([{ text: "Short one.", atMs: 2000 }], 2000).map((s) => s.text), ["Short one."]);
 });
 
 test("chunking keeps lines whole, in order, under the char cap", () => {
