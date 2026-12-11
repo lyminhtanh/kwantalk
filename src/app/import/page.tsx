@@ -108,7 +108,6 @@ export default function ImportPage() {
   const pairLabel = (pair: LangPair): string => tx(uiLang, "vault.pairLabel", { meaning: langLabel(pair.meaning, uiLang), practice: langLabel(pair.practice, uiLang) });
 
   function stopDraft() {
-    console.log("DEBUG stopDraft called", new Error().stack?.split("\n").slice(1,4).join(" | "));
     previewRun.current += 1;
     ENGINES.forEach((engine) => engine.cancel());
     stopSourceAudio();
@@ -120,7 +119,6 @@ export default function ImportPage() {
   // sentence (from the in-session blob — no lessonId exists yet), TTS only when
   // the pair carries no clip.
   async function speakPreviewPair(pair: SentencePair): Promise<void> {
-    console.log("DEBUG speakPreviewPair", pair.english, "clip=", JSON.stringify(pair.clip), "hasRec=", Boolean(recording));
     if (recording && pair.clip) {
       try {
         if (await playBlobClipAwaitable(recording.blob, pair.clip)) return;
@@ -137,11 +135,9 @@ export default function ImportPage() {
     setPreviewPlaying(true);
     try {
       for (const pair of list) {
-        console.log("DEBUG loop top", pair.english, previewRun.current, mine);
         if (previewRun.current !== mine) return;
         await speakPreviewPair(pair);
         if (previewRun.current !== mine) return;
-        console.log("DEBUG draft next", pair.english);
         await new Promise((resolve) => setTimeout(resolve, Math.round(600 * pauseScale)));
       }
     } catch (error) {
