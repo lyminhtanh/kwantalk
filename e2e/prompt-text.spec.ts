@@ -63,10 +63,14 @@ test("prompt text shows during the listening phase, before the speaking pause", 
   const stage = await playSample(page);
   await expect(stage.getByText(/Đang phát — Câu/, { exact: false })).toBeVisible({ timeout: 15_000 });
   await expect(stage.getByTestId("prompt-text")).toHaveText("Tôi muốn một tách cà phê.");
-  // ADR 0127: the English sentence stays visible while it plays (shadowing).
-  await expect(stage.getByTestId("stage-en-listening")).toHaveText("I would like a cup of coffee.");
+  // ADR 0139: vi-first hides the English until the timer ends (model/reveal).
+  await expect(stage.getByTestId("stage-en-listening")).toHaveCount(0);
   await expect(stage.getByText("Nói thành lời")).toHaveCount(0);
   await expect(stage.getByRole("button", { name: "Hiện chữ" })).toHaveCount(0);
+  await endNextUtterance(page);
+  await expect(stage.getByText("Nói thành lời")).toBeVisible({ timeout: 15_000 });
+  await expect(stage.getByTestId("stage-en-speaking")).toHaveCount(0);
+  await expect(stage.getByTestId("prompt-text")).toHaveText("Tôi muốn một tách cà phê.");
 });
 
 test("toggle off hides the prompt while listening and speaking", async ({ page }) => {
