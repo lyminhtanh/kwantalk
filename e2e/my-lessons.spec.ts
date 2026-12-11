@@ -3099,3 +3099,44 @@ test("empty off toggle pills hide, on pill and source radios stay (ADR 0110)", a
   await expect(page.getByRole("button", { name: /Có câu khó/ })).toHaveCount(0);
   await expect(page.getByTestId("lesson-Only lesson")).toBeVisible();
 });
+
+test("edit sentence fields grow and tools are easy to tap on a small screen (ADR 0136)", async ({ page }) => {
+  await stubBrowser(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const longEn = "Since 2012, when this generation first came of age, the world of work has changed beyond recognition entirely.";
+  const longVi = "Từ năm 2012, khi thế hệ này lần đầu trưởng thành, thế giới việc làm đã thay đổi hoàn toàn không thể nhận ra.";
+  await page.goto("/import");
+  await page.waitForLoadState("networkidle");
+  await page.getByLabel("Câu cần học").fill(`${longEn} | ${longVi}`);
+  await page.getByTestId("import-parse-btn").click();
+  await page.locator("#lesson-title").fill("Long edit");
+  await page.getByLabel("Nghĩa tiếng Việt 1").fill(longVi);
+  await save(page).click();
+  await gotoTab(page, "Thư viện");
+  const card = page.getByTestId("lesson-Long edit");
+  await openLessonMenu(card);
+  await card.getByRole("button", { name: "Sửa câu", exact: true }).click();
+  if (process.env.EDIT_SCREENSHOT_DIR) {
+    const { mkdirSync } = await import("node:fs");
+    mkdirSync(process.env.EDIT_SCREENSHOT_DIR, { recursive: true });
+    await page.screenshot({ path: `${process.env.EDIT_SCREENSHOT_DIR}/after-390.png`, fullPage: true });
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.screenshot({ path: `${process.env.EDIT_SCREENSHOT_DIR}/after-360.png`, fullPage: true });
+    await page.setViewportSize({ width: 390, height: 844 });
+  }
+  const en = card.getByLabel("Sửa câu Anh 1");
+  await expect(en).toHaveValue(longEn);
+  await expect(en).toHaveJSProperty("tagName", "TEXTAREA");
+  const enBox = await en.boundingBox();
+  expect(enBox).not.toBeNull();
+  expect(enBox!.height).toBeGreaterThan(48);
+  await expect(card.locator(".guide-fab")).toHaveCount(0);
+  for (const name of ["Nghe câu 1", "Lên", "Xuống", "Xóa câu"]) {
+    const btn = card.getByLabel(name).first();
+    if (await btn.count()) {
+      const box = await btn.boundingBox();
+      expect(box, name).not.toBeNull();
+      expect(Math.min(box!.width, box!.height), name).toBeGreaterThanOrEqual(48);
+    }
+  }
+});

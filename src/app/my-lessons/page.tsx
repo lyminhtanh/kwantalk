@@ -17,6 +17,12 @@ import { Icon } from "../icon-set";
 import { useLessons } from "../providers";
 import { useDialogFocus } from "../use-dialog-focus";
 
+function autosize(el: HTMLTextAreaElement | null) {
+  if (!el) return;
+  el.style.height = "auto";
+  el.style.height = `${el.scrollHeight}px`;
+}
+
 function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved, onAudioAdded, onPrefetchDone }: { lesson: Lesson; hasAudio: boolean; downloaded: boolean; onFilterTag: (tag: string) => void; onAudioRemoved: (lessonId: string) => void; onAudioAdded: (lessonId: string) => void; onPrefetchDone: () => void }) {
   const { patchLesson, removePair, deleteLesson, playing, openLesson, playLesson, stopPlayback, playOne, setStore, store } = useLessons();
   const [editing, setEditing] = useState(false);
@@ -339,8 +345,8 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
             <div className="pair-row" key={pair.id}>
               <span className="pair-index">{index + 1}</span>
               <div className="pair-fields">
-                <input aria-label={tx(uiLang, "card.editPractice", { n: index + 1 })} value={pair.english} onChange={(event) => editPair(pair.id, "english", event.target.value)} />
-                <input aria-label={tx(uiLang, "card.editMeaning", { n: index + 1 })} value={pair.vietnamese} onChange={(event) => editPair(pair.id, "vietnamese", event.target.value)} />
+                <textarea className="pair-text" rows={1} aria-label={tx(uiLang, "card.editPractice", { n: index + 1 })} value={pair.english} ref={autosize} onChange={(event) => { autosize(event.target); editPair(pair.id, "english", event.target.value); }} onFocus={(event) => event.currentTarget.scrollIntoView({ block: "nearest" })} />
+                <textarea className="pair-text" rows={1} aria-label={tx(uiLang, "card.editMeaning", { n: index + 1 })} value={pair.vietnamese} ref={autosize} onChange={(event) => { autosize(event.target); editPair(pair.id, "vietnamese", event.target.value); }} onFocus={(event) => event.currentTarget.scrollIntoView({ block: "nearest" })} />
               </div>
               <div className="pair-tools">
                 {hasAudio && pair.clip && <button onClick={() => void playSource(pair.clip)} aria-label={tx(uiLang, "card.listenClip", { n: index + 1 })} title={tx(uiLang, "card.listenClip", { n: index + 1 })}><Icon name="headphones" size={20} /></button>}
