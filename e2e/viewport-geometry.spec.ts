@@ -12,7 +12,9 @@ const overlaps = (a: Box, b: Box) =>
 
 async function startMini(page: import("@playwright/test").Page) {
   await stubSpeech(page);
-  await page.goto("/my-lessons");
+  // sample-lesson lives on the home page (main PR #190 moved startMini here;
+  // on /my-lessons the card has no such testid and the click never lands).
+  await page.goto("/");
   await page.getByTestId("sample-lesson").locator("button.play-fab").click();
   await expect(page.getByRole("dialog").getByText("Nói thành lời")).toBeVisible({ timeout: 15_000 });
   await page.getByRole("dialog").getByRole("button", { name: "Thoát" }).click();
