@@ -285,6 +285,7 @@ function PlayerStage() {
   }
 
   let body;
+  let revealControls = null;
   if (ended) {
     body = (
       <>
@@ -319,6 +320,27 @@ function PlayerStage() {
       </>
     );
   } else {
+    revealControls = isPlaying && playPhase === "reveal" ? (
+      <>
+        <div className="player-transport" data-testid="reveal-transport">
+          <div className="player-transport-row">
+            {prevButton}
+            {replaySentenceButton}
+            {!gradeHeld && <button type="button" className="btn primary self-grade-tap" data-testid="self-grade-tap" onClick={holdGrade}>{t(uiLang, "player.selfGrade")}</button>}
+            {nextButton}
+          </div>
+          <div className="player-transport-chips">
+            {loopSentenceButton}
+            {rateButton}
+            {sleepButton}
+          </div>
+        </div>
+        <div className="card-actions self-grade-row" data-testid="self-grade">
+          <button type="button" className="btn" onClick={() => gradeCurrent(false)}>{t(uiLang, "player.notOk")}</button>
+          <button type="button" className="btn primary" onClick={() => gradeCurrent(true)}>{t(uiLang, "player.ok")}</button>
+        </div>
+      </>
+    ) : null;
     body = (
       <>
         <div
@@ -337,31 +359,16 @@ function PlayerStage() {
         {isPlaying && playPhase === "reveal" && <p className="hold-hint" data-testid="hold-hint">{t(uiLang, finePointer ? "player.holdHintMouse" : "player.holdHint")}</p>}
         <SpeakingFeedback lessonId={lesson.id} index={index} />
         {isPlaying && playPhase === "reveal" ? (
+          // ADR 0129: ring stays with the text; transport + grade are pinned below.
           <>
             <svg key={`${lesson.id}-${index}-${gradeCycle}`} className="countdown-ring grade-ring" viewBox="0 0 120 120" role="img" aria-label={gradeHeld ? t(uiLang, "player.gradeHeld") : t(uiLang, "player.gradeCounting")}>
               <circle className="trk" cx="60" cy="60" r="52" />
               <circle className="prg" cx="60" cy="60" r="52" style={{ animationDuration: `${GRADE_WINDOW_MS}ms`, animationPlayState: gradeHeld ? "paused" : "running" }} />
             </svg>
             {gradeHeld && <p className="grade-held" data-testid="grade-held">{t(uiLang, "player.gradeHeld")}</p>}
-            <div className="player-transport" data-testid="reveal-transport">
-              <div className="player-transport-row">
-                {prevButton}
-                {replaySentenceButton}
-                {!gradeHeld && <button type="button" className="btn primary self-grade-tap" data-testid="self-grade-tap" onClick={holdGrade}>{t(uiLang, "player.selfGrade")}</button>}
-                {nextButton}
-              </div>
-              <div className="player-transport-chips">
-                {loopSentenceButton}
-                {rateButton}
-                {sleepButton}
-              </div>
-            </div>
-            <div className="card-actions self-grade-row" data-testid="self-grade">
-              <button type="button" className="btn" onClick={() => gradeCurrent(false)}>{t(uiLang, "player.notOk")}</button>
-              <button type="button" className="btn primary" onClick={() => gradeCurrent(true)}>{t(uiLang, "player.ok")}</button>
-            </div>
           </>
-        ) : (
+        ) : null}
+        {!(isPlaying && playPhase === "reveal") && (
           <div className="player-transport" data-testid="player-transport">
             <div className="player-transport-row">
               {prevButton}
@@ -392,6 +399,7 @@ function PlayerStage() {
         <SentenceSeek index={index} total={lesson.pairs.length} disabled={!seekable} onSeek={goTo} testId="stage-seek" />
       )}
       <div className="player-body">{body}</div>
+      {revealControls && <div className="reveal-controls">{revealControls}</div>}
       {isPlaying && !ended && pair && playPhase !== "reveal" && (
         <div className="player-transport" data-testid="player-transport">
           <div className="player-transport-row">

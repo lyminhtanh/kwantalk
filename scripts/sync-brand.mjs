@@ -60,6 +60,7 @@ const rendered = [
     `--kt-font-meta: ${BRAND_FONT.meta};`,
     `--kt-font-input: ${BRAND_FONT.input};`,
     `--kt-font-countdown: ${BRAND_FONT.countdown};`,
+    `--kt-overflow-wrap: ${BRAND_FONT.wrapLong};`,
   ]),
   block(':root[data-theme="dark"]', BRAND_PALETTES.dark, "dark"),
   block(':root[data-theme="contrast"]', BRAND_PALETTES.contrast, "light"),
