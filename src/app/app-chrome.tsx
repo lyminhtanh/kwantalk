@@ -57,20 +57,22 @@ function SpeakingFeedback({ lessonId, index }: { lessonId: string; index: number
   );
 }
 
-function SpeakCountdown({ pauseMs, ringKey }: { pauseMs: number; ringKey: string }) {
+function SpeakCountdown({ startedAt, deadlineAt, ringKey }: { startedAt: number; deadlineAt: number; ringKey: string }) {
   const { uiLang } = useLessons();
-  const [startedAt] = useState(() => Date.now());
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 200);
     return () => window.clearInterval(id);
   }, []);
-  const seconds = Math.max(0, Math.ceil((pauseMs - (now - startedAt)) / 1000));
+  // ADR 0131: driven by the shared mic/ring deadline, so fresh speech visibly extends the count.
+  const seconds = Math.max(0, Math.ceil((deadlineAt - now) / 1000));
+  const windowTotal = deadlineAt - startedAt;
+  const remaining = windowTotal <= 0 ? 0 : Math.min(1, Math.max(0, (deadlineAt - now) / windowTotal));
   return (
     <div className="countdown-wrap">
       <svg key={ringKey} className="countdown-ring" viewBox="0 0 120 120" aria-hidden="true">
         <circle className="trk" cx="60" cy="60" r="52" />
-        <circle className="prg" cx="60" cy="60" r="52" style={{ animationDuration: `${pauseMs}ms` }} />
+        <circle className="prg prg-driven" cx="60" cy="60" r="52" style={{ strokeDashoffset: 327 * (1 - remaining) }} />
       </svg>
       <p className="countdown-seconds" data-testid="speak-seconds-left" role="status">{tx(uiLang, "player.secondsLeft", { n: seconds })}</p>
     </div>
@@ -141,7 +143,7 @@ function SleepTimerStatus() {
 }
 
 function PlayerStage() {
-  const { store, activeId, playing, playPhase, pauseMsCurrent, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, setSheetOpen, playLesson, playOne, playReviewItems, stopPlayback, goTo, rate, setRate, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, pauseScale, setPauseScale, sleepTimer, setSleepTimer, uiLang, difficultHintPairId } = useLessons();
+  const { store, activeId, playing, playPhase, speakWindow, speaking, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, setSheetOpen, playLesson, playOne, playReviewItems, stopPlayback, goTo, rate, setRate, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, pauseScale, setPauseScale, sleepTimer, setSleepTimer, uiLang, difficultHintPairId } = useLessons();
   const holdTimer = useRef<number | null>(null);
   const [ratePickerOpen, setRatePickerOpen] = useState(false);
   const [sleepPickerOpen, setSleepPickerOpen] = useState(false);
@@ -315,10 +317,10 @@ function PlayerStage() {
   } else if (isPlaying && playPhase === "speak") {
     body = (
       <>
-        <SpeakCountdown key={`${lesson.id}-${index}-${pauseMsCurrent}`} ringKey={`${lesson.id}-${index}`} pauseMs={pauseMsCurrent} />
+        {speakWindow && <SpeakCountdown key={`${lesson.id}-${index}`} ringKey={`${lesson.id}-${index}`} startedAt={speakWindow.startedAt} deadlineAt={speakWindow.deadlineAt} />}
         {(!promptVisible || promptText !== pair.english) && <div className="stage-en" data-testid="stage-en-speaking">{pair.english}</div>}
         {promptVisible && promptText && <p className="stage-prompt" data-testid="prompt-text">{promptText}</p>}
-        <p className="muted">{t(uiLang, "player.speakingNow")}</p>
+        <p className="muted speak-phase-label">{speaking !== "off" && <span className="mic-live-dot" data-testid="mic-live-dot" aria-hidden="true" />}{t(uiLang, "player.speakingNow")}</p>
         <button type="button" className="btn" style={{ width: "auto", padding: "10px 24px" }} onClick={skipPause}>{t(uiLang, "player.done")}</button>
       </>
     );

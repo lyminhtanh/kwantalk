@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { listen, Listening } from "@/lib/listen";
+import type { Listening } from "@/lib/listen";
 import { Attempt, scoreAttempt } from "@/lib/score";
 import { useHoldAwake } from "@/lib/use-hold-awake";
 import { syncMediaSession } from "@/lib/media-session";
@@ -61,7 +61,8 @@ type Api = {
   playing: Playing;
   revealed: boolean;
   playPhase: PlayPhase | null;
-  pauseMsCurrent: number;
+  /** ADR 0131: the one deadline the speak ring counts down to; the mic window extends it live. */
+  speakWindow: { startedAt: number; deadlineAt: number } | null;
   playEnded: PlayEnded | null;
   gradeCurrent: (ok: boolean) => void;
   gradeHeld: boolean;
@@ -146,7 +147,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const [playing, setPlaying] = useState<Playing>(null);
   const [revealed, setRevealed] = useState(false);
   const [playPhase, setPlayPhase] = useState<PlayPhase | null>(null);
-  const [pauseMsCurrent, setPauseMsCurrent] = useState(0);
+  const [speakWindow, setSpeakWindow] = useState<{ startedAt: number; deadlineAt: number } | null>(null);
   const [gradeHeld, setGradeHeld] = useState(false);
   const [gradeCycle, setGradeCycle] = useState(0);
   // ADR 0054: auto-loop of the current sentence (stage toggle). Loop state is
@@ -889,11 +890,16 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
           if (step.listen) {
             setPlayPhase("speak");
             if (kind === "lesson") patchLesson(item.lessonId, (l) => ({ ...l, playPhase: "speak" }));
-            setPauseMsCurrent(step.pauseAfterMs);
           }
           if (step.listen && speakingRef.current !== "off" && item.langPair.practice === "en") {
             // The pause is when the learner answers, so listen through it instead of waiting.
-            const heard = listen({ lang: "en-US", allowNetwork: speakingRef.current === "network", windowMs: step.pauseAfterMs + 2000 });
+            // ADR 0131: ONE deadline for ring and mic. The ring reads it from speakWindow; fresh
+            // speech extends it via onDeadline instead of the mic being cut at a hard cap.
+            // Lazy import (perf gate, ADR 0046): keep listen/transcribe out of the home chunks.
+            setSpeakWindow(null);
+            const { listen } = await import("@/lib/listen");
+            if (runId.current !== myRun) return;
+            const heard = listen({ lang: "en-US", allowNetwork: speakingRef.current === "network", windowMs: step.pauseAfterMs, onDeadline: (deadlineAt, startedAt) => { if (runId.current === myRun) setSpeakWindow({ startedAt, deadlineAt }); } });
             listening.current = heard;
             const outcome = await heard.done;
             listening.current = null;
@@ -928,6 +934,8 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
               }
             }
           } else {
+            const speakStartedAt = Date.now();
+            setSpeakWindow({ startedAt: speakStartedAt, deadlineAt: speakStartedAt + step.pauseAfterMs });
             await waitPause(step.pauseAfterMs);
             skipFlag.current = false;
           }
@@ -1167,7 +1175,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
 
   const value: Api = {
     store, hydrated, setStore, patchLesson, notice, setNotice, removed, removePair, undoRemove, deleteLesson,
-    playing, revealed, playPhase, pauseMsCurrent, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, sleepTimer, sleepEndsAt, setSleepTimer, difficultHintPairId, showDifficultHint, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, speakVi, setSpeakVi, uiLang, setUiLang, rate, setRate, speechSupported, keepAwake, setKeepAwake, originalFirst, setOriginalFirst, speaking, setSpeaking, micFailure, retryMic, attempt, summary, voices, setVoice, speakText, prefetchVoiceClips,
+    playing, revealed, playPhase, speakWindow, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, sleepTimer, sleepEndsAt, setSleepTimer, difficultHintPairId, showDifficultHint, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, speakVi, setSpeakVi, uiLang, setUiLang, rate, setRate, speechSupported, keepAwake, setKeepAwake, originalFirst, setOriginalFirst, speaking, setSpeaking, micFailure, retryMic, attempt, summary, voices, setVoice, speakText, prefetchVoiceClips,
     playLesson, openLesson, stopPlayback, closeActiveLesson, goTo, skip, playOne, playDifficult, playReviewItems, syncStatus, syncNow, syncBackend, syncDirty, eodPending,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

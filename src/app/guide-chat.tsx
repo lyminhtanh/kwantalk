@@ -562,7 +562,7 @@ export function GuideChat() {
     setListening(true);
     try {
       const { listen } = await import("@/lib/listen");
-      const session = listen({ lang: "vi-VN", allowNetwork: false, windowMs: 10000 });
+      const session = listen({ lang: "vi-VN", allowNetwork: false, windowMs: 10000, settleEnds: true });
       listenRef.current = session;
       const outcome = await session.done;
       listenRef.current = null;
