@@ -3,7 +3,7 @@
 import { Icon } from "./icon-set";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ReactNode, useEffect, useRef, useState } from "react";
+import { ReactNode, memo, useEffect, useRef, useState } from "react";
 import { useOnline } from "@/lib/online";
 import { langLabel, lessonLangPair, neighbourPauseScale, pauseMs as pauseMsForText, PAUSE_PRESETS } from "@/lib/lessons";
 import { t, tx, type TKey, type UiLang } from "@/lib/i18n";
@@ -57,27 +57,44 @@ function SpeakingFeedback({ lessonId, index }: { lessonId: string; index: number
   );
 }
 
-function SpeakCountdown({ startedAt, deadlineAt, ringKey }: { startedAt: number; deadlineAt: number; ringKey: string }) {
-  const { uiLang } = useLessons();
-  const [now, setNow] = useState(() => Date.now());
+// ADR 0141: the countdown drives its ring and seconds text through refs, not
+// React state — a 200ms setState re-rendered this subtree (and, via the giant
+// lessons context subscription, on every provider change) while the learner
+// was speaking, which reads as jank on heavy Chromium forks like Comet.
+// The tick only writes to the DOM when the displayed second changes; the
+// ring offset is a direct style write. Deadline extensions still arrive as
+// new props and re-render the (memoized) component.
+const SpeakCountdown = memo(function SpeakCountdown({ startedAt, deadlineAt, ringKey, uiLang }: { startedAt: number; deadlineAt: number; ringKey: string; uiLang: UiLang }) {
+  const ringRef = useRef<SVGCircleElement | null>(null);
+  const secondsRef = useRef<HTMLParagraphElement | null>(null);
+  const shownSeconds = useRef(-1);
   useEffect(() => {
-    const id = window.setInterval(() => setNow(Date.now()), 200);
+    const windowTotal = deadlineAt - startedAt;
+    const paint = () => {
+      const now = Date.now();
+      const remaining = windowTotal <= 0 ? 0 : Math.min(1, Math.max(0, (deadlineAt - now) / windowTotal));
+      if (ringRef.current) ringRef.current.style.strokeDashoffset = String(327 * (1 - remaining));
+      const seconds = Math.max(0, Math.ceil((deadlineAt - now) / 1000));
+      if (seconds !== shownSeconds.current && secondsRef.current) {
+        shownSeconds.current = seconds;
+        secondsRef.current.textContent = tx(uiLang, "player.secondsLeft", { n: seconds });
+      }
+    };
+    paint();
+    const id = window.setInterval(paint, 200);
     return () => window.clearInterval(id);
-  }, []);
-  // ADR 0131: driven by the shared mic/ring deadline, so fresh speech visibly extends the count.
-  const seconds = Math.max(0, Math.ceil((deadlineAt - now) / 1000));
-  const windowTotal = deadlineAt - startedAt;
-  const remaining = windowTotal <= 0 ? 0 : Math.min(1, Math.max(0, (deadlineAt - now) / windowTotal));
+  }, [startedAt, deadlineAt, uiLang]);
+  const [initialSeconds] = useState(() => Math.max(0, Math.ceil((deadlineAt - Date.now()) / 1000)));
   return (
     <div className="countdown-wrap">
       <svg key={ringKey} className="countdown-ring" viewBox="0 0 120 120" aria-hidden="true">
         <circle className="trk" cx="60" cy="60" r="52" />
-        <circle className="prg prg-driven" cx="60" cy="60" r="52" style={{ strokeDashoffset: 327 * (1 - remaining) }} />
+        <circle ref={ringRef} className="prg prg-driven" cx="60" cy="60" r="52" style={{ strokeDashoffset: 327 }} />
       </svg>
-      <p className="countdown-seconds" data-testid="speak-seconds-left" role="status">{tx(uiLang, "player.secondsLeft", { n: seconds })}</p>
+      <p ref={secondsRef} className="countdown-seconds" data-testid="speak-seconds-left" role="status">{tx(uiLang, "player.secondsLeft", { n: initialSeconds })}</p>
     </div>
   );
-}
+});
 
 // Sentence seek (ADR 0049): TTS has no time axis, so the slider steps by sentence
 // index and commits through goTo() on release — landing at that sentence's start,
@@ -318,7 +335,7 @@ function PlayerStage() {
   } else if (isPlaying && playPhase === "speak") {
     body = (
       <>
-        {speakWindow && <SpeakCountdown key={`${lesson.id}-${index}`} ringKey={`${lesson.id}-${index}`} startedAt={speakWindow.startedAt} deadlineAt={speakWindow.deadlineAt} />}
+        {speakWindow && <SpeakCountdown key={`${lesson.id}-${index}`} ringKey={`${lesson.id}-${index}`} startedAt={speakWindow.startedAt} deadlineAt={speakWindow.deadlineAt} uiLang={uiLang} />}
         {practiceOrder !== "vi-first" && (!promptVisible || promptText !== pair.english) && <div className="stage-en" data-testid="stage-en-speaking">{pair.english}</div>}
         {promptVisible && promptText && <p className="stage-prompt" data-testid="prompt-text">{promptText}</p>}
         <p className="muted speak-phase-label">{speaking !== "off" && <span className="mic-live-dot" data-testid="mic-live-dot" aria-hidden="true" />}{t(uiLang, "player.speakingNow")}</p>
