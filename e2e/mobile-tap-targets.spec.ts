@@ -19,10 +19,32 @@ async function stubSpeech(page: Page) {
   });
 }
 
+async function seedOwnLesson(page: Page) {
+  // CI run 48719119254: on an empty profile the "your lessons" section (and its
+  // view-all link) is not rendered at all, so the locator is detached from the
+  // DOM. Seed one own lesson like home-onboarding.spec.ts so the link exists.
+  const lessons = [{
+    id: "own-tap-1",
+    title: "Bài riêng E2E",
+    createdAt: "2026-01-01T00:00:00.000Z",
+    pairs: [
+      { id: "p1", english: "Hello.", vietnamese: "Xin chào.", difficult: false },
+      { id: "p2", english: "Thank you.", vietnamese: "Cảm ơn bạn.", difficult: false },
+    ],
+    currentIndex: 0,
+    completed: false,
+    sample: false,
+  }];
+  await page.addInitScript(({ key, value }) => {
+    localStorage.setItem(key, value);
+  }, { key: "pimsleur.custom-lessons.v1", value: JSON.stringify({ version: 1, lessons }) });
+}
+
 for (const vp of [{ width: 360, height: 740 }, { width: 390, height: 844 }]) {
   test(`home text links meet 48px touch target at ${vp.width}x${vp.height} (ADR 0117)`, async ({ page }) => {
     await page.setViewportSize(vp);
     await stubSpeech(page);
+    await seedOwnLesson(page);
     await page.goto("/");
     const viewAll = page.getByTestId("home-view-all");
     await expect(viewAll).toBeVisible();
