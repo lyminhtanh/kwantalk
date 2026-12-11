@@ -455,7 +455,7 @@ export default function LibraryPage() {
   const completedCount = store.lessons.filter((lesson) => facetBase(lesson) && inSourceFilter(lesson) && (!difficultOnly || lesson.pairs.some((pair) => pair.difficult)) && (!downloadedOnly || downloadedIds.has(lesson.id)) && lesson.completed).length;
   const difficultCount = store.lessons.filter((lesson) => facetBase(lesson) && inSourceFilter(lesson) && (!completedOnly || lesson.completed) && (!downloadedOnly || downloadedIds.has(lesson.id)) && lesson.pairs.some((pair) => pair.difficult)).length;
   const downloadedCount = store.lessons.filter((lesson) => facetBase(lesson) && inSourceFilter(lesson) && (!completedOnly || lesson.completed) && (!difficultOnly || lesson.pairs.some((pair) => pair.difficult)) && downloadedIds.has(lesson.id)).length;
-  // ADR 0109: hide an OFF toggle pill at facet count 0; never hide an ON pill.
+  // ADR 0110: hide an OFF toggle pill at facet count 0; never hide an ON pill.
   const togglePills = ([
     { on: completedOnly, set: setCompletedOnly, key: "completedOnly", label: "library.filterCompleted", countKey: "library.filterCompletedCount", testid: "count-completed", count: completedCount },
     { on: downloadedOnly, set: setDownloadedOnly, key: "downloadedOnly", label: "library.filterDownloaded", countKey: "library.filterDownloadedCount", testid: "count-downloaded", count: downloadedCount },

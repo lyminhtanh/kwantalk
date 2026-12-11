@@ -2490,13 +2490,13 @@ test("library filter notice names the active filters with Show all reset (ADR 00
 
   // ADR 0089: turning on a second filter names both, comma-joined, so the
   // user sees exactly which look-alike pills are hiding lessons — not just
-  // the generic ADR 0086 wording. (ADR 0109: an OFF pill with facet count 0
+  // the generic ADR 0086 wording. (ADR 0110: an OFF pill with facet count 0
   // is hidden, so this uses the difficult pill, whose count is > 0 here;
   // the completed pill is facet-0 under "Đang học dở" by construction.)
   await page.getByRole("button", { name: /Có câu khó/ }).click();
   await expect(page.getByTestId("library-filter-notice")).toContainText("Đang chỉ hiện: đang học dở, có câu khó");
   // Back to all sources with difficult off, the completed pill appears
-  // (Gamma done; while difficult stayed on its facet count was 0 — ADR 0109).
+  // (Gamma done; while difficult stayed on its facet count was 0 — ADR 0110).
   await page.getByRole("radio", { name: "Mọi nguồn" }).click();
   await page.getByRole("button", { name: /Có câu khó/ }).click();
   await page.getByRole("button", { name: /Đã hoàn thành/ }).click();
@@ -2619,7 +2619,7 @@ test("vault chips filter the library by language pair when vaults are on", async
   // Facet rule: vault counts obey the OTHER active filters (ADR 0054/0068) —
   // turning on "Đã hoàn thành" (only the en lesson is completed) drops the
   // ja vault count to 0 even though the vault selection itself is unchanged.
-  // (ADR 0109: the pill stays visible here because its facet count is 1.)
+  // (ADR 0110: the pill stays visible here because its facet count is 1.)
   await page.getByRole("radio", { name: "Tất cả" }).click();
   await page.getByRole("button", { name: /Đã hoàn thành/ }).click();
   await expect(page.getByTestId("count-vault-all")).toHaveText("1 bài");
@@ -3035,11 +3035,11 @@ test("ended screen: practice-not-ok button appears only with not-OK grades and r
   await expect(sheet(page).getByTestId("ended-practice-not-ok")).toHaveCount(0);
 });
 
-// ADR 0109: an OFF toggle pill whose facet count is 0 is hidden (1 plain
+// ADR 0110: an OFF toggle pill whose facet count is 0 is hidden (1 plain
 // lesson: nothing completed, downloaded or difficult) — but the ON pill is
 // never hidden, even at count 0, and the source radio group (incl. Tất cả)
 // is never hidden.
-test("empty off toggle pills hide, on pill and source radios stay (ADR 0109)", async ({ page }) => {
+test("empty off toggle pills hide, on pill and source radios stay (ADR 0110)", async ({ page }) => {
   await stubBrowser(page, { translator: false });
   await page.addInitScript(() => {
     localStorage.setItem("pimsleur.custom-lessons.v1", JSON.stringify({
