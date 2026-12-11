@@ -1,6 +1,6 @@
 import { expect, Page, test } from "@playwright/test";
 
-// ADR 0102 (audit B Cao/TB): selected-tab icon must not overlap its label,
+// ADR 0109 (audit B Cao/TB): selected-tab icon must not overlap its label,
 // every tab link must meet the 48px project touch token (--kt-touch-min),
 // and the tabbar must keep env(safe-area-inset-bottom) inside its padding.
 
@@ -20,7 +20,7 @@ async function stubSpeech(page: Page) {
 }
 
 for (const vp of [{ width: 360, height: 740 }, { width: 390, height: 844 }]) {
-  test(`tabbar icons/targets clean at ${vp.width}x${vp.height} (ADR 0102)`, async ({ page }) => {
+  test(`tabbar icons/targets clean at ${vp.width}x${vp.height} (ADR 0109)`, async ({ page }) => {
     await page.setViewportSize(vp);
     await stubSpeech(page);
     await page.addInitScript(() => localStorage.setItem("kwankii.schedule.v1", JSON.stringify({ enabled: true })));

@@ -1,4 +1,4 @@
-# ADR 0102: Mobile tabbar icon geometry, 48px targets, and safe-area inset
+# ADR 0109: Mobile tabbar icon geometry, 48px targets, and safe-area inset
 
 Status: accepted
 
