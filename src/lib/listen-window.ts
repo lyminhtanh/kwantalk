@@ -1,5 +1,5 @@
 /**
- * The single deadline shared by the microphone window and the speaking countdown ring (ADR 0129).
+ * The single deadline shared by the microphone window and the speaking countdown ring (ADR 0131).
  *
  * Both surfaces used to run on different clocks: the ring counted `pauseAfterMs` while the mic
  * listened for `pauseAfterMs + 2000`, a settle timer could close the mic early during a hesitant
@@ -32,7 +32,7 @@ export type ListenWindow = {
 };
 
 /**
- * `settleEnds` preserves the pre-ADR-0129 behaviour for one-shot callers (guide mic, practice
+ * `settleEnds` preserves the pre-ADR-0131 behaviour for one-shot callers (guide mic, practice
  * dialog) that have no countdown ring to sync with: a final segment ends the window after
  * `settleMs` of quiet, and a hard cap at `windowMs + overrunMs` bounds continuous speech.
  * The player leaves it false so its ring and mic share the single extending deadline.

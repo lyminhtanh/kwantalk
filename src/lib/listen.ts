@@ -8,13 +8,13 @@ export type Listening = { done: Promise<ListenOutcome>; cancel: () => void };
  * Listens with the microphone for one spoken answer. The window ends at its single deadline
  * (see listen-window.ts): `windowMs` while nobody speaks, extended by fresh speech instead of
  * cutting it off, and never closed early by a settle timer mid-answer. `onDeadline` reports the
- * initial deadline and every extension so the countdown ring can share the same clock (ADR 0129).
+ * initial deadline and every extension so the countdown ring can share the same clock (ADR 0131).
  */
 export function listen(options: {
   lang: string;
   allowNetwork: boolean;
   windowMs: number;
-  /** One-shot callers without a ring (guide mic, practice dialog) keep the pre-0129 settle finish. */
+  /** One-shot callers without a ring (guide mic, practice dialog) keep the pre-0131 settle finish. */
   settleEnds?: boolean;
   onDeadline?: (deadlineAt: number, startedAt: number) => void;
 }): Listening {

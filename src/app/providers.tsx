@@ -61,7 +61,7 @@ type Api = {
   playing: Playing;
   revealed: boolean;
   playPhase: PlayPhase | null;
-  /** ADR 0129: the one deadline the speak ring counts down to; the mic window extends it live. */
+  /** ADR 0131: the one deadline the speak ring counts down to; the mic window extends it live. */
   speakWindow: { startedAt: number; deadlineAt: number } | null;
   playEnded: PlayEnded | null;
   gradeCurrent: (ok: boolean) => void;
@@ -893,7 +893,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
           }
           if (step.listen && speakingRef.current !== "off" && item.langPair.practice === "en") {
             // The pause is when the learner answers, so listen through it instead of waiting.
-            // ADR 0129: ONE deadline for ring and mic. The ring reads it from speakWindow; fresh
+            // ADR 0131: ONE deadline for ring and mic. The ring reads it from speakWindow; fresh
             // speech extends it via onDeadline instead of the mic being cut at a hard cap.
             const heard = listen({ lang: "en-US", allowNetwork: speakingRef.current === "network", windowMs: step.pauseAfterMs, onDeadline: (deadlineAt, startedAt) => { if (runId.current === myRun) setSpeakWindow({ startedAt, deadlineAt }); } });
             listening.current = heard;

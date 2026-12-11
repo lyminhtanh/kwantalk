@@ -1,4 +1,4 @@
-# 0129 — One deadline for the speak ring and the microphone window
+# 0131 — One deadline for the speak ring and the microphone window
 
 ## Context
 
@@ -39,7 +39,7 @@ There is **one deadline**, owned by a pure window state machine (`src/lib/listen
 - Speaking continuously keeps the window open (bounded by silence, not by an arbitrary cap);
   cancelling, errors, and the "Xong rồi" skip still end it immediately via the existing paths.
 - One-shot callers without a ring — the guide mic (`windowMs` 10s) and the practice dialog
-  (`LISTEN_MS` 6s) — pass `settleEnds: true` to `listen()` and keep the pre-0129 behaviour
+  (`LISTEN_MS` 6s) — pass `settleEnds: true` to `listen()` and keep the pre-0131 behaviour
   exactly: a final segment finishes the window after the 2s settle gap, fresh interim cancels
   that settle, and a hard cap at `windowMs + 3000` bounds continuous speech. The shared
   deadline only governs the player's speak phase.

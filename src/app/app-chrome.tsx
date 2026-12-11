@@ -65,7 +65,7 @@ function SpeakCountdown({ startedAt, deadlineAt, ringKey }: { startedAt: number;
     const id = window.setInterval(() => setNow(Date.now()), 200);
     return () => window.clearInterval(id);
   }, []);
-  // ADR 0129: driven by the shared mic/ring deadline, so fresh speech visibly extends the count.
+  // ADR 0131: driven by the shared mic/ring deadline, so fresh speech visibly extends the count.
   const seconds = Math.max(0, Math.ceil((deadlineAt - now) / 1000));
   const remaining = listenWindowRemaining(startedAt, deadlineAt, now);
   return (
