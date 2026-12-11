@@ -80,7 +80,12 @@ test("transient network error restarts the session instead of ending it", async 
   const { FakeRecognition } = install({ failFirstWithNetwork: true });
   const errors = []; const segs = [];
   const s = browserTranscriber.start(null, opts((x) => segs.push(x), (c) => errors.push(c)));
-  await tick(); await tick();
+  // Merged with ADR 0141 backoff: the restart is delayed (300ms+) instead of
+  // immediate, so poll for it instead of asserting after two ticks.
+  const deadline = Date.now() + 3000;
+  while (FakeRecognition.starts.length < 2 && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
   assert.ok(FakeRecognition.starts.length >= 2, `starts=${FakeRecognition.starts.length}`);
   assert.deepEqual(errors, []);
   await s.stop();
