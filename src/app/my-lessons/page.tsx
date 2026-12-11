@@ -26,7 +26,7 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
   const menuRef = useRef<HTMLElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const deleteCancelRef = useRef<HTMLButtonElement>(null);
-  // ADR 0126: delete confirmation is a real modal (scrim, focus trap, Esc
+  // ADR 0127: delete confirmation is a real modal (scrim, focus trap, Esc
   // closes, focus starts on the safe cancel and returns on close) instead of
   // an inline box in the card (supersedes the inline scroll-into-view of ADR 0101).
   const deleteDialogRef = useDialogFocus(Boolean(confirmDelete), () => setConfirmDelete(null));
@@ -69,7 +69,7 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
     if (!menuOpen) return;
     // ADR 0121: menu body scrolls internally and the danger group is pinned as
     // its footer; bring that pinned footer into view so Xóa bài is never below the fold.
-    // ADR 0126: the menu is a fixed bottom sheet (globals.css), so the pinned
+    // ADR 0127: the menu is a fixed bottom sheet (globals.css), so the pinned
     // danger footer is inside the viewport at open wherever the card sits on
     // the page — no page-scroll correction needed (measured at 390x844).
     const onDown = (event: PointerEvent) => {

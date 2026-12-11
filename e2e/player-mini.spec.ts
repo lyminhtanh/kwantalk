@@ -317,7 +317,7 @@ test("reveal phase: prev/next stay beside replay and the speed chip, instead of 
   }
   await reveal.getByTestId("stage-next").click();
   await expect(stage.getByRole("heading", { name: "câu 2/4" })).toBeVisible({ timeout: 15_000 });
-  // ADR 0126: the hold chip appears on EVERY sentence's reveal phase, not only the last.
+  // ADR 0127: the hold chip appears on EVERY sentence's reveal phase, not only the last.
   await expect(stage.getByTestId("self-grade")).toBeVisible({ timeout: 30_000 });
   await expect(stage.getByTestId("hold-chip")).toHaveText("Giữ ~½ giây");
   await stage.getByTestId("self-grade").getByRole("button", { name: "Ổn", exact: true }).click();

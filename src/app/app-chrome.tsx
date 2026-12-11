@@ -299,7 +299,7 @@ function PlayerStage() {
     body = (
       <>
         <div className="wave" aria-hidden="true"><i /><i /><i /><i /><i /></div>
-        {/* ADR 0126: the sentence being learned stays visible while it plays
+        {/* ADR 0127: the sentence being learned stays visible while it plays
             (shadowing needs the English), whatever the prompt toggle shows. */}
         {(!promptVisible || promptText !== pair.english) && <div className="stage-en" data-testid="stage-en-listening">{pair.english}</div>}
         {promptVisible && promptText && <p className="stage-prompt" data-testid="prompt-text">{promptText}</p>}
