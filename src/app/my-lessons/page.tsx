@@ -74,9 +74,10 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
 
   useEffect(() => {
     if (!menuOpen) return;
-    // ADR 0115: single-column menu can extend past the fold; bring its start into view.
+    // ADR 0120: menu body scrolls internally and the danger group is pinned as
+    // its footer; bring that pinned footer into view so Xóa bài is never below the fold.
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    menuRef.current?.scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
+    menuRef.current?.querySelector(".lib-menu-danger")?.scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
     const onDown = (event: PointerEvent) => {
       if (menuRef.current && !menuRef.current.contains(event.target as Node)) setMenuOpen(false);
     };
@@ -281,6 +282,7 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
       </div>
       {menuOpen && (
         <div className="lib-menu" data-testid="lesson-menu">
+          <div className="lib-menu-scroll" data-testid="lesson-menu-scroll">
           <div className="lib-menu-group">
             <span className="lib-menu-heading">{t(uiLang, "card.groupLearn")}</span>
             <button type="button" className="lib-menu-item" onClick={() => { closeMenu(); openLesson(lesson); }}>{t(uiLang, "card.openPlayer")}</button>
@@ -305,6 +307,7 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
                 <button type="button" className="lib-menu-item" onClick={() => { closeMenu(); void exportLesson(true); }}>{t(uiLang, "card.exportZip")}</button>
               </span>
             )}
+          </div>
           </div>
           <div className="lib-menu-group lib-menu-danger">
             <span className="lib-menu-heading">{t(uiLang, "card.groupDanger")}</span>
