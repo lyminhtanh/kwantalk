@@ -130,6 +130,9 @@ test("mốc thang khoảng cách vắng ở mặt trang, chỉ có trong chi ti�
   await page.getByTestId("schedule-show-all").click();
   // Sau khi mở phần thu gọn: dải ngày và thẻ câu hiện, nhưng mốc thang vẫn vắng ở mặt trang.
   await expect(page.locator(".wk button.on")).toContainText("Hôm nay");
+  // ADR 0108: hero count/button hidden once sched-sum owns them in expanded Upcoming.
+  await expect(page.getByTestId("schedule-due-today")).toHaveCount(0);
+  await expect(page.getByTestId("schedule-due-now")).toContainText("1 câu cần ôn ngay");
   await expect(page.getByText("Ladder sentence.")).toBeVisible();
   await expect(page.getByTestId("schedule-ladder")).toHaveCount(0);
   for (const milestone of ladderMilestones) await expect(page.getByText(milestone, { exact: true })).toHaveCount(0);
@@ -206,7 +209,12 @@ test("tab Lịch ôn gắn badge số câu đến hạn thật, kể cả khi t�
   await expect(page.getByTestId("schedule-overdue-note")).toContainText("gồm cả câu đã trễ");
   await page.getByTestId("schedule-show-all").click();
   await expect(page.getByTestId("schedule-dots-legend")).toBeVisible();
-  await expect(page.getByTestId("schedule-dots-legend")).toContainText("Chấm xanh trên thẻ câu là mức ôn đã đạt");
+  await expect(page.getByTestId("schedule-dots-legend")).toContainText("Chấm xanh là mức ôn đã đạt — càng xanh, lần sau càng xa.");
+  // ADR 0108: expanded Upcoming shows the count + Ôn ngay once, in sched-sum only.
+  await expect(page.getByTestId("schedule-due-today")).toHaveCount(0);
+  await expect(page.getByTestId("schedule-review-now-hero")).toHaveCount(0);
+  await expect(page.getByTestId("schedule-due-now")).toContainText("2 câu cần ôn ngay");
+  await expect(page.getByTestId("schedule-due-now").getByRole("button", { name: /Ôn ngay/ })).toBeVisible();
 });
 
 test("mặc định thu hẹp ở Hôm nay; Xem tất cả các ngày mở toàn bộ; chọn ngày khác xem ngày đó", async ({ page }) => {
@@ -284,13 +292,13 @@ test("reminders switch toggles in place on /schedule and data stays visible when
   const box = await sw.boundingBox();
   expect(box).not.toBeNull();
   expect(Math.max(box!.height, 48)).toBeGreaterThanOrEqual(48);
-  await expect(page.getByTestId("schedule-due-today")).toContainText(/hôm nay/);
+  await expect(page.getByTestId("schedule-due-now")).toContainText(/cần ôn/); // ADR 0108: hero hidden when expanded
   await sw.check();
   await expect(sw).toBeChecked();
   expect(await page.evaluate(() => localStorage.getItem("kwankii.schedule.v1"))).toContain('"enabled":true');
   await sw.uncheck();
   await expect(sw).not.toBeChecked();
-  await expect(page.getByTestId("schedule-due-today")).toBeVisible();
+  await expect(page.getByTestId("schedule-due-now")).toBeVisible();
 });
 
 // ADR 0066: long-tenure history — render capped at 50/batch, stored data intact.
