@@ -55,7 +55,12 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     if (phase !== "listening") return;
     const startedAt = Date.now();
-    const tick = () => setSecondsLeft(Math.max(0, Math.ceil((LISTEN_MS - (Date.now() - startedAt)) / 1000)));
+    const tick = () => {
+      const next = Math.max(0, Math.ceil((LISTEN_MS - (Date.now() - startedAt)) / 1000));
+      // ADR 0141: bail out when the whole second is unchanged — the 200ms tick
+      // otherwise re-renders the whole practice session 5×/second for nothing.
+      setSecondsLeft((prev) => (prev === next ? prev : next));
+    };
     tick();
     const id = window.setInterval(tick, 200);
     return () => window.clearInterval(id);
