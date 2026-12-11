@@ -76,8 +76,16 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
     if (!menuOpen) return;
     // ADR 0120: menu body scrolls internally and the danger group is pinned as
     // its footer; bring that pinned footer into view so Xóa bài is never below the fold.
-    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    menuRef.current?.querySelector(".lib-menu-danger")?.scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
+    // ADR 0120 correction (PR #183 CI): scrollIntoView(nearest) on the danger
+    // footer left its bottom at 924-952px in an 844px viewport (measured).
+    // Scroll by the exact overflow instead so the footer ends inside the viewport.
+    requestAnimationFrame(() => {
+      const danger = menuRef.current?.querySelector(".lib-menu-danger");
+      if (!danger) return;
+      const rect = danger.getBoundingClientRect();
+      const overflow = rect.bottom - window.innerHeight;
+      if (overflow > 0) window.scrollBy({ top: overflow + 8, behavior: "auto" });
+    });
     const onDown = (event: PointerEvent) => {
       if (menuRef.current && !menuRef.current.contains(event.target as Node)) setMenuOpen(false);
     };

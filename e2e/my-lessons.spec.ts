@@ -2695,6 +2695,20 @@ test("library card menu is grouped, export is one entry, tags stay on the card, 
   // export collapsed to one entry; formats appear only after opening it
   await expect(menu.getByRole("button", { name: "Xuất bài…" })).toBeVisible();
   await expect(menu.getByRole("button", { name: /Xuất bài \(JSON\)/ })).toHaveCount(0);
+  // ADR 0120: menu height capped in the viewport, body scrolls internally, and the
+  // pinned danger footer (Xóa bài) is inside the viewport at open. Measured before
+  // the export click below: Playwright scrolls the page to reach that button,
+  // which would move the footer back below the fold (PR #183 CI: 943px).
+  const viewport = page.viewportSize()!;
+  const menuBoxAtOpen = await menu.boundingBox();
+  expect(menuBoxAtOpen!.height).toBeLessThanOrEqual(viewport.height);
+  const dangerBox = await menu.getByRole("button", { name: "Xóa bài" }).boundingBox();
+  expect(dangerBox).not.toBeNull();
+  expect(dangerBox!.y).toBeGreaterThanOrEqual(0);
+  expect(dangerBox!.y + dangerBox!.height).toBeLessThanOrEqual(viewport.height);
+  expect(dangerBox!.height).toBeGreaterThanOrEqual(48);
+  const scrollStyle = await card.getByTestId("lesson-menu-scroll").evaluate((el) => getComputedStyle(el).overflowY);
+  expect(scrollStyle).toBe("auto");
   await menu.getByRole("button", { name: "Xuất bài…" }).click();
   await expect(menu.getByRole("button", { name: /Xuất bài \(JSON\)/ })).toBeVisible();
   await expect(menu.getByRole("button", { name: /Xuất bài kèm ghi âm \(ZIP\)/ })).toBeVisible();
@@ -2718,17 +2732,6 @@ test("library card menu is grouped, export is one entry, tags stay on the card, 
   const navBox = await page.getByRole("navigation", { name: "Điều hướng chính" }).boundingBox();
   const menuBox = await menu.boundingBox();
   expect(menuBox!.y).toBeLessThan(navBox!.y);
-  // ADR 0120: menu height capped in the viewport, body scrolls internally, and the
-  // pinned danger footer (Xóa bài) is inside the viewport without page scrolling.
-  const viewport = page.viewportSize()!;
-  expect(menuBox!.height).toBeLessThanOrEqual(viewport.height);
-  const dangerBox = await menu.getByRole("button", { name: "Xóa bài" }).boundingBox();
-  expect(dangerBox).not.toBeNull();
-  expect(dangerBox!.y).toBeGreaterThanOrEqual(0);
-  expect(dangerBox!.y + dangerBox!.height).toBeLessThanOrEqual(viewport.height);
-  expect(dangerBox!.height).toBeGreaterThanOrEqual(48);
-  const scrollStyle = await card.getByTestId("lesson-menu-scroll").evaluate((el) => getComputedStyle(el).overflowY);
-  expect(scrollStyle).toBe("auto");
   // deleting a lesson asks in a large readable in-app confirmation naming the lesson and the consequence
   await menu.getByRole("button", { name: "Xóa bài" }).click();
   const confirm = card.getByTestId("delete-confirm");
