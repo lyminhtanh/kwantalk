@@ -1,4 +1,4 @@
-# ADR 0126 — Menu thẻ bài thành bottom sheet cố định; xác nhận xoá thành modal thật
+# ADR 0127 — Menu thẻ bài thành bottom sheet cố định; xác nhận xoá thành modal thật
 
 Status: Accepted
 
