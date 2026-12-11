@@ -90,3 +90,22 @@ test("no early hold hint on a touch (coarse pointer) context before reveal (ADR 
   await expect(stage.getByTestId("hold-hint-early")).toHaveCount(0); // ADR 0099: early hold hint removed; reveal wording tested in player-mini.spec.ts
   await context.close();
 });
+
+// ADR 0132: default practice order is vi-first (hear Vietnamese, say English).
+// A legacy stored en-first without the explicit-choice flag is reverted to
+// the default; only an explicit user choice keeps en-first.
+test("legacy stored en-first without explicit choice reverts to vi-first (ADR 0132)", async ({ page }) => {
+  await stubSpeech(page);
+  await page.addInitScript(() => localStorage.setItem("kwankii.settings.v1", JSON.stringify({ practiceOrder: "en-first" })));
+  const stage = await playSample(page);
+  await expect(stage.getByText("Nói thành lời")).toBeVisible({ timeout: 15_000 });
+  await expect(stage.getByTestId("prompt-text")).toHaveText("Tôi muốn một tách cà phê.");
+});
+
+test("explicitly chosen en-first is kept (ADR 0132)", async ({ page }) => {
+  await stubSpeech(page);
+  await page.addInitScript(() => localStorage.setItem("kwankii.settings.v1", JSON.stringify({ practiceOrder: "en-first", practiceOrderExplicit: true })));
+  const stage = await playSample(page);
+  await expect(stage.getByText("Nói thành lời")).toBeVisible({ timeout: 15_000 });
+  await expect(stage.getByTestId("prompt-text")).toHaveText("I would like a cup of coffee.");
+});
