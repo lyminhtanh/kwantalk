@@ -24,6 +24,7 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<"lesson" | "audio" | null>(null);
   const menuRef = useRef<HTMLElement>(null);
+  const menuPanelRef = useRef<HTMLDivElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const deleteCancelRef = useRef<HTMLButtonElement>(null);
   // ADR 0127: delete confirmation is a real modal (scrim, focus trap, Esc
@@ -73,7 +74,13 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
     // danger footer is inside the viewport at open wherever the card sits on
     // the page — no page-scroll correction needed (measured at 390x844).
     const onDown = (event: PointerEvent) => {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) setMenuOpen(false);
+      // ADR 0127: containment is the sheet panel, not the whole card — the
+      // backdrop lives inside the card element, so card-containment never
+      // fired for backdrop taps and the backdrop swallowed the first tap
+      // (tabbar links hung under it in e2e). Closing on pointerdown also
+      // unmounts the backdrop before the click lands, so the tap reaches
+      // whatever is underneath.
+      if (menuPanelRef.current && !menuPanelRef.current.contains(event.target as Node)) setMenuOpen(false);
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -276,8 +283,7 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
       </div>
       {menuOpen && (
         <>
-        <button type="button" className="lib-menu-backdrop" data-testid="lesson-menu-backdrop" aria-label={t(uiLang, "player.exit")} onClick={closeMenu} />
-        <div className="lib-menu" data-testid="lesson-menu">
+        <div ref={menuPanelRef} className="lib-menu" data-testid="lesson-menu">
           <div className="lib-menu-scroll" data-testid="lesson-menu-scroll">
           <div className="lib-menu-group">
             <span className="lib-menu-heading">{t(uiLang, "card.groupLearn")}</span>

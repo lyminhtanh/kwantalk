@@ -49,3 +49,20 @@ Audit C-detail 2026-12-11 (390×844, bản live chứa PR #183):
 - Menu/xoá phủ lên nội dung trang (đúng vai trò tạm thời), đóng bằng
   chạm backdrop, Esc hoặc nút huỷ.
 - Tổng kết cuối bài khớp số câu thật ở mọi lượt phát.
+
+## Bổ sung: backdrop không phủ tabbar, đóng menu theo panel
+
+CI PR #191 (run 48773720344) fail đúng 2 test dùng `gotoTab` khi menu còn
+mở: `.lib-menu-backdrop` phủ toàn viewport (kể cả tabbar) và nằm trong thẻ
+bài nên handler đóng-theo-ngoài (kiểm containment trên cả `<article>`)
+không bao giờ kích hoạt cho tap lên backdrop — tap bị backdrop nuốt,
+Playwright treo tới hết timeout 30s ở bước bấm tab.
+
+- Không còn phần tử backdrop riêng: scrim vẽ bằng bóng to của sheet
+  (`box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.55), var(--shadow)`) — bóng
+  không nhận sự kiện. (Phần tử backdrop cố định từng bị loại vì nó che
+  cả tabbar dưới ở mobile lẫn header ở desktop ≥1024px, và hit-test của
+  trình duyệt/trình kiểm thử treo ở đó trước khi `pointerdown` kịp chạy.)
+- Handler `pointerdown` đóng menu theo containment của panel `.lib-menu`
+  (`menuPanelRef`), không phải cả thẻ: tap ra ngoài panel đóng sheet ngay
+  ở pointerdown, tap đó tiếp tục rơi xuống phần tử bên dưới.
