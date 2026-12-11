@@ -133,4 +133,6 @@ export const BRAND_FONT = {
   meta: "12px",
   input: "16px",
   countdown: "40px",
+  // ADR 0129: break long unspaced words inside learning text instead of overflowing.
+  wrapLong: "anywhere",
 } as const;

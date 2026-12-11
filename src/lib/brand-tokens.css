@@ -45,6 +45,7 @@
   --kt-font-meta: 12px;
   --kt-font-input: 16px;
   --kt-font-countdown: 40px;
+  --kt-overflow-wrap: anywhere;
 }
 
 :root[data-theme="dark"] {
