@@ -2695,7 +2695,7 @@ test("library card menu is grouped, export is one entry, tags stay on the card, 
   // export collapsed to one entry; formats appear only after opening it
   await expect(menu.getByRole("button", { name: "Xuất bài…" })).toBeVisible();
   await expect(menu.getByRole("button", { name: /Xuất bài \(JSON\)/ })).toHaveCount(0);
-  // ADR 0120: menu height capped in the viewport, body scrolls internally, and the
+  // ADR 0121: menu height capped in the viewport, body scrolls internally, and the
   // pinned danger footer (Xóa bài) is inside the viewport at open. Measured before
   // the export click below: Playwright scrolls the page to reach that button,
   // which would move the footer back below the fold (PR #183 CI: 943px).

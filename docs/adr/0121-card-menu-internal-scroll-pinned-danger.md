@@ -1,4 +1,4 @@
-# ADR 0120 — Menu thẻ bài cuộn nội bộ trong viewport, nhóm Nguy hiểm ghim cuối menu
+# ADR 0121 — Menu thẻ bài cuộn nội bộ trong viewport, nhóm Nguy hiểm ghim cuối menu
 
 Status: Accepted
 
@@ -21,9 +21,10 @@ dùng phải cuộn cả trang mới thấy hành động nguy hiểm, đúng l�
 - Nhóm NGUY HIỂM tách khỏi vùng cuộn, thành footer ghim cuối menu
   (`flex: 0 0 auto`, nền `--surface`, giữ đường kẻ ngăn cách và khoảng cách
   theo `--kt-touch-min`) nên "Xóa bài" luôn nhìn thấy ngay khi mở menu.
-- Khi mở menu, trang cuộn tối thiểu để footer nguy hiểm vào tầm nhìn
-  (`scrollIntoView block:"nearest"`, tôn trọng `prefers-reduced-motion`),
-  cùng mẫu ADR 0101/0116.
+- Khi mở menu, trang cuộn đúng phần tràn (`overflow = rect.bottom - innerHeight`,
+  cuộn tức thì) để mép dưới footer nguy hiểm nằm trong viewport. Đo thực tế:
+  `scrollIntoView(nearest)` để bottom ở 924–952px trong viewport 844px, còn
+  cách cuộn theo overflow đo được đưa bottom về 835.8px @844.
 - Mọi mục giữ `min-height: var(--kt-touch-min)` (≥48px) — không mục nào bị
   bóp chiều cao để vừa màn hình.
 

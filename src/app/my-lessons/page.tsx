@@ -74,9 +74,9 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
 
   useEffect(() => {
     if (!menuOpen) return;
-    // ADR 0120: menu body scrolls internally and the danger group is pinned as
+    // ADR 0121: menu body scrolls internally and the danger group is pinned as
     // its footer; bring that pinned footer into view so Xóa bài is never below the fold.
-    // ADR 0120 correction (PR #183 CI): scrollIntoView(nearest) on the danger
+    // ADR 0121 correction (PR #183 CI): scrollIntoView(nearest) on the danger
     // footer left its bottom at 924-952px in an 844px viewport (measured).
     // Scroll by the exact overflow instead so the footer ends inside the viewport.
     requestAnimationFrame(() => {
