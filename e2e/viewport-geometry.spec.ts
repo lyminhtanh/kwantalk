@@ -142,10 +142,10 @@ test("save-bar and toast clear the mini-player at this viewport width (ADR 0073)
   expect(toastBox.y + toastBox.height).toBeLessThanOrEqual(mini2.y + 1);
 });
 
-// ADR 0126: at desktop widths the fixed top header must not clip page
+// ADR 0128: at desktop widths the fixed top header must not clip page
 // titles, the nav tabs must not run under the fixed topbar actions, and
 // the import page's first-step button must not read as the save action.
-test.describe("desktop header clearance (ADR 0126)", () => {
+test.describe("desktop header clearance (ADR 0128)", () => {
   test("page title clears the header and nav rects do not overlap the topbar", async ({ page }) => {
     test.skip((page.viewportSize()?.width ?? 0) < 1024, "desktop project only");
     await stubSpeech(page);

@@ -164,7 +164,7 @@ const vi = {
   "import.linesLabel": "Câu cần học",
   "import.subtitleHint": "Dán chữ ở đây được. Dán cả đoạn phụ đề chép sẵn cũng được, máy tự bỏ số thứ tự và giờ chạy. Muốn chép phụ đề từ video: bấm … trên video → Mở bản chép lời → chép hết, rồi dán vào đây.",
   "import.listen": "Nghe thử",
-  // ADR 0126: the import page's step-1 submit only splits/previews; labelling
+  // ADR 0128: the import page's step-1 submit only splits/previews; labelling
   // it "Nghe thử" made it read as the create/save action. The save bar's
   // primary button stays the one that creates the lesson.
   "import.parse": "Tách câu & xem trước",
