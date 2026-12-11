@@ -148,6 +148,58 @@ test("PO-1/PO-2/PO-3: one generic tabbar on every route, Settings last, no topba
   expect(snap.tabs.filter((tab) => tab.current === "page")).toHaveLength(0);
 });
 
+test("ADR 0113: at >=1024px the nav is a top header bar (brand + 4 tabs + Thêm bài), not a bottom tabbar", async ({ page }) => {
+  await prepare(page, { scheduleOn: true });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const routes: Array<[string, string]> = [
+    ["/", "Học"],
+    ["/schedule", "Lịch ôn"],
+    ["/my-lessons", "Thư viện"],
+    ["/settings", "Cài đặt"],
+  ];
+  for (const [path, label] of routes) {
+    await page.goto(path);
+    const nav = page.getByRole("navigation", { name: "Điều hướng chính" });
+    await expect(nav).toBeVisible();
+    await expect(nav.getByRole("link")).toHaveCount(4);
+    const snap = await navSnapshot(page);
+    expect(snap.className).toBe("tabbar");
+    expect(snap.tabs.map((tab) => tab.text)).toEqual(["Học", "Lịch ôn", "Thư viện", "Cài đặt"]);
+    expect(snap.tabs.map((tab) => tab.href)).toEqual(["/", "/schedule", "/my-lessons", "/settings"]);
+    const current = snap.tabs.filter((tab) => tab.current === "page");
+    expect(current).toHaveLength(1);
+    expect(current[0].text).toBe(label);
+    expect(current[0].fontWeight).toBe("600");
+    // Header-bar geometry: pinned to the top of the viewport, and the brand
+    // wordmark is visible (it is display:none on mobile).
+    const navBox = await nav.boundingBox();
+    expect(navBox).not.toBeNull();
+    expect(navBox!.y).toBeLessThanOrEqual(1);
+    expect(navBox!.y + navBox!.height).toBeLessThan(450);
+    await expect(page.getByTestId("tabbar-brand")).toBeVisible();
+    await expect(page.getByTestId("tabbar-brand")).toHaveText("KwanTalk");
+    await expect(page.getByTestId("main-nav")).toBeVisible();
+  }
+  // Thêm bài shares the header band on desktop routes (single topbar instance).
+  await page.goto("/");
+  const add = page.locator(".topbar").getByRole("link", { name: /Thêm bài/ });
+  await expect(add).toBeVisible();
+  const addBox = await add.boundingBox();
+  const navBox = await page.getByTestId("main-nav").boundingBox();
+  expect(addBox).not.toBeNull();
+  expect(navBox).not.toBeNull();
+  expect(Math.abs(addBox!.y - navBox!.y)).toBeLessThanOrEqual(navBox!.height);
+});
+
+test("ADR 0113: below 1024px the brand wordmark stays hidden and the tabbar is at the bottom", async ({ page }) => {
+  await prepare(page, { scheduleOn: true });
+  await page.goto("/");
+  await expect(page.getByTestId("tabbar-brand")).toBeHidden();
+  const navBox = await page.getByTestId("main-nav").boundingBox();
+  expect(navBox).not.toBeNull();
+  expect(navBox!.y + navBox!.height).toBeGreaterThan(800);
+});
+
 test("PO-2: four tabs even when schedule reminders are off, Settings tab still last", async ({ page }) => {
   await prepare(page, { scheduleOn: false });
   await page.goto("/settings");

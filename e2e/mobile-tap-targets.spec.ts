@@ -51,12 +51,19 @@ for (const vp of [{ width: 360, height: 740 }, { width: 390, height: 844 }]) {
     // CI run 48717674833: boundingBox() returned null (height read as 0) at
     // 360x740 when the section head sat below the fold before layout settled.
     // Bring the real link into view and measure its rect directly instead.
-    await viewAll.scrollIntoViewIfNeeded();
-    const height = await viewAll.evaluate((el) => {
-      el.scrollIntoView({ block: "center" });
-      return el.getBoundingClientRect().height;
-    });
-    expect(height, "view-all link height").toBeGreaterThanOrEqual(48);
+    // The home page re-renders shortly after first paint (hydration/seed load),
+    // detaching the node a held locator resolved to — re-query on each poll
+    // instead of scrollIntoViewIfNeeded on a stale handle (observed on main too).
+    let height = 0;
+    await expect.poll(async () => {
+      const el = page.getByTestId("home-view-all");
+      if (!(await el.isVisible().catch(() => false))) return 0;
+      height = await el.evaluate((node) => {
+        node.scrollIntoView({ block: "center" });
+        return node.getBoundingClientRect().height;
+      }).catch(() => 0);
+      return height;
+    }, { timeout: 15000 }).toBeGreaterThanOrEqual(48);
 
     // The sort select lives in the library; its label is the audit's 14px case.
     await page.goto("/my-lessons");

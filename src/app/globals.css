@@ -66,6 +66,40 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
    tabbar height never changes. Tokens only (danger/surface/font-meta). */
 .tab-badge { position: absolute; top: -6px; right: -12px; white-space: nowrap; min-width: 18px; padding: 1px 4px; border-radius: 999px; background: var(--danger); color: var(--surface); font-size: var(--kt-font-meta); font-weight: 700; line-height: 1.2; text-align: center; }
 .tab[aria-current="page"] { background: var(--chip); color: var(--ink); font-weight: 600; }
+/* ADR 0113: the brand wordmark only exists in the desktop header bar. */
+.tabbar-brand { display: none; }
+
+/* ADR 0113 — desktop navigation: at >=1024px the same single <nav class="tabbar">
+   (same links, aria-current, badge) becomes a top header bar instead of the
+   mobile bottom tabbar: brand + inline tabs. The existing .topbar (Thêm bài +
+   sync cloud, single DOM instance) is pinned into the same header band on the
+   right, so no testid/aria surface is duplicated. Mobile <1024px is unchanged. */
+@media (min-width: 1024px) {
+  .shell { padding-top: calc(var(--kt-touch-primary) + var(--kt-touch-min)); }
+  .tabbar {
+    top: 0; bottom: auto; max-width: none; justify-content: flex-start; align-items: center;
+    gap: calc(var(--kt-touch-min) / 4);
+    padding: calc(var(--kt-touch-min) / 6) calc(var(--kt-touch-min) / 2) calc(var(--kt-touch-min) / 6);
+    border-top: 0; border-bottom: 1px solid var(--line); background: var(--surface);
+  }
+  .tabbar-brand {
+    display: block; flex: none; margin-right: calc(var(--kt-touch-min) / 2);
+    color: var(--ink); font-size: var(--kt-font-body); font-weight: 700; white-space: nowrap;
+  }
+  .tabbar .tab {
+    display: inline-flex; align-items: center; justify-content: center;
+    gap: calc(var(--kt-touch-min) / 6); min-width: 0;
+  }
+  .shell .topbar {
+    position: fixed; top: 0; right: calc(var(--kt-touch-min) / 2); z-index: 31;
+    height: calc(var(--kt-touch-min) + (var(--kt-touch-min) / 3));
+    margin: 0; align-items: center;
+  }
+  .mini { bottom: calc(var(--kt-touch-min) / 2); }
+  .guide-fab { bottom: calc(var(--kt-touch-min) / 2); }
+  .guide-above-mini .guide-fab { bottom: calc(var(--kt-touch-min) * 3); }
+  .guide-panel { bottom: calc(var(--kt-touch-min) / 2); }
+}
 
 .mini { flex-wrap: wrap; position: fixed; left: 12px; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 25; max-width: 696px; margin: 0 auto; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 18px; background: var(--surface); box-shadow: var(--shadow); border: 1px solid var(--line); }
 .mini-open { flex: 1; display: flex; align-items: center; gap: 12px; min-width: calc(var(--kt-touch-min) * 2); min-height: var(--kt-touch-min); padding: 0; border: 0; background: none; text-align: left; }

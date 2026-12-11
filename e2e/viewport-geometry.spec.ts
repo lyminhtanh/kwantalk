@@ -50,7 +50,15 @@ test("mini, guide FAB and tabbar do not overlap at this viewport width (ADR 0073
   expect(mini.x).toBeGreaterThanOrEqual(0);
   expect(mini.x + mini.width).toBeLessThanOrEqual(width + 1);
   expect(overlaps(mini, tabbar)).toBe(false);
-  expect(mini.y + mini.height).toBeLessThanOrEqual(tabbar.y + 1);
+  // ADR 0113: at >=1024px the nav is a top header bar, so the mini sits
+  // BELOW it (no bottom clearance); below that width it sits above the
+  // bottom tabbar as before.
+  if (width >= 1024) {
+    expect(tabbar.y, "desktop header pinned to top").toBeLessThanOrEqual(1);
+    expect(mini.y).toBeGreaterThanOrEqual(tabbar.y + tabbar.height - 1);
+  } else {
+    expect(mini.y + mini.height).toBeLessThanOrEqual(tabbar.y + 1);
+  }
   expect(overlaps(fab, mini)).toBe(false);
   expect(overlaps(fab, tabbar)).toBe(false);
   // Only where the FAB's column intersects the mini's (narrow widths) must
