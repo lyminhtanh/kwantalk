@@ -78,7 +78,14 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
    sync cloud, single DOM instance) is pinned into the same header band on the
    right, so no testid/aria surface is duplicated. Mobile <1024px is unchanged. */
 @media (min-width: 1024px) {
-  .shell { padding-top: calc(var(--kt-touch-primary) + var(--kt-touch-min)); }
+  /* ADR 0126: padding-top must clear the fixed header bar (tab min-height +
+     bar padding ≈ 65px). The old token sum (52+48=100px) was overridden by
+     the later `@media (min-width:720px) .shell{padding-top:40px}` rule at
+     the bottom of this file, so page titles were clipped under the header.
+     That 720 rule is now capped to <1024px, and the desktop offset is
+     expressed via the nav-height token — one source for the bar height. */
+  html { scroll-padding-top: calc(var(--kt-nav-height) + var(--kt-touch-min) / 2); }
+  .shell { padding-top: calc(var(--kt-nav-height) + var(--kt-touch-min) / 2); }
   .tabbar {
     top: 0; bottom: auto; max-width: none; justify-content: flex-start; align-items: center;
     gap: calc(var(--kt-touch-min) / 4);
@@ -92,12 +99,23 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   .tabbar .tab {
     display: inline-flex; align-items: center; justify-content: center;
     gap: calc(var(--kt-touch-min) / 6); min-width: 0;
+    /* ADR 0126: base .tab is flex:1 1 0, which stretched the last tab
+       (Cài đặt) across the right side under the fixed .topbar (z-index 31),
+       so "+ Thêm bài" painted over its label. Desktop tabs size to content
+       and stop before the topbar zone; rects are asserted in
+       viewport-geometry (desktop project). */
+    flex: none;
   }
   .shell .topbar {
     position: fixed; top: 0; right: calc(var(--kt-touch-min) / 2); z-index: 31;
     height: calc(var(--kt-touch-min) + (var(--kt-touch-min) / 3));
     margin: 0; align-items: center;
   }
+  /* ADR 0126: the import page's save bar keeps the primary create/save
+     action reachable at desktop too — the mobile offset reserves room for
+     a bottom nav that does not exist here (the bar moved to the top). */
+  .save-bar { bottom: calc(var(--kt-touch-min) / 2); }
+  .toast { bottom: calc(var(--kt-touch-min) * 2); }
   .mini { bottom: calc(var(--kt-touch-min) / 2); }
   .guide-fab { bottom: calc(var(--kt-touch-min) / 2); }
   .guide-above-mini .guide-fab { bottom: calc(var(--kt-touch-min) * 3); }
@@ -338,7 +356,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .transport .speed { min-width: 52px; border: 0; background: none; font-weight: 700; font-size: 16px; }
 .sheet-foot { display: flex; justify-content: center; gap: 12px; }
 
-@media (min-width: 720px) { .shell { padding-top: 40px; } }
+/* ADR 0126: capped below 1024px — this rule used to sit after (and beat)
+   the desktop header offset, clipping every page title under the top bar. */
+@media (min-width: 720px) and (max-width: 1023px) { .shell { padding-top: 40px; } }
 @media (prefers-reduced-motion: no-preference) { .bar > span, .seek > span { transition: width 0.3s ease; } }
 .setting-row select { flex: 1; min-width: 0; max-width: 55%; min-height: var(--kt-touch-min); border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--text, inherit); padding: 8px; font-size: var(--kt-font-input); }
 .steps { padding-left: 20px; display: grid; gap: 14px; }

@@ -576,9 +576,10 @@ export default function ImportPage() {
             <p className="hint" data-testid="import-subtitle-hint">{t(uiLang, "import.subtitleHint")}</p>
             <textarea id="lesson-lines" className="textarea" value={input} onChange={(event) => setInput(event.target.value)} placeholder={"I would like a cup of coffee.\nCould I see the menu?"} />
             <div className="card-actions import-listen-row">
-              <button className="btn primary import-listen-btn" type="submit" disabled={previewPlaying}>{t(uiLang, "import.listen")}</button>
+              <button className="btn primary import-listen-btn" type="submit" disabled={previewPlaying} data-testid="import-parse-btn">{t(uiLang, "import.parse")}</button>
               {previewPlaying && <button type="button" className="btn" onClick={stopDraft}>{t(uiLang, "import.stopListen")}</button>}
             </div>
+            <p className="hint" data-testid="import-parse-hint">{t(uiLang, "import.parseHint")}</p>
           </form>
 
           <details className="more-ways tips">

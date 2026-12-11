@@ -12,7 +12,7 @@ const overlaps = (a: Box, b: Box) =>
 
 async function startMini(page: import("@playwright/test").Page) {
   await stubSpeech(page);
-  await page.goto("/");
+  await page.goto("/my-lessons");
   await page.getByTestId("sample-lesson").locator("button.play-fab").click();
   await expect(page.getByRole("dialog").getByText("Nói thành lời")).toBeVisible({ timeout: 15_000 });
   await page.getByRole("dialog").getByRole("button", { name: "Thoát" }).click();
@@ -125,7 +125,7 @@ test("save-bar and toast clear the mini-player at this viewport width (ADR 0073)
   await page.locator(".topbar").getByRole("link", { name: /Thêm bài/ }).click();
   await expect(page.getByLabel("Câu cần học")).toBeVisible();
   await page.getByLabel("Câu cần học").fill("Hello there. | Xin chào.");
-  await page.getByRole("button", { name: "Nghe thử", exact: true }).click();
+  await page.getByTestId("import-parse-btn").click();
   const saveBar = page.locator(".save-bar.above-mini");
   await expect(saveBar).toBeVisible();
   await expect(page.getByTestId("mini-player")).toBeVisible();
@@ -140,4 +140,45 @@ test("save-bar and toast clear the mini-player at this viewport width (ADR 0073)
   const mini2 = (await page.getByTestId("mini-player").boundingBox())!;
   expect(overlaps(toastBox, mini2), "toast overlaps mini").toBe(false);
   expect(toastBox.y + toastBox.height).toBeLessThanOrEqual(mini2.y + 1);
+});
+
+// ADR 0126: at desktop widths the fixed top header must not clip page
+// titles, the nav tabs must not run under the fixed topbar actions, and
+// the import page's first-step button must not read as the save action.
+test.describe("desktop header clearance (ADR 0126)", () => {
+  test("page title clears the header and nav rects do not overlap the topbar", async ({ page }) => {
+    test.skip((page.viewportSize()?.width ?? 0) < 1024, "desktop project only");
+    await stubSpeech(page);
+    await page.goto("/");
+    await expect(page.locator(".page-title").first()).toBeVisible();
+    const m = await page.evaluate(() => {
+      const box = (el: Element | null) => {
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return { x: r.x, y: r.y, width: r.width, height: r.height };
+      };
+      return {
+        title: box(document.querySelector(".page-title")),
+        header: box(document.querySelector(".tabbar")),
+        topbar: box(document.querySelector(".shell .topbar")),
+        tabs: Array.from(document.querySelectorAll(".tabbar .tab")).map((el) => box(el)),
+      };
+    });
+    expect(m.title, "title present").not.toBeNull();
+    expect(m.header, "header present").not.toBeNull();
+    expect(m.title!.y, "title top below header bottom").toBeGreaterThanOrEqual(m.header!.y + m.header!.height - 1);
+    for (const tab of m.tabs) {
+      expect(tab, "tab present").not.toBeNull();
+      expect(overlaps(tab!, m.topbar!), "tab overlaps topbar actions").toBe(false);
+    }
+  });
+  test("import page step-1 button is labelled as splitting, not listening", async ({ page }) => {
+    test.skip((page.viewportSize()?.width ?? 0) < 1024, "desktop project only");
+    await stubSpeech(page);
+    await page.goto("/import");
+    const btn = page.getByTestId("import-parse-btn");
+    await expect(btn).toBeVisible();
+    await expect(btn).not.toHaveText("Nghe thử");
+    await expect(page.getByTestId("import-parse-hint")).toContainText(/Lưu bài học/);
+  });
 });
