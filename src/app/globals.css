@@ -746,7 +746,7 @@ body:has(.lib-menu) .guide-fab { display: none; }
 .pomodoro-clear-confirm { display: flex; flex-direction: column; gap: 8px; }
 .pomodoro-fab { position: fixed; left: 12px; bottom: calc(156px + env(safe-area-inset-bottom)); z-index: 26; min-height: var(--kt-touch-min); box-shadow: var(--shadow); }
 
-/* ADR 0129: Playback settings — mobile bottom sheet, desktop popover anchored above the toggle. */
+/* ADR 0130: Playback settings — mobile bottom sheet, desktop popover anchored above the toggle. */
 .playback-settings-wrap { position: relative; display: flex; flex-direction: column; align-items: stretch; width: 100%; }
 .playback-settings-toggle { width: 100%; }
 .playback-settings-backdrop { position: fixed; inset: 0; z-index: 63; border: 0; background: rgb(0 0 0 / 0.45); }
