@@ -34,7 +34,7 @@ test("prompt text shows during the speaking pause by default", async ({ page }) 
   await expect(stage.getByTestId("prompt-text")).toBeVisible();
   await stage.getByTestId("stage-rate-option-1.25").click();
   await expect(stage.getByTestId("stage-rate-picker")).toHaveCount(0);
-  await expect(stage.getByTestId("stage-rate")).toHaveText("Nhanh · 1.25×");
+  await expect(stage.getByTestId("stage-rate")).toHaveText("Tốc độ: Nhanh · 1.25×");
   await expect(stage.getByTestId("prompt-text")).toHaveText("Tôi muốn một tách cà phê.");
 });
 

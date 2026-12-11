@@ -218,10 +218,10 @@ test("stage transport: prev/next flank play while stopped and show while playing
   await expect(transport.getByTestId("stage-rate")).toHaveText("Tốc độ: Vừa · 1×"); // opening alone must not cycle
   await stage.getByTestId("stage-rate-option-1.25").click();
   await expect(stage.getByTestId("stage-rate-picker")).toHaveCount(0);
-  await expect(transport.getByTestId("stage-rate")).toHaveText("Nhanh · 1.25×");
+  await expect(transport.getByTestId("stage-rate")).toHaveText("Tốc độ: Nhanh · 1.25×");
   await transport.getByTestId("stage-rate").click();
   await stage.getByTestId("stage-rate-option-0.75").click();
-  await expect(transport.getByTestId("stage-rate")).toHaveText("Chậm · 0.75×");
+  await expect(transport.getByTestId("stage-rate")).toHaveText("Tốc độ: Chậm · 0.75×");
   await transport.getByTestId("stage-rate").click();
   await stage.getByTestId("stage-rate-option-1").click();
   await expect(transport.getByTestId("stage-rate")).toHaveText("Tốc độ: Vừa · 1×");
@@ -231,7 +231,7 @@ test("stage transport: prev/next flank play while stopped and show while playing
   await expect(stage.getByTestId("stage-rate-picker")).toBeVisible();
   const picker = stage.getByTestId("stage-rate-picker");
   await expect(picker).toBeVisible();
-  await expect(stage.getByTestId("stage-rate-option-0.75")).toHaveText("Chậm · 0.75×");
+  await expect(stage.getByTestId("stage-rate-option-0.75")).toHaveText("Tốc độ: Chậm · 0.75×");
   await expect(stage.getByTestId("stage-rate-option-1")).toHaveAttribute("aria-pressed", "true");
   await expect(stage.getByTestId("stage-rate-option-1.25")).toBeVisible();
   for (const opt of ["stage-rate-option-0.75", "stage-rate-option-1", "stage-rate-option-1.25"]) {
@@ -240,17 +240,17 @@ test("stage transport: prev/next flank play while stopped and show while playing
   }
   await stage.getByTestId("stage-rate-option-0.75").click();
   await expect(picker).toHaveCount(0);
-  await expect(transport.getByTestId("stage-rate")).toHaveText("Chậm · 0.75×");
+  await expect(transport.getByTestId("stage-rate")).toHaveText("Tốc độ: Chậm · 0.75×");
   await transport.getByTestId("stage-rate").click();
   await expect(picker).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(picker).toHaveCount(0);
-  await expect(transport.getByTestId("stage-rate")).toHaveText("Chậm · 0.75×");
+  await expect(transport.getByTestId("stage-rate")).toHaveText("Tốc độ: Chậm · 0.75×");
   await transport.getByTestId("stage-rate").click();
   await expect(picker).toBeVisible();
   await stage.getByTestId("stage-rate-backdrop").click({ position: { x: 5, y: 5 } });
   await expect(picker).toHaveCount(0);
-  await expect(transport.getByTestId("stage-rate")).toHaveText("Chậm · 0.75×");
+  await expect(transport.getByTestId("stage-rate")).toHaveText("Tốc độ: Chậm · 0.75×");
   await transport.getByTestId("stage-rate").click();
   await expect(stage.getByTestId("stage-rate-picker")).toBeVisible(); // ADR 0067: tap opens, does not cycle
   await stage.getByTestId("stage-rate-option-1").click();
@@ -301,7 +301,7 @@ test("reveal phase: prev/next stay beside replay and the speed chip, instead of 
   // Hold hint names the real gesture (ADR 0056): holding the sentence ~500ms
   // stops the grade countdown (holdGrade), then Ổn/Chưa ổn settles it.
   // ADR 0074: default desktop context has a fine (mouse) primary pointer.
-  await expect(stage.getByTestId("hold-hint")).toHaveText("Chạm Tôi tự chấm, hoặc nhấn giữ chuột lên câu khoảng nửa giây, để tự bấm Ổn hoặc Chưa ổn"); // ADR 0099: both ways named (tap + hold)
+  await expect(stage.getByTestId("hold-hint")).toHaveText("Chạm “Tôi tự chấm” để tự chấm. Hoặc nhấn giữ chuột khoảng nửa giây."); // ADR 0099: both ways named (tap + hold)
   const reveal = stage.getByTestId("reveal-transport");
   await expect(reveal.getByTestId("stage-prev")).toBeVisible();
   await expect(reveal.getByTestId("stage-next")).toBeVisible();
@@ -567,7 +567,7 @@ test("mini-player: tap opens the direct picker, holding 600ms does not auto-open
   const picker = mini.getByTestId("mini-rate-picker");
   await expect(picker).toBeVisible();
   await expect(rate).toHaveText("Tốc độ: Nhanh"); // opening alone must not cycle
-  await expect(mini.getByTestId("mini-rate-option-0.75")).toHaveText("Chậm · 0.75×");
+  await expect(mini.getByTestId("mini-rate-option-0.75")).toHaveText("Tốc độ: Chậm · 0.75×");
   await expect(mini.getByTestId("mini-rate-option-1")).toHaveText("Tốc độ: Vừa · 1×");
   await expect(mini.getByTestId("mini-rate-option-1.25")).toHaveAttribute("aria-pressed", "true");
   for (const opt of ["mini-rate-option-0.75", "mini-rate-option-1", "mini-rate-option-1.25"]) {
