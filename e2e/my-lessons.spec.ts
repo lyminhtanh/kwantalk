@@ -2465,7 +2465,7 @@ test("library filters, sort and search are remembered across visits (ADR 0083)",
 // Thư viện tưởng mất bài vì không có lời nhắc nào. ADR 0089: phiên PO khách ảo 65 tuổi điểm 4 — nhắc chung chung không nói rõ đang lọc theo nút nào trong ba nút giống nhau, nên dòng nhắc phải liệt kê tên lọc đang bật.
 test("library filter notice names the active filters with Show all reset (ADR 0086, 0088)", async ({ page }) => {
   await stubBrowser(page, { translator: false });
-  const pair = (id: string, en: string, vi: string) => ({ id, english: en, vietnamese: vi, difficult: false });
+  const pair = (id: string, en: string, vi: string, difficult = false) => ({ id, english: en, vietnamese: vi, difficult });
   await page.addInitScript((lessons) => {
     localStorage.setItem("pimsleur.custom-lessons.v1", JSON.stringify({ version: 1, lessons }));
     // Simulate yesterday's remembered filter arriving with the visit
@@ -2476,8 +2476,9 @@ test("library filter notice names the active filters with Show all reset (ADR 00
       localStorage.setItem("kwankii.library.v1", JSON.stringify({ query: "", sourceFilter: "in-progress", completedOnly: false, difficultOnly: false, sortKey: "saved" }));
     }
   }, [
-    { id: "wip", title: "Alpha wip", createdAt: "2026-12-01T00:00:00.000Z", currentIndex: 1, completed: false, tags: [], pairs: [pair("w1", "One.", "Một."), pair("w2", "Two.", "Hai.")] },
+    { id: "wip", title: "Alpha wip", createdAt: "2026-12-01T00:00:00.000Z", currentIndex: 1, completed: false, tags: [], pairs: [pair("w1", "One.", "Một.", true), pair("w2", "Two.", "Hai.")] },
     { id: "fresh", title: "Beta fresh", createdAt: "2026-12-02T00:00:00.000Z", currentIndex: 0, completed: false, tags: [], pairs: [pair("f1", "Three.", "Ba.")] },
+    { id: "done", title: "Gamma done", createdAt: "2026-12-03T00:00:00.000Z", currentIndex: 0, completed: true, tags: [], pairs: [pair("g1", "Four.", "Bốn.")] },
   ]);
   await page.goto("/my-lessons");
   await page.waitForLoadState("networkidle");
@@ -2489,11 +2490,17 @@ test("library filter notice names the active filters with Show all reset (ADR 00
 
   // ADR 0089: turning on a second filter names both, comma-joined, so the
   // user sees exactly which look-alike pills are hiding lessons — not just
-  // the generic ADR 0086 wording.
-  await page.getByRole("button", { name: /Đã hoàn thành/ }).click();
-  await expect(page.getByTestId("library-filter-notice")).toContainText("Đang chỉ hiện: đang học dở, đã hoàn thành");
+  // the generic ADR 0086 wording. (ADR 0110: an OFF pill with facet count 0
+  // is hidden, so this uses the difficult pill, whose count is > 0 here;
+  // the completed pill is facet-0 under "Đang học dở" by construction.)
   await page.getByRole("button", { name: /Có câu khó/ }).click();
-  await expect(page.getByTestId("library-filter-notice")).toContainText("đang học dở, đã hoàn thành, có câu khó");
+  await expect(page.getByTestId("library-filter-notice")).toContainText("Đang chỉ hiện: đang học dở, có câu khó");
+  // Back to all sources with difficult off, the completed pill appears
+  // (Gamma done; while difficult stayed on its facet count was 0 — ADR 0110).
+  await page.getByRole("radio", { name: "Mọi nguồn" }).click();
+  await page.getByRole("button", { name: /Có câu khó/ }).click();
+  await page.getByRole("button", { name: /Đã hoàn thành/ }).click();
+  await expect(page.getByTestId("library-filter-notice")).toContainText("Đang chỉ hiện: đã hoàn thành");
 
   // One tap resets everything: all lessons back, notice gone, prefs dropped.
   await page.getByTestId("library-filter-notice").getByRole("button", { name: "Xem tất cả" }).click();
@@ -2586,7 +2593,7 @@ test("vault chips filter the library by language pair when vaults are on", async
       version: 1,
       lessons: [
         {
-          id: "coffee", title: "Cà phê sáng", createdAt: "2026-12-01T00:00:00.000Z", currentIndex: 0, completed: false,
+          id: "coffee", title: "Cà phê sáng", createdAt: "2026-12-01T00:00:00.000Z", currentIndex: 0, completed: true,
           pairs: [{ id: "coffee-1", english: "I would like a cup of coffee.", vietnamese: "Tôi muốn một tách cà phê.", difficult: false }],
         },
         {
@@ -2610,10 +2617,12 @@ test("vault chips filter the library by language pair when vaults are on", async
   await expect(page.getByTestId("lesson-Du lịch")).toBeVisible();
   await expect(page.getByTestId("lesson-Cà phê sáng")).toHaveCount(0);
   // Facet rule: vault counts obey the OTHER active filters (ADR 0054/0068) —
-  // turning on "Đã hoàn thành" (neither seed lesson is completed) drops
-  // every vault count to 0 even though the vault selection itself is unchanged.
+  // turning on "Đã hoàn thành" (only the en lesson is completed) drops the
+  // ja vault count to 0 even though the vault selection itself is unchanged.
+  // (ADR 0110: the pill stays visible here because its facet count is 1.)
+  await page.getByRole("radio", { name: "Tất cả" }).click();
   await page.getByRole("button", { name: /Đã hoàn thành/ }).click();
-  await expect(page.getByTestId("count-vault-all")).toHaveText("0 bài");
+  await expect(page.getByTestId("count-vault-all")).toHaveText("1 bài");
   await expect(page.getByTestId("count-vault-ja|vi")).toHaveText("0 bài");
   await page.getByRole("button", { name: /Đã hoàn thành/ }).click();
   await expect(page.getByTestId("count-vault-ja|vi")).toHaveText("1 bài");
@@ -3039,4 +3048,40 @@ test("ended screen: practice-not-ok button appears only with not-OK grades and r
   await ok.click();
   await expect(sheet(page).getByText("Xong bài!")).toBeVisible({ timeout: 15_000 });
   await expect(sheet(page).getByTestId("ended-practice-not-ok")).toHaveCount(0);
+});
+
+// ADR 0110: an OFF toggle pill whose facet count is 0 is hidden (1 plain
+// lesson: nothing completed, downloaded or difficult) — but the ON pill is
+// never hidden, even at count 0, and the source radio group (incl. Tất cả)
+// is never hidden.
+test("empty off toggle pills hide, on pill and source radios stay (ADR 0110)", async ({ page }) => {
+  await stubBrowser(page, { translator: false });
+  await page.addInitScript(() => {
+    localStorage.setItem("pimsleur.custom-lessons.v1", JSON.stringify({
+      version: 1,
+      lessons: [{ id: "only", title: "Only lesson", createdAt: "2026-12-01T00:00:00.000Z", currentIndex: 0, completed: false, tags: [], pairs: [{ id: "o1", english: "One.", vietnamese: "Một.", difficult: false }] }],
+    }));
+  });
+  await page.goto("/my-lessons");
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByTestId("lesson-Only lesson")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Đã hoàn thành/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Đã tải/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Có câu khó/ })).toHaveCount(0);
+  await expect(page.getByTestId("count-completed")).toHaveCount(0);
+  await expect(page.getByRole("radio", { name: "Mọi nguồn" })).toBeVisible();
+  await expect(page.getByTestId("count-source-all")).toBeVisible();
+
+  // Remembered ON difficult pill at facet count 0: stays visible and pressed.
+  await page.evaluate(() => localStorage.setItem("kwankii.library.v1", JSON.stringify({ query: "", sourceFilter: "all", completedOnly: false, downloadedOnly: false, difficultOnly: true, sortKey: "saved" })));
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  const difficult = page.getByRole("button", { name: /Có câu khó/ });
+  await expect(difficult).toBeVisible();
+  await expect(difficult).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("count-difficult")).toContainText("0 bài");
+  // Turning it off hides it again (count still 0).
+  await difficult.click();
+  await expect(page.getByRole("button", { name: /Có câu khó/ })).toHaveCount(0);
+  await expect(page.getByTestId("lesson-Only lesson")).toBeVisible();
 });
