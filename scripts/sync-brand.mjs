@@ -2,7 +2,7 @@
 // Run via `node --experimental-strip-types scripts/sync-brand.mjs`; `--check` fails when stale.
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { BRAND_BLUSH, BRAND_HORN, BRAND_LAVENDER, BRAND_MINT, BRAND_PALETTES, BRAND_RADII, BRAND_SIZE, BRAND_FONT } from "../src/lib/brand.ts";
+import { BRAND_BLUSH, BRAND_HORN, BRAND_LAVENDER, BRAND_MINT, BRAND_PALETTES, BRAND_RADII, BRAND_SIZE, BRAND_FONT, BRAND_SPACE } from "../src/lib/brand.ts";
 
 const OUT = new URL("../src/lib/brand-tokens.css", import.meta.url);
 
@@ -61,6 +61,10 @@ const rendered = [
     `--kt-font-input: ${BRAND_FONT.input};`,
     `--kt-font-countdown: ${BRAND_FONT.countdown};`,
     `--kt-overflow-wrap: ${BRAND_FONT.wrapLong};`,
+    `--kt-space-1: ${BRAND_SPACE[1]};`,
+    `--kt-space-2: ${BRAND_SPACE[2]};`,
+    `--kt-space-3: ${BRAND_SPACE[3]};`,
+    `--kt-space-6: ${BRAND_SPACE[6]};`,
   ]),
   block(':root[data-theme="dark"]', BRAND_PALETTES.dark, "dark"),
   block(':root[data-theme="contrast"]', BRAND_PALETTES.contrast, "light"),

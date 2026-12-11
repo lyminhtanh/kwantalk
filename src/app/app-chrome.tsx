@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { useOnline } from "@/lib/online";
-import { langLabel, lessonLangPair, neighbourPauseScale, PAUSE_PRESETS } from "@/lib/lessons";
+import { langLabel, lessonLangPair, neighbourPauseScale, pauseMs as pauseMsForText, PAUSE_PRESETS } from "@/lib/lessons";
 import { t, tx, type TKey, type UiLang } from "@/lib/i18n";
 import { GuideChat } from "./guide-chat";
 import { PomodoroHost } from "./pomodoro-host";
@@ -146,6 +146,9 @@ function PlayerStage() {
   const [ratePickerOpen, setRatePickerOpen] = useState(false);
   const [sleepPickerOpen, setSleepPickerOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsButtonRef = useRef<HTMLButtonElement | null>(null);
+  const dragStartY = useRef<number | null>(null);
+  const closeSettings = () => { setSettingsOpen(false); settingsButtonRef.current?.focus(); };
   // ADR 0074: no existing pointer-type helper in the app; use the real
   // primary pointer via matchMedia("(pointer: fine)") — mouse/trackpad on
   // desktop keeps "chuột" wording, touch devices keep the finger wording.
@@ -158,11 +161,11 @@ function PlayerStage() {
     return () => query.removeEventListener("change", sync);
   }, []);
   useEffect(() => {
-    if (!ratePickerOpen && !sleepPickerOpen) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setRatePickerOpen(false); setSleepPickerOpen(false); } };
+    if (!ratePickerOpen && !sleepPickerOpen && !settingsOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setRatePickerOpen(false); setSleepPickerOpen(false); if (settingsOpen) closeSettings(); } };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [ratePickerOpen, sleepPickerOpen]);
+  }, [ratePickerOpen, sleepPickerOpen, settingsOpen]);
   const lesson = store.lessons.find((item) => item.id === activeId);
   const dialogRef = useDialogFocus(Boolean(lesson), () => { stopPlayback(); setSheetOpen(false); });
   if (!lesson) return null;
@@ -190,7 +193,7 @@ function PlayerStage() {
   const pauseStepper = (
     <span className="player-pause-stepper" data-testid="stage-pause-stepper">
       <button type="button" className="chip" data-testid="pause-dec" aria-label={t(uiLang, "player.pauseDec")} disabled={pausePresetIndex <= 0} onClick={() => setPauseScale(neighbourPauseScale(pauseScale, -1))}>−</button>
-      <span className="muted" aria-hidden="true">{t(uiLang, "player.pauseLabel")} · {t(uiLang, pauseLabels[Math.max(0, pausePresetIndex)])}</span>
+      <span className="muted" aria-hidden="true">{t(uiLang, "player.pauseLabel")} · {t(uiLang, pauseLabels[Math.max(0, pausePresetIndex)])} · {tx(uiLang, "player.pauseEstimate", { n: Math.round(pauseMsForText(pair?.english ?? "", pauseScale) / 100) / 10 })}</span>
       <button type="button" className="chip" data-testid="pause-inc" aria-label={t(uiLang, "player.pauseInc")} disabled={pausePresetIndex >= PAUSE_PRESETS.length - 1} onClick={() => setPauseScale(neighbourPauseScale(pauseScale, 1))}>+</button>
     </span>
   );
@@ -439,25 +442,44 @@ function PlayerStage() {
         <button type="button" className="btn primary" onClick={exit}>{t(uiLang, "player.backHome")}</button>
       ) : null}
       {!ended && !isPlaying && (
-        <>
-          <button type="button" className="chip" aria-expanded={settingsOpen} onClick={() => setSettingsOpen((v) => !v)}>{t(uiLang, "player.settings")}</button>
+        <div className="playback-settings-wrap">
+          <button ref={settingsButtonRef} type="button" className="chip playback-settings-toggle" data-testid="stage-settings" aria-expanded={settingsOpen} onClick={() => (settingsOpen ? closeSettings() : setSettingsOpen(true))}>{settingsOpen ? t(uiLang, "player.settingsCollapse") : t(uiLang, "player.settings")}</button>
           {settingsOpen && (
           <>
-          <SegmentedRadio className="chips player-mode" label={t(uiLang, "player.orderLabel")} value={hasVietnamese && practiceOrder === "vi-first" ? "vi-first" : "en-first"} onChange={(v) => setPracticeOrder(v)} options={[
-            { value: "vi-first", label: tx(uiLang, "player.firstLabel", { lang: langLabel(langPair.meaning, uiLang) }), disabled: !hasVietnamese },
-            { value: "en-first", label: tx(uiLang, "player.firstLabel", { lang: langLabel(langPair.practice, uiLang) }) },
-          ]} />
-          <SegmentedRadio className="chips player-mode" label={t(uiLang, "player.sleepLabel")} value={sleepTimer} onChange={setSleepTimer} leading={<span className="muted" style={{display:"inline-flex",alignItems:"center",gap:6}}><Icon name="moon" size={16} />{t(uiLang, "player.sleepLabel")}</span>} options={sleepOptions} />
-          <div className="player-ctl">
-            {pauseStepper}
-            <div className="player-ctl-actions">
-              <button type="button" className="chip" aria-pressed={showPromptText} onClick={() => setShowPromptText(!showPromptText)}>{t(uiLang, "player.showText")}</button>
-              <button type="button" className="chip" aria-label={tx(uiLang, "player.rateLabel", { rate })} onClick={() => setRatePickerOpen((v) => !v)}>{rateLabel(uiLang, rate)}</button>
-                    </div>
+          <button type="button" className="playback-settings-backdrop" data-testid="stage-settings-backdrop" aria-label={t(uiLang, "player.closeSettings")} onClick={closeSettings} />
+          <div className="playback-settings-panel" data-testid="stage-settings-panel" role="group" aria-label={t(uiLang, "player.settings")}>
+            <div className="playback-settings-handle" role="button" tabIndex={0} aria-label={t(uiLang, "player.closeSettings")}
+              onClick={closeSettings}
+              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); closeSettings(); } }}
+              onTouchStart={(e) => { dragStartY.current = e.touches[0].clientY; }}
+              onTouchMove={(e) => { const y = e.touches[0].clientY; if (dragStartY.current !== null && y - dragStartY.current > 72) { dragStartY.current = null; closeSettings(); } }}
+              onTouchEnd={() => { dragStartY.current = null; }} />
+            <div className="playback-settings-head">
+              <span className="playback-settings-title">{t(uiLang, "player.settings")}</span>
+              <button type="button" className="chip playback-settings-close" data-testid="stage-settings-close" onClick={closeSettings}>{t(uiLang, "player.closeSettings")}</button>
+            </div>
+            <div className="playback-settings-group">
+              <p className="playback-settings-label">{t(uiLang, "player.orderLabel")}</p>
+              <SegmentedRadio className="chips playback-settings-chips" label={t(uiLang, "player.orderLabel")} value={hasVietnamese && practiceOrder === "vi-first" ? "vi-first" : "en-first"} onChange={(v) => setPracticeOrder(v)} options={[
+                { value: "vi-first", label: tx(uiLang, "player.firstLabel", { lang: langLabel(langPair.meaning, uiLang) }), disabled: !hasVietnamese },
+                { value: "en-first", label: tx(uiLang, "player.firstLabel", { lang: langLabel(langPair.practice, uiLang) }) },
+              ]} />
+            </div>
+            <div className="playback-settings-group">
+              <p className="playback-settings-label">{t(uiLang, "player.sleepLabel")}</p>
+              <SegmentedRadio className="chips playback-settings-chips" label={t(uiLang, "player.sleepLabel")} value={sleepTimer} onChange={setSleepTimer} options={sleepOptions} />
+            </div>
+            <div className="playback-settings-group">
+              <p className="playback-settings-label">{t(uiLang, "player.pauseLabel")}</p>
+              <div className="playback-settings-pause">
+                {pauseStepper}
+                <button type="button" className="chip" aria-pressed={showPromptText} onClick={() => setShowPromptText(!showPromptText)}>{t(uiLang, "player.showText")}</button>
+              </div>
+            </div>
           </div>
           </>
           )}
-        </>
+        </div>
       )}
     </section>
   );
