@@ -115,6 +115,11 @@ export const BRAND_SIZE = {
   touchPrimary: "52px",
   touchMin: "48px",
   fab: "72px",
+  // ADR 0120: bottom-nav box — tab row (touchMin 48px) + 8px top pad +
+  // navBottomMin bottom pad; FAB and shell clearance derive from these.
+  navHeight: "72px",
+  navBottomMin: "16px",
+  navFabGap: "16px",
   switchThumb: "28px",
   switchTrackWidth: "56px",
   iconSm: "16px",

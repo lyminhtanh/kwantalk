@@ -32,6 +32,9 @@
   --kt-touch-primary: 52px;
   --kt-touch-min: 48px;
   --kt-size-fab: 72px;
+  --kt-nav-height: 72px;
+  --kt-nav-bottom-min: 16px;
+  --kt-nav-fab-gap: 16px;
   --kt-size-switch-thumb: 28px;
   --kt-size-switch-track-width: 56px;
   --kt-icon-sm: 16px;

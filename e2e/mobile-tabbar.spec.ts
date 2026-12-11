@@ -69,3 +69,60 @@ for (const vp of [{ width: 360, height: 740 }, { width: 390, height: 844 }]) {
     expect(current[0].labelTop - current[0].iconBottom).toBeGreaterThanOrEqual(2);
   });
 }
+
+// ADR 0120: Android gesture-bar devices reporting env(safe-area-inset-bottom)=0
+// must still keep the tab labels clear of the bottom edge, the nav rect must
+// sit flush with the viewport bottom, the guide FAB must clear the nav by the
+// gap token, and the last shell content must scroll clear of the FAB.
+for (const vp of [{ width: 360, height: 740 }, { width: 390, height: 844 }]) {
+  test(`nav flush, labels clear, FAB+last-content clear at ${vp.width}x${vp.height} (ADR 0120)`, async ({ page }) => {
+    await page.setViewportSize(vp);
+    await page.emulateMedia({ colorScheme: "dark" });
+    await stubSpeech(page);
+    await page.addInitScript(() => localStorage.setItem("kwankii.schedule.v1", JSON.stringify({ enabled: true })));
+    await page.goto("/my-lessons");
+    const nav = page.getByRole("navigation", { name: "Điều hướng chính" });
+    await expect(nav).toBeVisible();
+
+    const geo = await page.evaluate(() => {
+      const bar = document.querySelector(".tabbar")!;
+      const barRect = bar.getBoundingClientRect();
+      const labels = [...bar.querySelectorAll(".tab-label")].map((el) => el.getBoundingClientRect());
+      const fab = document.querySelector(".guide-fab")?.getBoundingClientRect();
+      return {
+        innerHeight: window.innerHeight,
+        navBottom: barRect.bottom,
+        navHeight: barRect.height,
+        paddingBottom: parseFloat(getComputedStyle(bar).paddingBottom),
+        minLabelBottom: Math.max(...labels.map((r) => r.bottom)),
+        fabBottom: fab?.bottom ?? -1,
+        fabTop: fab?.top ?? -1,
+      };
+    });
+    // Nav fully inside the viewport: rect bottom flush with viewport bottom.
+    expect(Math.abs(geo.navBottom - geo.innerHeight), "nav bottom not flush with viewport").toBeLessThanOrEqual(1);
+    // Gesture-bar floor: at inset 0 the bottom padding is the 16px token.
+    expect(geo.paddingBottom, "nav bottom padding below token floor").toBeGreaterThanOrEqual(16);
+    expect(geo.innerHeight - geo.minLabelBottom, "tab label clipped by gesture bar").toBeGreaterThanOrEqual(15);
+    // FAB sits clear of the nav (gap token 16px minus the tab row's own
+    // content overflow above its 48px min-height): assert a real clearance.
+    const fab = page.getByRole("button", { name: "Mở trợ lý hướng dẫn" });
+    await expect(fab).toBeVisible();
+    const navBox = await nav.boundingBox();
+    const fabBox = await fab.boundingBox();
+    const fabNavGap = navBox!.y - fabBox!.y - fabBox!.height;
+    expect(fabNavGap, "FAB overlaps nav").toBeGreaterThanOrEqual(8);
+    expect(fabNavGap, "FAB floats too far above nav").toBeLessThanOrEqual(24);
+
+    // Scrolled to the very end, last shell content clears the FAB top.
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.waitForTimeout(150);
+    const clear = await page.evaluate(() => {
+      const shell = document.querySelector(".shell")!;
+      const last = shell.lastElementChild?.getBoundingClientRect();
+      const fabRect = document.querySelector(".guide-fab")!.getBoundingClientRect();
+      return { lastBottom: last?.bottom ?? -1, fabTop: fabRect.top };
+    });
+    expect(clear.lastBottom, "last content under FAB at scroll end").toBeLessThanOrEqual(clear.fabTop + 1);
+  });
+}
