@@ -3100,7 +3100,7 @@ test("empty off toggle pills hide, on pill and source radios stay (ADR 0110)", a
   await expect(page.getByTestId("lesson-Only lesson")).toBeVisible();
 });
 
-test("edit sentence fields grow and tools are easy to tap on a small screen (ADR 0132)", async ({ page }) => {
+test("edit sentence fields grow and tools are easy to tap on a small screen (ADR 0136)", async ({ page }) => {
   await stubBrowser(page);
   await page.setViewportSize({ width: 390, height: 844 });
   const longEn = "Since 2012, when this generation first came of age, the world of work has changed beyond recognition entirely.";

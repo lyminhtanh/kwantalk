@@ -1,4 +1,4 @@
-# ADR 0132: Edit-lesson sentence fields grow on small screens
+# ADR 0136: Edit-lesson sentence fields grow on small screens
 
 Status: accepted
 
