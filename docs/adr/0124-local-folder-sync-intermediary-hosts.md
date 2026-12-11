@@ -24,6 +24,10 @@ open, so they need a sync path that needs no OAuth.
    Permission is re-checked (`queryPermission`, then `requestPermission`)
    before every read/write; denial raises `FolderPermissionError` and a
    vanished/moved folder raises `FolderGoneError`, both phrased for end users.
+   The module is loaded with dynamic `import()` at the point of use
+   (`makeRevisionRemote` in `sync.ts`, the Settings handlers) so it stays out
+   of the home-page initial-JS budget (perf gate; PR #188 first attempt was
+   +1,530 B gzip over budget via the static import in `sync.ts`).
    The existing dirty/trigger machinery drives auto-sync (non-Drive path in
    `src/app/providers.tsx`) and the manual "Đồng bộ ngay" button additionally
    works from Settings. Audio sync stays off for this backend (`audioEnabled`

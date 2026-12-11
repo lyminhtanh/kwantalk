@@ -25,7 +25,6 @@ import { buildBackup, importBackup as readBackup } from "@/lib/backup";
 import { mergeImport } from "@/lib/lessons";
 import { deleteActiveSyncData, deleteRemoteSyncData, readFirstSyncSnapshot, readSyncPreferences, SYNC_PREFS_EVENT, SyncPreferences, writeSyncPreferences } from "@/lib/sync";
 import { disconnectGoogle, isIntermediaryDeployHost, signInWithGoogle } from "@/lib/drive/auth";
-import { clearFolderHandle, loadFolderStore, pickLocalFolder, supportsDirectoryPicker } from "@/lib/local-folder";
 import { SegmentedRadio } from "../segmented-radio";
 import { useDialogFocus } from "../use-dialog-focus";
 
@@ -508,19 +507,20 @@ function LocalFolderSyncSettings({ prefs, onPrefsChange }: { prefs: SyncPreferen
   const [busy, setBusy] = useState(false);
   const [folderName, setFolderName] = useState("");
   const active = prefs.backend === "local-folder";
-  const supported = supportsDirectoryPicker();
+  const supported = typeof window !== "undefined" && "showDirectoryPicker" in window;
   const [intermediary] = useState(() => typeof window !== "undefined" && isIntermediaryDeployHost(window.location.hostname));
   const counts = syncStatus.summary ? ` \u00b7 ${tx(uiLang, "sync.counts", { up: syncStatus.summary.uploaded, down: syncStatus.summary.downloaded })}` : "";
 
   useEffect(() => {
     let cancelled = false;
-    void loadFolderStore().then((store) => { if (!cancelled) setFolderName(store?.dirName ?? ""); }).catch(() => undefined);
+    void import("@/lib/local-folder").then(({ loadFolderStore }) => loadFolderStore()).then((store) => { if (!cancelled) setFolderName(store?.dirName ?? ""); }).catch(() => undefined);
     return () => { cancelled = true; };
   }, [active]);
 
   async function choose() {
     setBusy(true);
     try {
+      const { pickLocalFolder } = await import("@/lib/local-folder");
       const handle = await pickLocalFolder();
       setFolderName(handle.name);
       onPrefsChange({ ...prefs, backend: "local-folder", audioEnabled: false });
@@ -538,6 +538,7 @@ function LocalFolderSyncSettings({ prefs, onPrefsChange }: { prefs: SyncPreferen
   async function turnOff() {
     setBusy(true);
     try {
+      const { clearFolderHandle } = await import("@/lib/local-folder");
       await clearFolderHandle();
       setFolderName("");
       onPrefsChange({ ...prefs, backend: "off", audioEnabled: false });

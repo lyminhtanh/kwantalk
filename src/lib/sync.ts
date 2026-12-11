@@ -3,7 +3,6 @@ import { readCloudConfig, normalizeWorkerUrl } from "./speech/cloud";
 import { AppliedFingerprint, compareRevisions, fingerprint, LessonRevision, lessonContent, localDayKey, mergeLessonRevisions, previousFingerprint, progressValues, ProgressField, stableJson, storeIsDirty } from "./sync-core";
 import { getDriveToken } from "./drive/auth";
 import { deleteDriveFolderFiles, downloadDriveFile, ensureDriveFolders, listDriveFiles, resetDriveFoldersCache, revisionFileName, revisionKeyFromFileName, uploadDriveFile } from "./drive/drive";
-import { FolderGoneError, FolderPermissionError, loadFolderStore } from "./local-folder";
 
 const DB_NAME = "kwankii-sync";
 const DB_VERSION = 1;
@@ -361,6 +360,8 @@ async function makeRevisionRemote(backend: SyncBackend): Promise<RevisionRemote>
     };
   }
   if (backend === "local-folder") {
+    // ADR 0124 + perf gate: dynamic import keeps the folder module out of the home bundle.
+    const { FolderGoneError, FolderPermissionError, loadFolderStore } = await import("./local-folder");
     const store = await loadFolderStore();
     if (!store) throw new FolderGoneError("(chưa chọn)");
     return {
