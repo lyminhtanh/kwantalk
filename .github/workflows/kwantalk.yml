@@ -117,43 +117,10 @@ jobs:
           gitHubToken: ${{ secrets.GITHUB_TOKEN }}
           command: pages deploy out --project-name=kwantalk --branch=main
 
-  deploy:
-    needs: test
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    env:
-      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-      PROD: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.ref_type == 'tag' }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: package-lock.json
-      - run: npm i --global vercel@latest
-      - name: Stamp package version from tag
-        if: github.ref_type == 'tag'
-        run: npm pkg set version="${GITHUB_REF_NAME#v}"
-      - name: Pull Vercel settings
-        run: vercel pull --yes --environment=${{ env.PROD == 'true' && 'production' || 'preview' }} --token="$VERCEL_TOKEN"
-      - name: Build
-        run: vercel build ${{ env.PROD == 'true' && '--prod' || '' }} --token="$VERCEL_TOKEN"
-      - name: Deploy
-        id: deploy
-        run: |
-          url=$(vercel deploy --prebuilt --archive=tgz ${{ env.PROD == 'true' && '--prod' || '' }} --token="$VERCEL_TOKEN")
-          echo "url=$url" >> "$GITHUB_OUTPUT"
-          echo "Deployed: $url" >> "$GITHUB_STEP_SUMMARY"
 
   release:
     if: github.ref_type == 'tag'
-    needs: [test, pages, deploy]
+    needs: [test, pages]
     runs-on: ubuntu-latest
     permissions:
       contents: write
