@@ -61,6 +61,8 @@ type Api = {
   playing: Playing;
   revealed: boolean;
   playPhase: PlayPhase | null;
+  /** ADR 0139: kind of the step currently playing, so vi-first can hide the English until the model/reveal step. */
+  playStepKind: "prompt" | "model" | "reveal" | null;
   /** ADR 0131: the one deadline the speak ring counts down to; the mic window extends it live. */
   speakWindow: { startedAt: number; deadlineAt: number } | null;
   playEnded: PlayEnded | null;
@@ -147,6 +149,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const [playing, setPlaying] = useState<Playing>(null);
   const [revealed, setRevealed] = useState(false);
   const [playPhase, setPlayPhase] = useState<PlayPhase | null>(null);
+  const [playStepKind, setPlayStepKind] = useState<"prompt" | "model" | "reveal" | null>(null);
   const [speakWindow, setSpeakWindow] = useState<{ startedAt: number; deadlineAt: number } | null>(null);
   const [gradeHeld, setGradeHeld] = useState(false);
   const [gradeCycle, setGradeCycle] = useState(0);
@@ -892,6 +895,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         for (const step of stepsForPair(item.pair, item.index, scaleRef.current, orderRef.current, speakViRef.current, item.langPair)) {
           if (runId.current !== myRun) return;
           if (step.kind === "reveal") {
+            setPlayStepKind("reveal");
             setRevealed(true);
             setPlayPhase("reveal");
             if (kind === "lesson") patchLesson(item.lessonId, (l) => ({ ...l, playPhase: "reveal" }));
@@ -900,9 +904,11 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
           const resumeThis = firstOfRun && resumePhase === "speak" && step.listen;
           if (firstOfRun && resumePhase === "reveal") { setRevealed(true); setPlayPhase("reveal"); break; }
           if (resumeThis) {
+            setPlayStepKind("prompt");
             setPlayPhase("speak");
             if (kind === "lesson") patchLesson(item.lessonId, (l) => ({ ...l, playPhase: "speak" }));
           } else {
+            setPlayStepKind(step.listen ? "prompt" : "model");
             setPlayPhase("listen");
             // ADR 0074: clip errors are caught inside tryPlayClip and fall back to TTS in this
             // same step; a TTS failure still surfaces to the outer catch (ADR 0066 notice).
@@ -1207,7 +1213,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
 
   const value: Api = {
     store, hydrated, setStore, patchLesson, notice, setNotice, removed, removePair, undoRemove, deleteLesson,
-    playing, revealed, playPhase, speakWindow, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, sleepTimer, sleepEndsAt, setSleepTimer, difficultHintPairId, showDifficultHint, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, speakVi, setSpeakVi, uiLang, setUiLang, rate, setRate, speechSupported, keepAwake, setKeepAwake, originalFirst, setOriginalFirst, speaking, setSpeaking, micFailure, retryMic, attempt, summary, voices, setVoice, speakText, prefetchVoiceClips,
+    playing, revealed, playPhase, playStepKind, speakWindow, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, sleepTimer, sleepEndsAt, setSleepTimer, difficultHintPairId, showDifficultHint, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, speakVi, setSpeakVi, uiLang, setUiLang, rate, setRate, speechSupported, keepAwake, setKeepAwake, originalFirst, setOriginalFirst, speaking, setSpeaking, micFailure, retryMic, attempt, summary, voices, setVoice, speakText, prefetchVoiceClips,
     playLesson, openLesson, stopPlayback, closeActiveLesson, goTo, skip, playOne, playDifficult, playReviewItems, syncStatus, syncNow, syncBackend, syncDirty, eodPending,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
