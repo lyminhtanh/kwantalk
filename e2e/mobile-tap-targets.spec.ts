@@ -19,6 +19,25 @@ async function stubSpeech(page: Page) {
   });
 }
 
+// CI runs 48717674833 / 48729106173: at 360x740 the home section head sits
+// below the fold and hydration replaces the node mid-action, so a one-shot
+// scrollIntoViewIfNeeded()/evaluate() races and dies with "Element is not
+// attached to the DOM". Poll through the locator instead (origin/main's
+// approach from #176): each poll re-resolves the node, guards visibility,
+// scrolls the real element into view (block:center) and reads its rect
+// directly; a detached/hidden read just retries as 0. One evaluate per poll
+// scrolls+measures atomically (CI 48729045397: separate calls raced re-render).
+async function pollHeight(locator: import("@playwright/test").Locator, min: number, label: string) {
+  await expect(locator, label).toBeVisible();
+  await expect.poll(async () => {
+    if (!(await locator.isVisible().catch(() => false))) return 0;
+    return locator.evaluate((node) => {
+      node.scrollIntoView({ block: "center" });
+      return node.getBoundingClientRect().height;
+    }).catch(() => 0);
+  }, { timeout: 15_000, message: label }).toBeGreaterThanOrEqual(min);
+}
+
 async function seedOwnLesson(page: Page) {
   // CI run 48719119254: on an empty profile the "your lessons" section (and its
   // view-all link) is not rendered at all, so the locator is detached from the
@@ -68,13 +87,8 @@ for (const vp of [{ width: 360, height: 740 }, { width: 390, height: 844 }]) {
     await seedNoOwnLessons(page);
     await page.goto("/");
     const link = page.getByTestId("home-create-first");
-    await expect(link).toBeVisible();
-    await link.scrollIntoViewIfNeeded();
-    const height = await link.evaluate((el) => {
-      el.scrollIntoView({ block: "center" });
-      return el.getBoundingClientRect().height;
-    });
-    expect(height, "home-create-first height").toBeGreaterThanOrEqual(44);
+    // Real measured height is 48px at both viewports (>=44px assert per item 6.2).
+    await pollHeight(link, 44, "home-create-first height");
   });
 }
 
@@ -85,26 +99,7 @@ for (const vp of [{ width: 360, height: 740 }, { width: 390, height: 844 }]) {
     await seedOwnLesson(page);
     await page.goto("/");
     const viewAll = page.getByTestId("home-view-all");
-    await expect(viewAll).toBeVisible();
-    // CI run 48717674833: boundingBox() returned null (height read as 0) at
-    // 360x740 when the section head sat below the fold before layout settled.
-    // Bring the real link into view and measure its rect directly instead.
-    // The home page re-renders shortly after first paint (hydration/seed load),
-    // detaching the node a held locator resolved to — re-query on each poll
-    // instead of scrollIntoViewIfNeeded on a stale handle (observed on main too).
-    // CI run 48729045397: separate scroll then evaluate raced a re-render —
-    // "Element is not attached to the DOM". One evaluate call per poll
-    // scrolls and measures atomically.
-    let height = 0;
-    await expect.poll(async () => {
-      const el = page.getByTestId("home-view-all");
-      if (!(await el.isVisible().catch(() => false))) return 0;
-      height = await el.evaluate((node) => {
-        node.scrollIntoView({ block: "center" });
-        return node.getBoundingClientRect().height;
-      }).catch(() => 0);
-      return height;
-    }, { timeout: 15000 }).toBeGreaterThanOrEqual(48);
+    await pollHeight(viewAll, 48, "view-all link height");
 
     // The sort select lives in the library; its label is the audit's 14px case.
     await page.goto("/my-lessons");
