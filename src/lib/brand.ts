@@ -111,6 +111,13 @@ export const BRAND_RADII = {
   badge: "12px",
 } as const;
 
+export const BRAND_SPACE = {
+  1: "4px",
+  2: "8px",
+  3: "12px",
+  6: "24px",
+} as const;
+
 export const BRAND_SIZE = {
   touchPrimary: "52px",
   touchMin: "48px",

@@ -46,6 +46,10 @@
   --kt-font-input: 16px;
   --kt-font-countdown: 40px;
   --kt-overflow-wrap: anywhere;
+  --kt-space-1: 4px;
+  --kt-space-2: 8px;
+  --kt-space-3: 12px;
+  --kt-space-6: 24px;
 }
 
 :root[data-theme="dark"] {

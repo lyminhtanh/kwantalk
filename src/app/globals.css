@@ -584,17 +584,13 @@ details.more-ways > summary, details.tips > summary { cursor: pointer; padding: 
 .hs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .hs i { width: 12px; height: 12px; border-radius: 50%; background: var(--danger); }
 .hs i.ok { background: var(--green); }
+
 .stage-done { font-size: 30px; margin: 0; overflow-wrap: var(--kt-overflow-wrap); }
-.player-mode { align-self: center; margin-top: 6px; }
 .chip:disabled, .chip[aria-disabled="true"] { opacity: 0.4; }
 .self-grade-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; }
 .self-grade-tap { min-height: var(--kt-touch-min); }
 .self-grade-row .btn { width: 100%; min-height: var(--kt-touch-primary); font-size: var(--kt-font-body); }
 .practice-body .card-actions .btn { min-height: var(--kt-touch-primary); font-size: var(--kt-font-body); }
-.player-ctl { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; margin-top: 12px; border-top: 1px solid var(--line); }
-.player-ctl .chips { flex: 1; align-items: center; flex-wrap: nowrap; }
-.player-ctl .chip { white-space: nowrap; }
-.player-ctl-actions { display: flex; justify-content: flex-end; gap: 10px; }
 @media (prefers-reduced-motion: reduce) { .wave i { animation: none; height: 34px; } .countdown-ring .prg { animation: none; stroke-dashoffset: 0; } }
 
 /* ---------- settings tiers ---------- */
@@ -749,6 +745,28 @@ body:has(.lib-menu) .guide-fab { display: none; }
 .pomodoro-main { min-width: var(--kt-touch-primary); min-height: var(--kt-touch-primary); border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 18px; font-weight: 700; }
 .pomodoro-clear-confirm { display: flex; flex-direction: column; gap: 8px; }
 .pomodoro-fab { position: fixed; left: 12px; bottom: calc(156px + env(safe-area-inset-bottom)); z-index: 26; min-height: var(--kt-touch-min); box-shadow: var(--shadow); }
+
+/* ADR 0129: Playback settings — mobile bottom sheet, desktop popover anchored above the toggle. */
+.playback-settings-wrap { position: relative; display: flex; flex-direction: column; align-items: stretch; width: 100%; }
+.playback-settings-toggle { width: 100%; }
+.playback-settings-backdrop { position: fixed; inset: 0; z-index: 63; border: 0; background: rgb(0 0 0 / 0.45); }
+.playback-settings-panel { position: fixed; left: 50%; transform: translateX(-50%); bottom: 0; z-index: 64; width: 100%; max-width: 480px; max-height: 90dvh; overflow-y: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--kt-radius-card) var(--kt-radius-card) 0 0; box-shadow: var(--shadow); padding: var(--kt-space-3, 12px) var(--kt-space-3, 12px) calc(var(--kt-space-3, 12px) + env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: stretch; text-align: left; }
+.playback-settings-handle { align-self: center; width: calc(var(--kt-touch-min) * 2); min-height: var(--kt-touch-min); display: flex; align-items: center; justify-content: center; cursor: pointer; touch-action: none; }
+.playback-settings-handle::before { content: ""; width: calc(var(--kt-touch-min) * 1.5); height: var(--kt-space-1, 4px); border-radius: var(--kt-radius-pill); background: var(--line-strong); }
+.playback-settings-head { display: flex; align-items: center; justify-content: space-between; gap: var(--kt-space-3, 12px); }
+.playback-settings-title { font-size: var(--kt-font-body); font-weight: 700; }
+.playback-settings-close { min-width: var(--kt-touch-min); }
+.playback-settings-group { margin-top: var(--kt-space-6, 24px); display: flex; flex-direction: column; align-items: stretch; }
+.playback-settings-label { margin: 0 0 var(--kt-space-3, 12px); font-size: var(--kt-font-caption); font-weight: 600; color: var(--muted); }
+.playback-settings-chips { gap: var(--kt-space-3, 12px); justify-content: flex-start; }
+.playback-settings-chips .chip { min-height: var(--kt-touch-min); }
+.playback-settings-pause { display: flex; flex-direction: column; align-items: flex-start; gap: var(--kt-space-3, 12px); }
+@media (min-width: 1024px) {
+  .playback-settings-backdrop { background: transparent; }
+  .playback-settings-panel { position: absolute; left: 50%; right: auto; bottom: calc(100% + var(--kt-space-2, 8px)); top: auto; transform: translateX(-50%); width: min(420px, calc(100vw - var(--kt-space-6, 24px))); max-width: 420px; border-radius: var(--kt-radius-card); padding-bottom: var(--kt-space-3, 12px); }
+  .playback-settings-handle { display: none; }
+}
+
 .pomodoro-sheet-backdrop { position: fixed; inset: 0; z-index: 40; background: var(--chip); display: flex; align-items: flex-end; justify-content: center; }
 .pomodoro-sheet { position: relative; width: 100%; max-width: 480px; max-height: 90dvh; overflow-y: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 18px 18px 0 0; padding: 16px; box-shadow: var(--shadow); }
 .pomodoro-sheet-close { position: absolute; top: 8px; right: 8px; }
