@@ -174,7 +174,16 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [pauseScale, setPauseScale] = useState<number>(1.1);
-  const [practiceOrder, setPracticeOrder] = useState<PracticeOrder>("vi-first");
+  // ADR 0132: the product default is vi-first (hear Vietnamese, say English).
+  // A stored en-first only wins when the user explicitly chose it
+  // (practiceOrderExplicit); legacy settings without that flag are reverted
+  // to the vi-first default instead of silently keeping en-first.
+  const [practiceOrder, setPracticeOrderState] = useState<PracticeOrder>("vi-first");
+  const [practiceOrderExplicit, setPracticeOrderExplicit] = useState(false);
+  const setPracticeOrder = useCallback((value: PracticeOrder) => {
+    setPracticeOrderExplicit(true);
+    setPracticeOrderState(value);
+  }, []);
   const [showPromptText, setShowPromptText] = useState(true);
   const [promptVisible, setPromptVisible] = useState(false);
   const [promptText, setPromptText] = useState("");
@@ -266,7 +275,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     setVoices(readVoicePrefs());
     (async () => {
       try {
-        const settings = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null") as { pauseScale?: number; rate?: number; speaking?: SpeakingMode; keepAwake?: boolean; originalFirst?: boolean; practiceOrder?: PracticeOrder; speakVi?: boolean; uiLang?: UiLang; sampleSeeded?: boolean; showPromptText?: boolean } | null;
+        const settings = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null") as { pauseScale?: number; rate?: number; speaking?: SpeakingMode; keepAwake?: boolean; originalFirst?: boolean; practiceOrder?: PracticeOrder; practiceOrderExplicit?: boolean; speakVi?: boolean; uiLang?: UiLang; sampleSeeded?: boolean; showPromptText?: boolean } | null;
         const lang = settings?.uiLang === "en" ? "en" : "vi";
         // Reads IndexedDB first; a legacy localStorage copy is migrated there once (ADR 0021).
         const loaded = await loadLessonStore();
@@ -283,7 +292,10 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         if (settings?.keepAwake === false) setKeepAwake(false);
         if (settings?.originalFirst === false) { setOriginalFirst(false); originalFirstRef.current = false; }
         if (settings?.speaking === "local" || settings?.speaking === "network") setSpeaking(settings.speaking);
-        if (settings?.practiceOrder === "en-first") setPracticeOrder("en-first");
+        if (settings?.practiceOrderExplicit === true) {
+          setPracticeOrderExplicit(true);
+          if (settings.practiceOrder === "en-first") setPracticeOrderState("en-first");
+        }
         if (settings?.showPromptText === false) setShowPromptText(false);
         if (settings?.speakVi === true) setSpeakVi(true);
         if (settings?.uiLang === "en") {
@@ -342,11 +354,11 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!hydrated) return;
     try {
-      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ pauseScale, rate, speaking, keepAwake, originalFirst, practiceOrder, speakVi, uiLang, sampleSeeded, showPromptText }));
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ pauseScale, rate, speaking, keepAwake, originalFirst, practiceOrder, practiceOrderExplicit, speakVi, uiLang, sampleSeeded, showPromptText }));
     } catch (error) {
       console.error("Could not save settings", error);
     }
-  }, [pauseScale, rate, speaking, keepAwake, originalFirst, practiceOrder, speakVi, uiLang, sampleSeeded, showPromptText, hydrated]);
+  }, [pauseScale, rate, speaking, keepAwake, originalFirst, practiceOrder, practiceOrderExplicit, speakVi, uiLang, sampleSeeded, showPromptText, hydrated]);
 
   useEffect(() => {
     if (!notice) return;
