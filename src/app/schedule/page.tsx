@@ -184,11 +184,14 @@ export default function SchedulePage() {
     <>
       <h1 className="page-title">{t(uiLang, "schedule.title")}</h1>
       <div className="sched-hero">
+        {/* ADR 0108: in the expanded Upcoming tab the sched-sum below is the one count + Ôn ngay; hero repeats both. */}
+        {!(showAll && tab === "up") && (<>
         <p className="sched-hero-line" data-testid="schedule-due-today" role="status">{queue.length ? tx(uiLang, "schedule.todayRemaining", { count: queue.length }) : t(uiLang, "schedule.todayRemainingNone")}</p>
         {overdueCount > 0 && <p className="due-overdue-note" data-testid="schedule-overdue-note">{t(uiLang, "due.includesOverdue")}</p>}
         {queue.length > 0 && (
           <button type="button" className="btn primary sched-hero-btn" data-testid="schedule-review-now-hero" onClick={() => playReviewItems(playItems)}>{tx(uiLang, "schedule.reviewNowCount", { n: playCount })}</button>
         )}
+        </>)}
         <button type="button" className="btn sched-show-all" data-testid="schedule-show-all" aria-expanded={showAll} onClick={() => { const next = !showAll; setShowAll(next); writeSchedulePrefs({ expanded: next }); }}>{showAll ? t(uiLang, "schedule.showLess") : t(uiLang, "schedule.viewAll")}</button>
       </div>
       {showAll && (<>
@@ -207,7 +210,7 @@ export default function SchedulePage() {
 
       {tab === "up" ? (
         <>
-          <div className={`sched-sum${queue.length ? " hot" : ""}`}>
+          <div className={`sched-sum${queue.length ? " hot" : ""}`} data-testid="schedule-due-now">
             <div>
               <b>{queue.length ? tx(uiLang, "schedule.dueNowCount", { count: queue.length }) : t(uiLang, "schedule.dueNowNone")}</b>
               <small>{queue.length ? tx(uiLang, "schedule.dueNowSub", { today: todayCount, mastered: masteredCount }) : nextItem ? tx(uiLang, "schedule.nextDue", { text: dueText(nextItem) }) : t(uiLang, "schedule.emptyDay")}</small>
