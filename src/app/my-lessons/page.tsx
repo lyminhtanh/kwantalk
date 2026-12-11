@@ -455,10 +455,12 @@ export default function LibraryPage() {
   const completedCount = store.lessons.filter((lesson) => facetBase(lesson) && inSourceFilter(lesson) && (!difficultOnly || lesson.pairs.some((pair) => pair.difficult)) && (!downloadedOnly || downloadedIds.has(lesson.id)) && lesson.completed).length;
   const difficultCount = store.lessons.filter((lesson) => facetBase(lesson) && inSourceFilter(lesson) && (!completedOnly || lesson.completed) && (!downloadedOnly || downloadedIds.has(lesson.id)) && lesson.pairs.some((pair) => pair.difficult)).length;
   const downloadedCount = store.lessons.filter((lesson) => facetBase(lesson) && inSourceFilter(lesson) && (!completedOnly || lesson.completed) && (!difficultOnly || lesson.pairs.some((pair) => pair.difficult)) && downloadedIds.has(lesson.id)).length;
-  // ADR 0108: hide an OFF toggle pill at facet count 0; never hide an ON pill.
-  const showCompletedPill = completedOnly || completedCount > 0;
-  const showDownloadedPill = downloadedOnly || downloadedCount > 0;
-  const showDifficultPill = difficultOnly || difficultCount > 0;
+  // ADR 0109: hide an OFF toggle pill at facet count 0; never hide an ON pill.
+  const togglePills = ([
+    { on: completedOnly, set: setCompletedOnly, key: "completedOnly", label: "library.filterCompleted", countKey: "library.filterCompletedCount", testid: "count-completed", count: completedCount },
+    { on: downloadedOnly, set: setDownloadedOnly, key: "downloadedOnly", label: "library.filterDownloaded", countKey: "library.filterDownloadedCount", testid: "count-downloaded", count: downloadedCount },
+    { on: difficultOnly, set: setDifficultOnly, key: "difficultOnly", label: "library.filterHasDifficult", countKey: "library.filterDifficultCount", testid: "count-difficult", count: difficultCount },
+  ] as const).filter((p) => p.on || p.count > 0);
   // Vault pills follow the same facet rule (ADR 0054/0068): count lessons
   // passing every OTHER active filter (search, source, completed, difficult),
   // before the vault filter itself applies.
@@ -591,11 +593,9 @@ export default function LibraryPage() {
               <button type="button" role="radio" aria-checked={sourceFilter === "recording"} className="lib-pill" onClick={() => { setSourceFilter("recording"); persistPrefs({ sourceFilter: "recording" }); }}>{t(uiLang, "library.filterRecording")}<span className="lib-pill-count" data-testid="count-source-recording">{tx(uiLang, "library.sourceCount", { count: sourceCount("recording") })}</span></button>
               <button type="button" role="radio" aria-checked={sourceFilter === "in-progress"} className="lib-pill" onClick={() => { setSourceFilter("in-progress"); persistPrefs({ sourceFilter: "in-progress" }); }}>{t(uiLang, "library.filterInProgress")}<span className="lib-pill-count" data-testid="count-source-in-progress">{tx(uiLang, "library.sourceCount", { count: sourceCount("in-progress") })}</span></button>
             </div>
-            {(showCompletedPill || showDownloadedPill || showDifficultPill) && (
+            {togglePills.length > 0 && (
             <div className="lib-pills" role="group" aria-label={t(uiLang, "library.extraFiltersLabel")}>
-              {showCompletedPill && <button type="button" aria-pressed={completedOnly} className="lib-pill" onClick={() => { const next = !completedOnly; setCompletedOnly(next); persistPrefs({ completedOnly: next }); }}>{t(uiLang, "library.filterCompleted")}<span className="lib-pill-count" data-testid="count-completed">{tx(uiLang, "library.filterCompletedCount", { count: completedCount })}</span></button>}
-              {showDownloadedPill && <button type="button" aria-pressed={downloadedOnly} className="lib-pill" onClick={() => { const next = !downloadedOnly; setDownloadedOnly(next); persistPrefs({ downloadedOnly: next }); }}>{t(uiLang, "library.filterDownloaded")}<span className="lib-pill-count" data-testid="count-downloaded">{tx(uiLang, "library.filterDownloadedCount", { count: downloadedCount })}</span></button>}
-              {showDifficultPill && <button type="button" aria-pressed={difficultOnly} className="lib-pill" onClick={() => { const next = !difficultOnly; setDifficultOnly(next); persistPrefs({ difficultOnly: next }); }}>{t(uiLang, "library.filterHasDifficult")}<span className="lib-pill-count" data-testid="count-difficult">{tx(uiLang, "library.filterDifficultCount", { count: difficultCount })}</span></button>}
+              {togglePills.map((p) => <button key={p.key} type="button" aria-pressed={p.on} className="lib-pill" onClick={() => { const next = !p.on; p.set(next); persistPrefs({ [p.key]: next }); }}>{t(uiLang, p.label)}<span className="lib-pill-count" data-testid={p.testid}>{tx(uiLang, p.countKey, { count: p.count })}</span></button>)}
             </div>
             )}
             <select className="lib-sort" aria-label={t(uiLang, "library.sortLabel")} value={sortKey} onChange={(event) => { const next = event.target.value as LibrarySortKey; setSortKey(next); persistPrefs({ sortKey: next }); }}>
