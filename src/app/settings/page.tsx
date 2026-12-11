@@ -24,7 +24,8 @@ import type { ComponentType } from "react";
 import { buildBackup, importBackup as readBackup } from "@/lib/backup";
 import { mergeImport } from "@/lib/lessons";
 import { deleteActiveSyncData, deleteRemoteSyncData, readFirstSyncSnapshot, readSyncPreferences, SYNC_PREFS_EVENT, SyncPreferences, writeSyncPreferences } from "@/lib/sync";
-import { disconnectGoogle, signInWithGoogle } from "@/lib/drive/auth";
+import { disconnectGoogle, isIntermediaryDeployHost, signInWithGoogle } from "@/lib/drive/auth";
+import { clearFolderHandle, loadFolderStore, pickLocalFolder, supportsDirectoryPicker } from "@/lib/local-folder";
 import { SegmentedRadio } from "../segmented-radio";
 import { useDialogFocus } from "../use-dialog-focus";
 
@@ -501,6 +502,87 @@ function DriveSyncSettings({ prefs, onPrefsChange }: { prefs: SyncPreferences; o
   );
 }
 
+
+function LocalFolderSyncSettings({ prefs, onPrefsChange }: { prefs: SyncPreferences; onPrefsChange: (next: SyncPreferences) => void }) {
+  const { syncNow, syncStatus, setNotice, uiLang } = useLessons();
+  const [busy, setBusy] = useState(false);
+  const [folderName, setFolderName] = useState("");
+  const active = prefs.backend === "local-folder";
+  const supported = supportsDirectoryPicker();
+  const [intermediary] = useState(() => typeof window !== "undefined" && isIntermediaryDeployHost(window.location.hostname));
+  const counts = syncStatus.summary ? ` \u00b7 ${tx(uiLang, "sync.counts", { up: syncStatus.summary.uploaded, down: syncStatus.summary.downloaded })}` : "";
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadFolderStore().then((store) => { if (!cancelled) setFolderName(store?.dirName ?? ""); }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [active]);
+
+  async function choose() {
+    setBusy(true);
+    try {
+      const handle = await pickLocalFolder();
+      setFolderName(handle.name);
+      onPrefsChange({ ...prefs, backend: "local-folder", audioEnabled: false });
+      await syncNow("grant");
+    } catch (error) {
+      if ((error as { name?: string })?.name !== "AbortError") {
+        console.error("Could not choose the local sync folder", error);
+        setNotice(error instanceof Error ? error.message : t(uiLang, "sync.folderNone"));
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function turnOff() {
+    setBusy(true);
+    try {
+      await clearFolderHandle();
+      setFolderName("");
+      onPrefsChange({ ...prefs, backend: "off", audioEnabled: false });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // ADR 0124: only intermediary deploy hosts (pages.dev / github.io) show this,
+  // replacing the Google sign-in block that cannot run there.
+  if (!intermediary) return null;
+
+  return (
+    <>
+      <div className="setting-row">
+        <span className="row-title">{t(uiLang, "sync.folderHeading")}</span>
+        {folderName && <span className="voice-badge">{folderName}</span>}
+      </div>
+      <p className="section-sub">{t(uiLang, "sync.folderSub")}</p>
+      {!supported ? (
+        <p className="hint">{t(uiLang, "sync.folderUnsupported")}</p>
+      ) : (
+        <>
+          <div className="setting-row">
+            <span role="status">{folderName ? tx(uiLang, "sync.folderChosen", { name: folderName }) : t(uiLang, "sync.folderNone")}</span>
+            <button type="button" className="btn primary" disabled={busy} onClick={() => void choose()}>{t(uiLang, folderName ? "sync.folderChange" : "sync.folderPick")}</button>
+          </div>
+          {active && (
+            <>
+              <div className="setting-row">
+                <span role="status">{syncStatus.message || t(uiLang, "sync.waiting")}{counts}</span>
+                <button type="button" className="btn" disabled={syncStatus.state === "syncing"} onClick={() => void syncNow()}>{t(uiLang, "sync.now")}</button>
+              </div>
+              <div className="setting-row">
+                <span />
+                <button type="button" className="btn" disabled={busy} onClick={() => void turnOff()}>{t(uiLang, "sync.folderOff")}</button>
+              </div>
+            </>
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
 function QrSettings({ config }: { config: CloudConfig }) {
   const { setNotice, uiLang } = useLessons();
   const [qr, setQr] = useState("");
@@ -943,6 +1025,7 @@ export default function SettingsPage() {
         <SyncSettings config={cloudConfig} features={cloudFeatures} prefs={syncPrefs} onPrefsChange={updateSyncPrefs} />
 
         <DriveSyncSettings prefs={syncPrefs} onPrefsChange={updateSyncPrefs} />
+        <LocalFolderSyncSettings prefs={syncPrefs} onPrefsChange={updateSyncPrefs} />
 
         <QrSettings config={cloudConfig} />
 

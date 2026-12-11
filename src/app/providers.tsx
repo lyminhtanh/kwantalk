@@ -527,7 +527,8 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       const message = error instanceof Error ? error.message : "Lỗi không xác định.";
       console.error("Cross-device sync failed", error);
-      const quotaMessage = error instanceof SyncQuotaError ? tx(uiLangRef.current, "notice.syncQuota", { reset: formatQuotaReset(uiLangRef.current) }) : null;
+      const folderMessage = error instanceof Error && (error.name === "FolderPermissionError" || error.name === "FolderGoneError") ? error.message : null;
+      const quotaMessage = folderMessage ?? (error instanceof SyncQuotaError ? tx(uiLangRef.current, "notice.syncQuota", { reset: formatQuotaReset(uiLangRef.current) }) : null);
       setSyncStatus({ state: "error", message: quotaMessage ?? tx(uiLangRef.current, "notice.syncFail", {}) });
       if (lastSyncError.current !== message) {
         setNotice(quotaMessage ?? tx(uiLangRef.current, "notice.syncFail", {}));

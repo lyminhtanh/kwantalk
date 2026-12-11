@@ -3,6 +3,7 @@ import { readCloudConfig, normalizeWorkerUrl } from "./speech/cloud";
 import { AppliedFingerprint, compareRevisions, fingerprint, LessonRevision, lessonContent, localDayKey, mergeLessonRevisions, previousFingerprint, progressValues, ProgressField, stableJson, storeIsDirty } from "./sync-core";
 import { getDriveToken } from "./drive/auth";
 import { deleteDriveFolderFiles, downloadDriveFile, ensureDriveFolders, listDriveFiles, resetDriveFoldersCache, revisionFileName, revisionKeyFromFileName, uploadDriveFile } from "./drive/drive";
+import { FolderGoneError, FolderPermissionError, loadFolderStore } from "./local-folder";
 
 const DB_NAME = "kwankii-sync";
 const DB_VERSION = 1;
@@ -22,7 +23,7 @@ export class SyncQuotaError extends Error {
 }
 const PAGE_SIZE = 100;
 
-export type SyncBackend = "cloudflare" | "google-drive";
+export type SyncBackend = "cloudflare" | "google-drive" | "local-folder";
 export type SyncPreferences = { backend: SyncBackend | "off"; audioEnabled: boolean; driveEmail?: string };
 export type SyncSummary = { uploaded: number; downloaded: number; total: number };
 type SyncMeta = { key: string; deviceId: string; initialized: boolean; lastApplied: Record<string, string | AppliedFingerprint>; writeDay: string; writesToday: number; lastSyncSuccessAt?: number };
@@ -32,7 +33,7 @@ type Snapshot = { key: string; expiresAt: number; store: LessonStore };
 export const readSyncPreferences = (): SyncPreferences => {
   try {
     const value = JSON.parse(localStorage.getItem(PREFS_KEY) ?? "null") as (Partial<SyncPreferences> & { enabled?: unknown }) | null;
-    const backend: SyncPreferences["backend"] = value?.backend === "google-drive" || value?.backend === "cloudflare"
+    const backend: SyncPreferences["backend"] = value?.backend === "google-drive" || value?.backend === "cloudflare" || value?.backend === "local-folder"
       ? value.backend
       : value?.enabled === true ? "cloudflare" : "off";
     return {
@@ -359,6 +360,38 @@ async function makeRevisionRemote(backend: SyncBackend): Promise<RevisionRemote>
       },
     };
   }
+  if (backend === "local-folder") {
+    const store = await loadFolderStore();
+    if (!store) throw new FolderGoneError("(chưa chọn)");
+    return {
+      list: async () => {
+        const files = await store.listFiles().catch((error: unknown) => {
+          if (error instanceof FolderPermissionError) throw error;
+          throw new FolderGoneError(store.dirName);
+        });
+        const keys: string[] = [];
+        const records: LessonRevision[] = [];
+        for (const file of files) {
+          const key = revisionKeyFromFileName(file.name);
+          if (!key) continue;
+          let parsed: unknown;
+          try { parsed = JSON.parse(file.text); } catch { console.error("Local-folder revision file is not JSON, skipped", file.name); continue; }
+          const formatVersion = (parsed as { formatVersion?: unknown }).formatVersion;
+          if (typeof formatVersion === "number" && formatVersion > 1) throw new Error("Dữ liệu trong thư mục có định dạng mới hơn. Hãy cập nhật app trước.");
+          if (!isRevision(parsed)) { console.error("Local-folder revision file skipped", file.name); continue; }
+          keys.push(key);
+          records.push(parsed);
+        }
+        return { keys, records };
+      },
+      put: async (key, record) => { await store.writeFile(revisionFileName(key), JSON.stringify(record)); },
+      deleteAll: async () => {
+        for (const file of await store.listFiles()) {
+          if (revisionKeyFromFileName(file.name)) await store.deleteFile(file.name);
+        }
+      },
+    };
+  }
   const cloud = readCloudConfig();
   const config = { url: cloud.url, key: cloud.key };
   const health = await (await workerFetch(config, "/health")).json() as { features?: unknown };
@@ -528,8 +561,9 @@ export async function deleteRemoteSyncData(): Promise<void> {
 }
 
 export async function deleteActiveSyncData(): Promise<void> {
-  if (readSyncPreferences().backend === "google-drive") {
-    const remote = await makeRevisionRemote("google-drive");
+  const active = readSyncPreferences().backend;
+  if (active === "google-drive" || active === "local-folder") {
+    const remote = await makeRevisionRemote(active);
     await remote.deleteAll();
     return;
   }
