@@ -3,7 +3,11 @@
 
 * { box-sizing: border-box; }
 html, body { background: var(--bg); }
-html { min-height: 100%; }
+html { min-height: 100%; scroll-padding-bottom: calc(88px + var(--kt-touch-primary) + calc(var(--kt-touch-min) / 2) + env(safe-area-inset-bottom)); }
+html:has(.guide-above-mini) { scroll-padding-bottom: calc(156px + (var(--kt-touch-min) * 3) + var(--kt-touch-primary) + calc(var(--kt-touch-min) / 4) + env(safe-area-inset-bottom)); }
+@media (max-width: 559px) {
+  html:has(.guide-above-mini) { scroll-padding-bottom: calc(320px + var(--kt-touch-min) + var(--kt-touch-primary) + calc(var(--kt-touch-min) / 4) + env(safe-area-inset-bottom)); }
+}
 body {
   margin: 0;
   min-height: 100dvh;
@@ -296,6 +300,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .guide-fab { position: fixed; right: 16px; bottom: calc(88px + env(safe-area-inset-bottom)); z-index: 24; flex: none; min-width: var(--kt-touch-primary); min-height: var(--kt-touch-primary); padding: 0 calc(var(--kt-touch-min) / 3); border-radius: 999px; border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow); display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--kt-touch-min) / 6); cursor: pointer; }
 .guide-fab-label { font-size: var(--kt-font-caption); font-weight: 600; line-height: 1.2; white-space: nowrap; }
 .guide-above-mini .guide-fab { bottom: calc(156px + (var(--kt-touch-min) * 3) + env(safe-area-inset-bottom)); }
+body:has(.guide-above-mini) .shell { padding-bottom: calc(156px + (var(--kt-touch-min) * 3) + var(--kt-touch-primary) + calc(var(--kt-touch-min) / 4) + env(safe-area-inset-bottom)); }
 /* Narrow widths wrap the mini controls onto further rows (mini grows to
    ~260px tall with the close button, ADR 0053; its progress rail sits 10px
    above it), so the FAB must clear that wrapped height or the mini covers
@@ -311,6 +316,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
      narrow widths, so the shell's bottom padding gains two touch rows or
      the last card can no longer scroll clear of the taller mini. */
   .shell { padding-bottom: calc(210px + (var(--kt-touch-min) * 3) + calc(var(--kt-touch-min) / 4) + env(safe-area-inset-bottom)); }
+  body:has(.guide-above-mini) .shell { padding-bottom: calc(320px + var(--kt-touch-min) + var(--kt-touch-primary) + calc(var(--kt-touch-min) / 4) + env(safe-area-inset-bottom)); }
 }
 .guide-close { flex: none; min-width: var(--kt-touch-min); min-height: var(--kt-touch-min); width: var(--kt-touch-min); height: var(--kt-touch-min); border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 15px; }
 .guide-send { flex: none; min-width: var(--kt-touch-min); min-height: var(--kt-touch-min); height: var(--kt-touch-min); padding: 0 calc(var(--kt-touch-min) / 3); border-radius: 999px; border: 0; background: var(--ink); color: var(--bg); font-size: 18px; display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--kt-touch-min) / 6); }
