@@ -13,7 +13,6 @@ import { SegmentedRadio } from "./segmented-radio";
 import { useDialogFocus } from "./use-dialog-focus";
 import { GRADE_WINDOW_MS, RATES, useLessons, type SleepTimerOption } from "./providers";
 import { dueCount } from "@/lib/review-schedule";
-import { listenWindowRemaining } from "@/lib/listen-window";
 import { BRAND_NAME } from "@/lib/brand";
 
 const LEVEL_LABEL: Record<string, TKey> = { correct: "level.correct", close: "level.close", wrong: "level.wrong", silent: "level.silent" };
@@ -67,7 +66,8 @@ function SpeakCountdown({ startedAt, deadlineAt, ringKey }: { startedAt: number;
   }, []);
   // ADR 0131: driven by the shared mic/ring deadline, so fresh speech visibly extends the count.
   const seconds = Math.max(0, Math.ceil((deadlineAt - now) / 1000));
-  const remaining = listenWindowRemaining(startedAt, deadlineAt, now);
+  const windowTotal = deadlineAt - startedAt;
+  const remaining = windowTotal <= 0 ? 0 : Math.min(1, Math.max(0, (deadlineAt - now) / windowTotal));
   return (
     <div className="countdown-wrap">
       <svg key={ringKey} className="countdown-ring" viewBox="0 0 120 120" aria-hidden="true">

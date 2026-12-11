@@ -43,3 +43,9 @@ There is **one deadline**, owned by a pure window state machine (`src/lib/listen
   exactly: a final segment finishes the window after the 2s settle gap, fresh interim cancels
   that settle, and a hard cap at `windowMs + 3000` bounds continuous speech. The shared
   deadline only governs the player's speak phase.
+- Perf gate (ADR 0046): after rebasing onto the #195/#196 main, home initial JS measured
+  279,841 B gzip against the 279,424 B budget. Instead of raising the budget, the player now
+  lazy-loads `@/lib/listen` (dynamic import inside the speak step, as the guide already did),
+  which takes `listen-window` and the transcribers out of the home chunks: 278,709 B, PASS
+  with the budget unchanged. The speak ring tolerates the brief load by clearing `speakWindow`
+  until `onDeadline` fires.

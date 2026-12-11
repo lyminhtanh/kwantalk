@@ -30,7 +30,7 @@ export function listen(options: {
     resolve = r;
   });
 
-  const win = createListenWindow(Date.now(), options.windowMs, LISTEN_SETTLE_MS, { settleEnds: options.settleEnds });
+  const win = createListenWindow(Date.now(), options.windowMs, LISTEN_SETTLE_MS, options.settleEnds);
   options.onDeadline?.(win.deadlineAt, win.startedAt);
 
   const finish = () => {
@@ -51,9 +51,9 @@ export function listen(options: {
     }, Math.max(0, win.nextWakeAt(Date.now()) - Date.now()));
   };
 
-  const noteActivity = () => {
+  const note = (apply: (now: number) => number) => {
     const before = win.deadlineAt;
-    const deadlineAt = win.noteActivity(Date.now());
+    const deadlineAt = apply(Date.now());
     if (deadlineAt !== before) options.onDeadline?.(deadlineAt, win.startedAt);
     armDeadline();
   };
@@ -64,13 +64,10 @@ export function listen(options: {
       allowNetwork: options.allowNetwork,
       onSegment: (segment) => {
         parts.push(segment.text);
-        const before = win.deadlineAt;
-        const deadlineAt = win.noteSegment(Date.now());
-        if (deadlineAt !== before) options.onDeadline?.(deadlineAt, win.startedAt);
-        armDeadline();
+        note((now) => win.noteSegment(now));
       },
       onInterim: (text) => {
-        if (text) noteActivity();
+        if (text) note((now) => win.noteActivity(now));
         else { win.noteSilence(); armDeadline(); }
       },
       onError: (code) => {

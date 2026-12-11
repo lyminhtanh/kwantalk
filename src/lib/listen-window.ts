@@ -41,10 +41,9 @@ export function createListenWindow(
   startedAt: number,
   windowMs: number,
   settleMs: number = LISTEN_SETTLE_MS,
-  options: { settleEnds?: boolean; overrunMs?: number } = {},
+  settleEnds = false,
 ): ListenWindow {
-  const settleEnds = options.settleEnds ?? false;
-  const hardCapAt = settleEnds ? startedAt + windowMs + (options.overrunMs ?? 3000) : Number.POSITIVE_INFINITY;
+  const hardCapAt = settleEnds ? startedAt + windowMs + 3000 : Number.POSITIVE_INFINITY;
   let settleAt: number | null = null;
   const win: ListenWindow = {
     startedAt,

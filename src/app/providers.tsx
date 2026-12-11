@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { listen, Listening } from "@/lib/listen";
+import type { Listening } from "@/lib/listen";
 import { Attempt, scoreAttempt } from "@/lib/score";
 import { useHoldAwake } from "@/lib/use-hold-awake";
 import { syncMediaSession } from "@/lib/media-session";
@@ -895,6 +895,10 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
             // The pause is when the learner answers, so listen through it instead of waiting.
             // ADR 0131: ONE deadline for ring and mic. The ring reads it from speakWindow; fresh
             // speech extends it via onDeadline instead of the mic being cut at a hard cap.
+            // Lazy import (perf gate, ADR 0046): keep listen/transcribe out of the home chunks.
+            setSpeakWindow(null);
+            const { listen } = await import("@/lib/listen");
+            if (runId.current !== myRun) return;
             const heard = listen({ lang: "en-US", allowNetwork: speakingRef.current === "network", windowMs: step.pauseAfterMs, onDeadline: (deadlineAt, startedAt) => { if (runId.current === myRun) setSpeakWindow({ startedAt, deadlineAt }); } });
             listening.current = heard;
             const outcome = await heard.done;
