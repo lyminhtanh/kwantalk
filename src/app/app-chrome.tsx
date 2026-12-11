@@ -13,6 +13,7 @@ import { SegmentedRadio } from "./segmented-radio";
 import { useDialogFocus } from "./use-dialog-focus";
 import { GRADE_WINDOW_MS, RATES, useLessons, type SleepTimerOption } from "./providers";
 import { dueCount } from "@/lib/review-schedule";
+import { BRAND_NAME } from "@/lib/brand";
 
 const LEVEL_LABEL: Record<string, TKey> = { correct: "level.correct", close: "level.close", wrong: "level.wrong", silent: "level.silent" };
 
@@ -605,7 +606,10 @@ export function AppChrome({ children }: { children: ReactNode }) {
       <div hidden={sheetOpen} className={miniOpen ? "guide-above-mini" : undefined}>
         <GuideChat />
       </div>
-      <nav className="tabbar" aria-label={t(uiLang, "nav.mainLabel")}>
+      <nav className="tabbar" data-testid="main-nav" aria-label={t(uiLang, "nav.mainLabel")}>
+        {/* ADR 0113: desktop-only brand wordmark (display:none below 1024px);
+            a span, not a 5th link, so the tab count/aria stays exactly 4. */}
+        <span className="tabbar-brand" data-testid="tabbar-brand">{BRAND_NAME}</span>
         {tabs.map((tab) => {
           const isSchedule = tab.href === "/schedule";
           const badgeCount = isSchedule ? scheduleDueCount : 0;
