@@ -289,7 +289,7 @@ function PlayerStage() {
     body = (
       <>
         <h2 className="stage-done">{t(uiLang, "player.doneTitle")}</h2>
-        <p className="muted">{tx(uiLang, "player.endedSummary", { ok: ended.ok, no: ended.no })}{ended.skipped > 0 ? tx(uiLang, "player.endedSkipped", { n: ended.skipped }) : ""}{ended.kind === "difficult" ? tx(uiLang, "player.endedHardLeft", { n: hardLeft }) : ""}</p>
+        <p className="muted">{tx(uiLang, "player.endedSummary", { ok: ended.ok, no: ended.no })}{(ended.skipped + Math.max(0, ended.total - ended.ok - ended.no - ended.skipped)) > 0 ? tx(uiLang, "player.endedSkipped", { n: ended.skipped + Math.max(0, ended.total - ended.ok - ended.no - ended.skipped) }) : ""}{ended.kind === "difficult" ? tx(uiLang, "player.endedHardLeft", { n: hardLeft }) : ""}</p>
         <SpeakingFeedback lessonId={lesson.id} index={ended.pairIndex} />
       </>
     );
@@ -299,6 +299,9 @@ function PlayerStage() {
     body = (
       <>
         <div className="wave" aria-hidden="true"><i /><i /><i /><i /><i /></div>
+        {/* ADR 0127: the sentence being learned stays visible while it plays
+            (shadowing needs the English), whatever the prompt toggle shows. */}
+        {(!promptVisible || promptText !== pair.english) && <div className="stage-en" data-testid="stage-en-listening">{pair.english}</div>}
         {promptVisible && promptText && <p className="stage-prompt" data-testid="prompt-text">{promptText}</p>}
         <p className="stage-status" role="status">{tx(uiLang, "player.playingNow", { n: index + 1, total: lesson.pairs.length })}</p>
         {/* The model sentence playing here is the "hear the result" moment, so the speaking grade belongs on this screen too, as soon as the attempt has been scored. */}
@@ -309,6 +312,7 @@ function PlayerStage() {
     body = (
       <>
         <SpeakCountdown key={`${lesson.id}-${index}-${pauseMsCurrent}`} ringKey={`${lesson.id}-${index}`} pauseMs={pauseMsCurrent} />
+        {(!promptVisible || promptText !== pair.english) && <div className="stage-en" data-testid="stage-en-speaking">{pair.english}</div>}
         {promptVisible && promptText && <p className="stage-prompt" data-testid="prompt-text">{promptText}</p>}
         <p className="muted">{t(uiLang, "player.speakingNow")}</p>
         <button type="button" className="btn" style={{ width: "auto", padding: "10px 24px" }} onClick={skipPause}>{t(uiLang, "player.done")}</button>

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import type { Ref } from "react";
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { deleteAudio, getAudio, listAudio, MAX_TOTAL_BYTES, saveAudio, totalAudioBytes } from "@/lib/audio-store";
 import { buildLessonExport } from "@/lib/backup";
@@ -14,6 +15,7 @@ import { allTextsStored, listClips } from "@/lib/voice-cache";
 import { BrandMark } from "../brand-mark";
 import { Icon } from "../icon-set";
 import { useLessons } from "../providers";
+import { useDialogFocus } from "../use-dialog-focus";
 
 function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved, onAudioAdded, onPrefetchDone }: { lesson: Lesson; hasAudio: boolean; downloaded: boolean; onFilterTag: (tag: string) => void; onAudioRemoved: (lessonId: string) => void; onAudioAdded: (lessonId: string) => void; onPrefetchDone: () => void }) {
   const { patchLesson, removePair, deleteLesson, playing, openLesson, playLesson, stopPlayback, playOne, setStore, store } = useLessons();
@@ -22,21 +24,13 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<"lesson" | "audio" | null>(null);
   const menuRef = useRef<HTMLElement>(null);
+  const menuPanelRef = useRef<HTMLDivElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
-  const deleteConfirmRef = useRef<HTMLDivElement>(null);
   const deleteCancelRef = useRef<HTMLButtonElement>(null);
-
-  // ADR 0101: the in-card confirm opens inline (ADR 0053); scroll it into view
-  // and focus the safe cancel button so opening delete never looks like a missed tap.
-  useEffect(() => {
-    if (!confirmDelete) return;
-    const box = deleteConfirmRef.current;
-    if (box) {
-      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      box.scrollIntoView({ block: "center", behavior: reduceMotion ? "auto" : "smooth" });
-    }
-    deleteCancelRef.current?.focus();
-  }, [confirmDelete]);
+  // ADR 0127: delete confirmation is a real modal (scrim, focus trap, Esc
+  // closes, focus starts on the safe cancel and returns on close) instead of
+  // an inline box in the card (supersedes the inline scroll-into-view of ADR 0101).
+  const deleteDialogRef = useDialogFocus(Boolean(confirmDelete), () => setConfirmDelete(null));
   const [sourcePlaying, setSourcePlaying] = useState(false);
   const { setNotice, voices, uiLang, prefetchVoiceClips } = useLessons();
   const [canPrefetch, setCanPrefetch] = useState(false);
@@ -76,18 +70,17 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
     if (!menuOpen) return;
     // ADR 0121: menu body scrolls internally and the danger group is pinned as
     // its footer; bring that pinned footer into view so Xóa bài is never below the fold.
-    // ADR 0121 correction (PR #183 CI): scrollIntoView(nearest) on the danger
-    // footer left its bottom at 924-952px in an 844px viewport (measured).
-    // Scroll by the exact overflow instead so the footer ends inside the viewport.
-    requestAnimationFrame(() => {
-      const danger = menuRef.current?.querySelector(".lib-menu-danger");
-      if (!danger) return;
-      const rect = danger.getBoundingClientRect();
-      const overflow = rect.bottom - window.innerHeight;
-      if (overflow > 0) window.scrollBy({ top: overflow + 8, behavior: "auto" });
-    });
+    // ADR 0127: the menu is a fixed bottom sheet (globals.css), so the pinned
+    // danger footer is inside the viewport at open wherever the card sits on
+    // the page — no page-scroll correction needed (measured at 390x844).
     const onDown = (event: PointerEvent) => {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) setMenuOpen(false);
+      // ADR 0127: containment is the sheet panel, not the whole card — the
+      // backdrop lives inside the card element, so card-containment never
+      // fired for backdrop taps and the backdrop swallowed the first tap
+      // (tabbar links hung under it in e2e). Closing on pointerdown also
+      // unmounts the backdrop before the click lands, so the tap reaches
+      // whatever is underneath.
+      if (menuPanelRef.current && !menuPanelRef.current.contains(event.target as Node)) setMenuOpen(false);
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -289,7 +282,8 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
         </div>
       </div>
       {menuOpen && (
-        <div className="lib-menu" data-testid="lesson-menu">
+        <>
+        <div ref={menuPanelRef} className="lib-menu" data-testid="lesson-menu">
           <div className="lib-menu-scroll" data-testid="lesson-menu-scroll">
           <div className="lib-menu-group">
             <span className="lib-menu-heading">{t(uiLang, "card.groupLearn")}</span>
@@ -323,16 +317,19 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
             <button type="button" className="lib-menu-item danger" onClick={() => { closeMenu(); setConfirmDelete("lesson"); }}>{t(uiLang, "card.deleteLesson")}</button>
           </div>
         </div>
+        </>
       )}
 
       {confirmDelete && (
-        <div ref={deleteConfirmRef} className="lib-delete-confirm" role="alertdialog" aria-modal="false" aria-labelledby="lib-delete-confirm-title" data-testid="delete-confirm">
+        <div className="modal-backdrop lib-delete-backdrop" onClick={(event) => { if (event.target === event.currentTarget) setConfirmDelete(null); }}>
+        <div ref={deleteDialogRef as Ref<HTMLDivElement>} className="lib-delete-confirm modal" role="alertdialog" aria-modal="true" aria-labelledby="lib-delete-confirm-title" data-testid="delete-confirm">
           <h3 id="lib-delete-confirm-title">{confirmDelete === "lesson" ? t(uiLang, "card.deleteLesson") : t(uiLang, "card.deleteAudio")}</h3>
           <p>{confirmDelete === "lesson" ? tx(uiLang, "card.deleteLessonConfirm", { title: lesson.title }) : tx(uiLang, "card.deleteAudioConfirm", { title: lesson.title })}</p>
           <div className="lib-delete-confirm-actions">
             <button ref={deleteCancelRef} type="button" className="btn" onClick={() => setConfirmDelete(null)}>{t(uiLang, "card.cancelDelete")}</button>
             <button type="button" className="btn danger lib-delete-confirm-yes" onClick={() => { const kind = confirmDelete; setConfirmDelete(null); if (kind === "lesson") deleteLesson(lesson); else void removeAudio(); }}>{confirmDelete === "lesson" ? t(uiLang, "card.deleteLesson") : t(uiLang, "card.deleteAudio")}</button>
           </div>
+        </div>
         </div>
       )}
 
