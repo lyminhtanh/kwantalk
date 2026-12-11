@@ -74,9 +74,18 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
 
   useEffect(() => {
     if (!menuOpen) return;
-    // ADR 0115: single-column menu can extend past the fold; bring its start into view.
-    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    menuRef.current?.scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
+    // ADR 0121: menu body scrolls internally and the danger group is pinned as
+    // its footer; bring that pinned footer into view so Xóa bài is never below the fold.
+    // ADR 0121 correction (PR #183 CI): scrollIntoView(nearest) on the danger
+    // footer left its bottom at 924-952px in an 844px viewport (measured).
+    // Scroll by the exact overflow instead so the footer ends inside the viewport.
+    requestAnimationFrame(() => {
+      const danger = menuRef.current?.querySelector(".lib-menu-danger");
+      if (!danger) return;
+      const rect = danger.getBoundingClientRect();
+      const overflow = rect.bottom - window.innerHeight;
+      if (overflow > 0) window.scrollBy({ top: overflow + 8, behavior: "auto" });
+    });
     const onDown = (event: PointerEvent) => {
       if (menuRef.current && !menuRef.current.contains(event.target as Node)) setMenuOpen(false);
     };
@@ -281,6 +290,7 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
       </div>
       {menuOpen && (
         <div className="lib-menu" data-testid="lesson-menu">
+          <div className="lib-menu-scroll" data-testid="lesson-menu-scroll">
           <div className="lib-menu-group">
             <span className="lib-menu-heading">{t(uiLang, "card.groupLearn")}</span>
             <button type="button" className="lib-menu-item" onClick={() => { closeMenu(); openLesson(lesson); }}>{t(uiLang, "card.openPlayer")}</button>
@@ -305,6 +315,7 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
                 <button type="button" className="lib-menu-item" onClick={() => { closeMenu(); void exportLesson(true); }}>{t(uiLang, "card.exportZip")}</button>
               </span>
             )}
+          </div>
           </div>
           <div className="lib-menu-group lib-menu-danger">
             <span className="lib-menu-heading">{t(uiLang, "card.groupDanger")}</span>

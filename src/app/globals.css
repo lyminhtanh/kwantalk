@@ -669,10 +669,11 @@ body:has(.shell-library) { background: var(--bg); }
 .lib-tag-input { height: var(--kt-touch-min); min-height: var(--kt-touch-min); padding: 0 8px; border-radius: 999px; border: 1px solid var(--ink); background: var(--surface); color: var(--ink); font-size: var(--kt-font-input); width: 80px; }
 .lib-tag-input:focus-visible { border-color: var(--focus-ring); }
 .lib-tag-ok { height: var(--kt-touch-min); min-height: var(--kt-touch-min); min-width: var(--kt-touch-min); padding: 0 8px; border-radius: 999px; border: 0; background: var(--ink); color: var(--bg); font-size: 12px; font-weight: 500; }
-.lib-menu { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); display: flex; flex-direction: column; align-items: stretch; gap: calc(var(--kt-touch-min) / 4); font-size: var(--kt-font-meta); width: 100%; box-sizing: border-box; }
+.lib-menu { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); display: flex; flex-direction: column; align-items: stretch; gap: calc(var(--kt-touch-min) / 4); font-size: var(--kt-font-meta); width: 100%; box-sizing: border-box; max-height: calc(100dvh - var(--kt-touch-min) * 4); }
+.lib-menu-scroll { overflow-y: auto; min-height: 0; flex: 1 1 auto; display: flex; flex-direction: column; align-items: stretch; gap: calc(var(--kt-touch-min) / 4); overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .lib-menu-group { display: flex; flex-direction: column; align-items: stretch; gap: 2px; width: 100%; }
 .lib-menu-heading { font-size: var(--kt-font-meta); font-weight: 700; color: var(--muted); padding: 4px 8px; text-transform: uppercase; letter-spacing: 0.04em; }
-.lib-menu-danger { border-top: 1px solid var(--line); margin-top: calc(var(--kt-touch-min) / 2); padding-top: calc(var(--kt-touch-min) / 2); width: 100%; }
+.lib-menu-danger { flex: 0 0 auto; background: var(--surface); border-top: 1px solid var(--line); margin-top: calc(var(--kt-touch-min) / 2); padding-top: calc(var(--kt-touch-min) / 2); width: 100%; box-sizing: border-box; }
 .lib-export-sheet { display: flex; flex-direction: column; align-items: stretch; width: 100%; box-sizing: border-box; background: var(--chip); border: 1px solid var(--line); border-radius: var(--kt-radius-card); padding: 4px; }
 .lib-menu-item { width: 100%; box-sizing: border-box; text-align: left; min-height: var(--kt-touch-min); border: 0; background: none; padding: 12px 8px; color: var(--muted); font-size: var(--kt-font-caption); }
 body:has(.lib-menu) .guide-fab { display: none; }
