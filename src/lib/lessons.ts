@@ -70,6 +70,8 @@ export type Lesson = {
   tags?: string[];
   /** Where an imported lesson came from, so it is not imported twice (ADR 0012). */
   source?: { feed: string; item: string };
+  /** Where an externally created lesson came from (ADR 0137). Distinct from `source`, the feed dedupe key. Absent on older Bài. */
+  origin?: { url?: string; type?: string };
   /** Set while the lesson is published to the learner's own Worker (ADR 0014). It is kept in backups. */
   published?: { at: string };
   sample?: boolean;
@@ -151,6 +153,10 @@ function isLesson(value: unknown): value is Lesson {
     (lesson.langPair === undefined || (typeof lesson.langPair === "object" && lesson.langPair !== null && LANG_CODES.has(lesson.langPair.practice) && LANG_CODES.has(lesson.langPair.meaning))) &&
     (lesson.tags === undefined || (Array.isArray(lesson.tags) && lesson.tags.every((tag) => typeof tag === "string"))) &&
     (lesson.source === undefined || (typeof lesson.source === "object" && lesson.source !== null && typeof lesson.source.feed === "string" && typeof lesson.source.item === "string")) &&
+    (lesson.origin === undefined || (typeof lesson.origin === "object" && lesson.origin !== null && !Array.isArray(lesson.origin) &&
+      Object.keys(lesson.origin).every((key) => key === "url" || key === "type") &&
+      (lesson.origin.url === undefined || typeof lesson.origin.url === "string") &&
+      (lesson.origin.type === undefined || typeof lesson.origin.type === "string"))) &&
     (lesson.published === undefined || (typeof lesson.published === "object" && lesson.published !== null && typeof lesson.published.at === "string")) &&
     (lesson.sample === undefined || typeof lesson.sample === "boolean") &&
     (lesson.playPhase === undefined || lesson.playPhase === "listen" || lesson.playPhase === "speak" || lesson.playPhase === "reveal")
