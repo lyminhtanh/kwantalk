@@ -125,7 +125,7 @@ export default function Home() {
         </article>
       )}
 
-      <div className="section-head"><h2>{t(uiLang, "home.yourLessons")}</h2><Link href="/my-lessons" className="muted">{t(uiLang, "home.viewAll")}</Link></div>
+      <div className="section-head"><h2>{t(uiLang, "home.yourLessons")}</h2><Link href="/my-lessons" className="muted text-link-touch" data-testid="home-view-all">{t(uiLang, "home.viewAll")}</Link></div>
       {sampleDoneCta && (
         <article className="card empty" data-testid="sample-done-cta">
           <h3>{t(uiLang, "home.sampleDoneTitle")}</h3>
@@ -134,7 +134,7 @@ export default function Home() {
         </article>
       )}
       {hydrated && recent.length === 0 && !sampleDoneCta && (
-        <div className="card empty">{t(uiLang, "home.noOwnLessons")} <Link href="/import"><strong>{t(uiLang, "home.createFirst")}</strong></Link></div>
+        <div className="card empty">{t(uiLang, "home.noOwnLessons")} <Link href="/import" className="text-link-touch" data-testid="home-create-first"><strong>{t(uiLang, "home.createFirst")}</strong></Link></div>
       )}
       {recent.map((lesson) => (
         <article key={lesson.id} className="card card-row" data-testid="recent-lesson">

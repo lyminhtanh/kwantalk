@@ -11,7 +11,7 @@ body {
   font-family: var(--font-inter), "Inter", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
   -webkit-tap-highlight-color: transparent;
 }
-button, input, textarea { font: inherit; color: inherit; }
+button, input, textarea, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 a { color: inherit; }
 button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
@@ -23,6 +23,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .page-sub { margin: -10px 0 18px; color: var(--muted); font-size: var(--kt-font-body); }
 .section-head { display: flex; align-items: baseline; justify-content: space-between; margin: 26px 0 4px; }
 .section-head h2 { margin: 0; font-size: 20px; font-weight: 500; }
+/* Audit B issue 1 (ADR 0115): text-style links must still meet the 48px
+   touch token; the glyphs keep their size, only the hit area grows. */
+.text-link-touch { display: inline-flex; align-items: center; min-height: var(--kt-touch-min); }
 .section-sub { margin: 0 0 14px; color: var(--muted); font-size: var(--kt-font-caption); }
 .muted { color: var(--muted); }
 .limits-note { margin: 0 0 16px; color: var(--muted); font-size: var(--kt-font-caption); line-height: 1.5; }
@@ -160,7 +163,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .menu-item:disabled { opacity: 0.45; cursor: default; }
 .menu-item.danger { color: var(--danger); }
 .menu-divider { height: 1px; background: var(--line); margin: 4px 2px; }
-.sort-select { min-height: var(--kt-touch-min); border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink); padding: 7px 10px; font-size: var(--kt-font-caption); max-width: 45%; }
+.sort-select { min-height: var(--kt-touch-min); border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink); padding: 7px 10px; font-size: var(--kt-font-input); max-width: 45%; }
 .card-row { display: flex; align-items: center; gap: 14px; }
 .card-main { flex: 1; min-width: 0; }
 .card-main h3 { margin: 0 0 2px; font-size: 17px; font-weight: 600; }
@@ -296,7 +299,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 
 @media (min-width: 720px) { .shell { padding-top: 40px; } }
 @media (prefers-reduced-motion: no-preference) { .bar > span, .seek > span { transition: width 0.3s ease; } }
-.setting-row select { flex: 1; min-width: 0; max-width: 55%; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--text, inherit); padding: 8px; }
+.setting-row select { flex: 1; min-width: 0; max-width: 55%; min-height: var(--kt-touch-min); border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--text, inherit); padding: 8px; font-size: var(--kt-font-input); }
 .steps { padding-left: 20px; display: grid; gap: 14px; }
 .steps pre { margin: 8px 0; padding: 10px 12px; border-radius: 10px; background: var(--chip); overflow-x: auto; font-size: 13px; }
 .steps code, .card code { word-break: break-all; }
@@ -403,7 +406,7 @@ label.btn { display: inline-grid; align-items: center; cursor: pointer; }
 .guide-card code { word-break: break-all; }
 .guide-card .card-actions > .btn.primary { flex: 1 1 100%; }
 .guide-card a.btn { display: inline-flex; align-items: center; }
-.guide-card select { min-height: 40px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); color: var(--ink); font-size: 14px; }
+.guide-card select { min-height: var(--kt-touch-min); padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); color: var(--ink); font-size: var(--kt-font-input); }
 .guide-ai { margin: 8px 0; padding: 10px 12px; border-radius: 12px; background: var(--hl-bg); color: var(--hl-ink); }
 .guide-ai p { margin: 0; }
 .guide-ai .guide-note { margin-top: 6px; color: inherit; opacity: 0.75; }
@@ -586,7 +589,7 @@ body:has(.shell-library) { background: var(--bg); }
 .lib-pill[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 .lib-pill-count { margin-inline-start: var(--kt-space-1, 4px); opacity: 0.65; font-variant-numeric: tabular-nums; }
 .lib-show-more { min-height: var(--kt-touch-primary); width: 100%; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: var(--kt-font-body); font-weight: 600; }
-.lib-sort { margin-left: auto; min-height: var(--kt-touch-min); height: var(--kt-touch-min); border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: var(--kt-font-caption); font-weight: 500; padding: 0 10px; max-width: none; }
+.lib-sort { margin-left: auto; min-height: var(--kt-touch-min); height: var(--kt-touch-min); border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: var(--kt-font-input); font-weight: 500; padding: 0 10px; max-width: none; }
 .lib-list { display: grid; gap: 12px; }
 .lib-card { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 16px; margin-bottom: 0; box-shadow: 0 1px 2px rgb(12 10 9 / 0.03); color: var(--ink); }
 .lib-card:hover { border-color: var(--line-strong); }
