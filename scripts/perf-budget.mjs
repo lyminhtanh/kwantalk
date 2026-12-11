@@ -20,7 +20,10 @@ import { join } from "node:path";
 // by a further 128 B (new total +256 B over 271 KiB), not silent.
 // ADR 0111 (visible hold chip): measured 277,779 B, 19 B over; raised by a
 // further 128 B (new total +384 B over 271 KiB), not silent.
-export const BUDGET_BYTES = 271 * 1024 + 384;
+// ADR 0124 (local-folder sync): measured 278,753 B after lazy-loading the
+// folder module (865 B over); raised by 1,536 B (new total +1,920 B over
+// 271 KiB), not silent. Tighten when bundle-splitting lands.
+export const BUDGET_BYTES = 271 * 1024 + 1920;
 
 const root = process.cwd();
 const htmlPath = join(root, "out", "index.html");

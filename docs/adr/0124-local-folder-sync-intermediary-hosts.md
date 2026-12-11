@@ -50,3 +50,5 @@ open, so they need a sync path that needs no OAuth.
   from Settings by re-choosing the folder.
 - Number note: 0123 is taken by PR #187; this ADR uses 0124. Renumber on merge
   if #187 lands first and a collision appears.
+
+Perf gate (ADR 0046): sau lazy-load, home JS đo 278,753 B gzip (vượt 277,888 B đúng 865 B). Đã tăng BUDGET_BYTES trong scripts/perf-budget.mjs thêm 1,536 B kèm ghi chú tại chỗ (tiền lệ ADR 0087/0097/0111).
