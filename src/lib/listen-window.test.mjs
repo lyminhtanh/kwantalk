@@ -42,6 +42,23 @@ test("continued speech keeps extending; the deadline never shrinks", () => {
   assert.equal(notShrunk, again);
 });
 
+test("settleEnds mode (guide/practice): a final segment ends the window after the settle gap", () => {
+  const win = createListenWindow(START, 10_000, 2000, { settleEnds: true });
+  win.noteSegment(START + 1000);
+  assert.equal(win.nextWakeAt(START + 1000), START + 3000);
+  assert.equal(win.due(START + 2999), false);
+  assert.equal(win.due(START + 3000), true);
+});
+
+test("settleEnds mode: fresh interim cancels the settle and the hard cap bounds speech", () => {
+  const win = createListenWindow(START, 6000, 2000, { settleEnds: true });
+  win.noteSegment(START + 1000);
+  win.noteActivity(START + 2500);
+  assert.equal(win.due(START + 3000), false); // settle cancelled by resumed speech
+  assert.equal(win.due(START + 8999), false);
+  assert.equal(win.due(START + 9000), true); // hard cap: windowMs + 3000, even while speaking
+});
+
 test("ring remaining fraction follows the same deadline, including extensions", () => {
   const win = createListenWindow(START, WINDOW);
   assert.equal(listenWindowRemaining(win.startedAt, win.deadlineAt, START), 1);

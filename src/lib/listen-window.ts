@@ -18,28 +18,68 @@ export type ListenWindow = {
   deadlineAt: number;
   /** True while interim speech is coming in. */
   speaking: boolean;
-  /** Record interim/final speech at `now`; returns the (possibly extended) deadline. */
+  /** Record interim speech at `now`; returns the (possibly extended) deadline. */
   noteActivity: (now: number) => number;
+  /** Record a final segment at `now`. In settle mode this arms the settle finish; in ring-synced
+   * mode it only extends the deadline like activity does, so the mic never dies mid-answer. */
+  noteSegment: (now: number) => number;
   /** Record the end of speech at `now` (empty interim). The deadline is unchanged. */
   noteSilence: () => void;
-  /** True when the deadline has passed and nobody is speaking. */
+  /** True when the window should finish: past the deadline (or settle/hard cap) and not speaking. */
   due: (now: number) => boolean;
+  /** Earliest timestamp worth waking to re-check `due` (the scheduler's next timeout). */
+  nextWakeAt: (now: number) => number;
 };
 
-export function createListenWindow(startedAt: number, windowMs: number, settleMs: number = LISTEN_SETTLE_MS): ListenWindow {
+/**
+ * `settleEnds` preserves the pre-ADR-0129 behaviour for one-shot callers (guide mic, practice
+ * dialog) that have no countdown ring to sync with: a final segment ends the window after
+ * `settleMs` of quiet, and a hard cap at `windowMs + overrunMs` bounds continuous speech.
+ * The player leaves it false so its ring and mic share the single extending deadline.
+ */
+export function createListenWindow(
+  startedAt: number,
+  windowMs: number,
+  settleMs: number = LISTEN_SETTLE_MS,
+  options: { settleEnds?: boolean; overrunMs?: number } = {},
+): ListenWindow {
+  const settleEnds = options.settleEnds ?? false;
+  const hardCapAt = settleEnds ? startedAt + windowMs + (options.overrunMs ?? 3000) : Number.POSITIVE_INFINITY;
+  let settleAt: number | null = null;
   const win: ListenWindow = {
     startedAt,
     deadlineAt: startedAt + windowMs,
     speaking: false,
     noteActivity: (now) => {
       win.speaking = true;
+      settleAt = null;
+      win.deadlineAt = Math.max(win.deadlineAt, now + settleMs);
+      return win.deadlineAt;
+    },
+    noteSegment: (now) => {
+      win.speaking = false;
+      if (settleEnds) settleAt = now + settleMs;
       win.deadlineAt = Math.max(win.deadlineAt, now + settleMs);
       return win.deadlineAt;
     },
     noteSilence: () => {
       win.speaking = false;
     },
-    due: (now) => !win.speaking && now >= win.deadlineAt,
+    due: (now) => {
+      if (now >= hardCapAt) return true;
+      if (win.speaking) return false;
+      if (settleEnds && settleAt !== null) return now >= settleAt;
+      return now >= win.deadlineAt;
+    },
+    nextWakeAt: (now) => {
+      if (win.speaking) {
+        if (settleEnds) return hardCapAt;
+        // Still speaking at/past the deadline: poll shortly instead of spinning on a 0ms timer.
+        return now >= win.deadlineAt ? now + 250 : win.deadlineAt;
+      }
+      if (settleEnds && settleAt !== null) return Math.min(settleAt, hardCapAt);
+      return Math.min(win.deadlineAt, hardCapAt);
+    },
   };
   return win;
 }

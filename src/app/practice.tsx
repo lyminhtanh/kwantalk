@@ -124,7 +124,7 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
         if (!alive()) return;
         setTries(attempt);
         setPhase("listening");
-        const listening = listen({ lang: "en-US", allowNetwork: speaking === "network", windowMs: LISTEN_MS });
+        const listening = listen({ lang: "en-US", allowNetwork: speaking === "network", windowMs: LISTEN_MS, settleEnds: true });
         ear.current = listening;
         const outcome = await listening.done;
         ear.current = null;
