@@ -109,3 +109,30 @@ test("explicitly chosen en-first is kept (ADR 0132)", async ({ page }) => {
   await expect(stage.getByText("Nói thành lời")).toBeVisible({ timeout: 15_000 });
   await expect(stage.getByTestId("prompt-text")).toHaveText("I would like a cup of coffee.");
 });
+
+// ADR 0133: with speaking mode on and mic permission still undecided, the
+// first play asks for the microphone up front instead of failing mid-step.
+test("first listen asks for mic permission when speaking is on (ADR 0133)", async ({ page }) => {
+  await stubSpeech(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("kwankii.settings.v1", JSON.stringify({ speaking: "local" }));
+    const w = window as unknown as { __micCalls?: number };
+    w.__micCalls = 0;
+    Object.defineProperty(navigator, "permissions", {
+      configurable: true,
+      value: { query: async () => ({ state: "prompt", onchange: null }) },
+    });
+    Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
+      configurable: true,
+      writable: true,
+      value: async () => {
+        w.__micCalls = (w.__micCalls ?? 0) + 1;
+        return { getTracks: () => [{ stop() {} }] };
+      },
+    });
+  });
+  const stage = await playSample(page);
+  await expect(stage.getByText("Nói thành lời")).toBeVisible({ timeout: 15_000 });
+  const calls = await page.evaluate(() => (window as unknown as { __micCalls?: number }).__micCalls ?? 0);
+  expect(calls, "getUserMedia calls on first listen").toBeGreaterThanOrEqual(1);
+});

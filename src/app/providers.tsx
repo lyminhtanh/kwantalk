@@ -829,6 +829,24 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     return true;
   }, []);
 
+  // ADR 0133: on the first listen with speaking mode on, ask for the
+  // microphone up front (still inside the play tap) instead of letting the
+  // first speak step fail. Already-granted permissions are left alone; a
+  // denial falls through to the existing mic-failure flow in the speak step.
+  const micPermissionAskedRef = useRef(false);
+  const ensureMicPermissionOnFirstListen = useCallback(async () => {
+    if (speakingRef.current === "off" || micPermissionAskedRef.current) return;
+    micPermissionAskedRef.current = true;
+    try {
+      const status = await navigator.permissions?.query({ name: "microphone" } as PermissionDescriptor).catch(() => null);
+      if (status && status.state !== "prompt") return;
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream.getTracks().forEach((track) => track.stop());
+    } catch (error) {
+      console.error("Microphone permission was not given", error);
+    }
+  }, []);
+
   const playPairs = useCallback(async (kind: "lesson" | "difficult" | "pair" | "practice", lessonId: string, items: PlayItem[], resumePhase?: PlayPhase) => {
     // ADR 0085: only a missing speechSynthesis with no other engine able to speak is "unsupported".
     // A configured cloud voice (registered by ensureEnabledFeatures below) must still get its chance;
@@ -839,6 +857,8 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     }
     runId.current += 1;
     const myRun = runId.current;
+    await ensureMicPermissionOnFirstListen();
+    if (runId.current !== myRun) return;
     clipFallbackNotifiedRef.current = false;
     stopSourceAudio();
     cancelSpeech();
