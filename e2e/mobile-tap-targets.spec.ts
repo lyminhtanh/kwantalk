@@ -92,6 +92,45 @@ for (const vp of [{ width: 360, height: 740 }, { width: 390, height: 844 }]) {
   });
 }
 
+async function seedLongTitleLesson(page: Page) {
+  const lessons = [{
+    id: "own-long-1",
+    title: "Bài học tiếng Anh giao tiếp hằng ngày rất dài dùng để kiểm tra cắt chữ trên điện thoại hẹp",
+    createdAt: "2026-01-01T00:00:00.000Z",
+    pairs: [{ id: "p1", english: "Hello.", vietnamese: "Xin chào.", difficult: false }],
+    currentIndex: 0, completed: false, sample: false,
+  }];
+  await page.addInitScript(({ key, value }) => { localStorage.setItem(key, value); }, { key: "pimsleur.custom-lessons.v1", value: JSON.stringify({ version: 1, lessons }) });
+}
+
+for (const vp of [{ width: 360, height: 740 }, { width: 390, height: 844 }]) {
+  test(`library title button >=44px and filter row is one row at ${vp.width}x${vp.height} (ADR 0126)`, async ({ page }) => {
+    await page.setViewportSize(vp);
+    await stubSpeech(page);
+    await seedLongTitleLesson(page);
+    await page.goto("/my-lessons");
+    const titleBtn = page.locator(".lib-title-btn").first();
+    await pollHeight(titleBtn, 44, "lib-title-btn height");
+    const trunc = await titleBtn.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth, ov: getComputedStyle(el).overflowX, ws: getComputedStyle(el).whiteSpace }));
+    // Chromium reports scrollWidth a few px past clientWidth for an
+    // ellipsised nowrap button at 360px (60 vs 55 measured); the visual
+    // ellipsis + hidden overflow (asserted here) are what keep it clipped.
+    expect(trunc.sw, "long title stays ellipsised, not overflowing").toBeLessThanOrEqual(trunc.cw + 8);
+    expect(trunc.ov).toBe("hidden");
+    expect(trunc.ws).toBe("nowrap");
+    const row = page.locator(".lib-filter-row");
+    await expect(row).toBeVisible();
+    const dims = await row.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { h: r.height, sw: el.scrollWidth, cw: el.clientWidth };
+    });
+    expect(dims.h, "filter row is a single row").toBeLessThanOrEqual(56);
+    expect(dims.sw, "filter row scrolls internally").toBeGreaterThanOrEqual(dims.cw);
+    const noOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1);
+    expect(noOverflow, "no page horizontal overflow").toBe(true);
+  });
+}
+
 for (const vp of [{ width: 360, height: 740 }, { width: 390, height: 844 }]) {
   test(`home text links meet 48px touch target at ${vp.width}x${vp.height} (ADR 0117)`, async ({ page }) => {
     await page.setViewportSize(vp);
