@@ -1,0 +1,1194 @@
+"use client";
+
+import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
+import type { Listening } from "@/lib/listen";
+import { Attempt, scoreAttempt } from "@/lib/score";
+import { useHoldAwake } from "@/lib/use-hold-awake";
+import { syncMediaSession } from "@/lib/media-session";
+import { deleteAudio } from "@/lib/audio-store";
+import { downloadSyncedRecording, downloadSyncedVoiceClip, uploadSyncedAudio } from "@/lib/sync-audio";
+import { FEATURES, getFeatureManifest } from "@/lib/features/registry";
+import type { FeatureHandle, FeaturePorts } from "@/lib/features/ports";
+import { clipKey, findClip, hasAnyClip, hasClip, hasVoiceStorage, putClip, storedSpeakers } from "@/lib/voice-cache";
+import { isEodDue } from "@/lib/sync-core";
+import { decideTrigger, initialTriggerState, type TriggerState } from "@/lib/sync-trigger";
+import { isStoreDirtyForBackend, readSyncMeta, readSyncPreferences, SYNC_PREFS_EVENT, syncBackendActive, syncLessonStore, SyncPreferences, SyncQuotaError, SyncSummary } from "@/lib/sync";
+import { flushDirectoryPending } from "@/lib/community-api";
+import { hasSourceAudio, playClipAwaitable, stopSourceAudio } from "@/lib/source-audio";
+import { CLOUD_CONFIG_EVENT, ENGINES, normalizeWorkerUrl, PrefetchResult, readCloudConfig, readVoicePrefs, registerEngine, speakWithFallback, unregisterEngine, voiceKey, VoicePrefs, voiceOffered, writeVoicePrefs } from "@/lib/speech";
+import { chunksForSpeech } from "@/lib/sentences";
+import { loadLessonStore, saveLessonStore, stashPendingStore } from "@/lib/lessons-store";
+import { createDebouncedSaver, type DebouncedSaver } from "@/lib/debounced-store-save";
+import { lessonLangPair, stepIsPracticeSentence, ttsLang, withAttempt, withGrade, type LangPair } from "@/lib/lessons";
+import { formatQuotaReset, tx, type UiLang } from "@/lib/i18n";
+import { buildSampleLesson, emptyStore, Lesson, LessonStore, type PracticeOrder, promptTextForPair, SAMPLE_LESSON_ID, SentencePair, snapPauseScale, stepsForPair } from "@/lib/lessons";
+
+export type { PracticeOrder };
+
+export type Playing = { kind: "lesson" | "difficult" | "pair" | "practice"; lessonId: string; pairIndex: number } | null;
+export type Removed = { lessonId: string; pair: SentencePair; index: number };
+type PlayItem = { pair: SentencePair; index: number; lessonId: string; langPair: LangPair };
+
+export const RATES = [0.75, 1, 1.25] as const;
+
+// ADR 0060: sleep timer presets. "sentence-end" parks the deadline at now so
+// the boundary check after the current sentence stops playback; timed presets
+// stop at the first sentence boundary at/after the deadline (never mid-sentence).
+export type SleepTimerOption = "off" | "5" | "10" | "20" | "sentence-end";
+export const SLEEP_TIMER_MS: Record<Exclude<SleepTimerOption, "off" | "sentence-end">, number> = { "5": 5 * 60_000, "10": 10 * 60_000, "20": 20 * 60_000 };
+export const GRADE_WINDOW_MS = 4000;
+const SETTINGS_KEY = "kwankii.settings.v1";
+export type SpeakingMode = "off" | "local" | "network";
+export type AttemptView = { lessonId: string; pairIndex: number; result: Attempt };
+export type MicFailure = { lessonId: string; pairIndex: number; kind: "denied" | "fail" };
+export type Summary = { correct: number; total: number };
+export type PlayPhase = "listen" | "speak" | "reveal";
+export type PlayEnded = { ok: number; no: number; skipped: number; total: number; kind: "lesson" | "difficult" | "pair" | "practice"; lessonId: string; pairIndex: number; notOkRefs: { lessonId: string; pairId: string }[] };
+export type SyncStatus = { state: "off" | "idle" | "syncing" | "success" | "error"; message: string; summary?: SyncSummary };
+export type SyncTrigger = "manual" | "grant" | "eod";
+
+type Api = {
+  store: LessonStore;
+  hydrated: boolean;
+  setStore: (updater: (current: LessonStore) => LessonStore) => void;
+  patchLesson: (lessonId: string, patch: (lesson: Lesson) => Lesson) => void;
+  notice: string;
+  setNotice: (value: string) => void;
+  removed: Removed | null;
+  removePair: (lessonId: string, pairId: string) => void;
+  undoRemove: () => void;
+  deleteLesson: (lesson: Lesson) => void;
+  playing: Playing;
+  revealed: boolean;
+  playPhase: PlayPhase | null;
+  /** ADR 0131: the one deadline the speak ring counts down to; the mic window extends it live. */
+  speakWindow: { startedAt: number; deadlineAt: number } | null;
+  playEnded: PlayEnded | null;
+  gradeCurrent: (ok: boolean) => void;
+  gradeHeld: boolean;
+  gradeCycle: number;
+  holdGrade: () => void;
+  skipPause: () => void;
+  replayCurrent: () => void;
+  loopCurrent: boolean;
+  setLoopCurrent: (on: boolean) => void;
+  sleepTimer: SleepTimerOption;
+  sleepEndsAt: number | null;
+  setSleepTimer: (option: SleepTimerOption) => void;
+  activeId: string | null;
+  sheetOpen: boolean;
+  setSheetOpen: (open: boolean) => void;
+  pauseScale: number;
+  setPauseScale: (value: number) => void;
+  practiceOrder: PracticeOrder;
+  setPracticeOrder: (order: PracticeOrder) => void;
+  showPromptText: boolean;
+  setShowPromptText: (value: boolean) => void;
+  promptVisible: boolean;
+  promptText: string;
+  speakVi: boolean;
+  setSpeakVi: (value: boolean) => void;
+  uiLang: UiLang;
+  setUiLang: (lang: UiLang) => void;
+  rate: number;
+  setRate: (value: number) => void;
+  speechSupported: boolean;
+  keepAwake: boolean;
+  setKeepAwake: (value: boolean) => void;
+  originalFirst: boolean;
+  setOriginalFirst: (value: boolean) => void;
+  speaking: SpeakingMode;
+  setSpeaking: (mode: SpeakingMode) => void;
+  difficultHintPairId: string | null;
+  showDifficultHint: (pairId: string) => void;
+  micFailure: MicFailure | null;
+  retryMic: () => Promise<boolean>;
+  attempt: AttemptView | null;
+  summary: Summary | null;
+  voices: VoicePrefs;
+  setVoice: (lang: string, voiceId: string | undefined) => void;
+  speakText: (text: string, lang: string) => Promise<void>;
+  prefetchVoiceClips: (sentences: string[], speakerId: string | undefined, onProgress: (done: number, total: number) => void, signal?: AbortSignal) => Promise<PrefetchResult>;
+  playLesson: (lesson: Lesson, from?: number) => void;
+  openLesson: (lesson: Lesson) => void;
+  stopPlayback: () => void;
+  closeActiveLesson: () => void;
+  goTo: (index: number) => void;
+  skip: (direction: -1 | 1) => void;
+  playOne: (lesson: Lesson, index: number) => void;
+  playDifficult: () => void;
+  playReviewItems: (items: { lessonId: string; pairId: string }[]) => void;
+  syncStatus: SyncStatus;
+  syncNow: (trigger?: SyncTrigger) => Promise<boolean>;
+  syncBackend: SyncPreferences["backend"];
+  syncDirty: boolean;
+  eodPending: boolean;
+};
+
+const Ctx = createContext<Api | null>(null);
+
+export function useLessons(): Api {
+  const value = useContext(Ctx);
+  if (!value) throw new Error("useLessons must be used inside LessonsProvider");
+  return value;
+}
+
+function cancelSpeech() {
+  for (const engine of ENGINES) engine.cancel();
+}
+
+export function LessonsProvider({ children }: { children: ReactNode }) {
+  const [store, setStoreState] = useState<LessonStore>(emptyStore);
+  const [hydrated, setHydrated] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [difficultHintPairId, setDifficultHintPairId] = useState<string | null>(null);
+  const showDifficultHint = useCallback((pairId: string) => setDifficultHintPairId(pairId), []);
+  const [removed, setRemoved] = useState<Removed | null>(null);
+  const [playing, setPlaying] = useState<Playing>(null);
+  const [revealed, setRevealed] = useState(false);
+  const [playPhase, setPlayPhase] = useState<PlayPhase | null>(null);
+  const [speakWindow, setSpeakWindow] = useState<{ startedAt: number; deadlineAt: number } | null>(null);
+  const [gradeHeld, setGradeHeld] = useState(false);
+  const [gradeCycle, setGradeCycle] = useState(0);
+  // ADR 0054: auto-loop of the current sentence (stage toggle). Loop state is
+  // playback-local, never persisted; stopPlayback/goTo turn it off.
+  const [loopCurrent, setLoopCurrentState] = useState(false);
+  const loopRef = useRef(false);
+  const setLoopCurrent = useCallback((on: boolean) => { loopRef.current = on; setLoopCurrentState(on); }, []);
+  // ADR 0060: sleep timer is playback-local, never persisted; stopPlayback and
+  // natural end clear it. The ref mirror lets playPairs check the deadline at
+  // sentence boundaries without re-subscribing the playback loop.
+  const [sleepTimer, setSleepTimerState] = useState<SleepTimerOption>("off");
+  const [sleepEndsAt, setSleepEndsAt] = useState<number | null>(null);
+  const sleepTimerRef = useRef<SleepTimerOption>("off");
+  const sleepEndsAtRef = useRef<number | null>(null);
+  const setSleepTimer = useCallback((option: SleepTimerOption) => {
+    sleepTimerRef.current = option;
+    setSleepTimerState(option);
+    const endsAt = option === "off" ? null : option === "sentence-end" ? Date.now() : Date.now() + SLEEP_TIMER_MS[option];
+    sleepEndsAtRef.current = endsAt;
+    setSleepEndsAt(endsAt);
+  }, []);
+  const sleepExpired = useCallback(() => sleepTimerRef.current !== "off" && sleepEndsAtRef.current !== null && Date.now() >= sleepEndsAtRef.current, []);
+  const [playEnded, setPlayEnded] = useState<PlayEnded | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [pauseScale, setPauseScale] = useState<number>(1.1);
+  // ADR 0134: the product default is vi-first (hear Vietnamese, say English).
+  // A stored en-first only wins when the user explicitly chose it
+  // (practiceOrderExplicit); legacy settings without that flag are reverted
+  // to the vi-first default instead of silently keeping en-first.
+  const [practiceOrder, setPracticeOrderState] = useState<PracticeOrder>("vi-first");
+  const [practiceOrderExplicit, setPracticeOrderExplicit] = useState(false);
+  const setPracticeOrder = useCallback((value: PracticeOrder) => {
+    setPracticeOrderExplicit(true);
+    setPracticeOrderState(value);
+  }, []);
+  const [showPromptText, setShowPromptText] = useState(true);
+  const [promptVisible, setPromptVisible] = useState(false);
+  const [promptText, setPromptText] = useState("");
+  const [speakVi, setSpeakVi] = useState(false);
+  const [uiLang, setUiLang] = useState<UiLang>("vi");
+  const [sampleSeeded, setSampleSeeded] = useState(false);
+  const [rate, setRate] = useState<number>(1);
+  const [speechSupported, setSpeechSupported] = useState(true);
+  const [voices, setVoices] = useState<VoicePrefs>({});
+  const [speaking, setSpeaking] = useState<SpeakingMode>("off");
+  const [keepAwake, setKeepAwake] = useState(true);
+  const [originalFirst, setOriginalFirst] = useState(true);
+  const [attempt, setAttempt] = useState<AttemptView | null>(null);
+  const [micFailure, setMicFailure] = useState<MicFailure | null>(null);
+  const micPrevMode = useRef<Exclude<SpeakingMode, "off">>("local");
+  const [summary, setSummary] = useState<Summary | null>(null);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>({ state: "off", message: "" });
+  const [syncBackend, setSyncBackend] = useState<SyncPreferences["backend"]>("off");
+  const [syncDirty, setSyncDirty] = useState(false);
+  const [eodPending, setEodPending] = useState(false);
+  const speakingRef = useRef<SpeakingMode>("off");
+  const originalFirstRef = useRef(true);
+  const clipFallbackNotifiedRef = useRef(false);
+  const hasRecordingCacheRef = useRef(new Map<string, boolean>());
+  const uiLangRef = useRef<UiLang>("vi");
+
+  useEffect(() => {
+    uiLangRef.current = uiLang;
+  }, [uiLang]);
+  const listening = useRef<Listening | null>(null);
+  const gradeResolve = useRef<((ok: boolean | null) => void) | null>(null);
+  const holdResolve = useRef<(() => void) | null>(null);
+  const pauseResolve = useRef<(() => void) | null>(null);
+  const skipFlag = useRef(false);
+  const gradeCounts = useRef({ ok: 0, no: 0, skipped: 0, notOkRefs: [] as { lessonId: string; pairId: string }[] });
+  const replayRequested = useRef(false);
+  const currentItem = useRef<PlayItem | null>(null);
+  const sheetOpenRef = useRef(sheetOpen);
+  const tally = useRef<Summary>({ correct: 0, total: 0 });
+  const syncDisabled = syncStatus.state === "off";
+  const syncInProgress = useRef(false);
+  const syncQueued = useRef(false);
+  const syncNowRef = useRef<(trigger?: SyncTrigger) => Promise<boolean>>(async () => false);
+  const lastSyncError = useRef("");
+  const drivePendingRun = useRef(false);
+  const driveRunPromise = useRef<Promise<boolean> | null>(null);
+  const eodDueDuringRun = useRef(false);
+  const eodPendingRef = useRef(false);
+  const eodEvalTimer = useRef<number | null>(null);
+  const eodEvalInFlight = useRef<Promise<void> | null>(null);
+  const triggerStateRef = useRef<TriggerState>({ ...initialTriggerState });
+  const applyTrigger = useCallback((action: ReturnType<typeof decideTrigger>) => { triggerStateRef.current = action.state; if (action.state.eodPending !== eodPendingRef.current) { eodPendingRef.current = action.state.eodPending; setEodPending(action.state.eodPending); } return action; }, []);
+
+  const runId = useRef(0);
+  const storeRef = useRef(store);
+  const playingRef = useRef<Playing>(null);
+  const activeRef = useRef<string | null>(null);
+  const scaleRef = useRef(pauseScale);
+  const orderRef = useRef(practiceOrder);
+  const showPromptRef = useRef(showPromptText);
+  const speakViRef = useRef(speakVi);
+  const rateRef = useRef(rate);
+  const voicesRef = useRef<VoicePrefs>({});
+  useEffect(() => {
+    storeRef.current = store;
+    playingRef.current = playing;
+    activeRef.current = activeId;
+    scaleRef.current = pauseScale;
+    orderRef.current = practiceOrder;
+    showPromptRef.current = showPromptText;
+    speakViRef.current = speakVi;
+    rateRef.current = rate;
+    voicesRef.current = voices;
+    speakingRef.current = speaking;
+    originalFirstRef.current = originalFirst;
+    sheetOpenRef.current = sheetOpen;
+  });
+
+  useEffect(() => {
+    if ("serviceWorker" in navigator) {
+      void navigator.serviceWorker.register(`${process.env.NEXT_PUBLIC_APP_BASE_PATH ?? ""}/sw.js`).catch((error: unknown) => {
+        console.error("Service worker registration failed", error);
+      });
+      // Keep the offline copy in step with the latest deploy whenever the app opens with a network.
+      if (navigator.onLine) navigator.serviceWorker.controller?.postMessage("refresh-shell");
+    }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- browser capability is only known on the client
+    setSpeechSupported("speechSynthesis" in window);
+    setVoices(readVoicePrefs());
+    (async () => {
+      try {
+        const settings = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null") as { pauseScale?: number; rate?: number; speaking?: SpeakingMode; keepAwake?: boolean; originalFirst?: boolean; practiceOrder?: PracticeOrder; practiceOrderExplicit?: boolean; speakVi?: boolean; uiLang?: UiLang; sampleSeeded?: boolean; showPromptText?: boolean } | null;
+        const lang = settings?.uiLang === "en" ? "en" : "vi";
+        // Reads IndexedDB first; a legacy localStorage copy is migrated there once (ADR 0021).
+        const loaded = await loadLessonStore();
+        lastPersistedRef.current = loaded.store;
+        let store0: LessonStore = loaded.store ?? emptyStore;
+        if (loaded.invalid) setNotice(tx(lang, "notice.dataBad", {}));
+        if (loaded.migrationFailed) setNotice(tx(lang, "notice.storageFull", {}));
+        const hasSample = store0.lessons.some((lesson) => lesson.id === SAMPLE_LESSON_ID);
+        if (!settings?.sampleSeeded && !hasSample) store0 = { ...store0, lessons: [buildSampleLesson(), ...store0.lessons] };
+        setSampleSeeded(true);
+        setStoreState(store0);
+        if (settings?.pauseScale && settings.pauseScale >= 0.1 && settings.pauseScale <= 3) setPauseScale(snapPauseScale(settings.pauseScale));
+        if (settings?.rate && (RATES as readonly number[]).includes(settings.rate)) setRate(settings.rate);
+        if (settings?.keepAwake === false) setKeepAwake(false);
+        if (settings?.originalFirst === false) { setOriginalFirst(false); originalFirstRef.current = false; }
+        if (settings?.speaking === "local" || settings?.speaking === "network") setSpeaking(settings.speaking);
+        if (settings?.practiceOrderExplicit === true) {
+          setPracticeOrderExplicit(true);
+          if (settings.practiceOrder === "en-first") setPracticeOrderState("en-first");
+        }
+        if (settings?.showPromptText === false) setShowPromptText(false);
+        if (settings?.speakVi === true) setSpeakVi(true);
+        if (settings?.uiLang === "en") {
+          setUiLang("en");
+          uiLangRef.current = "en";
+        }
+      } catch (error) {
+        console.error("Could not read saved data", error);
+        setNotice(tx(uiLangRef.current, "notice.loadFail", {}));
+      }
+      setHydrated(true);
+    })();
+    return () => {
+      runId.current += 1;
+      cancelSpeech();
+    };
+  }, []);
+
+  // Debounced store persistence (ADR 0064): editing a sentence changes the store per
+  // keystroke, so writes are coalesced for 400 ms instead of writing the whole library
+  // to IndexedDB on every key. flush() runs on unmount/pagehide (best effort, ADR 0064).
+  // lastPersistedRef is the store content IndexedDB was last known to hold (load or last
+  // successful save); the pagehide stash carries it as `base` (see stashPendingStore).
+  const lastPersistedRef = useRef<LessonStore | null>(null);
+  const storeSaverRef = useRef<DebouncedSaver<LessonStore> | null>(null);
+  if (!storeSaverRef.current) {
+    storeSaverRef.current = createDebouncedSaver<LessonStore>((value) => {
+      void saveLessonStore(value)
+        .then(() => {
+          lastPersistedRef.current = value;
+        })
+        .catch((error: unknown) => {
+          console.error("Could not save lessons", error);
+          setNotice(tx(uiLangRef.current, "notice.storageFull", {}));
+        });
+    });
+  }
+
+  useEffect(() => {
+    if (!hydrated) return;
+    storeSaverRef.current?.schedule(store);
+  }, [store, hydrated, syncDisabled]);
+
+  useEffect(() => {
+    const saver = storeSaverRef.current;
+    // pagehide: an async IndexedDB write started here may be aborted by the unload, so
+    // stash the pending store synchronously instead (ADR 0064). Unmount flushes async.
+    const stash = () => saver?.flushWith((store) => stashPendingStore(store, lastPersistedRef.current));
+    window.addEventListener("pagehide", stash);
+    return () => {
+      window.removeEventListener("pagehide", stash);
+      saver?.flush();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ pauseScale, rate, speaking, keepAwake, originalFirst, practiceOrder, practiceOrderExplicit, speakVi, uiLang, sampleSeeded, showPromptText }));
+    } catch (error) {
+      console.error("Could not save settings", error);
+    }
+  }, [pauseScale, rate, speaking, keepAwake, originalFirst, practiceOrder, practiceOrderExplicit, speakVi, uiLang, sampleSeeded, showPromptText, hydrated]);
+
+  useEffect(() => {
+    if (!notice) return;
+    // A microphone-failure notice stays while the learner is still on the failed sentence, so it can be acted on.
+    if (micFailure) return;
+    const timer = window.setTimeout(() => setNotice(""), 6000);
+    return () => window.clearTimeout(timer);
+  }, [notice, micFailure]);
+
+  useEffect(() => {
+    if (!difficultHintPairId) return;
+    const timer = window.setTimeout(() => setDifficultHintPairId(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [difficultHintPairId]);
+
+  useEffect(() => {
+    if (!removed) return;
+    const timer = window.setTimeout(() => setRemoved(null), 8000);
+    return () => window.clearTimeout(timer);
+  }, [removed]);
+
+  const fallbackNotifiedRef = useRef(false);
+  const notifyFallback = useCallback(() => {
+    // ADR 0087: tell the learner the voice changed, once per fallback pair per session.
+    // The gate suppresses repeats so a long playback does not re-toast every sentence.
+    if (fallbackNotifiedRef.current) return;
+    fallbackNotifiedRef.current = true;
+    setNotice(tx(uiLangRef.current, "notice.cloudVoiceFail", {}));
+  }, []);
+
+  const featureHandlesRef = useRef<Map<string, FeatureHandle>>(new Map());
+  const featureLoadingRef = useRef<Map<string, Promise<FeatureHandle | null>>>(new Map());
+
+  const buildFeaturePorts = useCallback(
+    (): FeaturePorts => ({
+      speech: {
+        registerEngine: (engine) => registerEngine(engine),
+        unregisterEngine: (engineId) => unregisterEngine(engineId),
+      },
+      config: {
+        get: () => readCloudConfig(),
+        voiceOffered: () => voiceOffered(readCloudConfig()),
+        workerOrigin: () => normalizeWorkerUrl(readCloudConfig().url),
+      },
+      clipStore: {
+        clipKey: (speaker, text) => clipKey(speaker, text),
+        find: (text, speakers) => findClip(text, speakers),
+        put: (key, blob) => putClip(key, blob),
+        has: (key) => hasClip(key),
+        hasStorage: () => hasVoiceStorage(),
+        hasAny: () => hasAnyClip(),
+        storedSpeakers: () => storedSpeakers(),
+      },
+      syncedClip: {
+        fetchClip: (key) => downloadSyncedVoiceClip(key),
+      },
+      notify: (messageKey) => {
+        if (messageKey === "notice.cloudVoiceFail") setNotice(tx(uiLangRef.current, "notice.cloudVoiceFail", {}));
+      },
+    }),
+    [],
+  );
+
+  const ensureFeatureLoaded = useCallback(
+    async (featureId: string): Promise<FeatureHandle | null> => {
+      const loaded = featureHandlesRef.current.get(featureId);
+      if (loaded) return loaded;
+      const loading = featureLoadingRef.current.get(featureId);
+      if (loading) return loading;
+      const manifest = getFeatureManifest(featureId);
+      if (!manifest) return null;
+      const promise = (async () => {
+        try {
+          const mod = await manifest.loader();
+          const handle = mod.create(buildFeaturePorts());
+          featureHandlesRef.current.set(featureId, handle);
+          return handle;
+        } catch (error) {
+          console.error("Could not load the cloud voice package", error);
+          return null;
+        }
+      })();
+      featureLoadingRef.current.set(featureId, promise);
+      try {
+        return await promise;
+      } finally {
+        featureLoadingRef.current.delete(featureId);
+      }
+    },
+    [buildFeaturePorts],
+  );
+
+  const ensureEnabledFeatures = useCallback(async () => {
+    for (const manifest of FEATURES) {
+      if (await manifest.enabledWhen()) await ensureFeatureLoaded(manifest.id);
+    }
+  }, [ensureFeatureLoaded]);
+
+  const disposeFeature = useCallback((featureId: string) => {
+    const handle = featureHandlesRef.current.get(featureId);
+    if (!handle) return;
+    featureHandlesRef.current.delete(featureId);
+    handle.dispose();
+  }, []);
+
+  const evaluateSeqRef = useRef(0);
+  const evaluateFeatures = useCallback(async () => {
+    const seq = ++evaluateSeqRef.current;
+    for (const manifest of FEATURES) {
+      const enabled = await manifest.enabledWhen();
+      if (evaluateSeqRef.current !== seq) return;
+      if (enabled) void ensureFeatureLoaded(manifest.id);
+      else disposeFeature(manifest.id);
+    }
+  }, [ensureFeatureLoaded, disposeFeature]);
+
+  useEffect(() => {
+    void evaluateFeatures();
+    const onCloudConfig = () => void evaluateFeatures();
+    window.addEventListener(CLOUD_CONFIG_EVENT, onCloudConfig);
+    return () => {
+      window.removeEventListener(CLOUD_CONFIG_EVENT, onCloudConfig);
+      for (const manifest of FEATURES) disposeFeature(manifest.id);
+    };
+  }, [evaluateFeatures, disposeFeature]);
+
+  const prefetchVoiceClips = useCallback(
+    async (sentences: string[], speakerId: string | undefined, onProgress: (done: number, total: number) => void, signal?: AbortSignal): Promise<PrefetchResult> => {
+      await ensureEnabledFeatures();
+      const handle = featureHandlesRef.current.get("cloud-voice");
+      if (!handle?.prefetchSentences) throw new Error("cloud voice storage is off");
+      return handle.prefetchSentences(sentences, speakerId, onProgress, signal);
+    },
+    [ensureEnabledFeatures],
+  );
+
+  const setVoice = useCallback((lang: string, voiceId: string | undefined) => {
+    setVoices((current) => {
+      const next = { ...current };
+      if (voiceId) next[voiceKey(lang)] = voiceId;
+      else delete next[voiceKey(lang)];
+      writeVoicePrefs(next);
+      return next;
+    });
+  }, []);
+
+  const speakText = useCallback(
+    async (text: string, lang: string) => {
+      await ensureEnabledFeatures();
+      return speakWithFallback(ENGINES, text, { lang, rate: rateRef.current, voiceId: voicesRef.current[voiceKey(lang)] }, () => true, notifyFallback);
+    },
+    [ensureEnabledFeatures, notifyFallback],
+  );
+
+  const setStore = useCallback((updater: (current: LessonStore) => LessonStore) => setStoreState(updater), []);
+
+  const refreshDriveDirty = useCallback(async () => {
+    if (readSyncPreferences().backend !== "google-drive") return;
+    const dirty = await isStoreDirtyForBackend(storeRef.current, "google-drive").catch(() => false);
+    setSyncDirty(dirty);
+  }, []);
+
+  const performSyncOnce = useCallback(async (trigger: SyncTrigger): Promise<{ ok: boolean; changedDuring: boolean }> => {
+    const syncInput = storeRef.current;
+    setSyncStatus({ state: "syncing", message: "Đang đồng bộ bài học và tiến độ…" });
+    try {
+      const result = await syncLessonStore(syncInput);
+      await uploadSyncedAudio(result.deviceId, new Set(result.store.lessons.map((lesson) => lesson.id)));
+      const changedDuring = storeRef.current !== syncInput;
+      if (!changedDuring && JSON.stringify(syncInput) !== JSON.stringify(result.store)) setStoreState(result.store);
+      lastSyncError.current = "";
+      setSyncStatus({
+        state: "success",
+        message: `Đã đồng bộ · tải lên ${result.summary.uploaded}, tải về ${result.summary.downloaded}.`,
+        summary: result.summary,
+      });
+      if (readSyncPreferences().backend === "google-drive") applyTrigger(decideTrigger({ type: "sync-succeeded" }, triggerStateRef.current));
+      return { ok: true, changedDuring };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Lỗi không xác định.";
+      console.error("Cross-device sync failed", error);
+      const folderMessage = error instanceof Error && (error.name === "FolderPermissionError" || error.name === "FolderGoneError") ? error.message : null;
+      const quotaMessage = folderMessage ?? (error instanceof SyncQuotaError ? tx(uiLangRef.current, "notice.syncQuota", { reset: formatQuotaReset(uiLangRef.current) }) : null);
+      setSyncStatus({ state: "error", message: quotaMessage ?? tx(uiLangRef.current, "notice.syncFail", {}) });
+      if (lastSyncError.current !== message) {
+        setNotice(quotaMessage ?? tx(uiLangRef.current, "notice.syncFail", {}));
+        lastSyncError.current = message;
+      }
+      if (readSyncPreferences().backend === "google-drive") applyTrigger(decideTrigger({ type: "sync-failed", trigger, drive: true }, triggerStateRef.current));
+      return { ok: false, changedDuring: storeRef.current !== syncInput };
+    }
+  }, [applyTrigger]);
+
+  const syncNow = useCallback(async (trigger: SyncTrigger = "manual"): Promise<boolean> => {
+    if (!syncBackendActive()) {
+      setSyncStatus({ state: "off", message: "" });
+      return false;
+    }
+    if (readSyncPreferences().backend === "google-drive") {
+      // PO-D7: pure decideTrigger coalesces requests during a run into at most one bù run.
+      const decision = applyTrigger(decideTrigger({ type: "request", trigger }, triggerStateRef.current));
+      if (decision.kind === "coalesce") return driveRunPromise.current ?? Promise.resolve(false);
+      syncInProgress.current = true;
+      const run = (async () => {
+        let outcome = await performSyncOnce(trigger);
+        const fin = applyTrigger(decideTrigger({ type: "run-finished", changedDuring: outcome.changedDuring }, triggerStateRef.current));
+        if (fin.kind === "rerun") { syncInProgress.current = true; applyTrigger(decideTrigger({ type: "run-started" }, triggerStateRef.current)); outcome = await performSyncOnce(trigger); applyTrigger(decideTrigger({ type: "run-finished", changedDuring: false }, triggerStateRef.current)); }
+        return outcome.ok;
+      })();
+      driveRunPromise.current = run;
+      try { return await run; } finally { syncInProgress.current = triggerStateRef.current.inProgress; driveRunPromise.current = null; drivePendingRun.current = triggerStateRef.current.pendingRun; eodDueDuringRun.current = triggerStateRef.current.eodDueDuringRun; void refreshDriveDirty(); }
+    }
+    if (syncInProgress.current) {
+      syncQueued.current = true;
+      return false;
+    }
+    syncInProgress.current = true;
+    try {
+      const outcome = await performSyncOnce(trigger);
+      if (outcome.ok && outcome.changedDuring) syncQueued.current = true;
+      return outcome.ok;
+    } finally {
+      syncInProgress.current = false;
+      if (syncQueued.current) {
+        syncQueued.current = false;
+        window.setTimeout(() => void syncNowRef.current(), 0);
+      }
+    }
+  }, [performSyncOnce, refreshDriveDirty, applyTrigger]);
+  useEffect(() => {
+    syncNowRef.current = syncNow;
+  }, [syncNow]);
+
+  // PO-D2: Drive syncs automatically only at end of the local calendar day (catch-up on the first foreground of a new session), or when a pending EOD run retries on an offline→online transition. All other Drive events only refresh dirty state and evaluate the due date.
+  const evaluateDriveEod = useCallback(async (reason: "hydrate" | "foreground" | "store" | "interval" | "online") => {
+    if (readSyncPreferences().backend !== "google-drive") return;
+    // Concurrent evaluations (online + foreground + store) must share one meta read and one
+    // decision; two racing reads can both see the pre-sync meta and start duplicate EOD runs.
+    if (eodEvalInFlight.current) return eodEvalInFlight.current;
+    const run = (async () => {
+      const meta = await readSyncMeta("google-drive").catch(() => undefined);
+      const decision = applyTrigger(decideTrigger({ type: "evaluate", reason, eodDue: isEodDue(meta?.lastSyncSuccessAt, Date.now()), online: navigator.onLine }, triggerStateRef.current));
+      // Mirror coalesce flags into legacy refs read by syncNow adapter.
+      drivePendingRun.current = triggerStateRef.current.pendingRun;
+      eodDueDuringRun.current = triggerStateRef.current.eodDueDuringRun;
+      if (decision.kind === "sync-eod") await syncNowRef.current("eod");
+    })();
+    eodEvalInFlight.current = run;
+    try {
+      await run;
+    } finally {
+      if (eodEvalInFlight.current === run) eodEvalInFlight.current = null;
+    }
+  }, [applyTrigger]);
+
+  const scheduleDriveEodEval = useCallback(() => {
+    if (eodEvalTimer.current !== null) return;
+    eodEvalTimer.current = window.setTimeout(() => {
+      eodEvalTimer.current = null;
+      void evaluateDriveEod("hydrate");
+    }, 0);
+  }, [evaluateDriveEod]);
+
+  useEffect(() => {
+    const refresh = () => {
+      const prefs = readSyncPreferences();
+      setSyncBackend(prefs.backend);
+      const enabled = prefs.backend !== "off";
+      setSyncStatus((current) => enabled
+        ? (current.state === "off" ? { state: "idle", message: "Đồng bộ đã bật." } : current)
+        : { state: "off", message: "" });
+      if (!enabled) {
+        setSyncDirty(false);
+        applyTrigger(decideTrigger({ type: "backend-disabled" }, triggerStateRef.current));
+      } else if (prefs.backend === "google-drive") {
+        void refreshDriveDirty();
+        scheduleDriveEodEval();
+      } else if (hydrated) {
+        void syncNowRef.current();
+      }
+    };
+    refresh();
+    window.addEventListener(SYNC_PREFS_EVENT, refresh);
+    return () => window.removeEventListener(SYNC_PREFS_EVENT, refresh);
+  }, [hydrated, refreshDriveDirty, scheduleDriveEodEval, applyTrigger]);
+
+  useEffect(() => {
+    if (!hydrated || syncDisabled || !syncBackendActive()) return;
+    if (readSyncPreferences().backend === "google-drive") {
+      void refreshDriveDirty();
+      void evaluateDriveEod("store");
+      return;
+    }
+    const timer = window.setTimeout(() => void syncNowRef.current(), 20_000);
+    return () => window.clearTimeout(timer);
+  }, [store, hydrated, syncDisabled, refreshDriveDirty, evaluateDriveEod]);
+
+  useEffect(() => {
+    if (!hydrated || !syncBackendActive()) return;
+    const isDrive = () => readSyncPreferences().backend === "google-drive";
+    const onForeground = () => {
+      if (document.visibilityState !== "visible") return;
+      if (isDrive()) void evaluateDriveEod("foreground");
+      else void syncNowRef.current();
+    };
+    const onOnline = () => {
+      if (isDrive()) void evaluateDriveEod("online");
+      else if (document.visibilityState === "visible") void syncNowRef.current();
+    };
+    window.addEventListener("online", onOnline);
+    window.addEventListener("focus", onForeground);
+    document.addEventListener("visibilitychange", onForeground);
+    const timer = window.setInterval(() => {
+      if (isDrive()) void evaluateDriveEod("interval");
+      else void syncNowRef.current();
+    }, syncBackend === "google-drive" ? 60_000 : 5 * 60_000);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("focus", onForeground);
+      document.removeEventListener("visibilitychange", onForeground);
+      window.clearInterval(timer);
+    };
+  }, [hydrated, syncDisabled, syncBackend, evaluateDriveEod]);
+
+  useEffect(() => {
+    // A publish/unpublish that could not reach the Directory is remembered there and retried here.
+    const flush = () => {
+      void flushDirectoryPending().catch(() => undefined);
+    };
+    flush();
+    window.addEventListener("online", flush);
+    return () => window.removeEventListener("online", flush);
+  }, []);
+
+  const downloadRecording = useCallback((lessonId: string) => {
+    if (!syncBackendActive() || !readSyncPreferences().audioEnabled) return;
+    void downloadSyncedRecording(lessonId).catch((error: unknown) => {
+      console.error("Could not download synced recording", error);
+      const message = error instanceof Error ? error.message : "Lỗi không xác định.";
+      if (lastSyncError.current !== message) {
+        setNotice(tx(uiLangRef.current, "notice.recordingFail", {}));
+        lastSyncError.current = message;
+      }
+    });
+  }, [setNotice]);
+
+  const patchLesson = useCallback((lessonId: string, patch: (lesson: Lesson) => Lesson) => {
+    setStoreState((current) => ({
+      ...current,
+      lessons: current.lessons.map((lesson) => (lesson.id === lessonId ? patch(lesson) : lesson)),
+    }));
+  }, []);
+
+  const gradeCurrent = useCallback((ok: boolean) => {
+    gradeResolve.current?.(ok);
+  }, []);
+
+  const holdGrade = useCallback(() => {
+    holdResolve.current?.();
+  }, []);
+
+  const sleep = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+
+  const waitPause = useCallback((ms: number) =>
+    new Promise<void>((resolve) => {
+      pauseResolve.current = resolve;
+      window.setTimeout(resolve, ms);
+    }), []);
+
+  const skipPause = useCallback(() => {
+    skipFlag.current = true;
+    pauseResolve.current?.();
+    listening.current?.cancel();
+  }, []);
+
+  // ADR 0074: one clip-first path for every practice-language step (lesson, difficult, review, replay).
+  // Returns false (never throws) when there is no usable clip, so the caller drops to TTS in the same step.
+  const notifyClipFallbackOnce = useCallback(() => {
+    if (clipFallbackNotifiedRef.current) return;
+    clipFallbackNotifiedRef.current = true;
+    setNotice(tx(uiLangRef.current, "notice.clipFallback", {}));
+  }, []);
+
+  const tryPlayClip = useCallback(async (item: PlayItem): Promise<boolean> => {
+    if (!originalFirstRef.current) return false;
+    const lessonId = item.lessonId;
+    let hasRecording = hasRecordingCacheRef.current.get(lessonId);
+    if (hasRecording === undefined) {
+      hasRecording = await hasSourceAudio(lessonId);
+      hasRecordingCacheRef.current.set(lessonId, hasRecording);
+    }
+    if (!hasRecording) return false;
+    const clip = item.pair.clip;
+    if (!clip) { notifyClipFallbackOnce(); return false; }
+    try {
+      const played = await playClipAwaitable(lessonId, clip, rateRef.current);
+      if (!played) notifyClipFallbackOnce();
+      return played;
+    } catch (error) {
+      console.error("Could not play the recorded clip", error);
+      notifyClipFallbackOnce();
+      return false;
+    }
+  }, [notifyClipFallbackOnce]);
+
+  const replayCurrent = useCallback(() => {
+    const item = currentItem.current;
+    if (!item) return;
+    replayRequested.current = true;
+    cancelSpeech();
+    stopSourceAudio();
+    const run = runId.current;
+    const lang = ttsLang(item.langPair.practice);
+    void (async () => {
+      if (await tryPlayClip(item)) return;
+      if (runId.current !== run) return;
+      for (const c of chunksForSpeech(item.pair.english)) { if (runId.current !== run) return; await speakWithFallback(ENGINES, c, { lang, rate: rateRef.current, voiceId: voicesRef.current[voiceKey(lang)] }, () => runId.current === run, notifyFallback); await sleep(300); }
+    })().catch(() => {});
+  }, [notifyFallback, tryPlayClip]);
+
+  const stopPlayback = useCallback(() => {
+    runId.current += 1;
+    loopRef.current = false;
+    setLoopCurrentState(false);
+    sleepTimerRef.current = "off";
+    setSleepTimerState("off");
+    sleepEndsAtRef.current = null;
+    setSleepEndsAt(null);
+    skipFlag.current = false;
+    replayRequested.current = false;
+    gradeResolve.current?.(null);
+    gradeResolve.current = null;
+    holdResolve.current?.();
+    holdResolve.current = null;
+    setGradeHeld(false);
+    pauseResolve.current?.();
+    pauseResolve.current = null;
+    stopSourceAudio();
+    cancelSpeech();
+    listening.current?.cancel();
+    setPlaying(null);
+    setRevealed(false);
+    setPlayPhase(null);
+    setPlayEnded(null);
+    setMicFailure(null);
+  }, []);
+
+  const closeActiveLesson = useCallback(() => {
+    stopPlayback();
+    setActiveId(null);
+    setSheetOpen(false);
+  }, [stopPlayback]);
+
+  const retryMic = useCallback(async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream.getTracks().forEach((track) => track.stop());
+    } catch (error) {
+      console.error("Microphone permission was not given", error);
+      setNotice(tx(uiLangRef.current, "speaking.micFail", {}));
+      return false;
+    }
+    // Speaking was already enabled (with its consent) before the failure turned it off, so restore that mode.
+    setSpeaking(micPrevMode.current);
+    speakingRef.current = micPrevMode.current;
+    setMicFailure(null);
+    setNotice(tx(uiLangRef.current, "player.micRestored", {}));
+    return true;
+  }, []);
+
+  const playPairs = useCallback(async (kind: "lesson" | "difficult" | "pair" | "practice", lessonId: string, items: PlayItem[], resumePhase?: PlayPhase) => {
+    // ADR 0085: only a missing speechSynthesis with no other engine able to speak is "unsupported".
+    // A configured cloud voice (registered by ensureEnabledFeatures below) must still get its chance;
+    // when speechSynthesis exists, a playback failure is reported as playbackFail, never as unsupported.
+    if (!("speechSynthesis" in window) && !ENGINES.some((engine) => engine.id !== "browser" && engine.supports("en-US"))) {
+      setNotice(`${tx(uiLangRef.current, "notice.speechUnsupported", {})} ${tx(uiLangRef.current, "notice.speechUnsupportedNext", {})}`);
+      return;
+    }
+    runId.current += 1;
+    const myRun = runId.current;
+    clipFallbackNotifiedRef.current = false;
+    stopSourceAudio();
+    cancelSpeech();
+    listening.current?.cancel();
+    if (kind === "lesson") tally.current = { correct: 0, total: 0 };
+    gradeCounts.current = { ok: 0, no: 0, skipped: 0, notOkRefs: [] };
+    setPlayEnded(null);
+    setSummary(null);
+    setAttempt(null);
+    try {
+      await ensureEnabledFeatures();
+      if (runId.current !== myRun) return;
+      for (const item of items) {
+        if (runId.current !== myRun) return;
+        currentItem.current = item;
+        let micFailedForItem = false;
+        setMicFailure(null);
+        setPlaying({ kind, lessonId: item.lessonId, pairIndex: item.index });
+        const firstOfRun = item === items[0];
+        if (kind === "lesson") patchLesson(item.lessonId, (lesson) => ({ ...lesson, currentIndex: item.index, completed: false, lastListenedAt: new Date().toISOString(), playPhase: firstOfRun && resumePhase ? resumePhase : "listen" }));
+        setRevealed(false);
+        setPlayPhase("listen");
+        setPromptText(promptTextForPair(item.pair, orderRef.current));
+        setPromptVisible(showPromptRef.current);
+        // ADR 0054 auto-loop: when on, the whole listen→speak cycle of THIS
+        // pair repeats (same rate/mode) until the toggle is switched off,
+        // the sentence changes (goTo) or playback stops (stopPlayback) —
+        // both clear loopRef. The self-grade below still runs once, after
+        // the loop exits. Seek/score timing inside a cycle is unchanged.
+        for (;;) {
+        for (const step of stepsForPair(item.pair, item.index, scaleRef.current, orderRef.current, speakViRef.current, item.langPair)) {
+          if (runId.current !== myRun) return;
+          if (step.kind === "reveal") {
+            setRevealed(true);
+            setPlayPhase("reveal");
+            if (kind === "lesson") patchLesson(item.lessonId, (l) => ({ ...l, playPhase: "reveal" }));
+            continue;
+          }
+          const resumeThis = firstOfRun && resumePhase === "speak" && step.listen;
+          if (firstOfRun && resumePhase === "reveal") { setRevealed(true); setPlayPhase("reveal"); break; }
+          if (resumeThis) {
+            setPlayPhase("speak");
+            if (kind === "lesson") patchLesson(item.lessonId, (l) => ({ ...l, playPhase: "speak" }));
+          } else {
+            setPlayPhase("listen");
+            // ADR 0074: clip errors are caught inside tryPlayClip and fall back to TTS in this
+            // same step; a TTS failure still surfaces to the outer catch (ADR 0066 notice).
+            const playedClip = originalFirstRef.current && stepIsPracticeSentence(step, item.pair, item.langPair) ? await tryPlayClip(item) : false;
+            if (runId.current !== myRun) return;
+            if (!playedClip) {
+              const chunks = chunksForSpeech(step.text);
+              for (const [ci, chunk] of chunks.entries()) {
+                if (runId.current !== myRun) return;
+                await speakWithFallback(ENGINES, chunk, { lang: step.lang, rate: rateRef.current, voiceId: voicesRef.current[voiceKey(step.lang)] }, () => runId.current === myRun, notifyFallback);
+                if (runId.current !== myRun) return;
+                if (ci < chunks.length - 1) await sleep(300);
+              }
+            }
+          }
+          if (runId.current !== myRun) return;
+          if (step.listen) {
+            setPlayPhase("speak");
+            if (kind === "lesson") patchLesson(item.lessonId, (l) => ({ ...l, playPhase: "speak" }));
+          }
+          if (step.listen && speakingRef.current !== "off" && item.langPair.practice === "en") {
+            // The pause is when the learner answers, so listen through it instead of waiting.
+            // ADR 0131: ONE deadline for ring and mic. The ring reads it from speakWindow; fresh
+            // speech extends it via onDeadline instead of the mic being cut at a hard cap.
+            // Lazy import (perf gate, ADR 0046): keep listen/transcribe out of the home chunks.
+            setSpeakWindow(null);
+            const { listen } = await import("@/lib/listen");
+            if (runId.current !== myRun) return;
+            const heard = listen({ lang: "en-US", allowNetwork: speakingRef.current === "network", windowMs: step.pauseAfterMs, onDeadline: (deadlineAt, startedAt) => { if (runId.current === myRun) setSpeakWindow({ startedAt, deadlineAt }); } });
+            listening.current = heard;
+            const outcome = await heard.done;
+            listening.current = null;
+            if (runId.current !== myRun) return;
+            if (outcome.cancelled && !skipFlag.current) return;
+            skipFlag.current = false;
+            if (outcome.cancelled) {
+              // skipped via "Xong rồi": fall through to the reveal without scoring
+            } else if (outcome.error) {
+              // A mic failure must not silently drop this sentence's grade: force the sheet open (even from
+              // mini mode) so the self-grade loop below runs for exactly this pair, and keep the notice up.
+              micFailedForItem = true;
+              const currentMode: string = speakingRef.current;
+              if (currentMode !== "off") micPrevMode.current = currentMode as Exclude<SpeakingMode, "off">;
+              setSpeaking("off");
+              speakingRef.current = "off";
+              const kind = outcome.error === "not-allowed" || outcome.error === "service-not-allowed" ? "denied" : "fail";
+              setMicFailure({ lessonId: item.lessonId, pairIndex: item.index, kind });
+              setNotice(tx(uiLangRef.current, "practice.micFailSwitch", {}));
+              sheetOpenRef.current = true;
+              setSheetOpen(true);
+            } else {
+              const result = scoreAttempt(item.pair.english, outcome.heard);
+              setAttempt({ lessonId: item.lessonId, pairIndex: item.index, result });
+              if (result.level !== "silent") {
+                tally.current.total += 1;
+                if (result.level === "correct") tally.current.correct += 1;
+                patchLesson(item.lessonId, (lesson) => ({
+                  ...lesson,
+                  pairs: lesson.pairs.map((pair) => (pair.id === item.pair.id ? withAttempt(pair, result.score) : pair)),
+                }));
+              }
+            }
+          } else {
+            const speakStartedAt = Date.now();
+            setSpeakWindow({ startedAt: speakStartedAt, deadlineAt: speakStartedAt + step.pauseAfterMs });
+            await waitPause(step.pauseAfterMs);
+            skipFlag.current = false;
+          }
+          if (runId.current !== myRun) return;
+        }
+        if (loopRef.current && !sleepExpired()) { setPlayPhase("listen"); setRevealed(false); continue; }
+        break;
+        }
+        if ((sheetOpenRef.current || micFailedForItem) && runId.current === myRun) {
+          let graded: boolean | null = null;
+          let remaining = GRADE_WINDOW_MS;
+          setGradeHeld(false);
+          setGradeCycle((value) => value + 1);
+          while (graded === null) {
+            const outcome = await Promise.race([
+              new Promise<boolean | null>((resolve) => { gradeResolve.current = resolve; }),
+              sleep(remaining).then(() => "timeout" as const),
+              new Promise<"hold">((resolve) => { holdResolve.current = () => resolve("hold"); }),
+            ]);
+            gradeResolve.current = null;
+            holdResolve.current = null;
+            if (runId.current !== myRun) return;
+            if (outcome === "hold") {
+              // Held: no countdown until the learner grades. A replay request restarts the window.
+              setGradeHeld(true);
+              let heldOutcome: boolean | "replay" = "replay";
+              let settled = false;
+              while (!settled) {
+                const next = await Promise.race([
+                  new Promise<boolean | null>((resolve) => { gradeResolve.current = resolve; }),
+                  sleep(250).then(() => "tick" as const),
+                ]);
+                gradeResolve.current = null;
+                if (runId.current !== myRun) return;
+                if (next === "tick") {
+                  if (replayRequested.current) settled = true;
+                } else if (next !== null) {
+                  heldOutcome = next;
+                  settled = true;
+                }
+              }
+              if (heldOutcome === "replay") {
+                replayRequested.current = false;
+                setGradeHeld(false);
+                setGradeCycle((value) => value + 1);
+                remaining = GRADE_WINDOW_MS;
+                continue;
+              }
+              graded = heldOutcome;
+              break;
+            }
+            if (outcome === "timeout") {
+              if (replayRequested.current) {
+                replayRequested.current = false;
+                remaining = GRADE_WINDOW_MS;
+                setGradeCycle((value) => value + 1);
+                continue;
+              }
+              break;
+            }
+            graded = outcome;
+          }
+          setGradeHeld(false);
+          if (graded !== null) {
+            if (graded) gradeCounts.current.ok += 1;
+            else { gradeCounts.current.no += 1; gradeCounts.current.notOkRefs.push({ lessonId: item.lessonId, pairId: item.pair.id }); }
+            patchLesson(item.lessonId, (lesson) => ({
+              ...lesson,
+              lastListenedAt: new Date().toISOString(),
+              pairs: lesson.pairs.map((pair) => (pair.id === item.pair.id ? withGrade(pair, graded, Date.now()) : pair)),
+            }));
+            if (!graded) showDifficultHint(item.pair.id);
+          } else {
+            gradeCounts.current.skipped += 1;
+          }
+        }
+        // ADR 0060: sentence boundary — the only place the sleep timer may
+        // stop playback, so a sentence (and its self-grade) always finishes.
+        if (sleepExpired()) {
+          sleepTimerRef.current = "off";
+          setSleepTimerState("off");
+          sleepEndsAtRef.current = null;
+          setSleepEndsAt(null);
+          setNotice(tx(uiLangRef.current, "player.sleepStopped", {}));
+          setPlaying(null);
+          setRevealed(false);
+          setPlayPhase(null);
+          return;
+        }
+      }
+      if (kind === "lesson") {
+        patchLesson(lessonId, (lesson) => ({ ...lesson, currentIndex: 0, completed: true, lastListenedAt: new Date().toISOString(), playPhase: undefined }));
+        if (tally.current.total > 0) {
+          setSummary({ ...tally.current });
+          setNotice(tx(uiLangRef.current, "notice.lessonDoneSpeaking", { correct: tally.current.correct, total: tally.current.total }));
+        } else {
+          setNotice(tx(uiLangRef.current, "notice.lessonDone", {}));
+        }
+      }
+      sleepTimerRef.current = "off";
+      setSleepTimerState("off");
+      sleepEndsAtRef.current = null;
+      setSleepEndsAt(null);
+      setPlayEnded({ ok: gradeCounts.current.ok, no: gradeCounts.current.no, skipped: gradeCounts.current.skipped, total: items.length, kind, lessonId, pairIndex: items[items.length - 1]?.index ?? 0, notOkRefs: [...gradeCounts.current.notOkRefs] });
+      setPlaying(null);
+      setRevealed(false);
+      setPlayPhase(null);
+    } catch (error) {
+      if (runId.current === myRun) {
+        console.error("Playback failed", error);
+        setNotice(tx(uiLangRef.current, "notice.playbackFail", {}));
+        setPlaying(null);
+        setPlayPhase(null);
+      }
+    }
+  }, [patchLesson, notifyFallback, waitPause, ensureEnabledFeatures, showDifficultHint, sleepExpired, tryPlayClip]);
+
+  const playLesson = useCallback((lesson: Lesson, from?: number) => {
+    downloadRecording(lesson.id);
+    const langPair = lessonLangPair(lesson);
+    const items = lesson.pairs.map((pair, index) => ({ pair, index, lessonId: lesson.id, langPair }));
+    if (!items.length || items.some(({ pair }) => !pair.english.trim())) {
+      setNotice(tx(uiLangRef.current, "notice.noPracticeSentence", {}));
+      return;
+    }
+    const resuming = from === undefined && !lesson.completed;
+    const start = from ?? (lesson.completed ? 0 : Math.min(lesson.currentIndex, items.length - 1));
+    setActiveId(lesson.id);
+    void playPairs("lesson", lesson.id, items.slice(start), resuming ? lesson.playPhase : undefined);
+  }, [downloadRecording, playPairs]);
+
+  const openLesson = useCallback((lesson: Lesson) => {
+    downloadRecording(lesson.id);
+    setActiveId(lesson.id);
+    setPlayEnded(null);
+    setPlayPhase(null);
+    setSheetOpen(true);
+  }, [downloadRecording]);
+
+  const goTo = useCallback((index: number) => {
+    loopRef.current = false;
+    setLoopCurrentState(false);
+    const lesson = storeRef.current.lessons.find((item) => item.id === activeRef.current);
+    if (!lesson || !lesson.pairs.length) return;
+    const next = Math.min(lesson.pairs.length - 1, Math.max(0, index));
+    if (playingRef.current?.kind === "lesson") playLesson(lesson, next);
+    else patchLesson(lesson.id, (item) => ({ ...item, currentIndex: next, completed: false }));
+  }, [patchLesson, playLesson]);
+
+  const skip = useCallback((direction: -1 | 1) => {
+    const lesson = storeRef.current.lessons.find((item) => item.id === activeRef.current);
+    if (lesson) goTo(lesson.currentIndex + direction);
+  }, [goTo]);
+
+  const playOne = useCallback((lesson: Lesson, index: number) => {
+    void playPairs("pair", lesson.id, [{ pair: lesson.pairs[index], index, lessonId: lesson.id, langPair: lessonLangPair(lesson) }]);
+  }, [playPairs]);
+
+  const playDifficult = useCallback(() => {
+    const items = storeRef.current.lessons.flatMap((lesson) =>
+      lesson.pairs.map((pair, index) => ({ pair, index, lessonId: lesson.id, langPair: lessonLangPair(lesson) })).filter(({ pair }) => pair.difficult),
+    );
+    if (items.length) void playPairs("difficult", items[0].lessonId, items);
+  }, [playPairs]);
+
+  const playReviewItems = useCallback((refs: { lessonId: string; pairId: string }[]) => {
+    const items: PlayItem[] = [];
+    for (const ref of refs) {
+      const lesson = storeRef.current.lessons.find((item) => item.id === ref.lessonId);
+      const index = lesson?.pairs.findIndex((pair) => pair.id === ref.pairId) ?? -1;
+      if (lesson && index >= 0) items.push({ pair: lesson.pairs[index], index, lessonId: lesson.id, langPair: lessonLangPair(lesson) });
+    }
+    if (!items.length) return;
+    setActiveId(items[0].lessonId);
+    setSheetOpen(true);
+    void playPairs("practice", items[0].lessonId, items);
+  }, [playPairs]);
+
+  const removePair = useCallback((lessonId: string, pairId: string) => {
+    const lesson = storeRef.current.lessons.find((item) => item.id === lessonId);
+    const index = lesson?.pairs.findIndex((pair) => pair.id === pairId) ?? -1;
+    if (!lesson || index < 0) return;
+    setRemoved({ lessonId, pair: lesson.pairs[index], index });
+    patchLesson(lessonId, (item) => {
+      const pairs = item.pairs.filter((pair) => pair.id !== pairId);
+      return { ...item, pairs, currentIndex: Math.min(item.currentIndex, Math.max(0, pairs.length - 1)) };
+    });
+  }, [patchLesson]);
+
+  const undoRemove = useCallback(() => {
+    setRemoved((current) => {
+      if (!current) return null;
+      const { lessonId, pair, index } = current;
+      patchLesson(lessonId, (lesson) => {
+        const pairs = [...lesson.pairs];
+        pairs.splice(Math.min(index, pairs.length), 0, pair);
+        return { ...lesson, pairs };
+      });
+      return null;
+    });
+  }, [patchLesson]);
+
+  const deleteLesson = useCallback((lesson: Lesson) => {
+    // Confirmation lives in the Library card (large readable dialog); this only deletes.
+    if (activeRef.current === lesson.id) {
+      stopPlayback();
+      setActiveId(null);
+      setSheetOpen(false);
+    }
+    stopSourceAudio();
+    deleteAudio(lesson.id).catch((error: unknown) => console.error("Could not delete the recording", error));
+    setStoreState((current) => ({ ...current, lessons: current.lessons.filter((item) => item.id !== lesson.id) }));
+    setRemoved((value) => (value?.lessonId === lesson.id ? null : value));
+  }, [stopPlayback]);
+
+  useHoldAwake(playing !== null && keepAwake);
+
+  useEffect(() => {
+    const lesson = store.lessons.find((item) => item.id === activeId);
+    const isPlaying = playing?.kind === "lesson" && playing.lessonId === activeId;
+    const index = isPlaying ? playing.pairIndex : lesson?.currentIndex ?? 0;
+    syncMediaSession({
+      title: lesson?.title,
+      detail: lesson ? tx(uiLangRef.current, "media.detail", { n: index + 1, total: lesson.pairs.length }) : undefined,
+      playing: isPlaying,
+      handlers: {
+        play: () => {
+          const target = storeRef.current.lessons.find((item) => item.id === activeRef.current);
+          if (target) playLesson(target);
+        },
+        pause: stopPlayback,
+        previous: () => skip(-1),
+        next: () => skip(1),
+      },
+    });
+  }, [store.lessons, activeId, playing, playLesson, stopPlayback, skip]);
+
+  const value: Api = {
+    store, hydrated, setStore, patchLesson, notice, setNotice, removed, removePair, undoRemove, deleteLesson,
+    playing, revealed, playPhase, speakWindow, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, sleepTimer, sleepEndsAt, setSleepTimer, difficultHintPairId, showDifficultHint, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, speakVi, setSpeakVi, uiLang, setUiLang, rate, setRate, speechSupported, keepAwake, setKeepAwake, originalFirst, setOriginalFirst, speaking, setSpeaking, micFailure, retryMic, attempt, summary, voices, setVoice, speakText, prefetchVoiceClips,
+    playLesson, openLesson, stopPlayback, closeActiveLesson, goTo, skip, playOne, playDifficult, playReviewItems, syncStatus, syncNow, syncBackend, syncDirty, eodPending,
+  };
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
