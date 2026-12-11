@@ -19,6 +19,57 @@ async function startMini(page: import("@playwright/test").Page) {
   await expect(page.getByTestId("mini-player")).toBeVisible();
 }
 
+// ADR 0125: a lesson with a very long title must not stretch the library
+// grid column (and with it the layout viewport): the page stays 390 CSS px
+// wide, the tabbar stays pinned to the bottom, and the guide FAB is not
+// clipped by the right edge.
+test("library fits viewport with a long-titled lesson; tabbar pinned (ADR 0125)", async ({ page }) => {
+  const size = page.viewportSize()!;
+  await stubSpeech(page);
+  await page.addInitScript(() => {
+    const lessons = [{
+      id: "long-title-1",
+      title: "Bài mẫub dj1f đj1f đj1f đj1f đj1f đj1f đj1f đj1f",
+      createdAt: "2026-01-01T00:00:00.000Z",
+      pairs: [{ id: "p1", english: "I would like a cup of coffee.", vietnamese: "Tôi muốn một tách cà phê.", difficult: false }],
+      currentIndex: 0,
+      completed: true,
+      sample: true,
+    }];
+    localStorage.setItem("pimsleur.custom-lessons.v1", JSON.stringify({ version: 1, lessons }));
+  });
+  await page.goto("/my-lessons");
+  await expect(page.locator(".lib-card").first()).toBeVisible();
+  const m = await page.evaluate(() => ({
+    inner: window.innerWidth,
+    scroll: document.documentElement.scrollWidth,
+  }));
+  expect(m.inner, "layout viewport width").toBe(size.width);
+  expect(m.scroll, "document overflow").toBeLessThanOrEqual(size.width + 1);
+  const boxes = await page.evaluate(() => {
+    const rect = (sel: string) => {
+      const el = document.querySelector(sel);
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { x: r.x, y: r.y, width: r.width, height: r.height };
+    };
+    return {
+      card: rect(".lib-card"),
+      tabbar: rect(".tabbar"),
+      fab: rect('[data-testid="guide-fab"], .guide-fab'),
+    };
+  });
+  expect(boxes.card, "card box").not.toBeNull();
+  expect(boxes.card!.x + boxes.card!.width, "card right edge").toBeLessThanOrEqual(size.width - 8);
+  if (size.width < 1024) {
+    expect(boxes.tabbar, "tabbar box").not.toBeNull();
+    expect(boxes.tabbar!.y + boxes.tabbar!.height, "tabbar bottom pinned").toBeGreaterThanOrEqual(size.height - 1);
+    expect(boxes.tabbar!.x + boxes.tabbar!.width, "tabbar right edge").toBeLessThanOrEqual(size.width + 1);
+  }
+  expect(boxes.fab, "guide FAB box").not.toBeNull();
+  expect(boxes.fab!.x + boxes.fab!.width, "guide FAB right edge").toBeLessThanOrEqual(size.width + 1);
+});
+
 test("shell has no horizontal overflow at this viewport width (ADR 0073)", async ({ page }) => {
   const width = page.viewportSize()!.width;
   await stubSpeech(page);
