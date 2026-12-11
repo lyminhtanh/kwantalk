@@ -7,7 +7,8 @@ import { aiReviewAvailable, REVIEW_MESSAGES, reviewLines, Suggestion } from "@/l
 import { createBrowserTranslator, TranslatorInstance, translatorApiPresent, translatorAvailability, translatorSecure } from "@/lib/browser-translate";
 import { cleanPaste, stripSubtitleCues } from "@/lib/clean";
 import { findNonEnglish } from "@/lib/language";
-import { DEFAULT_LANG_PAIR, langLabel, LANGS, parseLines, pairKey, sameLangPair, ttsLang, uniqueTitle, type LangCode, type LangPair, type ParseError, type SentencePair } from "@/lib/lessons";
+import { DEFAULT_LANG_PAIR, langLabel, LANGS, parseLines, pairKey, sameLangPair, ttsLang, type LangCode, type LangPair, type ParseError, type SentencePair } from "@/lib/lessons";
+import { createLessonFromPairs } from "@/lib/external-tools";
 import { chunkTexts, clipsForRefined, pipeLeftTexts, readStripFillers, refineAvailable, refineChunk, smartSplitText, writeStripFillers, type RefineStatus } from "@/lib/refine";
 import { splitLongSentence, TimedSentence } from "@/lib/sentences";
 import { ENGINES, fetchCloudHealth, readCloudConfig, writeCloudHealth } from "@/lib/speech";
@@ -477,20 +478,27 @@ export default function ImportPage() {
       setNotice(blocker || t(uiLang, "import.needOne"));
       return;
     }
-    const lessonTitle = uniqueTitle(title.trim() || keptPairs[0]?.english.trim().slice(0, 48) || (uiLang === "en" ? "New lesson" : "Bài mới"), store.lessons.map((lesson) => lesson.title));
-    const lessonId = crypto.randomUUID();
-    setStore((current) => ({
-      ...current,
-      lessons: [...current.lessons, {
-        id: lessonId,
-        title: lessonTitle,
-        createdAt: new Date().toISOString(),
-        pairs: keptPairs.map((pair) => ({ ...pair, english: pair.english.trim(), vietnamese: pair.vietnamese.trim() })),
-        currentIndex: 0,
-        completed: false,
+    // ADR 0137: creation goes through the shared pure core; the import page only maps its preview pairs onto it.
+    const result = createLessonFromPairs(
+      {
+        title: title.trim() || keptPairs[0]?.english.trim().slice(0, 48) || (uiLang === "en" ? "New lesson" : "Bài mới"),
+        sentences: keptPairs.map((pair) => ({
+          id: pair.id,
+          text: pair.english,
+          translation: pair.vietnamese,
+          difficult: pair.difficult,
+          ...(pair.clip ? { clip: pair.clip } : {}),
+        })),
         ...(vaultOn ? { langPair: chosenPair } : {}),
-      }],
-    }));
+      },
+      { getStore: () => store, setStore },
+    );
+    if (!result.ok) {
+      setNotice(result.error);
+      return;
+    }
+    const lessonId = result.lessonId;
+    const lessonTitle = result.title;
     if (recording) void keepRecording(lessonId, recording);
     setTitle("");
     setRecording(null);
