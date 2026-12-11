@@ -21,13 +21,16 @@ type RecognitionKey =
   | "notice.recognition.unsupported" | "notice.recognition.no-audio" | "notice.recognition.bad-file"
   | "notice.recognition.microphone-unsupported" | "notice.recognition.no-microphone" | "notice.recognition.microphone-denied"
   | "notice.recognition.NotAllowedError" | "notice.recognition.not-allowed" | "notice.recognition.language-not-supported"
-  | "notice.recognition.network";
+  | "notice.recognition.network" | "notice.recognition.audio-capture" | "notice.recognition.on-device-unavailable"
+  | "notice.recognition.service-not-allowed";
 
 const RECOGNITION_KEYS: Record<string, RecognitionKey> = {
   unsupported: "notice.recognition.unsupported", "no-audio": "notice.recognition.no-audio", "bad-file": "notice.recognition.bad-file",
   "microphone-unsupported": "notice.recognition.microphone-unsupported", "no-microphone": "notice.recognition.no-microphone",
   "microphone-denied": "notice.recognition.microphone-denied", NotAllowedError: "notice.recognition.NotAllowedError",
   "not-allowed": "notice.recognition.not-allowed", "language-not-supported": "notice.recognition.language-not-supported", network: "notice.recognition.network",
+  "audio-capture": "notice.recognition.audio-capture", "on-device-unavailable": "notice.recognition.on-device-unavailable",
+  "service-not-allowed": "notice.recognition.service-not-allowed",
 };
 
 /** Plain-language recognition/recording error for a raw failure code (ADR 0072); the raw code stays in the console only. */
@@ -140,6 +143,8 @@ export function RecordingPanel({ onResult, pair, only, uiLang = "vi" }: { onResu
       const session: TranscribeSession = transcriber.start(track, {
         lang: recognitionLang,
         allowNetwork: availability !== "available" && networkOk,
+        // Tab/file tracks must be heard by the default microphone (standard start() ignores a track argument).
+        playbackTrack: source !== "microphone",
         onSegment: (segment) => {
           segments.current.push(segment);
           const index = segments.current.length - 1;

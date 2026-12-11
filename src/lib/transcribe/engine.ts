@@ -7,6 +7,8 @@ export type TranscribeOptions = {
   lang: string;
   /** Use the network service when on-device recognition is missing. Only true after the learner agreed. */
   allowNetwork: boolean;
+  /** Play a non-microphone `track` (tab/file) through the speakers so the default microphone hears it. */
+  playbackTrack?: boolean;
   onSegment: (segment: Segment) => void;
   onInterim?: (text: string) => void;
   onError?: (message: string) => void;
