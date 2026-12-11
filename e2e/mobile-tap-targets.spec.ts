@@ -40,6 +40,44 @@ async function seedOwnLesson(page: Page) {
   }, { key: "pimsleur.custom-lessons.v1", value: JSON.stringify({ version: 1, lessons }) });
 }
 
+async function seedNoOwnLessons(page: Page) {
+  // Item 6.2 (audit final2): home-create-first only renders with no own
+  // lessons and while the sample-done CTA is not shown — i.e. an incomplete
+  // sample and zero own lessons (the fresh-profile state). Seed exactly that.
+  const lessons = [{
+    id: "kwankii-sample-v1",
+    title: "Bài mẫu",
+    createdAt: "2026-01-01T00:00:00.000Z",
+    pairs: [
+      { id: "p1", english: "I would like a cup of coffee.", vietnamese: "Tôi muốn một tách cà phê.", difficult: false },
+      { id: "p2", english: "Thank you very much.", vietnamese: "Cảm ơn bạn rất nhiều.", difficult: false },
+    ],
+    currentIndex: 0,
+    completed: false,
+    sample: true,
+  }];
+  await page.addInitScript(({ key, value }) => {
+    localStorage.setItem(key, value);
+  }, { key: "pimsleur.custom-lessons.v1", value: JSON.stringify({ version: 1, lessons }) });
+}
+
+for (const vp of [{ width: 360, height: 740 }, { width: 390, height: 844 }]) {
+  test(`home-create-first link meets 44px touch target at ${vp.width}x${vp.height} (ADR 0117, item 6.2)`, async ({ page }) => {
+    await page.setViewportSize(vp);
+    await stubSpeech(page);
+    await seedNoOwnLessons(page);
+    await page.goto("/");
+    const link = page.getByTestId("home-create-first");
+    await expect(link).toBeVisible();
+    await link.scrollIntoViewIfNeeded();
+    const height = await link.evaluate((el) => {
+      el.scrollIntoView({ block: "center" });
+      return el.getBoundingClientRect().height;
+    });
+    expect(height, "home-create-first height").toBeGreaterThanOrEqual(44);
+  });
+}
+
 for (const vp of [{ width: 360, height: 740 }, { width: 390, height: 844 }]) {
   test(`home text links meet 48px touch target at ${vp.width}x${vp.height} (ADR 0117)`, async ({ page }) => {
     await page.setViewportSize(vp);
