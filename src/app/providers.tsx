@@ -351,9 +351,13 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     if (!notice) return;
     // A microphone-failure notice stays while the learner is still on the failed sentence, so it can be acted on.
     if (micFailure) return;
+    // ADR 0129: while the player stage (sheetOpen) is open, defer the toast —
+    // do not start the 6s clear clock; AppChrome also hides it, so it appears
+    // fresh when the stage closes instead of expiring unseen behind the stage.
+    if (sheetOpen) return;
     const timer = window.setTimeout(() => setNotice(""), 6000);
     return () => window.clearTimeout(timer);
-  }, [notice, micFailure]);
+  }, [notice, micFailure, sheetOpen]);
 
   useEffect(() => {
     if (!difficultHintPairId) return;

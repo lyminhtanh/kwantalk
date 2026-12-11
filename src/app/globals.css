@@ -589,6 +589,12 @@ details.more-ways > summary, details.tips > summary { cursor: pointer; padding: 
 .player-ctl { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; margin-top: 12px; border-top: 1px solid var(--line); }
 .player-ctl .chips { flex: 1; align-items: center; flex-wrap: nowrap; }
 .player-ctl .chip { white-space: nowrap; }
+.player-settings-group { margin-top: var(--kt-space-3, 12px); }
+.player-settings-title { display: flex; align-items: center; gap: var(--kt-space-1, 4px); margin: 0 0 var(--kt-space-2, 8px); font-size: var(--kt-font-body); font-weight: 600; color: var(--muted); }
+.player-settings-group .player-ctl { border-top: 0; margin-top: 0; padding-top: 0; }
+@media (max-width: 520px) {
+  .chips.sleep-segmented .chip { flex: 1 1 27%; }
+}
 .player-ctl-actions { display: flex; justify-content: flex-end; gap: 10px; }
 @media (prefers-reduced-motion: reduce) { .wave i { animation: none; height: 34px; } .countdown-ring .prg { animation: none; stroke-dashoffset: 0; } }
 

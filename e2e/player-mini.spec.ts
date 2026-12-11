@@ -7,6 +7,12 @@ test("playback failure mid-run: neutral notice, never claims speech is unsupport
   await page.goto("/");
   await page.getByTestId("sample-lesson").locator("button.play-fab").click();
   const toast = page.locator(".toast");
+  // ADR 0129: while the stage is open the notice is deferred (not rendered,
+  // 6s clock not started); it appears when the stage closes.
+  await expect(toast).toHaveCount(0, { timeout: 15_000 });
+  // wait for the failure to stop playback (play button back) before closing
+  await expect(page.getByRole("dialog").locator("button.play-fab")).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("dialog").getByRole("button", { name: "Thoát" }).click();
   await expect(toast).toContainText("Không phát được câu này.", { timeout: 15_000 });
   await expect(toast).not.toContainText("hỗ trợ");
   await expect(toast).not.toContainText("Không đọc được giọng nói");
@@ -54,7 +60,7 @@ test("mini-player: play/pause, prev/next, seek and speed only; pause steppers li
   // ADR 0052: rate chip shows the plain word first (Vừa/Chậm/Nhanh), × value kept small behind it.
   await expect(dialog.getByTestId("stage-rate")).toHaveText("Tốc độ: Vừa · 1×");
   await dialog.getByRole("button", { name: "Cài đặt phát" }).click();
-  await expect(dialog.getByRole("button", { name: /Tốc độ/ })).toHaveCount(2); // stage transport + settings sheet (ADR 0051)
+  await expect(dialog.getByRole("button", { name: /Tốc độ/ })).toHaveCount(1); // ADR 0129: only the stage transport chip; the panel duplicate is gone
   await expect(dialog.getByTestId("stage-pause-stepper")).toBeVisible(); // ADR 0115: stepper lives in Cài đặt phát
 });
 
@@ -187,9 +193,11 @@ test("toast lifts above the wrapped mini at 390px once the stage closes (ADR 007
   await page.goto("/");
   await page.getByTestId("sample-lesson").locator("button.play-fab").click();
   const toast = page.locator(".toast");
-  await expect(toast).toContainText("Không phát được câu này.", { timeout: 15_000 });
   const stage = page.getByRole("dialog");
+  await expect(toast).toHaveCount(0, { timeout: 15_000 }); // ADR 0129: deferred while stage open
+  await expect(stage.locator("button.play-fab")).toBeVisible({ timeout: 15_000 }); // failure stopped playback
   await stage.getByRole("button", { name: "Thoát" }).click();
+  await expect(toast).toContainText("Không phát được câu này.", { timeout: 15_000 });
   const mini = page.getByTestId("mini-player");
   await expect(mini).toBeVisible();
   await expect(toast).toHaveClass(/above-mini/);

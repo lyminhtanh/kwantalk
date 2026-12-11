@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { useOnline } from "@/lib/online";
-import { langLabel, lessonLangPair, neighbourPauseScale, PAUSE_PRESETS } from "@/lib/lessons";
+import { langLabel, lessonLangPair, neighbourPauseScale, pauseMs as estimatePauseMs, PAUSE_PRESETS } from "@/lib/lessons";
 import { t, tx, type TKey, type UiLang } from "@/lib/i18n";
 import { GuideChat } from "./guide-chat";
 import { PomodoroHost } from "./pomodoro-host";
@@ -190,7 +190,7 @@ function PlayerStage() {
   const pauseStepper = (
     <span className="player-pause-stepper" data-testid="stage-pause-stepper">
       <button type="button" className="chip" data-testid="pause-dec" aria-label={t(uiLang, "player.pauseDec")} disabled={pausePresetIndex <= 0} onClick={() => setPauseScale(neighbourPauseScale(pauseScale, -1))}>−</button>
-      <span className="muted" aria-hidden="true">{t(uiLang, "player.pauseLabel")} · {t(uiLang, pauseLabels[Math.max(0, pausePresetIndex)])}</span>
+      <span className="muted" aria-hidden="true">{pair ? tx(uiLang, "player.pauseEstimate", { name: t(uiLang, pauseLabels[Math.max(0, pausePresetIndex)]), n: Math.round(estimatePauseMs(pair.english, pauseScale) / 1000) }) : t(uiLang, pauseLabels[Math.max(0, pausePresetIndex)])}</span>
       <button type="button" className="chip" data-testid="pause-inc" aria-label={t(uiLang, "player.pauseInc")} disabled={pausePresetIndex >= PAUSE_PRESETS.length - 1} onClick={() => setPauseScale(neighbourPauseScale(pauseScale, 1))}>+</button>
     </span>
   );
@@ -435,17 +435,30 @@ function PlayerStage() {
           <button type="button" className="chip" aria-expanded={settingsOpen} onClick={() => setSettingsOpen((v) => !v)}>{t(uiLang, "player.settings")}</button>
           {settingsOpen && (
           <>
+          <div className="player-settings" data-testid="player-settings-panel">
+          <div className="player-settings-group">
+            <p className="player-settings-title">{t(uiLang, "player.orderLabel")}</p>
           <SegmentedRadio className="chips player-mode" label={t(uiLang, "player.orderLabel")} value={hasVietnamese && practiceOrder === "vi-first" ? "vi-first" : "en-first"} onChange={(v) => setPracticeOrder(v)} options={[
             { value: "vi-first", label: tx(uiLang, "player.firstLabel", { lang: langLabel(langPair.meaning, uiLang) }), disabled: !hasVietnamese },
             { value: "en-first", label: tx(uiLang, "player.firstLabel", { lang: langLabel(langPair.practice, uiLang) }) },
           ]} />
-          <SegmentedRadio className="chips player-mode" label={t(uiLang, "player.sleepLabel")} value={sleepTimer} onChange={setSleepTimer} leading={<span className="muted" style={{display:"inline-flex",alignItems:"center",gap:6}}><Icon name="moon" size={16} />{t(uiLang, "player.sleepLabel")}</span>} options={sleepOptions} />
+          </div>
+          <div className="player-settings-group">
+            <p className="player-settings-title">{t(uiLang, "player.pauseLabel")}</p>
           <div className="player-ctl">
             {pauseStepper}
+          </div>
+          </div>
+          <div className="player-settings-group">
+            <p className="player-settings-title"><Icon name="moon" size={16} /> {t(uiLang, "player.sleepLabel")}</p>
+          <SegmentedRadio className="chips player-mode sleep-segmented" label={t(uiLang, "player.sleepLabel")} value={sleepTimer} onChange={setSleepTimer} options={sleepOptions} />
+          </div>
+          <div className="player-settings-group">
+            <p className="player-settings-title">{t(uiLang, "player.displayLabel")}</p>
             <div className="player-ctl-actions">
               <button type="button" className="chip" aria-pressed={showPromptText} onClick={() => setShowPromptText(!showPromptText)}>{t(uiLang, "player.showText")}</button>
-              <button type="button" className="chip" aria-label={tx(uiLang, "player.rateLabel", { rate })} onClick={() => setRatePickerOpen((v) => !v)}>{rateLabel(uiLang, rate)}</button>
-                    </div>
+            </div>
+          </div>
           </div>
           </>
           )}
@@ -640,7 +653,7 @@ export function AppChrome({ children }: { children: ReactNode }) {
       </nav>
       {sheetOpen && activeId && <PlayerStage />}
       {removed && <div className={`toast second${miniOpen ? " above-mini" : ""}`} role="status">{t(uiLang, "toast.pairRemoved")} <button className="toast-undo" onClick={undoRemove}>{t(uiLang, "toast.undo")}</button></div>}
-      {notice && <div className={`toast${miniOpen ? " above-mini" : ""}`} role="status">{notice}</div>}
+      {notice && !sheetOpen && <div className={`toast${miniOpen ? " above-mini" : ""}`} role="status">{notice}</div>}
     </PomodoroHost>
   );
 }
