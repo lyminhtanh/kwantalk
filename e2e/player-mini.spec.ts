@@ -55,7 +55,7 @@ test("mini-player: play/pause, prev/next, seek and speed only; pause steppers li
   await expect(dialog.getByTestId("stage-rate")).toHaveText("Tốc độ: Vừa · 1×");
   await dialog.getByRole("button", { name: "Cài đặt phát" }).click();
   await expect(dialog.getByRole("button", { name: /Tốc độ/ })).toHaveCount(2); // stage transport + settings sheet (ADR 0051)
-  await expect(dialog.getByText("Khoảng nói", { exact: true }).first()).toBeVisible();
+  await expect(dialog.getByTestId("stage-pause-stepper")).toBeVisible(); // ADR 0115: stepper lives in Cài đặt phát
 });
 
 // ADR 0089: the mini prev/next buttons (present since ADR 0050) get stable
@@ -203,12 +203,12 @@ test("stage transport: prev/next flank play while stopped and show while playing
   await page.getByTestId("sample-lesson").locator("button.play-fab").click();
   const stage = page.getByRole("dialog");
   await expect(stage.getByText("Nói thành lời")).toBeVisible({ timeout: 15_000 });
-  // While playing, the transport sits under the body: prev/next + pause +
-  // pause-length steppers, all reachable without collapsing to the mini.
+  // While playing, the transport sits under the body: prev/next + pause
+  // (pause-length steppers moved to the settings panel, ADR 0115).
   const transport = stage.getByTestId("player-transport");
   await expect(transport.getByTestId("stage-prev")).toBeVisible();
   await expect(transport.getByTestId("stage-next")).toBeVisible();
-  await expect(transport.getByTestId("pause-inc")).toBeVisible();
+  await expect(transport.getByTestId("pause-inc")).toHaveCount(0); // ADR 0115: Khoảng nói stepper lives in Cài đặt phát now
   // ADR 0067: tap on the stage speed chip opens the direct picker (no blind
   // cycle anymore); picking a level applies immediately and closes.
   await expect(transport.getByTestId("stage-rate")).toBeVisible();
@@ -282,13 +282,13 @@ test("stage transport: prev/next flank play while stopped and show while playing
   await row.getByTestId("stage-prev").click();
   await expect(stopped.getByRole("heading", { name: "câu 2/4" })).toBeVisible();
   // Pause stepper writes the same preset as the settings sheet control.
-  await row.getByTestId("pause-dec").click();
-  await expect(stopped.getByTestId("stage-pause-stepper")).toContainText("Ngắn");
-  await row.getByTestId("pause-inc").click();
-  await expect(stopped.getByTestId("stage-pause-stepper")).toContainText("Vừa");
-  // Settings sheet still exposes the named pause presets (nothing lost).
+  // ADR 0115: the stepper now lives inside Cài đặt phát (one transport row).
   await stopped.getByRole("button", { name: "Cài đặt phát" }).click();
-  await expect(stopped.getByText("Khoảng nói", { exact: true }).first()).toBeVisible();
+  await stopped.getByTestId("pause-dec").click();
+  await expect(stopped.getByTestId("stage-pause-stepper")).toContainText("Ngắn");
+  await stopped.getByTestId("pause-inc").click();
+  await expect(stopped.getByTestId("stage-pause-stepper")).toContainText("Vừa");
+  await expect(stopped.getByTestId("stage-pause-stepper")).toBeVisible(); // ADR 0115
 });
 
 test("reveal phase: prev/next stay beside replay and the speed chip, instead of the whole transport being replaced (ADR 0051)", async ({ page }) => {
@@ -371,18 +371,18 @@ test("auto-loop: labelled stage toggle beside replay, aria-pressed on/off, clear
   await expect(loop).toHaveAttribute("aria-label", "Tự lặp câu này");
   // ADR 0057: a short visible word sits beside the glyph so the control is
   // recognisable without relying on the loop icon alone; on-state swaps the word.
-  await expect(loop).toContainText("Tự lặp câu này");
+  await expect(loop).toContainText("Tự lặp"); // ADR 0115: short visible word, full name in aria-label
   const box = (await loop.boundingBox())!;
   expect(box.height).toBeGreaterThanOrEqual(48);
   expect(box.width).toBeGreaterThanOrEqual(48);
   await loop.click();
   await expect(loop).toHaveAttribute("aria-pressed", "true");
-  await expect(loop).toContainText("Đang lặp câu này");
+  await expect(loop).toContainText("Đang lặp"); // ADR 0115
   // Changing sentence turns the loop off (ADR 0054 stop condition).
   await transport.getByTestId("stage-next").click();
   await expect(stage.getByRole("heading", { name: "câu 2/4" })).toBeVisible({ timeout: 15_000 });
   await expect(stage.getByTestId("player-transport").getByTestId("stage-loop-sentence")).toHaveAttribute("aria-pressed", "false");
-  await expect(stage.getByTestId("player-transport").getByTestId("stage-loop-sentence")).toContainText("Tự lặp câu này");
+  await expect(stage.getByTestId("player-transport").getByTestId("stage-loop-sentence")).toContainText("Tự lặp"); // ADR 0115
 });
 
 test("mini-player: labelled loop toggle fits 390px with ≥48px targets and clears the tab bar (ADR 0057)", async ({ page }) => {
@@ -397,7 +397,7 @@ test("mini-player: labelled loop toggle fits 390px with ≥48px targets and clea
   await expect(mini).toBeVisible();
   const loop = mini.getByTestId("mini-loop-sentence");
   await expect(loop).toBeVisible();
-  await expect(loop).toContainText("Tự lặp câu này");
+  await expect(loop).toContainText("Tự lặp"); // ADR 0115: short visible word, full name in aria-label
   await expect(loop).toHaveAttribute("aria-label", "Tự lặp câu này");
   // The ADR 0057 gate: adding the labelled chip must not push any button
   // past the 390px viewport edge or shrink targets below the token floor.
@@ -414,7 +414,7 @@ test("mini-player: labelled loop toggle fits 390px with ≥48px targets and clea
   expect(miniBox!.y + miniBox!.height).toBeLessThanOrEqual(tabBox!.y + 1);
   await loop.click();
   await expect(loop).toHaveAttribute("aria-pressed", "true");
-  await expect(loop).toContainText("Đang lặp câu này");
+  await expect(loop).toContainText("Đang lặp"); // ADR 0115
 });
 
 test("sleep timer: stage chip presets arm a visible cancelable status; settings copy stays; sentence-end stops at the boundary (ADR 0061/0062)", async ({ page }) => {

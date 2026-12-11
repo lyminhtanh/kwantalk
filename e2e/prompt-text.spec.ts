@@ -22,9 +22,9 @@ test("prompt text shows during the speaking pause by default", async ({ page }) 
   await expect(stage.getByTestId("player-transport")).toBeVisible();
   await expect(stage.getByTestId("stage-next")).toBeVisible();
   // ADR 0057: the transport that shares this screen now labels the loop
-  // toggle with the full visible word ("Tự lặp câu này", ADR 0061), so prompt text and the named
-  // loop control are both readable without opening anything else.
-  await expect(stage.getByTestId("stage-loop-sentence")).toContainText("Tự lặp câu này");
+  // toggle with a short visible word ("Tự lặp", ADR 0115 amending ADR 0061 so
+  // the chip row fits one line at 390px; the full name stays the aria-label).
+  await expect(stage.getByTestId("stage-loop-sentence")).toContainText("Tự lặp");
   await expect(stage.getByTestId("hold-hint-early")).toHaveCount(0); // ADR 0099: no hold instruction before reveal (nothing to hold, no grade buttons yet)
   // ADR 0070: tapping the stage speed chip opens the direct picker overlay —
   // it must float above this screen without displacing prompt text/countdown,

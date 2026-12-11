@@ -337,14 +337,17 @@ function PlayerStage() {
               <circle className="prg" cx="60" cy="60" r="52" style={{ animationDuration: `${GRADE_WINDOW_MS}ms`, animationPlayState: gradeHeld ? "paused" : "running" }} />
             </svg>
             <div className="player-transport" data-testid="reveal-transport">
-              {prevButton}
-              {replaySentenceButton}
-              {!gradeHeld && <button type="button" className="btn self-grade-tap" data-testid="self-grade-tap" onClick={holdGrade}>{t(uiLang, "player.selfGrade")}</button>}
-              {loopSentenceButton}
-              {nextButton}
-              {rateButton}
-              {sleepButton}
-
+              <div className="player-transport-row">
+                {prevButton}
+                {replaySentenceButton}
+                {!gradeHeld && <button type="button" className="btn self-grade-tap" data-testid="self-grade-tap" onClick={holdGrade}>{t(uiLang, "player.selfGrade")}</button>}
+                {nextButton}
+              </div>
+              <div className="player-transport-chips">
+                {loopSentenceButton}
+                {rateButton}
+                {sleepButton}
+              </div>
             </div>
             <div className="card-actions self-grade-row" data-testid="self-grade">
               <button type="button" className="btn" onClick={() => gradeCurrent(false)}>{t(uiLang, "player.notOk")}</button>
@@ -353,15 +356,17 @@ function PlayerStage() {
           </>
         ) : (
           <div className="player-transport" data-testid="player-transport">
-            {prevButton}
-            <button type="button" className="play-fab" aria-label={lesson.completed ? t(uiLang, "card.playAgain") : t(uiLang, "player.play")} onClick={() => playLesson(lesson)}><Icon name="play" /></button>
-            {replaySentenceButton}
+            <div className="player-transport-row">
+              {prevButton}
+              <button type="button" className="play-fab" aria-label={lesson.completed ? t(uiLang, "card.playAgain") : t(uiLang, "player.play")} onClick={() => playLesson(lesson)}><Icon name="play" /></button>
+              {nextButton}
+              {replaySentenceButton}
+            </div>
+            <div className="player-transport-chips">
               {loopSentenceButton}
-            {nextButton}
-            {rateButton}
-            {sleepButton}
-
-            {pauseStepper}
+              {rateButton}
+              {sleepButton}
+            </div>
           </div>
         )}
       </>
@@ -382,15 +387,17 @@ function PlayerStage() {
       <div className="player-body">{body}</div>
       {isPlaying && !ended && pair && playPhase !== "reveal" && (
         <div className="player-transport" data-testid="player-transport">
-          {prevButton}
-          <button type="button" className="icon-btn" aria-label={t(uiLang, "player.quickPause")} onClick={stopPlayback}><Icon name="pause" /></button>
-          {replaySentenceButton}
-              {loopSentenceButton}
-          {nextButton}
-          {rateButton}
-          {sleepButton}
-
-          {pauseStepper}
+          <div className="player-transport-row">
+            {prevButton}
+            <button type="button" className="icon-btn" aria-label={t(uiLang, "player.quickPause")} onClick={stopPlayback}><Icon name="pause" /></button>
+            {nextButton}
+            {replaySentenceButton}
+          </div>
+          <div className="player-transport-chips">
+            {loopSentenceButton}
+            {rateButton}
+            {sleepButton}
+          </div>
         </div>
       )}
       {difficultHintPairId && <p className="hint difficult-hint" role="status" data-testid="difficult-hint">{t(uiLang, "difficult.justAdded")}</p>}
@@ -427,7 +434,7 @@ function PlayerStage() {
           ]} />
           <SegmentedRadio className="chips player-mode" label={t(uiLang, "player.sleepLabel")} value={sleepTimer} onChange={setSleepTimer} leading={<span className="muted" style={{display:"inline-flex",alignItems:"center",gap:6}}><Icon name="moon" size={16} />{t(uiLang, "player.sleepLabel")}</span>} options={sleepOptions} />
           <div className="player-ctl">
-            <SegmentedRadio label={t(uiLang, "player.pauseLabel")} value={String(pauseScale)} onChange={(v) => setPauseScale(Number(v))} leading={<span className="muted" aria-hidden="true">{t(uiLang, "player.pauseLabel")}</span>} options={PAUSE_PRESETS.map((value, presetIndex) => ({ value: String(value), label: t(uiLang, pauseLabels[presetIndex]) }))} />
+            {pauseStepper}
             <div className="player-ctl-actions">
               <button type="button" className="chip" aria-pressed={showPromptText} onClick={() => setShowPromptText(!showPromptText)}>{t(uiLang, "player.showText")}</button>
               <button type="button" className="chip" aria-label={tx(uiLang, "player.rateLabel", { rate })} onClick={() => setRatePickerOpen((v) => !v)}>{rateLabel(uiLang, rate)}</button>

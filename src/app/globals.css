@@ -95,7 +95,13 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .play-fab-labelled { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--kt-touch-min) / 12); flex: none; }
 .play-fab-labelled > span:first-child { line-height: 1; }
 .play-fab-word { font-size: var(--kt-font-meta); font-weight: 600; line-height: 1.2; white-space: nowrap; }
-.player-transport { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: calc(var(--kt-touch-min) / 4); padding-top: calc(var(--kt-touch-min) / 4); }
+.player-transport { display: flex; flex-direction: column; align-items: center; justify-content: center; flex-wrap: nowrap; gap: calc(var(--kt-touch-min) / 4); padding-top: calc(var(--kt-touch-min) / 4); }
+/* ADR 0115: one standard transport row (prev / play-pause / next / replay),
+   then one centred secondary chip row (loop / rate / sleep). No wrap inside
+   a row at 390px; every target stays on the token touch floor. */
+.player-transport-row { display: flex; align-items: center; justify-content: center; flex-wrap: nowrap; gap: calc(var(--kt-touch-min) / 4); }
+.player-transport-chips { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: var(--kt-space-2, 8px); }
+.player-transport-chips .chip { white-space: nowrap; padding: 0 calc(var(--kt-touch-min) / 4); }
 .player-pause-stepper { display: inline-flex; align-items: center; gap: calc(var(--kt-touch-min) / 6); font-size: var(--kt-font-caption); }
 .player-pause-stepper .chip, .mini-rate, .stage-rate { min-width: var(--kt-touch-min); }
 .mini-rate, .stage-rate { flex: 0 0 auto; }
