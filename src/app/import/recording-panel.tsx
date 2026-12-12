@@ -21,21 +21,35 @@ type RecognitionKey =
   | "notice.recognition.unsupported" | "notice.recognition.no-audio" | "notice.recognition.bad-file"
   | "notice.recognition.microphone-unsupported" | "notice.recognition.no-microphone" | "notice.recognition.microphone-denied"
   | "notice.recognition.NotAllowedError" | "notice.recognition.not-allowed" | "notice.recognition.language-not-supported"
-  | "notice.recognition.network" | "notice.recognition.audio-capture" | "notice.recognition.on-device-unavailable"
-  | "notice.recognition.service-not-allowed";
+  | "notice.recognition.network";
 
 const RECOGNITION_KEYS: Record<string, RecognitionKey> = {
   unsupported: "notice.recognition.unsupported", "no-audio": "notice.recognition.no-audio", "bad-file": "notice.recognition.bad-file",
   "microphone-unsupported": "notice.recognition.microphone-unsupported", "no-microphone": "notice.recognition.no-microphone",
   "microphone-denied": "notice.recognition.microphone-denied", NotAllowedError: "notice.recognition.NotAllowedError",
   "not-allowed": "notice.recognition.not-allowed", "language-not-supported": "notice.recognition.language-not-supported", network: "notice.recognition.network",
-  "audio-capture": "notice.recognition.audio-capture", "on-device-unavailable": "notice.recognition.on-device-unavailable",
-  "service-not-allowed": "notice.recognition.service-not-allowed",
+};
+
+
+/** Codes added for ADR 0142; strings live here (route-local) instead of i18n.ts so they stay out of the home chunk (perf gate, ADR 0046). */
+const RECOGNITION_LOCAL: Record<string, Record<UiLang, string>> = {
+  "audio-capture": {
+    vi: "Không ghi được âm thanh từ micro/thiết bị phát. Hãy kiểm tra micro và thiết bị âm thanh, rồi thử ghi âm lại; hoặc quay lại màn Thêm bài và tải file âm thanh lên.",
+    en: "Could not capture audio from the microphone/playback device. Check your microphone and audio device, then record again; or go back to the Add lesson screen and upload an audio file.",
+  },
+  "on-device-unavailable": {
+    vi: "Máy này chưa có gói nhận dạng ngôn ngữ để chạy trên máy. Hãy tick đồng ý dùng dịch vụ trực tuyến ở trên rồi ghi âm lại, cài gói nhận dạng, hoặc quay lại màn Thêm bài và tải file âm thanh lên.",
+    en: "This device has no on-device recognition pack for this language. Tick the consent box above to use the online service and record again, install the recognition pack, or go back to the Add lesson screen and upload an audio file.",
+  },
+  "service-not-allowed": {
+    vi: "Trình duyệt không cho phép dịch vụ nhận dạng giọng nói. Hãy cho phép micro trong trình duyệt, rồi thử ghi âm lại; hoặc quay lại màn Thêm bài và tải file âm thanh lên.",
+    en: "The browser does not allow the speech recognition service. Allow the microphone in your browser, then try recording again; or go back to the Add lesson screen and upload an audio file.",
+  },
 };
 
 /** Plain-language recognition/recording error for a raw failure code (ADR 0072); the raw code stays in the console only. */
 function recognitionError(lang: UiLang, code: string) {
-  return t(lang, RECOGNITION_KEYS[code] ?? "notice.recognition.generic");
+  return RECOGNITION_LOCAL[code]?.[lang] ?? t(lang, RECOGNITION_KEYS[code] ?? "notice.recognition.generic");
 }
 
 /** `only` narrows the panel to one source tab on /import; omitted shows every source. */
