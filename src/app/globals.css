@@ -475,6 +475,7 @@ label.btn { display: inline-grid; align-items: center; cursor: pointer; }
 .guide-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: var(--soft); }
 .guide-pill { padding: 1px 8px; border-radius: 10px; background: var(--hl-bg); color: var(--hl-ink); font-size: 12px; font-weight: 600; }
 .guide-note { margin: 6px 0; font-size: 13px; line-height: 1.4; color: var(--soft); }
+.guide-context { margin: 0; font-size: var(--kt-font-caption); }
 .guide-error { margin: 6px 0; font-weight: 600; color: var(--danger); }
 .guide-card code { word-break: break-all; }
 .guide-card .card-actions > .btn.primary { flex: 1 1 100%; }

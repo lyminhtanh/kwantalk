@@ -61,7 +61,7 @@ export function ToolCard({ state, host }: { state: ToolState; host: ToolCardHost
           {state.error && <p role="alert">{state.error}</p>}
           <div className="card-actions">
             <button type="button" className="btn primary" disabled={busy} onClick={() => onEvent({ type: "SUBMIT_CREATE", title, text })}>Xem tóm tắt</button>
-            <button type="button" className="btn" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Để sau</button>
+            <button type="button" className="btn" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Hủy, không ghi</button>
           </div>
         </>
       )}
@@ -84,7 +84,7 @@ export function ToolCard({ state, host }: { state: ToolState; host: ToolCardHost
           {state.error && <p role="alert">{state.error}</p>}
           <div className="card-actions">
             <button type="button" className="btn primary" disabled={busy || !state.lessonId} onClick={() => onEvent({ type: "SUBMIT_RESEGMENT", text })}>Xem tóm tắt</button>
-            <button type="button" className="btn" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Để sau</button>
+            <button type="button" className="btn" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Hủy, không ghi</button>
           </div>
         </>
       )}
@@ -107,7 +107,7 @@ export function ToolCard({ state, host }: { state: ToolState; host: ToolCardHost
           {state.error && <p role="alert">{state.error}</p>}
           <div className="card-actions">
             <button type="button" className="btn primary" disabled={busy || !state.lessonId} onClick={() => onEvent({ type: "SUBMIT_ENRICH_SELECTION", sentenceNumbers: picked })}>Sinh bản nháp</button>
-            <button type="button" className="btn" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Để sau</button>
+            <button type="button" className="btn" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Hủy, không ghi</button>
           </div>
         </>
       )}
@@ -131,7 +131,7 @@ export function ToolCard({ state, host }: { state: ToolState; host: ToolCardHost
           {state.error && <p role="alert">{state.error}</p>}
           <div className="card-actions">
             <button type="button" className="btn primary" disabled={busy} onClick={() => onEvent({ type: "SUBMIT_ENRICH_DRAFTS", rows: Object.entries(rowEdits).map(([n, e]) => ({ sentenceNumber: Number(n), draft: e.draft, selected: e.selected })) })}>Xem tóm tắt</button>
-            <button type="button" className="btn" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Để sau</button>
+            <button type="button" className="btn" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Hủy, không ghi</button>
           </div>
         </>
       )}
@@ -164,7 +164,7 @@ export function ToolCard({ state, host }: { state: ToolState; host: ToolCardHost
           {state.error && <p role="alert">{state.error}</p>}
           <div className="card-actions">
             <button type="button" className="btn primary" disabled={busy || !state.lessonId} onClick={() => onEvent({ type: "SUBMIT_CLEAN_SELECTION", sentenceNumbers: picked, level: cleanLevel })}>Sinh bản nháp</button>
-            <button type="button" className="btn" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Để sau</button>
+            <button type="button" className="btn" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Hủy, không ghi</button>
           </div>
         </>
       )}
@@ -186,7 +186,7 @@ export function ToolCard({ state, host }: { state: ToolState; host: ToolCardHost
           {state.error && <p role="alert">{state.error}</p>}
           <div className="card-actions">
             <button type="button" className="btn primary" disabled={busy} onClick={() => onEvent({ type: "SUBMIT_CLEAN_DRAFTS", rows: Object.entries(rowEdits).map(([n, e]) => ({ sentenceNumber: Number(n), draft: e.draft, selected: e.selected })) })}>Xem tóm tắt</button>
-            <button type="button" className="btn" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Để sau</button>
+            <button type="button" className="btn" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Hủy, không ghi</button>
           </div>
         </>
       )}
@@ -205,7 +205,7 @@ export function ToolCard({ state, host }: { state: ToolState; host: ToolCardHost
           <div className="card-actions">
             <button type="button" className="btn primary" disabled={busy} onClick={() => onEvent({ type: "CONFIRM" })}>Xác nhận ghi</button>
             <button type="button" className="btn" disabled={busy} onClick={() => onEvent({ type: "BACK_TO_COLLECT" })}>Quay lại sửa</button>
-            <button type="button" className="btn" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Để sau</button>
+            <button type="button" className="btn" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Hủy, không ghi</button>
           </div>
         </>
       )}
@@ -247,7 +247,7 @@ export function ToolCard({ state, host }: { state: ToolState; host: ToolCardHost
           <p role="alert">Chưa ghi được: {state.error || "có lỗi xảy ra."}</p>
           <div className="card-actions">
             <button type="button" className="btn primary" disabled={busy} onClick={() => onEvent({ type: "RETRY" })}>Thử lại</button>
-            <button type="button" className="btn" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Để sau</button>
+            <button type="button" className="btn" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Hủy, không ghi</button>
           </div>
         </>
       )}

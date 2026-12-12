@@ -37,7 +37,7 @@ export function loadTool(raw: string | null): { state: ToolState; reset: boolean
     if (!ok) return { state: INITIAL_TOOL, reset: true };
     // A persisted "working" step never finished; show it as failed so the learner can retry or leave.
     const state = { ...INITIAL_TOOL, ...value } as ToolState;
-    if (state.step === "working") return { state: { ...state, step: "failed", error: "Lần ghi trước bị dừng giữa chừng. Bấm Thử lại hoặc Để sau." }, reset: false };
+    if (state.step === "working") return { state: { ...state, step: "failed", error: "Lần ghi trước bị dừng giữa chừng. Bấm Thử lại hoặc Hủy, không ghi." }, reset: false };
     return { state, reset: false };
   } catch {
     return { state: INITIAL_TOOL, reset: true };

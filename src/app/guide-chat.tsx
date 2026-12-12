@@ -4,6 +4,7 @@ import { Icon } from "./icon-set";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { FormEvent, useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import { useDialogFocus } from "./use-dialog-focus";
 import { type GuidePage, answerGuide, answerPassages, guidePageByTitle, loadGuidePages, relatedGuide } from "@/lib/guide/search";
 import { aiGuideAvailable, askGuideModel } from "@/lib/guide/ai-guide";
@@ -52,6 +53,21 @@ const ToolCard = dynamic(() => import("@/lib/guide/tool-flow/card").then((m) => 
 const SOUND_STORAGE_KEY = "kwankii.guide-sound.v1";
 const THINKING_MIN_MS = 700;
 
+/** Small label naming the screen a conversation was started from, so a chat carried across screens names its origin (ADR 0154). */
+function guideScreenLabel(raw: string | null): string {
+  let path = raw ?? "/";
+  if (path === "/kwantalk") path = "/";
+  else if (path.startsWith("/kwantalk/")) path = path.slice("/kwantalk".length);
+  path = path.replace(/\/+$/, "") || "/";
+  if (path === "/") return "màn Học";
+  if (path === "/schedule") return "màn Lịch ôn";
+  if (path === "/my-lessons") return "màn Bài của tôi";
+  if (path === "/settings") return "màn Cài đặt";
+  if (path === "/import") return "màn Thêm bài";
+  if (path.startsWith("/setup")) return "màn Cài đặt giọng";
+  return "màn khác";
+}
+
 function prefersReducedMotion(): boolean {
   return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
@@ -96,6 +112,10 @@ export function GuideChat() {
   const [micSupported, setMicSupported] = useState(false);
   const [listening, setListening] = useState(false);
   const [voiceNotice, setVoiceNotice] = useState("");
+  const [contextLabel, setContextLabel] = useState("");
+  const pathname = usePathname();
+  const pathnameRef = useRef(pathname);
+  useEffect(() => { pathnameRef.current = pathname; }, [pathname]);
   const { store, setStore, patchLesson, syncNow, uiLang, openLesson } = useLessons();
   const nextId = useRef(1);
   const listRef = useRef<HTMLDivElement>(null);
@@ -231,6 +251,7 @@ export function GuideChat() {
   /** Starts the vault flow, first putting away the other cards so only one card is open. */
   function startVault() {
     setOpen(true);
+    setContextLabel(guideScreenLabel(pathnameRef.current));
     if (setupRef.current.step !== "idle") update(INITIAL_SETUP);
     if (communityRef.current.step !== "idle") updateCommunity(INITIAL_COMMUNITY);
     if (driveRef.current.step !== "idle") updateDrive(INITIAL_DRIVE);
@@ -267,6 +288,7 @@ export function GuideChat() {
 
   function startDrive(direct: boolean) {
     setOpen(true);
+    setContextLabel(guideScreenLabel(pathnameRef.current));
     if (setupRef.current.step !== "idle") update(INITIAL_SETUP);
     if (communityRef.current.step !== "idle") updateCommunity(INITIAL_COMMUNITY);
     if (vaultRef.current.step !== "idle") updateVault(INITIAL_VAULT);
@@ -301,6 +323,7 @@ export function GuideChat() {
 
   function startScheduleFlow() {
     setOpen(true);
+    setContextLabel(guideScreenLabel(pathnameRef.current));
     if (setupRef.current.step !== "idle") update(INITIAL_SETUP);
     if (communityRef.current.step !== "idle") updateCommunity(INITIAL_COMMUNITY);
     if (vaultRef.current.step !== "idle") updateVault(INITIAL_VAULT);
@@ -313,6 +336,7 @@ export function GuideChat() {
   /** Starts a public lessons flow, first putting away the setup card so only one card is open. */
   function startCommunity(event: CommunityEvent) {
     setOpen(true);
+    setContextLabel(guideScreenLabel(pathnameRef.current));
     if (setupRef.current.step !== "idle") update(INITIAL_SETUP);
     if (vaultRef.current.step !== "idle") updateVault(INITIAL_VAULT);
     if (driveRef.current.step !== "idle") updateDrive(INITIAL_DRIVE);
@@ -360,6 +384,7 @@ export function GuideChat() {
 
   function startToolFlow(event: ToolEvent) {
     setOpen(true);
+    setContextLabel(guideScreenLabel(pathnameRef.current));
     if (setupRef.current.step !== "idle") update(INITIAL_SETUP);
     if (communityRef.current.step !== "idle") updateCommunity(INITIAL_COMMUNITY);
     if (vaultRef.current.step !== "idle") updateVault(INITIAL_VAULT);
@@ -374,14 +399,16 @@ export function GuideChat() {
     const text = question.trim();
     if (!text || thinkingRef.current) return;
     setInput("");
+    setContextLabel(guideScreenLabel(pathnameRef.current));
     say({ from: "user", text });
     thinkingRef.current = true;
     setThinking(true);
     void (async () => {
       await delay(THINKING_MIN_MS);
-      void runAsk(text, true);
-      thinkingRef.current = false;
-      setThinking(false);
+      try { await runAsk(text, true); } finally {
+        thinkingRef.current = false;
+        setThinking(false);
+      }
     })();
   }
 
@@ -510,6 +537,7 @@ export function GuideChat() {
   /** Starts the Cloudflare flow, or shows the card again when the learner is already part-way through. */
   function startSetup() {
     setOpen(true);
+    setContextLabel(guideScreenLabel(pathnameRef.current));
     if (communityRef.current.step !== "idle") updateCommunity(INITIAL_COMMUNITY);
     if (vaultRef.current.step !== "idle") updateVault(INITIAL_VAULT);
     if (driveRef.current.step !== "idle") updateDrive(INITIAL_DRIVE);
@@ -522,6 +550,7 @@ export function GuideChat() {
   /** Starts the script path directly, skipping the method choice. */
   function startSetupScript() {
     setOpen(true);
+    setContextLabel(guideScreenLabel(pathnameRef.current));
     if (communityRef.current.step !== "idle") updateCommunity(INITIAL_COMMUNITY);
     if (vaultRef.current.step !== "idle") updateVault(INITIAL_VAULT);
     if (driveRef.current.step !== "idle") updateDrive(INITIAL_DRIVE);
@@ -592,10 +621,19 @@ export function GuideChat() {
   }, [open]);
 
   useEffect(() => {
-    if (open) {
-      lastScrolledRef.current = 0;
-      lastFlowRef.current = "";
-    }
+    if (!open) return;
+    lastScrolledRef.current = 0;
+    lastFlowRef.current = "";
+    // Reopening a carried conversation lands on its last message, once (ADR 0154);
+    // a fresh chat still starts at the greeting via the scroll effect below.
+    const frame = requestAnimationFrame(() => {
+      const list = listRef.current;
+      if (!list || (!messages.length && setup.step === "idle" && community.step === "idle" && vault.step === "idle" && drive.step === "idle" && scheduleFlow.step === "idle" && toolFlow.step === "idle")) return;
+      lastScrolledRef.current = messages[messages.length - 1]?.id ?? 0;
+      list.scrollTo({ top: list.scrollHeight, behavior: prefersReducedMotion() ? "auto" : "smooth" });
+    });
+    return () => cancelAnimationFrame(frame);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   useEffect(() => {
@@ -686,6 +724,7 @@ export function GuideChat() {
         <section ref={guideDialogRef} className="guide-panel" role="dialog" aria-modal="true" aria-label="Trợ lý hướng dẫn">
           <div className="guide-head">
             <strong>Trợ lý hướng dẫn</strong>
+            {contextLabel && !fresh && <span className="guide-note guide-context" data-testid="guide-context">Hội thoại từ {contextLabel}</span>}
             <span className="guide-head-actions">
               <button type="button" className="guide-sound" aria-label={soundOn ? "Tắt âm thanh trả lời" : "Bật âm thanh trả lời"} aria-pressed={soundOn} onClick={toggleSound}>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -795,6 +834,13 @@ export function GuideChat() {
                 <BrandMark size={28} />
                 <span className="guide-dots" aria-hidden="true"><i /><i /><i /></span>
                 <span>Đang nghĩ…</span>
+              </div>
+            )}
+            {busy && !thinking && (
+              <div className="guide-bubble guide-thinking" role="status">
+                <BrandMark size={28} />
+                <span className="guide-dots" aria-hidden="true"><i /><i /><i /></span>
+                <span>Đang xử lý…</span>
               </div>
             )}
             {community.step !== "idle" && (

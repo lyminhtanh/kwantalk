@@ -20,7 +20,7 @@ export function ScheduleCard({ state, busy, onEvent }: { state: ScheduleFlowStat
             <button type="button" className="btn primary" disabled={busy} onClick={() => onEvent({ type: "TOGGLE" })}>
               {state.enabled ? "Tắt Lịch ôn" : "Bật Lịch ôn"}
             </button>
-            <button type="button" className="btn" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Để sau</button>
+            <button type="button" className="btn" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Hủy, không ghi</button>
           </div>
         </>
       )}

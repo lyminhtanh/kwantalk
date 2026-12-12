@@ -19,7 +19,7 @@ export function DriveCard({ state, host }: { state: DriveState; host: CardHost }
           <div className="card-actions">
             <button type="button" className="btn primary" disabled={busy} onClick={() => onEvent({ type: "CHOOSE_DRIVE" })}>Google Drive — dễ nhất</button>
             <button type="button" className="btn" disabled={busy} onClick={() => onEvent({ type: "CHOOSE_CLOUDFLARE" })}>Cloudflare của tôi</button>
-            <button type="button" className="btn" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Để sau</button>
+            <button type="button" className="btn" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Hủy, không ghi</button>
           </div>
         </>
       )}
@@ -29,7 +29,7 @@ export function DriveCard({ state, host }: { state: DriveState; host: CardHost }
           {state.error && <p role="alert">{state.error}</p>}
           <div className="card-actions">
             <button type="button" className="btn primary" disabled={busy} onClick={() => onEvent({ type: "SYNC_NOW" })}>Đồng bộ ngay</button>
-            <button type="button" className="btn" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Để sau</button>
+            <button type="button" className="btn" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Hủy, không ghi</button>
           </div>
         </>
       )}
@@ -39,7 +39,7 @@ export function DriveCard({ state, host }: { state: DriveState; host: CardHost }
           {state.error && <p role="alert">{state.error}</p>}
           <div className="card-actions">
             <button type="button" className="btn primary" disabled={busy} onClick={() => onEvent({ type: "CONNECT" })}>Đăng nhập Google</button>
-            <button type="button" className="btn" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Để sau</button>
+            <button type="button" className="btn" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Hủy, không ghi</button>
           </div>
         </>
       )}
@@ -65,7 +65,7 @@ export function DriveCard({ state, host }: { state: DriveState; host: CardHost }
           <p role="alert">{state.error}</p>
           <div className="card-actions">
             <button type="button" className="btn primary" disabled={busy} onClick={() => onEvent({ type: "RETRY" })}>Thử lại</button>
-            <button type="button" className="btn" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Để sau</button>
+            <button type="button" className="btn" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Hủy, không ghi</button>
           </div>
         </>
       )}
