@@ -725,7 +725,8 @@ test("a recognition failure shows a plain next step, never the raw error code (A
   await page.waitForTimeout(500);
   await page.getByRole("button", { name: /^Dừng/ }).click();
   const box = page.locator(".error-box");
-  await expect(box).toContainText("Chưa nhận dạng được giọng nói. Hãy kiểm tra micro và âm lượng, rồi thử ghi âm lại ở màn Thêm bài.");
+  // ADR 0142: the unresolved audio-capture failure is named plainly, never the raw code.
+  await expect(box).toContainText("Không ghi được âm thanh từ micro/thiết bị phát. Hãy kiểm tra micro và thiết bị âm thanh, rồi thử ghi âm lại; hoặc quay lại màn Thêm bài và tải file âm thanh lên.");
   await expect(box).not.toContainText("audio-capture");
   await expect(box).not.toContainText("(");
 });

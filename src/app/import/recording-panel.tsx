@@ -30,9 +30,26 @@ const RECOGNITION_KEYS: Record<string, RecognitionKey> = {
   "not-allowed": "notice.recognition.not-allowed", "language-not-supported": "notice.recognition.language-not-supported", network: "notice.recognition.network",
 };
 
+
+/** Codes added for ADR 0142; strings live here (route-local) instead of i18n.ts so they stay out of the home chunk (perf gate, ADR 0046). */
+const RECOGNITION_LOCAL: Record<string, Record<UiLang, string>> = {
+  "audio-capture": {
+    vi: "Không ghi được âm thanh từ micro/thiết bị phát. Hãy kiểm tra micro và thiết bị âm thanh, rồi thử ghi âm lại; hoặc quay lại màn Thêm bài và tải file âm thanh lên.",
+    en: "Could not capture audio from the microphone/playback device. Check your microphone and audio device, then record again; or go back to the Add lesson screen and upload an audio file.",
+  },
+  "on-device-unavailable": {
+    vi: "Máy này chưa có gói nhận dạng ngôn ngữ để chạy trên máy. Hãy tick đồng ý dùng dịch vụ trực tuyến ở trên rồi ghi âm lại, cài gói nhận dạng, hoặc quay lại màn Thêm bài và tải file âm thanh lên.",
+    en: "This device has no on-device recognition pack for this language. Tick the consent box above to use the online service and record again, install the recognition pack, or go back to the Add lesson screen and upload an audio file.",
+  },
+  "service-not-allowed": {
+    vi: "Trình duyệt không cho phép dịch vụ nhận dạng giọng nói. Hãy cho phép micro trong trình duyệt, rồi thử ghi âm lại; hoặc quay lại màn Thêm bài và tải file âm thanh lên.",
+    en: "The browser does not allow the speech recognition service. Allow the microphone in your browser, then try recording again; or go back to the Add lesson screen and upload an audio file.",
+  },
+};
+
 /** Plain-language recognition/recording error for a raw failure code (ADR 0072); the raw code stays in the console only. */
 function recognitionError(lang: UiLang, code: string) {
-  return t(lang, RECOGNITION_KEYS[code] ?? "notice.recognition.generic");
+  return RECOGNITION_LOCAL[code]?.[lang] ?? t(lang, RECOGNITION_KEYS[code] ?? "notice.recognition.generic");
 }
 
 /** `only` narrows the panel to one source tab on /import; omitted shows every source. */
@@ -140,6 +157,8 @@ export function RecordingPanel({ onResult, pair, only, uiLang = "vi" }: { onResu
       const session: TranscribeSession = transcriber.start(track, {
         lang: recognitionLang,
         allowNetwork: availability !== "available" && networkOk,
+        // Tab/file tracks must be heard by the default microphone (standard start() ignores a track argument).
+        playbackTrack: source !== "microphone",
         onSegment: (segment) => {
           segments.current.push(segment);
           const index = segments.current.length - 1;
