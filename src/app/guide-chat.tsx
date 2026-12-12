@@ -5,7 +5,7 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { useDialogFocus } from "./use-dialog-focus";
-import { GUIDE_PAGES, GuidePage, answerGuide, answerPassages, guidePageByTitle, relatedGuide } from "@/lib/guide/search";
+import { type GuidePage, answerGuide, answerPassages, guidePageByTitle, loadGuidePages, relatedGuide } from "@/lib/guide/search";
 import { aiGuideAvailable, askGuideModel } from "@/lib/guide/ai-guide";
 import type { Passage } from "@/lib/guide/passages";
 import { parseCommand } from "@/lib/guide/flow/commands";
@@ -87,6 +87,7 @@ export function GuideChat() {
   const [showAllTopics, setShowAllTopics] = useState(false);
   const [soundOn, setSoundOn] = useState(true);
   const [thinking, setThinking] = useState(false);
+  const [guidePages, setGuidePages] = useState<GuidePage[]>([]);
   const [micSupported, setMicSupported] = useState(false);
   const [listening, setListening] = useState(false);
   const [voiceNotice, setVoiceNotice] = useState("");
@@ -320,13 +321,13 @@ export function GuideChat() {
     setThinking(true);
     void (async () => {
       await delay(THINKING_MIN_MS);
-      runAsk(text, true);
+      void runAsk(text, true);
       thinkingRef.current = false;
       setThinking(false);
     })();
   }
 
-  function runAsk(text: string, userAlreadySaid: boolean) {
+  async function runAsk(text: string, userAlreadySaid: boolean) {
     const sayGuide = (message: Omit<Message, "id">) => (userAlreadySaid ? say(message) : say({ from: "user", text }, message));
     const sayUserOnly = () => {
       if (!userAlreadySaid) say({ from: "user", text });
@@ -383,11 +384,11 @@ export function GuideChat() {
     }
 
     // A title click, a topic chip or a related chip sends the exact title: that one page then opens in full.
-    const titled = guidePageByTitle(text);
-    const found = titled ? [titled] : answerGuide(text, 4);
+    const titled = await guidePageByTitle(text);
+    const found = titled ? [titled] : await answerGuide(text, 4);
     // The model sees only the passages behind the cards, and only when the learner's Worker has AI turned on (ADR 0017).
-    const passages = found.length && aiGuideAvailable() ? answerPassages(text) : [];
-    const suggestions = relatedGuide(text, found.map((page) => page.id));
+    const passages = found.length && aiGuideAvailable() ? await answerPassages(text) : [];
+    const suggestions = await relatedGuide(text, found.map((page) => page.id));
     const guideId = nextId.current + (userAlreadySaid ? 0 : 1);
     sayGuide(found.length
       ? { from: "guide", text: found.length > 1 ? "Mình tìm thấy mấy hướng dẫn này. Bấm một tựa để xem:" : "Mình tìm thấy hướng dẫn này:", pages: found, suggestions, offerSetup: found.some((page) => page.id === "cloud-voice"), ai: passages.length ? { state: "pending" } : undefined }
@@ -499,6 +500,15 @@ export function GuideChat() {
     let live = true;
     publishReadiness().then((value) => { if (live) setCanPublish(value === "ok"); });
     return () => { live = false; };
+  }, [open]);
+
+  // Guide pages (pages.json) load lazily with the assistant, not in the home initial JS.
+  useEffect(() => {
+    if (!open || guidePages.length) return;
+    let live = true;
+    void loadGuidePages().then((pages) => { if (live) setGuidePages(pages); });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   useEffect(() => {
@@ -635,8 +645,8 @@ export function GuideChat() {
                 <details className="guide-topics">
                   <summary>Xem tất cả chủ đề</summary>
                   <div className="chips">
-                    {(showAllTopics ? GUIDE_PAGES : GUIDE_PAGES.slice(0, 6)).map((page) => <button key={page.id} className="chip" onClick={() => ask(page.title)}>{page.title}</button>)}
-                    {!showAllTopics && GUIDE_PAGES.length > 6 && (
+                    {(showAllTopics ? guidePages : guidePages.slice(0, 6)).map((page) => <button key={page.id} className="chip" onClick={() => ask(page.title)}>{page.title}</button>)}
+                    {!showAllTopics && guidePages.length > 6 && (
                       <button type="button" className="chip" onClick={() => setShowAllTopics(true)}>Xem thêm</button>
                     )}
                   </div>
