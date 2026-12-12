@@ -20,8 +20,9 @@ import { chunksForSpeech } from "@/lib/sentences";
 import { loadLessonStore, saveLessonStore, stashPendingStore } from "@/lib/lessons-store";
 import { createDebouncedSaver, type DebouncedSaver } from "@/lib/debounced-store-save";
 import { lessonLangPair, stepIsPracticeSentence, ttsLang, withAttempt, withGrade, type LangPair } from "@/lib/lessons";
-import { formatQuotaReset, t, tx, type UiLang } from "@/lib/i18n";
-import { TRANSCRIBERS, type Availability } from "@/lib/transcribe";
+import { formatQuotaReset, tx, type UiLang } from "@/lib/i18n";
+import type { Availability } from "@/lib/transcribe";
+import dynamic from "next/dynamic";
 import { buildSampleLesson, emptyStore, Lesson, LessonStore, type PracticeOrder, promptTextForPair, SAMPLE_LESSON_ID, SentencePair, snapPauseScale, stepsForPair } from "@/lib/lessons";
 
 export type { PracticeOrder };
@@ -130,6 +131,8 @@ type Api = {
   syncDirty: boolean;
   eodPending: boolean;
 };
+
+const SpeakingPromptDialog = dynamic(() => import("./speaking-prompt-dialog").then((m) => m.SpeakingPromptDialog), { ssr: false });
 
 const Ctx = createContext<Api | null>(null);
 
@@ -864,10 +867,11 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  // First-listen speaking prompt (ADR 0142): shown inside the play tap, before
+  // First-listen speaking prompt (ADR 0143): shown inside the play tap, before
   // any audio, only while speakingPrompt is unset and recognition is supported.
   const askSpeakingPromptOnFirstListen = useCallback(async () => {
     if (speakingPromptRef.current !== "unset") return;
+    const { TRANSCRIBERS } = await import("@/lib/transcribe");
     const transcriber = TRANSCRIBERS[0];
     if (!transcriber.supported()) return;
     const availability = await transcriber.availability("en-US").catch(() => "unavailable" as Availability);
@@ -1268,18 +1272,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     <Ctx.Provider value={value}>
       {children}
       {speakingPromptAsk && (
-        <div className="speaking-prompt-backdrop" data-testid="speaking-prompt-backdrop">
-          <div className="speaking-prompt" role="dialog" aria-modal="true" aria-labelledby="speaking-prompt-title" data-testid="speaking-prompt">
-            <h2 id="speaking-prompt-title">{t(uiLang, "speakingPrompt.title")}</h2>
-            <p>{t(uiLang, "speakingPrompt.body")}</p>
-            {speakingPromptAsk.availability !== "available" && speakingPromptAsk.availability !== "checking" && <p>{t(uiLang, "speaking.consent")}</p>}
-            {speakingPromptAsk.availability === "downloadable" && <p>{t(uiLang, "speaking.installPackNeeded")}</p>}
-            <div className="speaking-prompt-actions">
-              <button type="button" className="btn primary" data-testid="speaking-prompt-on" onClick={() => speakingPromptResolveRef.current?.(true)}>{t(uiLang, "speakingPrompt.on")}</button>
-              <button type="button" className="btn" data-testid="speaking-prompt-off" onClick={() => speakingPromptResolveRef.current?.(false)}>{t(uiLang, "speakingPrompt.off")}</button>
-            </div>
-          </div>
-        </div>
+        <SpeakingPromptDialog uiLang={uiLang} availability={speakingPromptAsk.availability} onAnswer={(on) => speakingPromptResolveRef.current?.(on)} />
       )}
     </Ctx.Provider>
   );

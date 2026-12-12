@@ -12,7 +12,7 @@ import { PomodoroHost } from "./pomodoro-host";
 import { SegmentedRadio } from "./segmented-radio";
 import { useDialogFocus } from "./use-dialog-focus";
 import { GRADE_WINDOW_MS, RATES, useLessons, type SleepTimerOption } from "./providers";
-import { TRANSCRIBERS, type Availability } from "@/lib/transcribe";
+import dynamic from "next/dynamic";
 import { dueCount } from "@/lib/review-schedule";
 import { BRAND_NAME } from "@/lib/brand";
 
@@ -161,66 +161,7 @@ function SleepTimerStatus() {
 }
 
 
-// Speaking mode group inside the playback-settings sheet (moved from the
-// Settings page): same consent / on-device pack / mic-permission logic.
-function SpeakingSettingsGroup() {
-  const { speaking, setSpeaking, setSpeakingPrompt, setNotice, uiLang } = useLessons();
-  const transcriber = TRANSCRIBERS[0];
-  const [supported, setSupported] = useState(false);
-  const [availability, setAvailability] = useState<Availability | "checking">("checking");
-  const [consent, setConsent] = useState(false);
-  const [installing, setInstalling] = useState(false);
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- browser capability is only known on the client
-    setSupported(transcriber.supported());
-    let alive = true;
-    void transcriber.availability("en-US").then((value) => { if (alive) setAvailability(value); });
-    return () => { alive = false; };
-  }, [transcriber]);
-  if (!supported) return null;
-  const onDevice = availability === "available";
-  const blocked = availability === "checking" || (!onDevice && !consent);
-  async function toggle(on: boolean) {
-    if (!on) return setSpeaking("off");
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      stream.getTracks().forEach((track) => track.stop());
-      setSpeaking(onDevice ? "local" : "network");
-      setSpeakingPrompt("on");
-    } catch (error) {
-      console.error("Microphone permission was not given", error);
-      setNotice(t(uiLang, "speaking.micFail"));
-    }
-  }
-  async function install() {
-    setInstalling(true);
-    const ok = await transcriber.install?.("en-US");
-    setAvailability(ok ? await transcriber.availability("en-US") : "unavailable");
-    setInstalling(false);
-  }
-  return (
-    <div className="playback-settings-group playback-settings-speaking" data-testid="speaking-settings-group">
-      <p className="playback-settings-label">{t(uiLang, "speaking.groupLabel")}</p>
-      <p className="section-sub">{t(uiLang, "speaking.sub")}</p>
-      {availability === "downloadable" && (
-        <div className="setting-row">
-          <span>{t(uiLang, "speaking.installPackNeeded")}</span>
-          <button className="btn" disabled={installing} onClick={() => void install()}>{installing ? t(uiLang, "speaking.installing") : t(uiLang, "speaking.installPack")}</button>
-        </div>
-      )}
-      {availability !== "checking" && !onDevice && (
-        <label className="consent">
-          <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
-          {t(uiLang, "speaking.consent")}
-        </label>
-      )}
-      <div className="setting-row">
-        <label htmlFor="speaking-mode-sheet">{t(uiLang, "speaking.toggle")}</label>
-        <input id="speaking-mode-sheet" className="switch-input" type="checkbox" role="switch" aria-checked={speaking !== "off"} checked={speaking !== "off"} disabled={blocked && speaking === "off"} onChange={(event) => void toggle(event.target.checked)} />
-      </div>
-    </div>
-  );
-}
+const SpeakingSettingsGroup = dynamic(() => import("./speaking-settings-group").then((m) => m.SpeakingSettingsGroup), { ssr: false });
 
 function PlayerStage() {
   const { store, activeId, playing, playPhase, playStepKind, speakWindow, speaking, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, setSheetOpen, playLesson, playOne, playReviewItems, stopPlayback, goTo, rate, setRate, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, pauseScale, setPauseScale, sleepTimer, setSleepTimer, uiLang, difficultHintPairId } = useLessons();
