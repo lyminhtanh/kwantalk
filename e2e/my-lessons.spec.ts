@@ -828,6 +828,7 @@ async function resumeSampleInMini(page: Page) {
 }
 
 test("beginning a microphone recording stops current playback but keeps the mini-player (ADR 0070)", async ({ page }) => {
+  await presetSpeakingPromptOff(page);
   await stubBrowser(page, { heldSpeech: true });
   await stubRecording(page);
   await page.goto("/");
@@ -858,6 +859,7 @@ test("beginning a microphone recording stops current playback but keeps the mini
 });
 
 test("refusing the microphone keeps current playback and its place (ADR 0095)", async ({ page }) => {
+  await presetSpeakingPromptOff(page);
   await stubBrowser(page, { heldSpeech: true });
   await stubRecording(page, { microphone: "denied" });
   const cancelsBefore = await resumeSampleInMini(page);
@@ -873,6 +875,7 @@ test("refusing the microphone keeps current playback and its place (ADR 0095)", 
 });
 
 test("cancelling tab share keeps current playback and its place (ADR 0095)", async ({ page }) => {
+  await presetSpeakingPromptOff(page);
   await stubBrowser(page, { heldSpeech: true });
   await stubRecording(page, { tab: "denied" });
   const cancelsBefore = await resumeSampleInMini(page);
@@ -1270,6 +1273,15 @@ async function presetSpeakingOn(page: Page) {
     const current = JSON.parse(localStorage.getItem(key) ?? "{}") as Record<string, unknown>;
     current.speaking = "local";
     current.speakingPrompt = "on";
+    localStorage.setItem(key, JSON.stringify(current));
+  });
+}
+
+async function presetSpeakingPromptOff(page: Page) {
+  await page.addInitScript(() => {
+    const key = "kwankii.settings.v1";
+    const current = JSON.parse(localStorage.getItem(key) ?? "{}") as Record<string, unknown>;
+    if (current.speakingPrompt !== "on") current.speakingPrompt = "off";
     localStorage.setItem(key, JSON.stringify(current));
   });
 }

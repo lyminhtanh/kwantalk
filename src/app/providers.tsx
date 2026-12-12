@@ -871,7 +871,10 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   // any audio, only while speakingPrompt is unset and recognition is supported.
   const askSpeakingPromptOnFirstListen = useCallback(async () => {
     if (speakingPromptRef.current !== "unset") return;
-    const { TRANSCRIBERS } = await import("@/lib/transcribe");
+    // Best-effort only: the lazy transcribe chunk may be unavailable offline
+    // (not in the shell cache yet); a prompt failure must never block playback.
+    const { TRANSCRIBERS } = await import("@/lib/transcribe").catch(() => ({ TRANSCRIBERS: [] as never[] }));
+    if (TRANSCRIBERS.length === 0) return;
     const transcriber = TRANSCRIBERS[0];
     if (!transcriber.supported()) return;
     const availability = await transcriber.availability("en-US").catch(() => "unavailable" as Availability);
