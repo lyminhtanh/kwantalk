@@ -14,6 +14,10 @@ Status: accepted (audit 2026-12-12, content + chip group)
   (wall-of-text removed from `src/lib/guide/pages.json`).
 - Assistant chips, notes, bubbles and labels use the `--kt-font-assistant`
   (17px) brand token; the input placeholder uses `--muted` at full opacity.
+- The pinned bar dedupes by title against every button name already rendered
+  in the panel (in-bubble suggestion chips, guide-title buttons), falling back
+  to sample questions, so a role query by button name never resolves to two
+  elements. No test locators were loosened with `.first()`.
 - After the first answer, one suggestion row stays pinned above the input
   ("Hỏi tiếp:") with the latest message's suggestions (sample questions as
   fallback), so a shortcut chip is always available; it hides only while a

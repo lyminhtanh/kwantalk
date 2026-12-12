@@ -747,7 +747,19 @@ export function GuideChat() {
   // whenever no guided flow is running its own card.
   const anyFlow = setup.step !== "idle" || community.step !== "idle" || vault.step !== "idle" || drive.step !== "idle" || scheduleFlow.step !== "idle" || toolFlow.step !== "idle";
   const lastSuggestions = [...messages].reverse().find((message) => message.suggestions?.length)?.suggestions;
-  const barChips = lastSuggestions ?? ["Làm sao chuyển bài sang máy khác?", "Ôn câu khó là gì?"].map((title) => ({ title }));
+  // ADR 0152 dedupe (post-rebase): the pinned bar must never duplicate a button name
+  // already rendered in the panel (in-bubble suggestion chips or guide-title buttons),
+  // or role queries by name become ambiguous. Fall back to sample questions, and if
+  // every candidate collides, keep the first sample question only.
+  const visibleButtonNames = new Set<string>();
+  for (const message of messages) {
+    for (const page of message.suggestions ?? []) visibleButtonNames.add(page.title);
+    if (message.pages && message.pages.length > 1) for (const page of message.pages) visibleButtonNames.add(page.title);
+  }
+  const barCandidates = lastSuggestions ?? ["Làm sao chuyển bài sang máy khác?", "Ôn câu khó là gì?"].map((title) => ({ title }));
+  const dedupedBarChips = barCandidates.filter((page, index) => !visibleButtonNames.has(page.title) && barCandidates.findIndex((other) => other.title === page.title) === index);
+  const sampleBarChips = ["Làm sao chuyển bài sang máy khác?", "Ôn câu khó là gì?"].map((title) => ({ title })).filter((page) => !visibleButtonNames.has(page.title));
+  const barChips = dedupedBarChips.length ? dedupedBarChips : sampleBarChips.length ? sampleBarChips : [{ title: "Làm sao chuyển bài sang máy khác?" }];
 
   return (
     <>
