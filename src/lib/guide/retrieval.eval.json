@@ -263,6 +263,54 @@
     {
       "q": "thêm bài cộng đồng vào thư viện",
       "page": "community"
+    },
+    {
+      "q": "lay cau tu language reactor o tab khac",
+      "page": "import-external-source"
+    },
+    {
+      "q": "nhap phu de youtube vao app",
+      "page": "import-external-source"
+    },
+    {
+      "q": "copy subtitle tu trang khac",
+      "page": "import-external-source"
+    },
+    {
+      "q": "don transcript hop bi lap tu va um a",
+      "page": "clean-repetitions"
+    },
+    {
+      "q": "cau lap tu ngung nhap nhung",
+      "page": "clean-repetitions"
+    },
+    {
+      "q": "remove filler words from meeting transcript",
+      "page": "clean-repetitions"
+    },
+    {
+      "q": "dich lai mot cau da co trong bai",
+      "page": "enrich-translations"
+    },
+    {
+      "q": "cau thieu nghia tieng viet dich them",
+      "page": "enrich-translations"
+    },
+    {
+      "q": "add vietnamese translation to existing sentence",
+      "page": "enrich-translations"
+    },
+    {
+      "q": "tach cau qua dai thanh hai cau",
+      "page": "resegment-sentences"
+    },
+    {
+      "q": "gop cac cau vun ngan lai",
+      "page": "resegment-sentences"
+    },
+    {
+      "q": "split long sentence merge short sentences",
+      "page": "resegment-sentences"
     }
   ],
   "unanswerable": [

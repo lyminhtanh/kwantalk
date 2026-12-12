@@ -104,6 +104,34 @@
     "body": "Vào Cài đặt, mục Giọng đọc. Mỗi ngôn ngữ có ô chọn giọng riêng, tiếng Anh và tiếng Việt, và nút Nghe thử.\n1. Chọn giọng trong ô tiếng Anh hoặc tiếng Việt.\n2. Bấm Nghe thử để nghe ngay.\n3. Trên màn phát, bấm nút tốc độ để đổi vòng 0.75x, 1x hoặc 1.25x, và chọn mức Khoảng nói Ngắn, Vừa hoặc Dài để đổi thời gian chờ giữa các câu.\nDanh sách giọng phụ thuộc trình duyệt và thiết bị. Giọng Google hoặc giọng mạng thường tự nhiên hơn giọng cài sẵn trên máy."
   },
   {
+    "id": "clean-repetitions",
+    "title": "Dọn câu lặp và từ ngập ngừng trong transcript sẵn có",
+    "keywords": [
+      "dọn transcript",
+      "lặp từ",
+      "ngập ngừng",
+      "ừm",
+      "à",
+      "um",
+      "uh",
+      "stutter",
+      "câu bị lặp",
+      "họp",
+      "ghi âm cuộc họp",
+      "transcript bẩn",
+      "clean repetitions",
+      "remove fillers",
+      "nhap nhung cau lap"
+    ],
+    "actions": [
+      {
+        "label": "Mở Thư viện",
+        "href": "/my-lessons"
+      }
+    ],
+    "body": "Chỉ dùng khi nội dung học đã lưu trong Thư viện; trợ lý chỉ hướng dẫn, không tự sửa.\n1. Mở nội dung đó ở Thư viện và xem các câu cần dọn.\n2. Tự sửa câu khi mở và phát: bỏ cụm từ bị lặp lại nhiều lần, bỏ ừm/à không mang nghĩa, giữ nguyên ý. Đồng thời xem các câu kề nhau để không bỏ nhầm từ có chủ đích nhấn mạnh.\n3. Nếu còn bản chưa sửa, hãy lưu một bản sao trước khi sửa nhiều câu, rồi kiểm tra lại từng câu.\nNội dung chưa lưu thì dán vào màn Thêm nội dung và dùng phần dọn filler khi xem trước.\nMẹo làm nhanh: đọc chậm từng câu, đánh dấu chỗ ngập ngừng, lặp âm đầu và lặp cả cụm, sửa từ đoạn ngắn trước, lưu sau khi phát lại toàn bộ nội dung."
+  },
+  {
     "id": "cloud-voice",
     "title": "Cài giọng đám mây tiếng Anh",
     "keywords": [
@@ -210,6 +238,56 @@
       }
     ],
     "body": "1. Bấm ＋ Thêm bài, dán mỗi câu tiếng Anh một dòng. Không có nghĩa tiếng Việt vẫn lưu được.\n2. Muốn kèm nghĩa, viết dạng English | Tiếng Việt trên cùng dòng.\n3. Bấm Nghe thử. App tách câu, phát câu Anh và hiện danh sách để sửa. Dòng sai được báo theo số dòng.\n4. Nếu Chrome đã có sẵn gói dịch, nghĩa tiếng Việt tự điền vào. Chưa có gói thì bấm Dịch câu còn thiếu để tải và dịch. Sửa nghĩa nếu cần, rồi bấm Lưu bài học. App cũng nhắc khi một câu có vẻ không phải tiếng Anh.\nDán cả đoạn lấy từ Discord (câu Anh và câu Việt nằm chung một dòng, có dòng tiêu đề) cũng được: app tự tách và bỏ dòng tiêu đề. Dịch tự động cần Chrome có Translator API và địa chỉ HTTPS. Nếu không có, hãy gõ nghĩa tiếng Việt bằng tay hoặc để trống. Bài đã lưu nằm ở Thư viện, nơi bạn phát cả bài và sửa câu. Câu tự đánh giá Chưa ổn khi phát sẽ nằm ở mục Câu khó trong Thư viện."
+  },
+  {
+    "id": "enrich-translations",
+    "title": "Dịch lại hoặc bổ sung bản dịch cho câu đã có",
+    "keywords": [
+      "dịch lại câu",
+      "bổ sung bản dịch",
+      "sửa nghĩa",
+      "câu thiếu nghĩa",
+      "dịch thêm",
+      "câu chưa có tiếng Việt",
+      "vietnamese missing",
+      "retranslate",
+      "add translation",
+      "dich lai",
+      "sua ban dich",
+      "thieu nghia"
+    ],
+    "actions": [
+      {
+        "label": "Mở Thư viện",
+        "href": "/my-lessons"
+      }
+    ],
+    "body": "Áp dụng khi bài đã có trong Thư viện; trợ lý không tự dịch lại hay tự ghi vào bài.\n1. Mở bài ở Thư viện, tìm câu thiếu hoặc sai nghĩa.\n2. Sửa/thêm nghĩa tiếng Việt cho đúng câu đó; giữ nguyên câu tiếng Anh, thứ tự và tiến độ đã học.\n3. Với bài mới chưa lưu, dùng nút Dịch tự động/Dịch câu còn thiếu ở màn Thêm bài, rồi sửa tay nếu cần.\nChưa có bản dịch thì để trống vẫn học được."
+  },
+  {
+    "id": "import-external-source",
+    "title": "Nhập bài từ Language Reactor và phụ đề ở tab khác",
+    "keywords": [
+      "language reactor",
+      "phụ đề",
+      "subtitle",
+      "lấy câu từ tab khác",
+      "nhập từ ngoài",
+      "chép phụ đề",
+      "phụ đề youtube",
+      "phụ đề netflix",
+      "copy subtitle",
+      "import external",
+      "lay cau tu trang khac",
+      "nhap phu de"
+    ],
+    "actions": [
+      {
+        "label": "Mở màn Thêm bài",
+        "href": "/import"
+      }
+    ],
+    "body": "1. Mở màn Thêm bài (/import). Chỉ tạo bài mới ở đây, trợ lý không tự lấy nội dung từ tab khác.\n2. Ở Language Reactor hoặc tab phụ đề, chọn đúng câu Anh cần học, rồi chép hoặc tải phụ đề (.srt) và dán hoặc gắn tệp vào app.\n3. Viết mỗi câu một dòng, hoặc dạng English | Tiếng Việt, bấm Nghe thử để tách câu và kiểm tra, sửa nếu cần rồi Lưu bài học.\nBài mới nằm ở Thư viện. App không tự mở được tab khác của trình duyệt."
   },
   {
     "id": "install-pwa",
@@ -324,6 +402,32 @@
       }
     ],
     "body": "KwanTalk ghi âm một tab Chrome, ví dụ video YouTube, rồi biến lời nói thành các câu để làm bài học. Việc này cần Chrome trên máy tính. Điện thoại chưa ghi được âm thanh từ tab, nhưng bạn vẫn ghi bằng micro khi phát video từ một máy khác, hoặc tải file âm thanh lên. Trong lúc ghi, mỗi câu đã xong đều hiện bản dịch sang ngôn ngữ nghĩa của Ngăn bài ngay bên dưới, nên bạn đọc hiểu nội dung đang phát, kể cả nội dung buổi họp, dù không lưu thành bài.\n1. Mở video trong một tab khác. Vào màn Thêm bài, mở mục Cách khác và bấm Ghi âm từ tab.\n2. Chọn tab có video và bật Chia sẻ âm thanh tab. Chữ hiện dần khi video phát, kèm bản dịch từng câu đã xong nếu trình duyệt có gói dịch cho cặp ngôn ngữ đó. Tối đa 10 phút.\n3. Với micro: phát video bằng loa của một máy khác, để máy này gần loa trong phòng yên, không đeo tai nghe. Bấm Ghi âm bằng micro và cho phép micro. Cách này chỉ thu được tốt khi dùng máy thứ hai phát loa.\n4. Bấm Dừng. Các câu được điền vào ô nhập, bản dịch đã có sẵn trong từng câu. Bấm Nghe thử để sửa và lưu. Ở danh sách câu, bấm Xóa để bỏ câu không muốn, hoặc Sửa bằng AI để AI gợi ý sửa câu đó rồi bạn chấp nhận hay giữ nguyên.\nNhận dạng chạy ngay trên máy nếu Chrome có gói ngôn ngữ luyện, và bạn bấm Cài gói nhận dạng nếu thiếu. Nếu không, Chrome có thể gửi âm thanh tới dịch vụ nhận dạng và app hỏi bạn đồng ý trước. Dịch trực tiếp chạy ngay trên máy bằng gói dịch của trình duyệt; thiếu gói thì bấm Cài gói dịch trước khi ghi, còn ghi âm vẫn chạy không có bản dịch. Sửa bằng AI gửi câu tới Worker của chính bạn khi bạn đã cài Cloudflare, và không tự đổi gì. Bản ghi được lưu trên máy này, gắn với bài. Ở Thư viện, bấm Nghe bản gốc hoặc nút tai nghe cạnh từng câu (xấp xỉ vài giây). Bản ghi chỉ nằm trong file sao lưu khi bạn tick Kèm bản ghi âm lúc xuất. Chỉ dùng để học cá nhân và tôn trọng bản quyền video."
+  },
+  {
+    "id": "resegment-sentences",
+    "title": "Tách câu quá dài hoặc gộp câu quá vụn đã có trong bài",
+    "keywords": [
+      "tách câu dài",
+      "gộp câu",
+      "câu quá dài",
+      "câu bị vụn",
+      "câu ngắn quá",
+      "chia lại câu",
+      "tách gộp",
+      "resegment",
+      "split long sentence",
+      "merge sentences",
+      "tach cau",
+      "gop cau",
+      "cau dai"
+    ],
+    "actions": [
+      {
+        "label": "Mở Thư viện",
+        "href": "/my-lessons"
+      }
+    ],
+    "body": "Áp dụng khi bài đã có trong Thư viện; trợ lý không tự tách/gộp thay bạn.\n1. Sao lưu bài trước nếu câu có tiến độ khó giữ. Mở bài ở Thư viện và đọc lại đoạn bị vụn hoặc quá dài.\n2. Khi tạo/sửa bài, tách câu dài tại chỗ nối mệnh đề tự nhiên; gộp các cụm vụn thành một câu hoàn chỉnh.\n3. Nghe thử: mỗi câu nên vừa miệng, có một ý chính, vẫn đúng thứ tự gốc, rồi sửa nghĩa tiếng Việt theo câu mới.\nBài mới chưa lưu thì sửa ngay ở màn Thêm bài trước khi Lưu."
   },
   {
     "id": "review",
