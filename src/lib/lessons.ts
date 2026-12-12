@@ -15,7 +15,14 @@ export type SentencePair = {
   grades?: GradeEvent[];
   /** Review schedule (ADR 0011). */
   review?: Review;
+  /** Short free-text note attached to this sentence (ADR 0146), e.g. raw text kept by clean (đợt 4). Absent on older Bài. */
+  note?: string;
 };
+
+/** Max length of `SentencePair.note` (ADR 0146). */
+export const MAX_NOTE_CHARS = 240;
+
+const PAIR_KEYS = new Set(["id", "english", "vietnamese", "difficult", "clip", "stats", "attempts", "grades", "review", "note"]);
 
 /** A Ngăn bài: the practice language a Câu is heard in, and the language its translation is in. */
 export type LangCode = "vi" | "en" | "ja" | "zh" | "ko";
@@ -124,6 +131,7 @@ function isPair(value: unknown): value is SentencePair {
   if (!value || typeof value !== "object") return false;
   const pair = value as Partial<SentencePair>;
   return (
+    Object.keys(pair).every((key) => PAIR_KEYS.has(key)) &&
     typeof pair.id === "string" && pair.id !== "" &&
     typeof pair.english === "string" && pair.english.trim() !== "" &&
     typeof pair.vietnamese === "string" &&
@@ -137,7 +145,8 @@ function isPair(value: unknown): value is SentencePair {
       && (attempt.best === undefined || (Number.isFinite(attempt.best) && attempt.best >= 0 && attempt.best <= 1))))) &&
     (pair.grades === undefined || (Array.isArray(pair.grades) && pair.grades.every((grade) =>
       typeof grade.id === "string" && grade.id !== "" && typeof grade.at === "string" && Number.isFinite(Date.parse(grade.at)) && typeof grade.ok === "boolean"))) &&
-    (pair.review === undefined || (typeof pair.review === "object" && pair.review !== null && Number.isInteger(pair.review.step) && Number.isFinite(pair.review.due)))
+    (pair.review === undefined || (typeof pair.review === "object" && pair.review !== null && Number.isInteger(pair.review.step) && Number.isFinite(pair.review.due))) &&
+    (pair.note === undefined || (typeof pair.note === "string" && pair.note.length <= MAX_NOTE_CHARS))
   );
 }
 

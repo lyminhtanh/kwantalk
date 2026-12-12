@@ -1,6 +1,7 @@
 import {
   DEFAULT_LANG_PAIR,
   LANGS,
+  MAX_NOTE_CHARS,
   uniqueTitle,
   type LangPair,
   type LessonStore,
@@ -303,4 +304,87 @@ export function restoreLessonBackup(ports: ExternalToolsPorts, lessonId: string)
     ),
   }));
   return { ok: true, lessonId, sentenceCount: restored.length };
+}
+
+// --- Enrich translations (ADR 0146, PO-W2 đợt 3). ---
+
+export type EnrichUpdate = {
+  /** 1-based sentence number in the lesson; mapped to pair.id in the core. */
+  sentenceNumber: number;
+  /** New translation text; required, non-empty. */
+  translation: string;
+  /** Optional note stored on the pair; max MAX_NOTE_CHARS (240) characters. */
+  note?: string;
+};
+
+export type EnrichLessonTranslationsInput = {
+  lessonId: string;
+  /** Hint for the calling AI only (which language to translate into); never stored. */
+  translationLang?: string;
+  updates: EnrichUpdate[];
+};
+
+export type EnrichLessonTranslationsResult =
+  | { ok: true; lessonId: string; sentenceCount: number }
+  | { ok: false; error: string };
+
+/**
+ * Replaces the translation (and optional note) of selected sentences (ADR 0146, PO-W2).
+ * `sentenceNumber` is 1-based and is mapped to the pair's internal id here in the core.
+ * Only `vietnamese` (plus `note` when given) of the targeted pairs changes; id, english,
+ * clip, stats and every other field are preserved. The whole update list is validated
+ * before any write, so an invalid update writes nothing (no partial writes).
+ * `styleHint` is deliberately NOT in this stored schema: it is only wording for the
+ * calling AI, to be described in the WebMCP adapter's tool description in đợt 5.
+ */
+export function enrichLessonTranslations(ports: ExternalToolsPorts, input: EnrichLessonTranslationsInput): EnrichLessonTranslationsResult {
+  const fail = (error: string): EnrichLessonTranslationsResult => ({ ok: false, error });
+
+  if (!input || typeof input.lessonId !== "string" || input.lessonId === "") return fail("lessonId must be a non-empty string");
+  if (input.translationLang !== undefined && typeof input.translationLang !== "string") return fail("translationLang must be a string");
+  if (!Array.isArray(input.updates) || input.updates.length === 0) return fail("updates must be a non-empty list");
+
+  const lesson = ports.getStore().lessons.find((item) => item.id === input.lessonId);
+  if (!lesson) return fail("lesson not found");
+
+  const seen = new Set<number>();
+  for (const update of input.updates) {
+    if (!update || !Number.isInteger(update.sentenceNumber) || update.sentenceNumber < 1 || update.sentenceNumber > lesson.pairs.length) {
+      return fail("sentenceNumber must be a 1-based number within the lesson");
+    }
+    if (seen.has(update.sentenceNumber)) return fail("duplicate sentenceNumber");
+    seen.add(update.sentenceNumber);
+    if (typeof update.translation !== "string" || update.translation.trim() === "") {
+      return fail("every update needs non-empty translation");
+    }
+    if (update.translation.trim().length > MAX_TRANSLATION_CHARS) return fail(`translation exceeds ${MAX_TRANSLATION_CHARS} characters`);
+    if (update.note !== undefined && (typeof update.note !== "string" || update.note.length > MAX_NOTE_CHARS)) {
+      return fail(`note must be a string of at most ${MAX_NOTE_CHARS} characters`);
+    }
+  }
+
+  // Map each 1-based sentenceNumber to the pair's internal id inside the core.
+  const updateByPairId = new Map<string, EnrichUpdate>();
+  for (const update of input.updates) updateByPairId.set(lesson.pairs[update.sentenceNumber - 1].id, update);
+
+  ports.setStore((store) => ({
+    ...store,
+    lessons: store.lessons.map((item) =>
+      item.id !== input.lessonId
+        ? item
+        : {
+            ...item,
+            pairs: item.pairs.map((pair) => {
+              const update = updateByPairId.get(pair.id);
+              if (!update) return pair;
+              return {
+                ...pair,
+                vietnamese: update.translation.trim(),
+                ...(update.note !== undefined ? { note: update.note.trim() } : {}),
+              };
+            }),
+          },
+    ),
+  }));
+  return { ok: true, lessonId: input.lessonId, sentenceCount: lesson.pairs.length };
 }
