@@ -482,6 +482,8 @@ label.btn { display: inline-grid; align-items: center; cursor: pointer; }
 /* ADR 0152: assistant regular text, chips and labels at --kt-font-assistant; placeholder readable (no faded default). */
 .guide-panel .chip, .guide-panel .guide-bubble, .guide-panel .guide-topics summary, .guide-panel .guide-thinking { font-size: var(--kt-font-assistant); }
 .guide-panel .guide-input::placeholder { color: var(--muted); opacity: 1; }
+.guide-suggestions-bar { padding: 0 12px 8px; align-items: center; }
+.guide-suggestions-bar .guide-note { margin: 0; }
 @media (min-width: 640px) { .guide-panel { max-width: var(--kt-size-assistant-panel-width); height: min(72dvh, var(--kt-size-assistant-panel-height)); } }
 .guide-error { margin: 6px 0; font-weight: 600; color: var(--danger); }
 .guide-card code { word-break: break-all; }

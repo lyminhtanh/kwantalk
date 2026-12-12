@@ -742,6 +742,12 @@ export function GuideChat() {
   }
 
   const fresh = messages.length === 0 && setup.step === "idle" && community.step === "idle" && vault.step === "idle" && drive.step === "idle" && scheduleFlow.step === "idle" && toolFlow.step === "idle";
+  // ADR 0152: after the first answer the initial chip rows scroll away, so keep one
+  // suggestion row pinned above the input (latest suggestions, else sample questions)
+  // whenever no guided flow is running its own card.
+  const anyFlow = setup.step !== "idle" || community.step !== "idle" || vault.step !== "idle" || drive.step !== "idle" || scheduleFlow.step !== "idle" || toolFlow.step !== "idle";
+  const lastSuggestions = [...messages].reverse().find((message) => message.suggestions?.length)?.suggestions;
+  const barChips = lastSuggestions ?? ["Làm sao chuyển bài sang máy khác?", "Ôn câu khó là gì?"].map((title) => ({ title }));
 
   return (
     <>
@@ -907,6 +913,14 @@ export function GuideChat() {
               </div>
             )}
           </div>
+          {!fresh && !anyFlow && (
+            <div className="guide-chips guide-suggestions-bar" data-testid="guide-suggestions-bar">
+              <span className="guide-note guide-suggestions-label">Hỏi tiếp:</span>
+              {barChips.map((page) => (
+                <button key={page.title} type="button" className="chip" onClick={() => ask(page.title)}>{page.title}</button>
+              ))}
+            </div>
+          )}
           {voiceNotice && <p className="guide-note guide-voice-notice" role="status">{voiceNotice}</p>}
           <form className="guide-form" onSubmit={submit}>
             <textarea
