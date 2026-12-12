@@ -27,7 +27,10 @@ import { join } from "node:path";
 // measured 279,556 B (132 B over) after moving the dialog and sheet group
 // into lazy chunks with route-local strings (281,216 B before the split);
 // raised by 256 B (new total +2,176 B over 271 KiB), not silent.
-export const BUDGET_BYTES = 271 * 1024 + 2176;
+// ADR 0144 (one-clock recording sentence clips): measured 279,858 B
+// (178 B over the 279,680 B budget); raised by a further 256 B (new
+// total +2,432 B over 271 KiB), not silent.
+export const BUDGET_BYTES = 271 * 1024 + 2432;
 
 const root = process.cwd();
 const htmlPath = join(root, "out", "index.html");

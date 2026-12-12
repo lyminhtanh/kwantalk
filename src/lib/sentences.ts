@@ -5,6 +5,20 @@ export type TimedSentence = { text: string; startMs: number; endMs: number; tran
 const SENTENCE_END = /(?<=[.!?;·])\s+/;
 const LEAD_MS = 1000;
 const TAIL_MS = 500;
+/** ADR 0144 timing model constants. */
+export const MS_PER_WORD = 400;
+export const RECOGNITION_FINAL_LAG_MS = 500;
+export function estimateSpeechMs(text: string): number {
+  const words = text.trim().split(/\s+/).filter(Boolean).length;
+  return words * MS_PER_WORD + 250;
+}
+export function sanitizeTotalMs(raw: unknown, lastAtMs: number): number {
+  const rawNum = typeof raw === "number" ? raw : Number(raw);
+  const fallback = Number.isFinite(lastAtMs) && lastAtMs > 0 ? lastAtMs : 0;
+  if (!Number.isFinite(rawNum) || rawNum <= 0) return fallback;
+  if (fallback > 0 && rawNum > fallback * 3 + 5000) return Math.round(fallback);
+  return Math.round(rawNum);
+}
 
 /**
  * Longest piece the no-AI splitter leaves whole (ADR 0134): 22 words — the top of the
@@ -96,29 +110,58 @@ export function liveDisplayPieces(text: string): string[] {
  * cover its span exactly with no overlap and no gap — only the outer lead/tail padding remains.
  */
 export function toTimedSentences(segments: Segment[], totalMs: number, translations?: readonly (string | undefined)[]): TimedSentence[] {
-  const out: TimedSentence[] = [];
-  let previousEnd = 0;
+  const lastAt = segments.reduce((max, s) => Math.max(max, Number.isFinite(s.atMs) ? s.atMs : 0), 0);
+  const total = sanitizeTotalMs(totalMs, lastAt);
+  const spans: { text: string; start: number; end: number; translation?: string }[] = [];
+  let previousAt = 0;
+  let previousSpeechEnd = 0;
   for (const [segmentIndex, segment] of segments.entries()) {
+    const at = Math.min(total || Number.POSITIVE_INFINITY, Math.max(previousAt, Number.isFinite(segment.atMs) ? segment.atMs : previousAt));
     const pieces = segment.text.split(SENTENCE_END).flatMap((piece) => splitLongSentence(piece));
-    const total = pieces.reduce((sum, piece) => sum + piece.length, 0) || 1;
-    const span = Math.max(segment.atMs - previousEnd, 1);
-    const boundaryAt = (chars: number) => previousEnd + (chars / total) * span;
+    if (!pieces.length) { previousAt = at; continue; }
+    // ADR 0144: atMs is when recognition FINALISED the segment — after speech
+    // end + trailing-pause detection. Anchoring the old span to atMs stretched
+    // every clip over following silence, so previews bled into the next line.
+    // Estimate speech length from word count; when the gap is much longer than
+    // the estimate, back-anchor the end at atMs-lag (the gap before it is
+    // silence/pause, excluded). When the gap fits the estimate, speech plausibly
+    // fills it, so keep the whole gap. Char interpolation only WITHIN a segment.
+    const est = estimateSpeechMs(pieces.join(" "));
+    const gap = Math.max(at - previousAt, 1);
+    let segStart: number; let segEnd: number;
+    if (gap > est * 1.8 && gap - est > 800) {
+      segEnd = Math.max(previousSpeechEnd + 1, at - RECOGNITION_FINAL_LAG_MS);
+      segStart = Math.max(previousSpeechEnd, segEnd - est);
+    } else {
+      segStart = previousSpeechEnd;
+      segEnd = at;
+    }
+    if (segEnd <= segStart) segEnd = segStart + 1;
+    const charsTotal = pieces.reduce((sum, piece) => sum + piece.length, 0) || 1;
+    const span = segEnd - segStart;
     let chars = 0;
     for (const [pieceIndex, piece] of pieces.entries()) {
-      const start = boundaryAt(chars);
+      const start = segStart + (chars / charsTotal) * span;
       chars += piece.length;
-      const end = boundaryAt(chars);
+      const end = segStart + (chars / charsTotal) * span;
       const translation = pieces.length === 1 ? translations?.[segmentIndex] : undefined;
-      out.push({
-        text: piece,
-        startMs: Math.max(0, Math.round(pieceIndex === 0 ? start - LEAD_MS : start)),
-        endMs: Math.min(totalMs, Math.round(pieceIndex === pieces.length - 1 ? end + TAIL_MS : end)),
-        ...(translation ? { translation } : {}),
-      });
+      spans.push({ text: piece, start, end, ...(translation ? { translation } : {}) });
+      void pieceIndex;
     }
-    previousEnd = segment.atMs;
+    previousAt = at;
+    previousSpeechEnd = segEnd;
   }
-  return out;
+  // Padding clipped to neighbouring spans: lead never enters the previous
+  // sentence, tail never enters the next — clips can overlap only at a shared
+  // boundary point, never in range.
+  return spans.map((span, i) => {
+    const prevEnd = i > 0 ? spans[i - 1].end : 0;
+    const startMs = Math.max(i === 0 ? 0 : Math.round(prevEnd), Math.round(span.start - LEAD_MS), 0);
+    let endMs = Math.round(span.end + TAIL_MS);
+    if (total > 0) endMs = Math.min(endMs, total);
+    if (i < spans.length - 1) endMs = Math.min(endMs, Math.round(spans[i + 1].start));
+    return { text: span.text, startMs, endMs: Math.max(startMs, endMs), ...(span.translation ? { translation: span.translation } : {}) };
+  });
 }
 
 /** Chunk a >22-word sentence for playback: clause split first, else even word chunks (~10 words). */

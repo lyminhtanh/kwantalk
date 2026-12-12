@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chunkTexts, clipsForPairs, clipsForRefined, pipeLeftTexts, readRefinedItems, readStripFillers, smartSplitText, stripFillersAndStutters } from "./refine-core.ts";
-import { liveDisplayPieces, splitLongSentence, toTimedSentences } from "./sentences.ts";
+import { liveDisplayPieces, sanitizeTotalMs, splitLongSentence, toTimedSentences } from "./sentences.ts";
+import { sanitizeDurationMs } from "./capture.ts";
 
 test("fillers default to stripped when nothing is stored", () => {
   assert.equal(readStripFillers(), true);
@@ -80,7 +81,9 @@ test("timed sentences split long segments and keep increasing spans", () => {
   const long = "so the business uit session covered the mba findings and the elt rollout plan in one long breath that never paused for punctuation at all";
   const [sentence] = [toTimedSentences([{ text: long, atMs: 30000 }], 30000)];
   assert.ok(sentence.length >= 2);
-  assert.equal(sentence[0].startMs, 0);
+  // ADR 0144: a 26-word segment finalising at 30s does not start at 0 — the
+  // leading gap is silence, excluded by back-anchoring (end at atMs-lag).
+  assert.ok(sentence[0].startMs > 0, `start ${sentence[0].startMs}`);
   for (let i = 1; i < sentence.length; i += 1) assert.ok(sentence[i].startMs >= sentence[i - 1].startMs);
   assert.ok(sentence[sentence.length - 1].endMs <= 30000);
 });
@@ -94,12 +97,38 @@ test("timed pieces cover their segment linearly by characters, with no overlap o
   for (let i = 0; i < sentences.length - 1; i += 1) {
     assert.equal(sentences[i + 1].startMs, sentences[i].endMs, `pieces ${i}/${i + 1} must share a boundary`);
   }
-  // clamped to the recording bounds, monotonic, and the union spans the segment
-  assert.equal(sentences[0].startMs, 0);
+  // ADR 0144: back-anchored span (55 words ending at 55000-500 lag), not from 0
+  assert.ok(sentences[0].startMs > 25000, `start ${sentences[0].startMs}`);
   assert.ok(sentences[sentences.length - 1].endMs <= 55000);
   for (let i = 1; i < sentences.length; i += 1) assert.ok(sentences[i].startMs >= sentences[i - 1].startMs);
   // a short segment is unchanged: one sentence, no internal split
   assert.deepEqual(toTimedSentences([{ text: "Short one.", atMs: 2000 }], 2000).map((s) => s.text), ["Short one."]);
+});
+
+test("ADR 0144: clips never overlap across silence, short/long alternating, and huge durations are sanitised", () => {
+  const s = toTimedSentences([
+    { text: "Hi.", atMs: 3000 },
+    { text: "This is a much longer sentence spoken slowly after a pause.", atMs: 20000 },
+    { text: "Short again.", atMs: 26000 },
+  ], 26000);
+  for (let i = 1; i < s.length; i += 1) assert.ok(s[i].startMs >= s[i - 1].endMs, `${i}: ${s[i - 1].endMs} > ${s[i].startMs}`);
+  for (const sentence of s) assert.ok(sentence.endMs > sentence.startMs && sentence.startMs >= 0 && sentence.endMs <= 26000);
+  // trailing silence excluded: short first sentence ends well before the long one's span
+  assert.ok(s[0].endMs < 8000, `first end ${s[0].endMs}`);
+  // absurd stream duration never reaches clips
+  const broken = toTimedSentences([{ text: "Hello there friend.", atMs: 4000 }], Number.POSITIVE_INFINITY);
+  assert.ok(broken[0].endMs <= 4500, `end ${broken[0].endMs}`);
+  assert.equal(sanitizeTotalMs(Number.POSITIVE_INFINITY, 4000), 4000);
+  assert.equal(sanitizeTotalMs(2.562047788015e18, 4000), 4000); // finite-but-absurd stream duration -> last segment time
+});
+
+test("ADR 0144: sanitizeDurationMs rejects Infinity/huge stream durations, measured elapsed wins", () => {
+  assert.equal(sanitizeDurationMs(Number.POSITIVE_INFINITY, 60000), 0);
+  assert.equal(sanitizeDurationMs(2562047788015 * 1000, 120000), 0);
+  assert.equal(sanitizeDurationMs(3_600_000, 60000), 60000); // 1h claim after 60s elapsed -> elapsed
+  assert.equal(sanitizeDurationMs(59000, 60000), 59000);
+  assert.equal(sanitizeDurationMs("60000"), 60000);
+  assert.equal(sanitizeDurationMs(Number.NaN), 0);
 });
 
 test("chunking keeps lines whole, in order, under the char cap", () => {

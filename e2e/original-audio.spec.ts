@@ -159,6 +159,21 @@ test("stopping mid-clip pauses the clip and no TTS leaks afterwards", async ({ p
   expect((await audioLog(page)).length).toBe(1);
 });
 
+test("ADR 0144: preview seeks land on each sentence's own span after a silence gap (no bleed into next)", async ({ page }) => {
+  // Clips as produced by the fixed timing model for: short sentence, long
+  // pause, long sentence (back-anchored), short sentence — non-overlapping.
+  await seed(page, {
+    pairs: [
+      { id: "p1", english: "Hi.", vietnamese: "Chào.", clip: { startMs: 1400, endMs: 3000 } },
+      { id: "p2", english: "This is a much longer sentence.", vietnamese: "Câu dài.", clip: { startMs: 12000, endMs: 19500 } },
+      { id: "p3", english: "Short again.", vietnamese: "Ngắn lại.", clip: { startMs: 21000, endMs: 25500 } },
+    ],
+  });
+  await playAndGrade(page, 3);
+  const log = await audioLog(page);
+  expect(log.map((e) => e.currentTime)).toEqual([1.4, 1.4, 12, 12, 21, 21]);
+});
+
 test("ADR 0135: the practice screen (Luyện câu khó / ôn tập) plays the recorded clip, not TTS", async ({ page }) => {
   await seed(page, { pairs: [{ id: "p1", english: "Good morning.", vietnamese: "Chào buổi sáng.", difficult: true, clip: { startMs: 1000, endMs: 3000 } }] });
   await page.getByRole("button", { name: "Bắt đầu ôn tập" }).click();

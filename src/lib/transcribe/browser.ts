@@ -75,7 +75,7 @@ export const browserTranscriber: Transcriber = {
   start(track: MediaStreamTrack | null, options: TranscribeOptions): TranscribeSession {
     const Recognition = ctor();
     if (!Recognition) throw new Error("speech recognition is not supported");
-    const startedAt = performance.now();
+    const startedAt = Number.isFinite(options.startedAt) ? options.startedAt! : performance.now();
     let stopping = false;
     let restartTimer: number | undefined;
     let restarts = 0;
