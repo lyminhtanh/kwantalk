@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { createContext, lazy, ReactNode, Suspense, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { Listening } from "@/lib/listen";
 import { Attempt, scoreAttempt } from "@/lib/score";
 import { useHoldAwake } from "@/lib/use-hold-awake";
@@ -23,6 +23,11 @@ import { lessonLangPair, stepIsPracticeSentence, ttsLang, withAttempt, withGrade
 import { formatQuotaReset, tx, type UiLang } from "@/lib/i18n";
 import type { Availability } from "@/lib/transcribe";
 import dynamic from "next/dynamic";
+import { useDialogFocus } from "./use-dialog-focus";
+
+const WebmcpConfirmDialog = lazy(() =>
+  import("./webmcp-confirm").then((mod) => ({ default: mod.WebmcpConfirmDialog })),
+);
 import { buildSampleLesson, emptyStore, Lesson, LessonStore, type PracticeOrder, promptTextForPair, SAMPLE_LESSON_ID, SentencePair, snapPauseScale, stepsForPair } from "@/lib/lessons";
 
 export type { PracticeOrder };
@@ -531,6 +536,46 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   );
 
   const setStore = useCallback((updater: (current: LessonStore) => LessonStore) => setStoreState(updater), []);
+
+  // ADR 0148 (WebMCP đợt 5): register the four external-tool cores on
+  // document.modelContext when the browser exposes it (Chrome Origin Trial).
+  // Dynamic import keeps the adapter out of the home chunk; absent
+  // modelContext = no registration, no UI, no error.
+  const [webmcpAsk, setWebmcpAsk] = useState<{ detail: string; resolve: (ok: boolean) => void } | null>(null);
+  const webmcpRegisteredRef = useRef(false);
+  useEffect(() => {
+    if (!hydrated || webmcpRegisteredRef.current) return;
+    const modelContext = (document as Document & { modelContext?: unknown }).modelContext;
+    if (!modelContext || typeof (modelContext as { registerTool?: unknown }).registerTool !== "function") return;
+    webmcpRegisteredRef.current = true;
+    let abort: (() => void) | undefined;
+    let cancelled = false;
+    void import("@/lib/webmcp-tools")
+      .then((mod) =>
+        mod.registerWebMcpTools({
+          modelContext: modelContext as Parameters<typeof mod.registerWebMcpTools>[0]["modelContext"],
+          ports: { getStore: () => storeRef.current, setStore },
+          confirm: ({ detail }) => new Promise<boolean>((resolve) => setWebmcpAsk({ detail, resolve })),
+        }),
+      )
+      .then((registration) => {
+        if (cancelled) registration.abort();
+        else abort = registration.abort;
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+      abort?.();
+      webmcpRegisteredRef.current = false;
+    };
+  }, [hydrated, setStore]);
+  const answerWebmcp = useCallback((ok: boolean) => {
+    setWebmcpAsk((ask) => {
+      ask?.resolve(ok);
+      return null;
+    });
+  }, []);
+  const webmcpDialogRef = useDialogFocus(Boolean(webmcpAsk), () => answerWebmcp(false));
 
   const refreshDriveDirty = useCallback(async () => {
     if (readSyncPreferences().backend !== "google-drive") return;
@@ -1276,6 +1321,11 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
       {children}
       {speakingPromptAsk && (
         <SpeakingPromptDialog uiLang={uiLang} availability={speakingPromptAsk.availability} onAnswer={(on) => speakingPromptResolveRef.current?.(on)} />
+      )}
+      {webmcpAsk && (
+        <Suspense fallback={null}>
+          <WebmcpConfirmDialog uiLang={uiLang} detail={webmcpAsk.detail} dialogRef={webmcpDialogRef as React.Ref<HTMLDivElement>} onAnswer={answerWebmcp} />
+        </Suspense>
       )}
     </Ctx.Provider>
   );
