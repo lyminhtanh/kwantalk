@@ -21,6 +21,8 @@ import { loadLessonStore, saveLessonStore, stashPendingStore } from "@/lib/lesso
 import { createDebouncedSaver, type DebouncedSaver } from "@/lib/debounced-store-save";
 import { lessonLangPair, stepIsPracticeSentence, ttsLang, withAttempt, withGrade, type LangPair } from "@/lib/lessons";
 import { formatQuotaReset, tx, type UiLang } from "@/lib/i18n";
+import type { Availability } from "@/lib/transcribe";
+import dynamic from "next/dynamic";
 import { buildSampleLesson, emptyStore, Lesson, LessonStore, type PracticeOrder, promptTextForPair, SAMPLE_LESSON_ID, SentencePair, snapPauseScale, stepsForPair } from "@/lib/lessons";
 
 export type { PracticeOrder };
@@ -39,6 +41,7 @@ export const SLEEP_TIMER_MS: Record<Exclude<SleepTimerOption, "off" | "sentence-
 export const GRADE_WINDOW_MS = 4000;
 const SETTINGS_KEY = "kwankii.settings.v1";
 export type SpeakingMode = "off" | "local" | "network";
+export type SpeakingPrompt = "unset" | "on" | "off";
 export type AttemptView = { lessonId: string; pairIndex: number; result: Attempt };
 export type MicFailure = { lessonId: string; pairIndex: number; kind: "denied" | "fail" };
 export type Summary = { correct: number; total: number };
@@ -101,6 +104,8 @@ type Api = {
   setOriginalFirst: (value: boolean) => void;
   speaking: SpeakingMode;
   setSpeaking: (mode: SpeakingMode) => void;
+  speakingPrompt: SpeakingPrompt;
+  setSpeakingPrompt: (value: SpeakingPrompt) => void;
   difficultHintPairId: string | null;
   showDifficultHint: (pairId: string) => void;
   micFailure: MicFailure | null;
@@ -126,6 +131,8 @@ type Api = {
   syncDirty: boolean;
   eodPending: boolean;
 };
+
+const SpeakingPromptDialog = dynamic(() => import("./speaking-prompt-dialog").then((m) => m.SpeakingPromptDialog), { ssr: false });
 
 const Ctx = createContext<Api | null>(null);
 
@@ -197,6 +204,11 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const [speechSupported, setSpeechSupported] = useState(true);
   const [voices, setVoices] = useState<VoicePrefs>({});
   const [speaking, setSpeaking] = useState<SpeakingMode>("off");
+  const [speakingPrompt, setSpeakingPromptState] = useState<SpeakingPrompt>("unset");
+  const speakingPromptRef = useRef<SpeakingPrompt>("unset");
+  const setSpeakingPrompt = useCallback((value: SpeakingPrompt) => { speakingPromptRef.current = value; setSpeakingPromptState(value); }, []);
+  const [speakingPromptAsk, setSpeakingPromptAsk] = useState<{ availability: Availability | "checking"; resolve: (on: boolean) => void } | null>(null);
+  const speakingPromptResolveRef = useRef<((on: boolean) => void) | null>(null);
   const [keepAwake, setKeepAwake] = useState(true);
   const [originalFirst, setOriginalFirst] = useState(true);
   const [attempt, setAttempt] = useState<AttemptView | null>(null);
@@ -278,7 +290,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     setVoices(readVoicePrefs());
     (async () => {
       try {
-        const settings = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null") as { pauseScale?: number; rate?: number; speaking?: SpeakingMode; keepAwake?: boolean; originalFirst?: boolean; practiceOrder?: PracticeOrder; practiceOrderExplicit?: boolean; speakVi?: boolean; uiLang?: UiLang; sampleSeeded?: boolean; showPromptText?: boolean } | null;
+        const settings = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null") as { pauseScale?: number; rate?: number; speaking?: SpeakingMode; speakingPrompt?: SpeakingPrompt; keepAwake?: boolean; originalFirst?: boolean; practiceOrder?: PracticeOrder; practiceOrderExplicit?: boolean; speakVi?: boolean; uiLang?: UiLang; sampleSeeded?: boolean; showPromptText?: boolean } | null;
         const lang = settings?.uiLang === "en" ? "en" : "vi";
         // Reads IndexedDB first; a legacy localStorage copy is migrated there once (ADR 0021).
         const loaded = await loadLessonStore();
@@ -295,6 +307,8 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         if (settings?.keepAwake === false) setKeepAwake(false);
         if (settings?.originalFirst === false) { setOriginalFirst(false); originalFirstRef.current = false; }
         if (settings?.speaking === "local" || settings?.speaking === "network") setSpeaking(settings.speaking);
+        if (settings?.speakingPrompt === "on" || settings?.speakingPrompt === "off") setSpeakingPrompt(settings.speakingPrompt);
+        else if (settings?.speaking === "local" || settings?.speaking === "network") setSpeakingPrompt("on");
         if (settings?.practiceOrderExplicit === true) {
           setPracticeOrderExplicit(true);
           if (settings.practiceOrder === "en-first") setPracticeOrderState("en-first");
@@ -315,7 +329,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
       runId.current += 1;
       cancelSpeech();
     };
-  }, []);
+  }, [setSpeakingPrompt]);
 
   // Debounced store persistence (ADR 0064): editing a sentence changes the store per
   // keystroke, so writes are coalesced for 400 ms instead of writing the whole library
@@ -357,11 +371,11 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!hydrated) return;
     try {
-      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ pauseScale, rate, speaking, keepAwake, originalFirst, practiceOrder, practiceOrderExplicit, speakVi, uiLang, sampleSeeded, showPromptText }));
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ pauseScale, rate, speaking, speakingPrompt, keepAwake, originalFirst, practiceOrder, practiceOrderExplicit, speakVi, uiLang, sampleSeeded, showPromptText }));
     } catch (error) {
       console.error("Could not save settings", error);
     }
-  }, [pauseScale, rate, speaking, keepAwake, originalFirst, practiceOrder, practiceOrderExplicit, speakVi, uiLang, sampleSeeded, showPromptText, hydrated]);
+  }, [pauseScale, rate, speaking, speakingPrompt, keepAwake, originalFirst, practiceOrder, practiceOrderExplicit, speakVi, uiLang, sampleSeeded, showPromptText, hydrated]);
 
   useEffect(() => {
     if (!notice) return;
@@ -853,6 +867,42 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  // First-listen speaking prompt (ADR 0143): shown inside the play tap, before
+  // any audio, only while speakingPrompt is unset and recognition is supported.
+  const askSpeakingPromptOnFirstListen = useCallback(async () => {
+    if (speakingPromptRef.current !== "unset") return;
+    // Best-effort only: the lazy transcribe chunk may be unavailable offline
+    // (not in the shell cache yet); a prompt failure must never block playback.
+    const { TRANSCRIBERS } = await import("@/lib/transcribe").catch(() => ({ TRANSCRIBERS: [] as never[] }));
+    if (TRANSCRIBERS.length === 0) return;
+    const transcriber = TRANSCRIBERS[0];
+    if (!transcriber.supported()) return;
+    const availability = await transcriber.availability("en-US").catch(() => "unavailable" as Availability);
+    if (speakingPromptRef.current !== "unset") return;
+    const on = await new Promise<boolean>((resolve) => {
+      speakingPromptResolveRef.current = resolve;
+      setSpeakingPromptAsk({ availability, resolve });
+    });
+    speakingPromptResolveRef.current = null;
+    setSpeakingPromptAsk(null);
+    if (!on) {
+      setSpeakingPrompt("off");
+      setSpeaking("off"); speakingRef.current = "off";
+      return;
+    }
+    setSpeakingPrompt("on");
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream.getTracks().forEach((track) => track.stop());
+      const mode: SpeakingMode = availability === "available" ? "local" : "network";
+      setSpeaking(mode); speakingRef.current = mode;
+    } catch (error) {
+      console.error("Microphone permission was not given", error);
+      setSpeaking("off"); speakingRef.current = "off";
+      setNotice(tx(uiLangRef.current, "speaking.micFail", {}));
+    }
+  }, [setSpeakingPrompt]);
+
   const playPairs = useCallback(async (kind: "lesson" | "difficult" | "pair" | "practice", lessonId: string, items: PlayItem[], resumePhase?: PlayPhase) => {
     // ADR 0085: only a missing speechSynthesis with no other engine able to speak is "unsupported".
     // A configured cloud voice (registered by ensureEnabledFeatures below) must still get its chance;
@@ -863,6 +913,8 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     }
     runId.current += 1;
     const myRun = runId.current;
+    await askSpeakingPromptOnFirstListen();
+    if (runId.current !== myRun) return;
     await ensureMicPermissionOnFirstListen();
     if (runId.current !== myRun) return;
     clipFallbackNotifiedRef.current = false;
@@ -1092,7 +1144,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         setPlayPhase(null);
       }
     }
-  }, [patchLesson, notifyFallback, waitPause, ensureEnabledFeatures, showDifficultHint, sleepExpired, tryPlayClip]);
+  }, [patchLesson, notifyFallback, waitPause, ensureEnabledFeatures, showDifficultHint, sleepExpired, tryPlayClip, askSpeakingPromptOnFirstListen, ensureMicPermissionOnFirstListen]);
 
   const playLesson = useCallback((lesson: Lesson, from?: number) => {
     downloadRecording(lesson.id);
@@ -1216,8 +1268,15 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
 
   const value: Api = {
     store, hydrated, setStore, patchLesson, notice, setNotice, removed, removePair, undoRemove, deleteLesson,
-    playing, revealed, playPhase, playStepKind, speakWindow, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, sleepTimer, sleepEndsAt, setSleepTimer, difficultHintPairId, showDifficultHint, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, speakVi, setSpeakVi, uiLang, setUiLang, rate, setRate, speechSupported, keepAwake, setKeepAwake, originalFirst, setOriginalFirst, speaking, setSpeaking, micFailure, retryMic, attempt, summary, voices, setVoice, speakText, prefetchVoiceClips,
+    playing, revealed, playPhase, playStepKind, speakWindow, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, sleepTimer, sleepEndsAt, setSleepTimer, difficultHintPairId, showDifficultHint, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, speakVi, setSpeakVi, uiLang, setUiLang, rate, setRate, speechSupported, keepAwake, setKeepAwake, originalFirst, setOriginalFirst, speaking, setSpeaking, speakingPrompt, setSpeakingPrompt, micFailure, retryMic, attempt, summary, voices, setVoice, speakText, prefetchVoiceClips,
     playLesson, openLesson, stopPlayback, closeActiveLesson, goTo, skip, playOne, playDifficult, playReviewItems, syncStatus, syncNow, syncBackend, syncDirty, eodPending,
   };
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  return (
+    <Ctx.Provider value={value}>
+      {children}
+      {speakingPromptAsk && (
+        <SpeakingPromptDialog uiLang={uiLang} availability={speakingPromptAsk.availability} onAnswer={(on) => speakingPromptResolveRef.current?.(on)} />
+      )}
+    </Ctx.Provider>
+  );
 }

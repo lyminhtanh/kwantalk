@@ -23,7 +23,11 @@ import { join } from "node:path";
 // ADR 0124 (local-folder sync): measured 278,753 B after lazy-loading the
 // folder module (865 B over); raised by 1,536 B (new total +1,920 B over
 // 271 KiB), not silent. Tighten when bundle-splitting lands.
-export const BUDGET_BYTES = 271 * 1024 + 1920;
+// ADR 0143 (first-listen mic prompt + speaking group in playback sheet):
+// measured 279,556 B (132 B over) after moving the dialog and sheet group
+// into lazy chunks with route-local strings (281,216 B before the split);
+// raised by 256 B (new total +2,176 B over 271 KiB), not silent.
+export const BUDGET_BYTES = 271 * 1024 + 2176;
 
 const root = process.cwd();
 const htmlPath = join(root, "out", "index.html");

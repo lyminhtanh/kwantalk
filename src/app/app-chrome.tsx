@@ -12,6 +12,7 @@ import { PomodoroHost } from "./pomodoro-host";
 import { SegmentedRadio } from "./segmented-radio";
 import { useDialogFocus } from "./use-dialog-focus";
 import { GRADE_WINDOW_MS, RATES, useLessons, type SleepTimerOption } from "./providers";
+import dynamic from "next/dynamic";
 import { dueCount } from "@/lib/review-schedule";
 import { BRAND_NAME } from "@/lib/brand";
 
@@ -158,6 +159,9 @@ function SleepTimerStatus() {
     </div>
   );
 }
+
+
+const SpeakingSettingsGroup = dynamic(() => import("./speaking-settings-group").then((m) => m.SpeakingSettingsGroup), { ssr: false });
 
 function PlayerStage() {
   const { store, activeId, playing, playPhase, playStepKind, speakWindow, speaking, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, setSheetOpen, playLesson, playOne, playReviewItems, stopPlayback, goTo, rate, setRate, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, pauseScale, setPauseScale, sleepTimer, setSleepTimer, uiLang, difficultHintPairId } = useLessons();
@@ -496,6 +500,7 @@ function PlayerStage() {
                 <button type="button" className="chip" aria-pressed={showPromptText} onClick={() => setShowPromptText(!showPromptText)}>{t(uiLang, "player.showText")}</button>
               </div>
             </div>
+            <SpeakingSettingsGroup />
           </div>
           </>
           )}
