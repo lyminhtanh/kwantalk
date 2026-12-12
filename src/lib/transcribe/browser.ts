@@ -80,6 +80,8 @@ export const browserTranscriber: Transcriber = {
     let restartTimer: number | undefined;
     let restarts = 0;
     let transientStreak = 0;
+    let lastTransientError: string | null = null;
+    let segmentsSeen = 0;
     let playback: { pause(): void; srcObject: MediaStream | null } | null = null;
     let finishedResolve: () => void = () => {};
     const done = new Promise<void>((resolve) => {
@@ -111,6 +113,8 @@ export const browserTranscriber: Transcriber = {
           if (result.isFinal) {
             if (text) {
               transientStreak = 0;
+              lastTransientError = null;
+              segmentsSeen += 1;
               options.onSegment({ text, atMs: Math.round(performance.now() - startedAt) });
             }
             options.onInterim?.("");
@@ -131,6 +135,7 @@ export const browserTranscriber: Transcriber = {
           // and then report the real last cause.
           if (event.error === "network" || event.error === "audio-capture") {
             transientStreak += 1;
+            lastTransientError = event.error;
             if (transientStreak >= MAX_CONSECUTIVE_TRANSIENT_ERRORS) {
               stopping = true;
               options.onError?.(event.error);
@@ -205,6 +210,10 @@ export const browserTranscriber: Transcriber = {
     return {
       stop() {
         stopping = true;
+        // Nothing was ever recognized and a transient failure is still unresolved
+        // (session restarted or not): surface that real last cause instead of a
+        // generic "no sentences" so the user can act on it (ADR 0142/0072).
+        if (!segmentsSeen && transientStreak > 0 && lastTransientError) options.onError?.(lastTransientError);
         window.clearTimeout(restartTimer);
         try {
           current?.stop();
