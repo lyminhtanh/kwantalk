@@ -36,6 +36,23 @@ export function matchVaultIntent(text: string): boolean {
     || (words.has("nhieu") && words.has("ngon") && words.has("ngu"));
 }
 
+/** True for a message that asks to turn pasted text into a new lesson, such as "tạo bài từ văn bản". */
+export function matchCreateLessonIntent(text: string): boolean {
+  const words = new Set(tokenize(text));
+  const aboutLesson = words.has("bai") || words.has("lesson") || words.has("lessons");
+  const create = words.has("tao") || words.has("create") || words.has("them") || words.has("nhap");
+  const fromText = words.has("tu") || words.has("van") || words.has("text") || words.has("dan") || words.has("paste") || words.has("cau");
+  return aboutLesson && create && fromText;
+}
+
+/** True for a message that asks to re-split/merge the sentences of an existing lesson, such as "tách câu bài này". */
+export function matchResegmentIntent(text: string): boolean {
+  const words = new Set(tokenize(text));
+  const aboutLesson = words.has("bai") || words.has("lesson") || words.has("lessons") || words.has("sentences");
+  const resegment = words.has("tach") || words.has("gop") || words.has("resegment") || words.has("chia") || words.has("sap");
+  return aboutLesson && resegment;
+}
+
 /** True for a message that asks for the terminal script setup itself, such as "cài bằng script". It jumps straight to the script path, skipping the method choice. */
 export function wantsScriptSetup(text: string): boolean {
   const words = new Set(tokenize(text));
