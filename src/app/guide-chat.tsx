@@ -683,7 +683,9 @@ export function GuideChat() {
         </button>
       )}
       {open && (
-        <section ref={guideDialogRef} className="guide-panel" role="dialog" aria-modal="true" aria-label="Trợ lý hướng dẫn">
+        <>
+          <div className="guide-scrim" data-testid="guide-scrim" aria-hidden="true" onClick={() => setOpen(false)} />
+          <section ref={guideDialogRef} className="guide-panel" role="dialog" aria-modal="true" aria-label="Trợ lý hướng dẫn">
           <div className="guide-head">
             <strong>Trợ lý hướng dẫn</strong>
             <span className="guide-head-actions">
@@ -854,7 +856,8 @@ export function GuideChat() {
             )}
             <button className="guide-send" type="submit" aria-label="Hỏi" disabled={!input.trim()}><span aria-hidden="true">↑</span><span className="guide-send-label">{t(uiLang, "guide.sendLabel")}</span></button>
           </form>
-        </section>
+          </section>
+        </>
       )}
     </>
   );
