@@ -53,6 +53,15 @@ export function matchResegmentIntent(text: string): boolean {
   return aboutLesson && resegment;
 }
 
+
+/** True for a message asking to (re)translate sentences of a lesson, such as "dịch lại bản dịch bài này". */
+export function matchEnrichIntent(text: string): boolean {
+  const words = new Set(tokenize(text));
+  const aboutLesson = words.has("bai") || words.has("lesson") || words.has("lessons") || words.has("cau") || words.has("sentences") || words.has("sentence");
+  const translate = words.has("dich") || words.has("translate") || words.has("translation") || words.has("ban") && words.has("dich");
+  return aboutLesson && translate && !text.trim().endsWith("?");
+}
+
 /** True for a message that asks for the terminal script setup itself, such as "cài bằng script". It jumps straight to the script path, skipping the method choice. */
 export function wantsScriptSetup(text: string): boolean {
   const words = new Set(tokenize(text));
