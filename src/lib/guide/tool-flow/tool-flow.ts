@@ -1,9 +1,12 @@
-import { createLessonFromPairs, enrichLessonTranslations, resegmentLessonSentences, restoreLessonBackup, type ExternalToolsPorts, type ExternalSentence } from "../../external-tools.ts";
+import { cleanLessonRepetitions, createLessonFromPairs, enrichLessonTranslations, resegmentLessonSentences, restoreLessonBackup, type ExternalToolsPorts, type ExternalSentence } from "../../external-tools.ts";
+import { stripFillersAndStutters } from "../../refine-core.ts";
+import { INITIAL_TOOL, TOOL_STEPS } from "./tool-storage.ts";
+
+export { INITIAL_TOOL, TOOL_STEPS };
 import { parseLines } from "../../lessons.ts";
 
-export const TOOL_STEPS = ["idle", "collect", "draft", "confirm", "working", "done", "failed", "restoreConfirm"] as const;
 export type ToolStep = (typeof TOOL_STEPS)[number];
-export type ToolMode = "create" | "resegment" | "enrich";
+export type ToolMode = "create" | "resegment" | "enrich" | "clean";
 
 export type EnrichDraftRow = {
   sentenceNumber: number;
@@ -16,6 +19,26 @@ export type EnrichDraftRow = {
   longSource: boolean;
 };
 export type EnrichSnapshotEntry = { sentenceNumber: number; oldVi: string };
+
+export type CleanDraftRow = {
+  sentenceNumber: number;
+  original: string;
+  draft: string;
+  /** light = local stripper; worker = /ai/refine per sentence; manual = user will edit the light draft. */
+  source: string;
+  reason: string;
+  selected: boolean;
+};
+export type CleanLevel = "light" | "standard";
+
+/** Same length gate as the clean core (external-tools.ts): growth <=1.5x+20, keep >=50% of stripped length. */
+export function passesCleanGate(original: string, cleaned: string): boolean {
+  const orig = original.trim(); const c = cleaned.trim();
+  if (!c) return false;
+  if (c.length > orig.length * 1.5 + 20) return false;
+  const strippedLen = stripFillersAndStutters(orig).length;
+  return !(strippedLen > 0 && c.length < strippedLen * 0.5);
+}
 
 export type ToolState = {
   v: 1;
@@ -35,16 +58,21 @@ export type ToolState = {
   enrichRows: EnrichDraftRow[];
   enrichSnapshot: EnrichSnapshotEntry[];
   unrestorableCount: number;
+  cleanRows: CleanDraftRow[];
+  cleanLevel: CleanLevel;
 };
 
 export type ToolEvent =
   | { type: "START_CREATE" }
   | { type: "START_RESEGMENT" }
   | { type: "START_ENRICH" }
+  | { type: "START_CLEAN" }
   | { type: "SUBMIT_CREATE"; title: string; text: string }
   | { type: "SELECT_LESSON"; lessonId: string }
   | { type: "SUBMIT_ENRICH_SELECTION"; sentenceNumbers: number[] }
   | { type: "SUBMIT_ENRICH_DRAFTS"; rows: { sentenceNumber: number; draft: string; selected: boolean }[] }
+  | { type: "SUBMIT_CLEAN_SELECTION"; sentenceNumbers: number[]; level: CleanLevel }
+  | { type: "SUBMIT_CLEAN_DRAFTS"; rows: { sentenceNumber: number; draft: string; selected: boolean }[] }
   | { type: "BACK_TO_DRAFT" }
   | { type: "SUBMIT_RESEGMENT"; text: string }
   | { type: "CONFIRM" }
@@ -62,13 +90,10 @@ export type ToolServices = {
   draftViaWorker?: (lines: { id: number; en: string; vi: string }[]) => Promise<{ id: number; vi: string; reason?: string }[] | null>;
   /** Browser on-device tier: returns translation per input text, same order; null = unavailable. */
   draftViaBrowser?: (texts: string[]) => Promise<(string | null)[] | null>;
+  /** Clean "standard" tier (ADR 0151): /ai/refine per sentence, one text in -> one cleaned text or null. */
+  cleanViaWorker?: (text: string) => Promise<string | null>;
 };
 
-export const INITIAL_TOOL: ToolState = {
-  v: 1, step: "idle", mode: null, title: "", draftText: "", lessonId: "", lessonTitle: "",
-  oldCount: 0, sentences: [], resultLessonId: "", resultTitle: "", resultCount: 0, restored: false, error: "",
-  enrichRows: [], enrichSnapshot: [], unrestorableCount: 0,
-};
 
 const MAX_SENTENCES = 2000;
 const MAX_CHARS = 10000;
@@ -103,6 +128,16 @@ function execute(state: ToolState, services: ToolServices): ToolState {
       const r = enrichLessonTranslations(services.ports, { lessonId: state.lessonId, updates });
       if (!r.ok) return { ...working, step: "failed", error: r.error };
       return { ...working, step: "done", resultLessonId: r.lessonId, resultCount: updates.length, restored: false, enrichSnapshot: snapshot, unrestorableCount: snapshot.filter((s) => !s.oldVi.trim()).length };
+    }
+    if (state.mode === "clean") {
+      const changed = state.cleanRows.filter((r) => r.selected && r.draft.trim() && r.draft.trim() !== r.original.trim());
+      const cleanedSentences = changed.map((r) => ({
+        sentenceNumber: r.sentenceNumber, cleanedText: r.draft,
+        ...(stripFillersAndStutters(r.original) !== r.original.trim() ? { removedPatterns: ["filler/stutter"] } : {}),
+      }));
+      const r = cleanLessonRepetitions(services.ports, { lessonId: state.lessonId, aggressiveness: state.cleanLevel, keepRawTextInNote: true, cleanedSentences });
+      if (!r.ok) return { ...working, step: "failed", error: r.error };
+      return { ...working, step: "done", resultLessonId: r.lessonId, resultCount: changed.length, restored: false };
     }
     const r = resegmentLessonSentences(services.ports, { lessonId: state.lessonId, sentences: state.sentences.map((s) => ({ text: s.text, translation: s.translation })), preserveOriginalBackup: true });
     if (!r.ok) return { ...working, step: "failed", error: r.error };
@@ -147,6 +182,32 @@ async function buildEnrichDrafts(state: ToolState, services: ToolServices, numbe
   return { ...state, step: "draft", enrichRows: rows, error: "" };
 }
 
+async function buildCleanDrafts(state: ToolState, services: ToolServices, numbers: number[], level: CleanLevel): Promise<ToolState> {
+  const lesson = services.listLessons().find((l) => l.id === state.lessonId);
+  if (!lesson) return { ...state, error: "Không tìm thấy bài đó trong thư viện." };
+  if (!numbers.length) return { ...state, error: "Hãy chọn ít nhất một câu cần dọn." };
+  if (numbers.length > MAX_SENTENCES) return { ...state, error: `Tối đa ${MAX_SENTENCES} câu.` };
+  const wanted = new Set(numbers);
+  const picked = lesson.pairs.map((p, i) => ({ n: i + 1, en: p.english })).filter((p) => wanted.has(p.n));
+  for (const p of picked) if (p.en.length > MAX_CHARS) return { ...state, error: `Câu ${p.n} quá dài (tối đa ${MAX_CHARS} ký tự).` };
+  const rows: CleanDraftRow[] = [];
+  for (const p of picked) {
+    const original = p.en.trim();
+    const light = stripFillersAndStutters(original);
+    let draft = light, source = "light", reason = "";
+    if (level === "standard" && !services.cleanViaWorker) reason = "Không sinh được bản nháp AI, đã giữ bản dọn nhẹ tại máy.";
+    if (level === "standard" && services.cleanViaWorker) {
+      let candidate: string | null = null;
+      try { candidate = await services.cleanViaWorker(original); } catch { candidate = null; }
+      if (candidate && passesCleanGate(original, candidate)) { draft = candidate.trim(); source = "worker"; }
+      else if (candidate) reason = "Bản nháp AI không đạt rào kiểm tra độ dài, đã giữ bản dọn nhẹ tại máy.";
+      else reason = "Không sinh được bản nháp AI, đã giữ bản dọn nhẹ tại máy.";
+    }
+    rows.push({ sentenceNumber: p.n, original, draft, source, reason, selected: draft.trim() !== "" && draft.trim() !== original });
+  }
+  return { ...state, step: "draft", cleanRows: rows, cleanLevel: level, error: "" };
+}
+
 export async function runToolFlow(state: ToolState, event: ToolEvent, services: ToolServices): Promise<ToolState> {
   switch (event.type) {
     case "START_CREATE":
@@ -155,6 +216,8 @@ export async function runToolFlow(state: ToolState, event: ToolEvent, services: 
       return { ...INITIAL_TOOL, step: "collect", mode: "resegment" };
     case "START_ENRICH":
       return { ...INITIAL_TOOL, step: "collect", mode: "enrich" };
+    case "START_CLEAN":
+      return { ...INITIAL_TOOL, step: "collect", mode: "clean" };
     case "SUBMIT_CREATE": {
       if (state.step !== "collect" || state.mode !== "create") return state;
       const v = validateText(event.text);
@@ -162,7 +225,7 @@ export async function runToolFlow(state: ToolState, event: ToolEvent, services: 
       return { ...state, step: "confirm", title: event.title, draftText: event.text, sentences: v.sentences, error: "" };
     }
     case "SELECT_LESSON": {
-      if (state.step !== "collect" || (state.mode !== "resegment" && state.mode !== "enrich")) return state;
+      if (state.step !== "collect" || (state.mode !== "resegment" && state.mode !== "enrich" && state.mode !== "clean")) return state;
       const lesson = services.listLessons().find((l) => l.id === event.lessonId);
       if (!lesson) return { ...state, error: "Không tìm thấy bài đó trong thư viện." };
       if (state.mode === "enrich") {
@@ -170,6 +233,12 @@ export async function runToolFlow(state: ToolState, event: ToolEvent, services: 
           ...state, lessonId: lesson.id, lessonTitle: lesson.title, oldCount: lesson.pairs.length, error: "",
           enrichRows: lesson.pairs.map((p, i) => ({ sentenceNumber: i + 1, english: p.english, oldVi: p.vietnamese, draft: p.vietnamese, reason: "", source: "manual", selected: !p.vietnamese.trim(), longSource: p.english.length > 500 })),
           draftText: lesson.pairs.map((p) => p.vietnamese ? `${p.english} | ${p.vietnamese}` : p.english).join("\n"),
+        };
+      }
+      if (state.mode === "clean") {
+        return {
+          ...state, lessonId: lesson.id, lessonTitle: lesson.title, oldCount: lesson.pairs.length, error: "",
+          cleanRows: lesson.pairs.map((p, i) => { const original = p.english.trim(); const draft = stripFillersAndStutters(original); return { sentenceNumber: i + 1, original, draft, source: "light", reason: "", selected: draft !== original }; }),
         };
       }
       return {
@@ -198,8 +267,24 @@ export async function runToolFlow(state: ToolState, event: ToolEvent, services: 
       if (!rows.some((r) => r.selected)) return { ...state, enrichRows: rows, error: "Hãy chọn ít nhất một câu để ghi." };
       return { ...state, step: "confirm", enrichRows: rows, error: "" };
     }
+    case "SUBMIT_CLEAN_SELECTION": {
+      if (state.step !== "collect" || state.mode !== "clean") return state;
+      if (!state.lessonId) return { ...state, error: "Hãy chọn một bài trước." };
+      return buildCleanDrafts(state, services, event.sentenceNumbers, event.level === "standard" ? "standard" : "light");
+    }
+    case "SUBMIT_CLEAN_DRAFTS": {
+      if (state.step !== "draft" || state.mode !== "clean") return state;
+      const edits = new Map(event.rows.map((r) => [r.sentenceNumber, r]));
+      const rows = state.cleanRows.map((r) => { const e = edits.get(r.sentenceNumber); return e ? { ...r, draft: e.draft, selected: e.selected } : r; });
+      const bad = rows.find((r) => r.selected && !r.draft.trim());
+      if (bad) return { ...state, cleanRows: rows, error: `Câu ${bad.sentenceNumber} chưa có bản đã dọn. Điền bản nháp hoặc bỏ chọn câu đó.` };
+      const gated = rows.find((r) => r.selected && !passesCleanGate(r.original, r.draft));
+      if (gated) return { ...state, cleanRows: rows, error: `Câu ${gated.sentenceNumber} lệch độ dài quá mức so với bản gốc, không ghi được. Sửa lại hoặc bỏ chọn câu đó.` };
+      if (!rows.some((r) => r.selected && r.draft.trim() !== r.original.trim())) return { ...state, cleanRows: rows, error: "Hãy chọn ít nhất một câu có thay đổi để ghi." };
+      return { ...state, step: "confirm", cleanRows: rows, error: "" };
+    }
     case "BACK_TO_DRAFT":
-      if (state.step !== "confirm" || state.mode !== "enrich") return state;
+      if (state.step !== "confirm" || (state.mode !== "enrich" && state.mode !== "clean")) return state;
       return { ...state, step: "draft", error: "" };
     case "CONFIRM":
       if (state.step !== "confirm") return state;
@@ -209,7 +294,7 @@ export async function runToolFlow(state: ToolState, event: ToolEvent, services: 
       return execute(state, services);
     case "BACK_TO_COLLECT":
       if (state.step !== "confirm") return state;
-      return { ...state, step: state.mode === "enrich" ? "draft" : "collect", error: "" };
+      return { ...state, step: (state.mode === "enrich" || state.mode === "clean") ? "draft" : "collect", error: "" };
     case "REQUEST_RESTORE":
       if (state.step !== "done" || state.restored) return state;
       if (state.mode === "resegment") return { ...state, step: "restoreConfirm", error: "" };

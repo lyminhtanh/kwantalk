@@ -20,6 +20,7 @@ export function ToolCard({ state, host }: { state: ToolState; host: ToolCardHost
   const [text, setText] = useState(state.draftText);
   const [picked, setPicked] = useState<number[]>([]);
   const [rowEdits, setRowEdits] = useState<Record<number, { draft: string; selected: boolean }>>({});
+  const [cleanLevel, setCleanLevel] = useState<"light" | "standard">("light");
   const [seen, setSeen] = useState(`${state.mode}:${state.lessonId}:${state.step}`);
   const key = `${state.mode}:${state.lessonId}:${state.step === "collect" ? "collect" : ""}`;
   if (key !== seen) {
@@ -29,17 +30,23 @@ export function ToolCard({ state, host }: { state: ToolState; host: ToolCardHost
   }
   const rowsKey = state.enrichRows.map((r) => r.sentenceNumber).join(",");
   const [seenRows, setSeenRows] = useState("");
+  const cleanKey = state.cleanRows.map((r) => r.sentenceNumber).join(",");
+  const [seenClean, setSeenClean] = useState("");
+  if (cleanKey !== seenClean) {
+    setSeenClean(cleanKey);
+    if (state.step === "collect" && state.mode === "clean") setPicked(state.cleanRows.filter((r) => r.selected).map((r) => r.sentenceNumber));
+  }
   if (rowsKey !== seenRows) {
     setSeenRows(rowsKey);
     if (state.step === "collect" && state.mode === "enrich") setPicked(state.enrichRows.filter((r) => r.selected).map((r) => r.sentenceNumber));
-    if (state.step === "draft") setRowEdits(Object.fromEntries(state.enrichRows.map((r) => [r.sentenceNumber, { draft: r.draft, selected: r.selected }])));
+    if (state.step === "draft") setRowEdits(Object.fromEntries((state.mode === "clean" ? state.cleanRows : state.enrichRows).map((r) => [r.sentenceNumber, { draft: r.draft, selected: r.selected }])));
   }
   if (state.step === "idle") return null;
   const isCreate = state.mode === "create";
 
   return (
     <article className="guide-card" data-testid="tool-card" data-step={state.step} data-mode={state.mode ?? ""}>
-      <h4>{isCreate ? "Tạo bài mới từ văn bản" : state.mode === "enrich" ? "Dịch lại bản dịch trong bài" : "Tách / gộp câu trong bài"}</h4>
+      <h4>{isCreate ? "Tạo bài mới từ văn bản" : state.mode === "enrich" ? "Dịch lại bản dịch trong bài" : state.mode === "clean" ? "Dọn lặp từ / ngập ngừng trong bài" : "Tách / gộp câu trong bài"}</h4>
       {state.step === "collect" && isCreate && (
         <>
           <p>Mỗi dòng là một câu. Viết theo mẫu: Câu gốc | Bản dịch (dấu | là tuỳ chọn).</p>
@@ -58,7 +65,7 @@ export function ToolCard({ state, host }: { state: ToolState; host: ToolCardHost
           </div>
         </>
       )}
-      {state.step === "collect" && !isCreate && state.mode !== "enrich" && (
+      {state.step === "collect" && !isCreate && state.mode !== "enrich" && state.mode !== "clean" && (
         <>
           <p>Chọn bài trong thư viện, rồi sửa các câu theo thứ tự mới. Mỗi dòng là một câu, mẫu: Câu gốc | Bản dịch.</p>
           <label>
@@ -128,10 +135,67 @@ export function ToolCard({ state, host }: { state: ToolState; host: ToolCardHost
           </div>
         </>
       )}
+      {state.step === "collect" && state.mode === "clean" && (
+        <>
+          <p>Chọn bài trong thư viện rồi chọn các câu cần dọn (hoặc tất cả các câu đã có lặp từ/ngập ngừng). Mức nhẹ dọn ngay trên máy, kể cả khi không có Worker; mức chuẩn thêm AI từng câu và tự loại bản nháp lệch độ dài, giữ lại bản nhẹ. Bản nháp sẽ hiện để bạn sửa trước khi ghi.</p>
+          <label>
+            Chọn bài
+            <select className="input" value={state.lessonId} aria-label="Chọn bài trong thư viện" onChange={(e) => { if (e.target.value) onEvent({ type: "SELECT_LESSON", lessonId: e.target.value }); }}>
+              <option value="">— Chưa chọn bài —</option>
+              {lessons.map((l) => <option key={l.id} value={l.id}>{l.title} ({l.pairs.length} câu)</option>)}
+            </select>
+          </label>
+          {state.lessonId && (
+            <>
+              <label>Mức dọn
+                <select className="input" value={cleanLevel} aria-label="Mức dọn" onChange={(e) => setCleanLevel(e.target.value === "standard" ? "standard" : "light")}>
+                  <option value="light">Nhẹ — tại máy, không cần mạng</option>
+                  <option value="standard">Chuẩn — thêm AI từng câu</option>
+                </select>
+              </label>
+              <label><input type="checkbox" checked={picked.length > 0 && picked.length === state.cleanRows.length} onChange={(e) => setPicked(e.target.checked ? state.cleanRows.map((r) => r.sentenceNumber) : [])} /> Chọn tất cả các câu</label>
+              {state.cleanRows.map((r) => (
+                <label key={r.sentenceNumber}>
+                  <input type="checkbox" checked={picked.includes(r.sentenceNumber)} onChange={(e) => setPicked(e.target.checked ? [...picked, r.sentenceNumber] : picked.filter((n) => n !== r.sentenceNumber))} /> Câu {r.sentenceNumber}: {r.original}
+                </label>
+              ))}
+            </>
+          )}
+          {state.error && <p role="alert">{state.error}</p>}
+          <div className="card-actions">
+            <button type="button" className="btn primary" disabled={busy || !state.lessonId} onClick={() => onEvent({ type: "SUBMIT_CLEAN_SELECTION", sentenceNumbers: picked, level: cleanLevel })}>Sinh bản nháp</button>
+            <button type="button" className="btn" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Để sau</button>
+          </div>
+        </>
+      )}
+      {state.step === "draft" && state.mode === "clean" && (
+        <>
+          <p>Kiểm tra và sửa từng bản đã dọn cạnh câu gốc. Bỏ chọn câu không muốn ghi. Chưa có gì được ghi cho tới khi bạn xác nhận.</p>
+          {state.cleanRows.map((r) => {
+            const edit = rowEdits[r.sentenceNumber] ?? { draft: r.draft, selected: r.selected };
+            return (
+              <div key={r.sentenceNumber}>
+                <label>
+                  <input type="checkbox" checked={edit.selected} onChange={(e) => setRowEdits({ ...rowEdits, [r.sentenceNumber]: { ...edit, selected: e.target.checked } })} /> Câu {r.sentenceNumber}: {r.original}
+                </label>
+                {r.reason && <p role="status">{r.reason}</p>}
+                <label>Bản đã dọn<textarea className="input" style={areaStyle} value={edit.draft} onChange={(e) => setRowEdits({ ...rowEdits, [r.sentenceNumber]: { ...edit, draft: e.target.value } })} aria-label={`Bản đã dọn câu ${r.sentenceNumber}`} /></label>
+              </div>
+            );
+          })}
+          {state.error && <p role="alert">{state.error}</p>}
+          <div className="card-actions">
+            <button type="button" className="btn primary" disabled={busy} onClick={() => onEvent({ type: "SUBMIT_CLEAN_DRAFTS", rows: Object.entries(rowEdits).map(([n, e]) => ({ sentenceNumber: Number(n), draft: e.draft, selected: e.selected })) })}>Xem tóm tắt</button>
+            <button type="button" className="btn" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Để sau</button>
+          </div>
+        </>
+      )}
       {state.step === "confirm" && (
         <>
           <p role="status">
-            {state.mode === "enrich"
+            {state.mode === "clean"
+              ? `Sẽ dọn ${state.cleanRows.filter((r) => r.selected && r.draft.trim() !== r.original.trim()).length} câu của “${state.lessonTitle}”. Bản gốc của mỗi câu được giữ trong ghi chú (note) của câu đó để xem lại; không có nút hoàn tác tự động. Chưa có gì được ghi cho tới khi bạn xác nhận.`
+              : state.mode === "enrich"
               ? `Sẽ ghi bản dịch mới cho ${state.enrichRows.filter((r) => r.selected).length} câu đã chọn của “${state.lessonTitle}”. Câu cũ rỗng sẽ không khôi phục được bằng Hoàn tác. Chưa có gì được ghi cho tới khi bạn xác nhận.`
               : isCreate
               ? `Sẽ tạo bài mới “${state.title.trim() || state.sentences[0]?.text?.slice(0, 48) || ""}” gồm ${state.sentences.length} câu. Chưa có gì được ghi cho tới khi bạn xác nhận.`
@@ -160,7 +224,9 @@ export function ToolCard({ state, host }: { state: ToolState; host: ToolCardHost
           <p role="status">
             {state.restored
               ? `Đã khôi phục “${state.lessonTitle || state.resultTitle}” về ${state.resultCount} câu cũ.`
-              : state.mode === "enrich"
+              : state.mode === "clean"
+                ? `Đã dọn ${state.resultCount} câu của “${state.lessonTitle}”. Muốn xem bản gốc, mở từng câu đã dọn và xem trong ghi chú (note) của câu — trợ lý không tự khôi phục, cũng không có nút hoàn tác tự động cho dọn câu.`
+                : state.mode === "enrich"
                 ? `Đã ghi bản dịch mới cho ${state.resultCount} câu của “${state.lessonTitle}”.${state.unrestorableCount ? ` ${state.unrestorableCount} câu cũ rỗng không khôi phục được bằng Hoàn tác.` : ""}`
                 : isCreate
                 ? `Đã tạo bài “${state.resultTitle}” gồm ${state.resultCount} câu.`
@@ -168,7 +234,7 @@ export function ToolCard({ state, host }: { state: ToolState; host: ToolCardHost
           </p>
           <div className="card-actions">
             <button type="button" className="btn primary" onClick={() => onOpenLesson(state.resultLessonId || state.lessonId)}>Mở bài</button>
-            {!state.restored && (isCreate ? false : state.mode === "enrich" ? state.enrichSnapshot.some((s) => s.oldVi.trim()) : true) && (
+            {!state.restored && (isCreate || state.mode === "clean" ? false : state.mode === "enrich" ? state.enrichSnapshot.some((s) => s.oldVi.trim()) : true) && (
               <button type="button" className="btn" disabled={busy} onClick={() => onEvent({ type: "REQUEST_RESTORE" })}>Hoàn tác</button>
             )}
             <Link className="btn" href="/my-lessons" onClick={() => onEvent({ type: "CANCEL" })}>Về thư viện</Link>

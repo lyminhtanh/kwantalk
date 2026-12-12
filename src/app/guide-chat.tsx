@@ -11,7 +11,7 @@ import type { Passage } from "@/lib/guide/passages";
 import { parseCommand } from "@/lib/guide/flow/commands";
 import { COMMUNITY_STORAGE_KEY, loadCommunity, saveCommunity } from "@/lib/guide/flow/community-storage";
 import { type CommunityEvent, type CommunityState, INITIAL_COMMUNITY } from "@/lib/guide/flow/community-types";
-import { matchCommunityIntent, matchCreateLessonIntent, matchDriveSyncIntent, matchEnrichIntent, matchResegmentIntent, matchScheduleIntent, matchVaultIntent, wantsScriptSetup, wantsStepByStepSetup } from "@/lib/guide/flow/intents";
+import { matchCommunityIntent, matchCreateLessonIntent, matchDriveSyncIntent, matchCleanIntent, matchEnrichIntent, matchResegmentIntent, matchScheduleIntent, matchVaultIntent, wantsScriptSetup, wantsStepByStepSetup } from "@/lib/guide/flow/intents";
 import { TOOL_STORAGE_KEY, loadTool, saveTool } from "@/lib/guide/tool-flow/tool-storage";
 import { INITIAL_TOOL, type ToolEvent, type ToolState } from "@/lib/guide/tool-flow/tool-flow";
 import { VAULT_STORAGE_KEY, loadVault, saveVault } from "@/lib/guide/flow/vault-storage";
@@ -339,12 +339,15 @@ export function GuideChat() {
         ...(event.type === "SUBMIT_ENRICH_SELECTION"
           ? await import("@/lib/guide/tool-flow/enrich-drafters").then((m) => m.enrichDrafters(() => storeRef.current.lessons.find((l) => l.id === toolFlowRef.current.lessonId)?.langPair))
           : {}),
+        ...(event.type === "SUBMIT_CLEAN_SELECTION"
+          ? await import("@/lib/guide/tool-flow/clean-drafters").then((m) => ({ cleanViaWorker: (text: string) => m.cleanDraftForSentence(text, () => storeRef.current.lessons.find((l) => l.id === toolFlowRef.current.lessonId)?.langPair) }))
+          : {}),
       };
       const before = toolFlowRef.current;
       const next = await runToolFlow(toolFlowRef.current, event, services);
       updateToolFlow(next);
       if (next.step === "done" && before.step !== "done") {
-        say({ from: "guide", text: next.restored ? `Đã khôi phục bản cũ của “${next.lessonTitle || next.resultTitle}” (${next.resultCount} câu).` : (next.mode === "enrich" ? `Đã ghi bản dịch mới cho ${next.resultCount} câu của “${next.lessonTitle}”.` : next.mode === "create" ? `Đã tạo bài “${next.resultTitle}” gồm ${next.resultCount} câu.` : `Đã tách/gộp câu của “${next.lessonTitle}”: ${next.oldCount} → ${next.resultCount} câu. Bản cũ vẫn khôi phục được bằng nút Hoàn tác trên thẻ.`) });
+        say({ from: "guide", text: next.restored ? `Đã khôi phục bản cũ của “${next.lessonTitle || next.resultTitle}” (${next.resultCount} câu).` : (next.mode === "clean" ? `Đã dọn ${next.resultCount} câu của “${next.lessonTitle}”.` : next.mode === "enrich" ? `Đã ghi bản dịch mới cho ${next.resultCount} câu của “${next.lessonTitle}”.` : next.mode === "create" ? `Đã tạo bài “${next.resultTitle}” gồm ${next.resultCount} câu.` : `Đã tách/gộp câu của “${next.lessonTitle}”: ${next.oldCount} → ${next.resultCount} câu. Bản cũ vẫn khôi phục được bằng nút Hoàn tác trên thẻ.`) });
       }
     } catch (error) {
       console.error("Guide tool flow failed", error);
@@ -428,6 +431,10 @@ export function GuideChat() {
     if (matchEnrichIntent(text)) {
       sayUserOnly();
       return startToolFlow({ type: "START_ENRICH" });
+    }
+    if (matchCleanIntent(text)) {
+      sayUserOnly();
+      return startToolFlow({ type: "START_CLEAN" });
     }
     if (matchVaultIntent(text)) {
       sayUserOnly();
@@ -716,6 +723,7 @@ export function GuideChat() {
                   <button className="chip action" onClick={() => startToolFlow({ type: "START_CREATE" })}>Tạo bài từ văn bản</button>
                   <button className="chip action" onClick={() => startToolFlow({ type: "START_RESEGMENT" })}>Tách/gộp câu trong bài</button>
                   <button className="chip action" onClick={() => startToolFlow({ type: "START_ENRICH" })}>Dịch lại bản dịch trong bài</button>
+                  <button className="chip action" onClick={() => startToolFlow({ type: "START_CLEAN" })}>Dọn lặp từ trong bài</button>
                 </div>
                 )}
                 <details className="guide-topics">
