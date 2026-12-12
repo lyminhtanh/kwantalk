@@ -186,3 +186,79 @@ test("enrich undo: second confirmation restores snapshot; empty old stays unrest
   assert.equal(state.restored, true);
   assert.deepEqual(services.getStore().lessons[0].pairs.map((p) => p.vietnamese), ["Một.", "Mới2", "Ba."]);
 });
+
+import { matchCleanIntent } from "../flow/intents.ts";
+
+const cleanLesson = { id: "l3", title: "Bài họp", createdAt: "2026-01-01T00:00:00Z", pairs: [{ id: "s1", english: "um I I think we we should go.", vietnamese: "Tôi nghĩ nên đi.", difficult: false }, { id: "s2", english: "Clean sentence here.", vietnamese: "", difficult: false }], currentIndex: 0, completed: false, langPair: { practice: "en", meaning: "vi" } };
+
+test("clean intent matches filler/transcript requests and ignores questions", () => {
+  assert.equal(matchCleanIntent("dọn lặp từ trong bài này"), true);
+  assert.equal(matchCleanIntent("xóa um và ngập ngừng trong transcript cuộc họp"), true);
+  assert.equal(matchCleanIntent("làm sao dọn lặp từ?"), false);
+  assert.equal(matchCleanIntent("dịch lại bản dịch bài này"), false);
+});
+
+test("clean light offline: local stripper drafts, edit+deselect, confirm writes selected with raw note; cancel writes nothing", async () => {
+  const services = fakeServices([structuredClone(cleanLesson)]);
+  let state = await runToolFlow(INITIAL_TOOL, { type: "START_CLEAN" }, services);
+  state = await runToolFlow(state, { type: "SELECT_LESSON", lessonId: "l3" }, services);
+  state = await runToolFlow(state, { type: "SUBMIT_CLEAN_SELECTION", sentenceNumbers: [1, 2], level: "light" }, services);
+  assert.equal(state.step, "draft");
+  assert.equal(state.cleanRows[0].draft, "I think we should go.");
+  assert.equal(state.cleanRows[0].selected, true);
+  assert.equal(state.cleanRows[1].selected, false);
+  state = await runToolFlow(state, { type: "SUBMIT_CLEAN_DRAFTS", rows: [{ sentenceNumber: 1, draft: "I think we should go now.", selected: true }, { sentenceNumber: 2, draft: "Clean sentence here.", selected: false }] }, services);
+  assert.equal(state.step, "confirm");
+  state = await runToolFlow(state, { type: "CANCEL" }, services);
+  assert.equal(services.getStore().lessons[0].pairs[0].english, "um I I think we we should go.");
+  state = await runToolFlow(INITIAL_TOOL, { type: "START_CLEAN" }, services);
+  state = await runToolFlow(state, { type: "SELECT_LESSON", lessonId: "l3" }, services);
+  state = await runToolFlow(state, { type: "SUBMIT_CLEAN_SELECTION", sentenceNumbers: [1, 2], level: "light" }, services);
+  state = await runToolFlow(state, { type: "SUBMIT_CLEAN_DRAFTS", rows: [{ sentenceNumber: 1, draft: "I think we should go now.", selected: true }, { sentenceNumber: 2, draft: "Clean sentence here.", selected: false }] }, services);
+  state = await runToolFlow(state, { type: "CONFIRM" }, services);
+  assert.equal(state.step, "done");
+  assert.equal(state.mode, "clean");
+  const pair = services.getStore().lessons[0].pairs[0];
+  assert.equal(pair.english, "I think we should go now.");
+  assert.match(pair.note ?? "", /Raw: um I I think we we should go\./);
+  assert.equal(services.getStore().lessons[0].pairs[1].english, "Clean sentence here.");
+  // PO-H5: no restore path for clean
+  const after = await runToolFlow(state, { type: "REQUEST_RESTORE" }, services);
+  assert.equal(after.step, "done");
+});
+
+test("clean standard: worker draft accepted only behind the length gate, bad draft falls back to light with reason", async () => {
+  const services = fakeServices([structuredClone(cleanLesson)]);
+  services.cleanViaWorker = async (text) => text.startsWith("um") ? "I think we should go." : "x".repeat(500);
+  let state = await runToolFlow(INITIAL_TOOL, { type: "START_CLEAN" }, services);
+  state = await runToolFlow(state, { type: "SELECT_LESSON", lessonId: "l3" }, services);
+  state = await runToolFlow(state, { type: "SUBMIT_CLEAN_SELECTION", sentenceNumbers: [1, 2], level: "standard" }, services);
+  assert.equal(state.step, "draft");
+  assert.equal(state.cleanRows[0].source, "worker");
+  assert.equal(state.cleanRows[0].draft, "I think we should go.");
+  // sentence 2: worker draft is implausibly long -> light fallback (unchanged original)
+  assert.equal(state.cleanRows[1].source, "light");
+  assert.equal(state.cleanRows[1].draft, "Clean sentence here.");
+  assert.match(state.cleanRows[1].reason, /rào/);
+  // user edit breaking the gate is held at draft
+  state = await runToolFlow(state, { type: "SUBMIT_CLEAN_DRAFTS", rows: [{ sentenceNumber: 1, draft: "y".repeat(500), selected: true }, { sentenceNumber: 2, draft: "Clean sentence here.", selected: false }] }, services);
+  assert.equal(state.step, "draft");
+  assert.match(state.error, /Câu 1/);
+  assert.equal(services.getStore().lessons[0].pairs[0].english, "um I I think we we should go.");
+});
+
+test("clean standard without worker falls back to light for every sentence", async () => {
+  const services = fakeServices([structuredClone(cleanLesson)]);
+  let state = await runToolFlow(INITIAL_TOOL, { type: "START_CLEAN" }, services);
+  state = await runToolFlow(state, { type: "SELECT_LESSON", lessonId: "l3" }, services);
+  state = await runToolFlow(state, { type: "SUBMIT_CLEAN_SELECTION", sentenceNumbers: [1], level: "standard" }, services);
+  assert.equal(state.cleanRows[0].source, "light");
+  assert.equal(state.cleanRows[0].draft, "I think we should go.");
+  assert.match(state.cleanRows[0].reason, /Không sinh được/);
+});
+
+test("clean storage round-trips cleanRows and resets on corrupt clean data", () => {
+  const state = { ...INITIAL_TOOL, step: "draft", mode: "clean", cleanLevel: "standard", cleanRows: [{ sentenceNumber: 1, original: "um hi", draft: "hi", source: "light", reason: "", selected: true }] };
+  assert.deepEqual(loadTool(saveTool(state)).state.cleanRows, state.cleanRows);
+  assert.equal(loadTool('{"v":1,"step":"draft","mode":"clean","title":"","draftText":"","lessonId":"","lessonTitle":"","oldCount":0,"sentences":[],"resultLessonId":"","resultTitle":"","resultCount":0,"restored":false,"error":"","cleanRows":[{"sentenceNumber":1}]}').reset, true);
+});

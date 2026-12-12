@@ -34,7 +34,13 @@ import { join } from "node:path";
 // local after splitting the enrich drafters into a lazy chunk imported only
 // on draft generation -- the split alone did not get under budget); raised
 // by a further 1,024 B (new total +3,456 B over 271 KiB), not silent.
-export const BUDGET_BYTES = 271 * 1024 + 3456;
+// ADR 0151 (guide clean draft flow): clean drafters are a lazy chunk like
+// enrich's, and TOOL_STEPS/INITIAL_TOOL moved into tool-storage.ts so the
+// home chunk does not pull tool-flow; measured 282,084 B local, still
+// 1,124 B over after those cuts and a shorter clean intent; raised by a
+// further 2,048 B (new total +5,504 B over 271 KiB), not silent. Tighten
+// when bundle-splitting work lands.
+export const BUDGET_BYTES = 271 * 1024 + 5504;
 
 const root = process.cwd();
 const htmlPath = join(root, "out", "index.html");

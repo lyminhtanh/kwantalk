@@ -62,6 +62,14 @@ export function matchEnrichIntent(text: string): boolean {
   return aboutLesson && translate && !text.trim().endsWith("?");
 }
 
+/** True for a message asking to clean fillers/repetitions from a lesson, such as "dọn lặp từ trong bài này". */
+export function matchCleanIntent(text: string): boolean {
+  const words = new Set(tokenize(text));
+  const aboutLesson = words.has("bai") || words.has("lesson") || words.has("lessons") || words.has("cau") || words.has("transcript");
+  const clean = words.has("don") || words.has("clean") || words.has("um") || words.has("filler") || words.has("stutter") || (words.has("lap") && words.has("tu")) || (words.has("ngap") && words.has("ngung")) || (words.has("xoa") && (words.has("lap") || words.has("tu") || words.has("um")));
+  return aboutLesson && clean && !text.trim().endsWith("?");
+}
+
 /** True for a message that asks for the terminal script setup itself, such as "cài bằng script". It jumps straight to the script path, skipping the method choice. */
 export function wantsScriptSetup(text: string): boolean {
   const words = new Set(tokenize(text));
