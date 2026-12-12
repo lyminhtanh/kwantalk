@@ -132,6 +132,9 @@ export const BRAND_SIZE = {
   iconSm: "16px",
   iconMd: "20px",
   iconLg: "24px",
+  // ADR 0152: assistant sheet is narrower/shorter on desktop, still near-full-height.
+  assistantPanelWidth: "560px",
+  assistantPanelHeight: "640px",
 } as const;
 
 export const BRAND_FONT = {
@@ -140,6 +143,8 @@ export const BRAND_FONT = {
   meta: "12px",
   input: "16px",
   countdown: "40px",
+  // ADR 0152: assistant chips/labels/body text at the app regular-text size.
+  assistant: "17px",
   // ADR 0129: break long unspaced words inside learning text instead of overflowing.
   wrapLong: "anywhere",
 } as const;

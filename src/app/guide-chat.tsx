@@ -771,12 +771,13 @@ export function GuideChat() {
             <p className="guide-bubble">{GREETING}</p>
             {fresh && (
               <>
-                <p className="guide-note">Gửi câu hỏi mẫu:</p>
+                <p className="guide-note">Hỏi mẫu (xem hướng dẫn):</p>
                 <div className="guide-chips">
-                  {["Làm sao chuyển bài sang máy khác?", "Cài giọng đám mây miễn phí", "Ôn câu khó là gì?"].map((question) => (
+                  {["Làm sao chuyển bài sang máy khác?", "Ôn câu khó là gì?"].map((question) => (
                     <button key={question} type="button" className="chip" onClick={() => ask(question)}>{question}</button>
                   ))}
                 </div>
+                <p className="guide-note">Làm ngay:</p>
                 <div className="guide-chips">
                   {needsSetup && <button className="chip action" onClick={startSetup}>Cài giọng đám mây</button>}
                   <button className="chip action" onClick={() => startCommunity({ type: "START_SEARCH", query: "", level: "" })}>Tìm bài cộng đồng</button>
@@ -798,7 +799,7 @@ export function GuideChat() {
                 </div>
                 )}
                 <details className="guide-topics">
-                  <summary>Xem tất cả chủ đề</summary>
+                  <summary>Chủ đề hướng dẫn — xem tất cả</summary>
                   <div className="chips">
                     {(showAllTopics ? guidePages : guidePages.slice(0, 6)).map((page) => <button key={page.id} className="chip" onClick={() => ask(page.title)}>{page.title}</button>)}
                     {!showAllTopics && guidePages.length > 6 && (
@@ -841,12 +842,12 @@ export function GuideChat() {
                   : message.pages?.map((page) => (
                     <article className="guide-card" key={page.id} data-testid={`guide-${page.id}`}>
                       <h4>{page.title}</h4>
-                      <Body text={page.body} />
                       <div className="card-actions">
                         {page.actions.map((action) => action.href.startsWith("/setup/")
                           ? <a key={action.href + action.label} className="btn" href={action.href} download>{action.label}</a>
                           : <Link key={action.href + action.label} className="btn" href={action.href} onClick={() => setOpen(false)}>{action.label}</Link>)}
                       </div>
+                      <Body text={page.body} />
                     </article>
                   ))}
                 {message.suggestions?.length ? (
