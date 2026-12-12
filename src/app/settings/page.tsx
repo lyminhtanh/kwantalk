@@ -6,7 +6,6 @@ import { renderSVG } from "uqr";
 import { FeedSource, readFeedLink, readSources, sourceIdFor, writeSources } from "@/lib/feeds";
 import { makeCloudLink, readCloudLink } from "@/lib/cloud-link";
 import { CLOUD_CONFIG_EVENT, CloudConfig, ENGINES, fetchCloudHealth, normalizeWorkerUrl, readCloudConfig, readCloudHealth, SPEECH_ENGINES_EVENT, VoiceInfo, writeCloudConfig, writeCloudHealth } from "@/lib/speech";
-import { Availability, TRANSCRIBERS } from "@/lib/transcribe";
 import { clearVoice, voiceStats } from "@/lib/voice-cache";
 import { GUIDE_EVENT } from "../guide-chat";
 import { PracticeSession } from "../practice";
@@ -81,72 +80,6 @@ function VoicePicker({ lang, label, sample, cloudOn }: { lang: string; label: st
 }
 
 const megabytes = (bytes: number) => (bytes / (1024 * 1024)).toFixed(1);
-
-function SpeakingSettings() {
-  const { speaking, setSpeaking, setNotice, uiLang } = useLessons();
-  const transcriber = TRANSCRIBERS[0];
-  const [supported, setSupported] = useState(false);
-  const [availability, setAvailability] = useState<Availability | "checking">("checking");
-  const [consent, setConsent] = useState(false);
-  const [installing, setInstalling] = useState(false);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- browser capability is only known on the client
-    setSupported(transcriber.supported());
-    let alive = true;
-    void transcriber.availability("en-US").then((value) => {
-      if (alive) setAvailability(value);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [transcriber]);
-
-  if (!supported) return null;
-  const onDevice = availability === "available";
-  const blocked = availability === "checking" || (!onDevice && !consent);
-
-  async function toggle(on: boolean) {
-    if (!on) return setSpeaking("off");
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      stream.getTracks().forEach((track) => track.stop());
-      setSpeaking(onDevice ? "local" : "network");
-    } catch (error) {
-      console.error("Microphone permission was not given", error);
-      setNotice(t(uiLang, "speaking.micFail"));
-    }
-  }
-
-  async function install() {
-    setInstalling(true);
-    const ok = await transcriber.install?.("en-US");
-    setAvailability(ok ? await transcriber.availability("en-US") : "unavailable");
-    setInstalling(false);
-  }
-
-  return (
-    <>
-      <p className="section-sub">{t(uiLang, "speaking.sub")}</p>
-      {availability === "downloadable" && (
-        <div className="setting-row">
-          <span>{t(uiLang, "speaking.installPackNeeded")}</span>
-          <button className="btn" disabled={installing} onClick={() => void install()}>{installing ? t(uiLang, "speaking.installing") : t(uiLang, "speaking.installPack")}</button>
-        </div>
-      )}
-      {availability !== "checking" && !onDevice && (
-        <label className="consent">
-          <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
-          {t(uiLang, "speaking.consent")}
-        </label>
-      )}
-      <div className="setting-row">
-        <label htmlFor="speaking-mode">{t(uiLang, "speaking.toggle")}</label>
-        <input id="speaking-mode" className="switch-input" type="checkbox" role="switch" aria-checked={speaking !== "off"} checked={speaking !== "off"} disabled={blocked && speaking === "off"} onChange={(event) => void toggle(event.target.checked)} />
-      </div>
-    </>
-  );
-}
 
 function KeepAwakeSetting() {
   const { keepAwake, setKeepAwake, uiLang } = useLessons();
@@ -954,8 +887,6 @@ export default function SettingsPage() {
       <div className="settings-card">
         {VOICE_LANGS.map((item) => <VoicePicker key={item.lang} {...item} cloudOn={cloudConfig.enabled} />)}
         <p className="section-sub">{t(uiLang, "settings.voiceSub")}</p>
-
-        <SpeakingSettings />
 
         <KeepAwakeSetting />
         <OriginalFirstSetting />

@@ -786,3 +786,11 @@ body:has(.lib-menu) .guide-fab { display: none; }
 .pomodoro-sheet { position: relative; width: 100%; max-width: 480px; max-height: 90dvh; overflow-y: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 18px 18px 0 0; padding: 16px; box-shadow: var(--shadow); }
 .pomodoro-sheet-close { position: absolute; top: 8px; right: 8px; }
 @media (min-width: 640px) { .pomodoro-sheet-backdrop { align-items: center; } .pomodoro-sheet { border-radius: 18px; } }
+
+.speaking-prompt-backdrop { position: fixed; inset: 0; z-index: 80; background: rgb(0 0 0 / 0.45); display: flex; align-items: center; justify-content: center; padding: var(--kt-space-3, 12px); }
+.speaking-prompt { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--kt-radius-card); box-shadow: var(--shadow); max-width: 420px; width: 100%; padding: var(--kt-space-3, 12px); display: flex; flex-direction: column; gap: var(--kt-space-3, 12px); }
+.speaking-prompt h2 { margin: 0; font-size: var(--kt-font-body); }
+.speaking-prompt p { margin: 0; }
+.speaking-prompt-actions { display: flex; flex-wrap: wrap; gap: var(--kt-space-2, 8px); }
+.speaking-prompt-actions .btn { min-height: var(--kt-touch-min); }
+.playback-settings-speaking .consent { display: flex; gap: var(--kt-space-2, 8px); align-items: flex-start; margin: var(--kt-space-2, 8px) 0; }

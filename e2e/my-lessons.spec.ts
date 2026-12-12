@@ -1262,7 +1262,28 @@ async function speakingSetupScripted(page: Page, script: { atMs: number; index: 
   }, script);
 }
 
+
+async function presetSpeakingOn(page: Page) {
+  await page.addInitScript(() => {
+    const key = "kwankii.settings.v1";
+    const current = JSON.parse(localStorage.getItem(key) ?? "{}") as Record<string, unknown>;
+    current.speaking = "local";
+    current.speakingPrompt = "on";
+    localStorage.setItem(key, JSON.stringify(current));
+  });
+}
+
+async function openPlayerStopped(page: Page, title: string) {
+  const card = page.getByTestId(`lesson-${title}`);
+  await openLessonMenu(card);
+  await card.getByRole("button", { name: "Mở trình phát" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.getByRole("button", { name: "Cài đặt phát" }).click();
+  await expect(page.getByTestId("stage-settings-panel")).toBeVisible();
+}
+
 test("speaking mode keeps the microphone on through a mid-sentence pause and hears the rest", async ({ page }) => {
+  await presetSpeakingOn(page);
   await speakingSetupScripted(page, [
     { atMs: 200, index: 0, final: true, text: "See you" },
     { atMs: 1100, index: 1, final: false, text: "soon" },
@@ -1270,8 +1291,6 @@ test("speaking mode keeps the microphone on through a mid-sentence pause and hea
   ]);
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
-  await openAdvanced(page);
-  await page.getByLabel("Bật chế độ nói").check();
   await createLesson(page, "Pause", "See you soon. | Hẹn gặp lại.");
   await save(page).click();
   await gotoTab(page, "Thư viện");
@@ -1283,13 +1302,11 @@ test("speaking mode keeps the microphone on through a mid-sentence pause and hea
 });
 
 test("speaking mode scores a wrong answer, shows what was heard, saves stats, and can mark the sentence difficult", async ({ page }) => {
+  await presetSpeakingOn(page);
   await speakingSetup(page, ["see yo"]);
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
   await setPauseScale(page, "0.5");
-  await openAdvanced(page);
-  await page.getByLabel("Bật chế độ nói").check();
-  await expect(page.getByLabel("Bật chế độ nói")).toBeChecked();
   await createLesson(page, "Say", "See you soon. | Hẹn gặp lại.");
   await save(page).click();
   await gotoTab(page, "Thư viện");
@@ -1316,12 +1333,11 @@ test("speaking mode scores a wrong answer, shows what was heard, saves stats, an
 });
 
 test("speaking mode counts only heard answers in the lesson summary", async ({ page }) => {
+  await presetSpeakingOn(page);
   await speakingSetup(page, ["good morning", "see you soon", ""]);
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
   await setPauseScale(page, "0.1");
-  await openAdvanced(page);
-  await page.getByLabel("Bật chế độ nói").check();
   await createLesson(page, "Trio", "Good morning. | Chào buổi sáng.\nSee you soon. | Hẹn gặp lại.\nHave a nice day. | Chúc ngày tốt lành.");
   await save(page).click();
   await gotoTab(page, "Thư viện");
@@ -1358,11 +1374,10 @@ test("a microphone failure mid-lesson forces self-grading for that sentence and 
     }
     Object.defineProperty(window, "SpeechRecognition", { value: FakeRecognition, configurable: true, writable: true });
   });
+  await presetSpeakingOn(page);
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
   await setPauseScale(page, "0.1");
-  await openAdvanced(page);
-  await page.getByLabel("Bật chế độ nói").check();
   await createLesson(page, "MicFail", "Good morning. | Chào buổi sáng.\nSee you soon. | Hẹn gặp lại.");
   await save(page).click();
   await gotoTab(page, "Thư viện");
@@ -1389,15 +1404,17 @@ test("a microphone failure mid-lesson forces self-grading for that sentence and 
   await expect(page.getByText("2 câu ổn")).toBeVisible();
 });
 
-test("speaking mode needs consent without on-device recognition, asks for the microphone, and stays off when it is refused", async ({ page }) => {
+test("speaking mode in the playback sheet needs consent without on-device recognition, asks for the microphone, and stays off when refused", async ({ page }) => {
   await speakingSetup(page, [], "unavailable");
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
-  await openAdvanced(page);
+  await createLesson(page, "SheetSpeak", "Good morning. | Chào buổi sáng.");
+  await save(page).click();
+  await gotoTab(page, "Thư viện");
+  await openPlayerStopped(page, "SheetSpeak");
   await expect(page.getByLabel("Bật chế độ nói")).toBeDisabled();
   await page.getByLabel(/Tôi đồng ý để trình duyệt gửi âm thanh/).check();
   await expect(page.getByLabel("Bật chế độ nói")).toBeEnabled();
-
   await page.evaluate(() => {
     navigator.mediaDevices.getUserMedia = async () => { throw new DOMException("denied", "NotAllowedError"); };
   });
@@ -1406,13 +1423,76 @@ test("speaking mode needs consent without on-device recognition, asks for the mi
   await expect(page.getByLabel("Bật chế độ nói")).not.toBeChecked();
 });
 
-test("speaking mode is hidden when the browser has no speech recognition", async ({ page }) => {
+test("speaking mode group is hidden in the playback sheet when the browser has no speech recognition", async ({ page }) => {
   await stubBrowser(page);
   await stubRecording(page, { recognition: "none" });
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
   await expect(page.getByLabel("Giọng tiếng Anh")).toBeVisible();
+  await createLesson(page, "NoRec", "One. | Một.");
+  await save(page).click();
+  await gotoTab(page, "Thư viện");
+  await openPlayerStopped(page, "NoRec");
   await expect(page.getByLabel("Bật chế độ nói")).toHaveCount(0);
+  await expect(page.getByTestId("speaking-settings-group")).toHaveCount(0);
+});
+
+test("Settings page no longer offers speaking mode", async ({ page }) => {
+  await speakingSetup(page, []);
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  await openAdvanced(page);
+  await expect(page.getByLabel("Bật chế độ nói")).toHaveCount(0);
+  await expect(page.getByText("Chế độ nói")).toHaveCount(0);
+});
+
+test("first listen asks in-app about the microphone and accepting enables speaking then plays", async ({ page }) => {
+  await speakingSetup(page, ["good morning"]);
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  await setPauseScale(page, "0.1");
+  await createLesson(page, "AskYes", "Good morning. | Chào buổi sáng.");
+  await save(page).click();
+  await gotoTab(page, "Thư viện");
+  await page.getByTestId("lesson-AskYes").getByRole("button", { name: "Phát", exact: true }).click();
+  await expect(page.getByTestId("speaking-prompt")).toBeVisible({ timeout: 15_000 });
+  await page.getByTestId("speaking-prompt-on").click();
+  await expect(page.getByTestId("speaking-feedback")).toContainText("Máy nghe đúng", { timeout: 15_000 });
+  await expect.poll(async () => page.evaluate(() => (JSON.parse(localStorage.getItem("kwankii.settings.v1") ?? "{}") as Record<string, unknown>).speakingPrompt)).toBe("on");
+});
+
+test("first listen declining the microphone plays normally and never asks again", async ({ page }) => {
+  await speakingSetup(page, ["good morning"]);
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  await setPauseScale(page, "0.1");
+  await createLesson(page, "AskNo", "Good morning. | Chào buổi sáng.");
+  await save(page).click();
+  await gotoTab(page, "Thư viện");
+  await page.getByTestId("lesson-AskNo").getByRole("button", { name: "Phát", exact: true }).click();
+  await expect(page.getByTestId("speaking-prompt")).toBeVisible({ timeout: 15_000 });
+  await page.getByTestId("speaking-prompt-off").click();
+  await expect(sheet(page).getByTestId("self-grade")).toBeVisible({ timeout: 15_000 });
+  await sheet(page).getByRole("button", { name: "Thoát" }).click();
+  await page.getByTestId("lesson-AskNo").getByRole("button", { name: "Phát", exact: true }).click();
+  await expect(page.getByTestId("speaking-prompt")).toHaveCount(0);
+  await expect(sheet(page).getByTestId("self-grade")).toBeVisible({ timeout: 15_000 });
+});
+
+test("toggling speaking in the playback sheet persists on", async ({ page }) => {
+  await speakingSetup(page, ["one"]);
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  await setPauseScale(page, "0.1");
+  await createLesson(page, "SheetOn", "One. | Một.");
+  await save(page).click();
+  await gotoTab(page, "Thư viện");
+  await openPlayerStopped(page, "SheetOn");
+  await page.getByLabel("Bật chế độ nói").check();
+  await expect(page.getByLabel("Bật chế độ nói")).toBeChecked();
+  await expect.poll(async () => page.evaluate(() => (JSON.parse(localStorage.getItem("kwankii.settings.v1") ?? "{}") as Record<string, unknown>).speakingPrompt)).toBe("on");
+  await page.getByLabel("Bật chế độ nói").uncheck();
+  await expect(page.getByLabel("Bật chế độ nói")).not.toBeChecked();
 });
 
 test("offline: tabs still switch, lessons still load and play", async ({ page, context }) => {
@@ -1641,11 +1721,10 @@ const storedPairs = async (page: Page) => {
 
 test("practice with speaking mode: retries, model answer, schedule, and the queue comes back when due", async ({ page }) => {
   // first sentence: wrong, then right; second: wrong three times
+  await presetSpeakingOn(page);
   await speakingSetup(page, ["good evening", "good morning", "see", "see me", "you soon see"]);
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
-  await openAdvanced(page);
-  await page.getByLabel("Bật chế độ nói").check();
   await createLesson(page, "Daily", "Good morning. | Chào buổi sáng.\nSee you soon. | Hẹn gặp lại.\nThank you. | Cảm ơn.");
   await save(page).click();
   await gotoTab(page, "Thư viện");
