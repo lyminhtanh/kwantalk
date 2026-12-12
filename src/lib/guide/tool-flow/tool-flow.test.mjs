@@ -111,3 +111,78 @@ test("storage round-trips and resets on corrupt data; working reloads as failed"
   const working = loadTool(saveTool({ ...state, step: "working" }));
   assert.equal(working.state.step, "failed");
 });
+
+import { matchEnrichIntent } from "../flow/intents.ts";
+
+const enrichLesson = { id: "l2", title: "Bài dịch", createdAt: "2026-01-01T00:00:00Z", pairs: [{ id: "s1", english: "One.", vietnamese: "Một.", difficult: false }, { id: "s2", english: "Two.", vietnamese: "", difficult: false }, { id: "s3", english: "Three.", vietnamese: "Ba.", difficult: false }], currentIndex: 0, completed: false, langPair: { practice: "en", meaning: "vi" } };
+
+test("enrich intent matches translation requests and ignores questions", () => {
+  assert.equal(matchEnrichIntent("dịch lại bản dịch của bài này"), true);
+  assert.equal(matchEnrichIntent("translate the sentences in this lesson"), true);
+  assert.equal(matchEnrichIntent("dịch câu này là gì?"), false);
+  assert.equal(matchEnrichIntent("làm sao cài giọng đám mây?"), false);
+});
+
+test("enrich: worker draft first, edit+deselect in draft, confirm writes only selected; cancel writes nothing", async () => {
+  const services = fakeServices([structuredClone(enrichLesson)]);
+  services.draftViaWorker = async (lines) => { assert.ok(lines.every((l) => l.vi === "")); return lines.map((l) => ({ id: l.id, vi: `nháp ${l.id}`, reason: "r" })); };
+  services.draftViaBrowser = async () => { throw new Error("browser must not be called when worker covers all"); };
+  let state = await runToolFlow(INITIAL_TOOL, { type: "START_ENRICH" }, services);
+  state = await runToolFlow(state, { type: "SELECT_LESSON", lessonId: "l2" }, services);
+  state = await runToolFlow(state, { type: "SUBMIT_ENRICH_SELECTION", sentenceNumbers: [1, 2] }, services);
+  assert.equal(state.step, "draft");
+  assert.deepEqual(state.enrichRows.map((r) => r.source), ["worker", "worker"]);
+  state = await runToolFlow(state, { type: "SUBMIT_ENRICH_DRAFTS", rows: [{ sentenceNumber: 1, draft: "Một sửa.", selected: true }, { sentenceNumber: 2, draft: "Hai.", selected: false }] }, services);
+  assert.equal(state.step, "confirm");
+  state = await runToolFlow(state, { type: "CANCEL" }, services);
+  assert.equal(services.getStore().lessons[0].pairs[0].vietnamese, "Một.");
+  // redo to done
+  state = await runToolFlow(INITIAL_TOOL, { type: "START_ENRICH" }, services);
+  state = await runToolFlow(state, { type: "SELECT_LESSON", lessonId: "l2" }, services);
+  state = await runToolFlow(state, { type: "SUBMIT_ENRICH_SELECTION", sentenceNumbers: [1, 2] }, services);
+  state = await runToolFlow(state, { type: "SUBMIT_ENRICH_DRAFTS", rows: [{ sentenceNumber: 1, draft: "Một sửa.", selected: true }, { sentenceNumber: 2, draft: "Hai.", selected: false }] }, services);
+  state = await runToolFlow(state, { type: "CONFIRM" }, services);
+  assert.equal(state.step, "done");
+  assert.deepEqual(services.getStore().lessons[0].pairs.map((p) => p.vietnamese), ["Một sửa.", "", "Ba."]);
+  assert.deepEqual(state.enrichSnapshot, [{ sentenceNumber: 1, oldVi: "Một." }]);
+});
+
+test("enrich fallback: browser when worker empty, manual pasting when neither (offline)", async () => {
+  const services = fakeServices([structuredClone(enrichLesson)]);
+  services.draftViaWorker = async () => null;
+  services.draftViaBrowser = async (texts) => texts.map((t) => `browser:${t}`);
+  let state = await runToolFlow(INITIAL_TOOL, { type: "START_ENRICH" }, services);
+  state = await runToolFlow(state, { type: "SELECT_LESSON", lessonId: "l2" }, services);
+  state = await runToolFlow(state, { type: "SUBMIT_ENRICH_SELECTION", sentenceNumbers: [2] }, services);
+  assert.equal(state.enrichRows[0].source, "browser");
+  const offline = fakeServices([structuredClone(enrichLesson)]);
+  let s2 = await runToolFlow(INITIAL_TOOL, { type: "START_ENRICH" }, offline);
+  s2 = await runToolFlow(s2, { type: "SELECT_LESSON", lessonId: "l2" }, offline);
+  s2 = await runToolFlow(s2, { type: "SUBMIT_ENRICH_SELECTION", sentenceNumbers: [2] }, offline);
+  assert.equal(s2.step, "draft");
+  assert.equal(s2.enrichRows[0].source, "manual");
+  s2 = await runToolFlow(s2, { type: "SUBMIT_ENRICH_DRAFTS", rows: [{ sentenceNumber: 2, draft: "Hai dán tay.", selected: true }] }, offline);
+  s2 = await runToolFlow(s2, { type: "CONFIRM" }, offline);
+  assert.equal(s2.step, "done");
+  assert.equal(offline.getStore().lessons[0].pairs[1].vietnamese, "Hai dán tay.");
+});
+
+test("enrich undo: second confirmation restores snapshot; empty old stays unrestorable", async () => {
+  const services = fakeServices([structuredClone(enrichLesson)]);
+  let state = await runToolFlow(INITIAL_TOOL, { type: "START_ENRICH" }, services);
+  state = await runToolFlow(state, { type: "SELECT_LESSON", lessonId: "l2" }, services);
+  state = await runToolFlow(state, { type: "SUBMIT_ENRICH_SELECTION", sentenceNumbers: [1, 2] }, services);
+  state = await runToolFlow(state, { type: "SUBMIT_ENRICH_DRAFTS", rows: [{ sentenceNumber: 1, draft: "Mới1", selected: true }, { sentenceNumber: 2, draft: "Mới2", selected: true }] }, services);
+  state = await runToolFlow(state, { type: "CONFIRM" }, services);
+  assert.equal(state.step, "done");
+  assert.equal(state.unrestorableCount, 1);
+  state = await runToolFlow(state, { type: "REQUEST_RESTORE" }, services);
+  assert.equal(state.step, "restoreConfirm");
+  state = await runToolFlow(state, { type: "RESTORE_CANCEL" }, services);
+  assert.equal(services.getStore().lessons[0].pairs[0].vietnamese, "Mới1");
+  state = await runToolFlow(state, { type: "REQUEST_RESTORE" }, services);
+  state = await runToolFlow(state, { type: "RESTORE_CONFIRM" }, services);
+  assert.equal(state.step, "done");
+  assert.equal(state.restored, true);
+  assert.deepEqual(services.getStore().lessons[0].pairs.map((p) => p.vietnamese), ["Một.", "Mới2", "Ba."]);
+});

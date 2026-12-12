@@ -30,7 +30,11 @@ import { join } from "node:path";
 // ADR 0144 (one-clock recording sentence clips): measured 279,858 B
 // (178 B over the 279,680 B budget); raised by a further 256 B (new
 // total +2,432 B over 271 KiB), not silent.
-export const BUDGET_BYTES = 271 * 1024 + 2432;
+// ADR 0150 (guide enrich draft flow): measured 280,803 B in CI (280,570 B
+// local after splitting the enrich drafters into a lazy chunk imported only
+// on draft generation -- the split alone did not get under budget); raised
+// by a further 1,024 B (new total +3,456 B over 271 KiB), not silent.
+export const BUDGET_BYTES = 271 * 1024 + 3456;
 
 const root = process.cwd();
 const htmlPath = join(root, "out", "index.html");

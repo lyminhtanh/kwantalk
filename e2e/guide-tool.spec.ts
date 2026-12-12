@@ -41,3 +41,41 @@ test("guide tool flow creates a lesson from pasted text after confirmation, offl
   await card2.getByRole("link", { name: "Về thư viện" }).click();
   await expect(page.getByText("Hello world", { exact: false }).first()).toBeVisible();
 });
+
+test("guide enrich flow drafts offline by pasting, confirms, then undoes via second confirmation", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: "Mở trợ lý hướng dẫn" }).click();
+  const panel = page.getByRole("dialog", { name: "Trợ lý hướng dẫn" });
+  // Seed one lesson through create flow (offline manual path).
+  await panel.getByLabel("Câu hỏi cho trợ lý").fill("tạo bài mới từ văn bản dán");
+  await panel.getByLabel("Câu hỏi cho trợ lý").press("Enter");
+  let card = panel.getByTestId("tool-card");
+  await card.getByLabel("Các câu của bài mới").fill("Hello world | Xin chào");
+  await card.getByRole("button", { name: "Xem tóm tắt" }).click();
+  await card.getByRole("button", { name: "Xác nhận ghi" }).click();
+  await expect(card).toHaveAttribute("data-step", "done");
+  await card.getByRole("button", { name: "Xong" }).click();
+
+  await panel.getByLabel("Câu hỏi cho trợ lý").fill("dịch lại bản dịch của bài này");
+  await panel.getByLabel("Câu hỏi cho trợ lý").press("Enter");
+  card = panel.getByTestId("tool-card");
+  await expect(card).toHaveAttribute("data-mode", "enrich");
+  const lessonValue = await card.getByLabel("Chọn bài trong thư viện").evaluate((sel) => Array.from((sel as HTMLSelectElement).options).find((o) => o.textContent?.includes("Hello world"))?.value);
+  await card.getByLabel("Chọn bài trong thư viện").selectOption(lessonValue ?? "");
+  await card.getByRole("checkbox").first().check();
+  await card.getByRole("button", { name: "Sinh bản nháp" }).click();
+  await expect(card).toHaveAttribute("data-step", "draft", { timeout: 20000 });
+  await card.getByLabel("Bản nháp câu 1").fill("Xin chào mới");
+  await card.getByRole("button", { name: "Xem tóm tắt" }).click();
+  await expect(card).toHaveAttribute("data-step", "confirm");
+  await card.getByRole("button", { name: "Xác nhận ghi" }).click();
+  await expect(card).toHaveAttribute("data-step", "done");
+  await card.getByRole("button", { name: "Hoàn tác" }).click();
+  await card.getByRole("button", { name: "Khôi phục bản cũ" }).click();
+  await expect(card).toHaveAttribute("data-step", "done");
+  await expect(card).toContainText("Đã khôi phục");
+});

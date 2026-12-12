@@ -13,12 +13,14 @@ export function loadTool(raw: string | null): { state: ToolState; reset: boolean
     const ok =
       value?.v === 1 &&
       typeof value.step === "string" && (TOOL_STEPS as readonly string[]).includes(value.step) &&
-      (value.mode === null || value.mode === "create" || value.mode === "resegment") &&
+      (value.mode === null || value.mode === "create" || value.mode === "resegment" || value.mode === "enrich") &&
       typeof value.title === "string" && typeof value.draftText === "string" &&
       typeof value.lessonId === "string" && typeof value.lessonTitle === "string" &&
       typeof value.oldCount === "number" && Array.isArray(value.sentences) && value.sentences.every(isSentence) &&
       typeof value.resultLessonId === "string" && typeof value.resultTitle === "string" &&
-      typeof value.resultCount === "number" && typeof value.restored === "boolean" && typeof value.error === "string";
+      typeof value.resultCount === "number" && typeof value.restored === "boolean" && typeof value.error === "string" &&
+      (value.enrichRows === undefined || (Array.isArray(value.enrichRows) && value.enrichRows.every((r) => typeof (r as { sentenceNumber?: unknown })?.sentenceNumber === "number" && typeof (r as { draft?: unknown })?.draft === "string"))) &&
+      (value.enrichSnapshot === undefined || Array.isArray(value.enrichSnapshot));
     if (!ok) return { state: INITIAL_TOOL, reset: true };
     // A persisted "working" step never finished; show it as failed so the learner can retry or leave.
     const state = { ...INITIAL_TOOL, ...value } as ToolState;
