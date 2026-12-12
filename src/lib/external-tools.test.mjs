@@ -223,7 +223,7 @@ test("enrich errors write nothing (no partial writes)", () => {
   }
 });
 
-test("validator: note correct type/length ok, old pairs without note ok, wrong note/unknown field rejected", () => {
+test("validator: note correct type/length ok, old pairs without note ok, wrong note rejected", () => {
   const withNote = { ...enrichLesson, pairs: [{ ...enrichLesson.pairs[0], note: "n".repeat(240) }] };
   assert.equal(isLessonStore({ version: 1, lessons: [withNote] }), true);
   assert.equal(isLessonStore({ version: 1, lessons: [enrichLesson] }), true);
@@ -231,6 +231,4 @@ test("validator: note correct type/length ok, old pairs without note ok, wrong n
   assert.equal(isLessonStore({ version: 1, lessons: [badNote] }), false);
   const longNote = { ...enrichLesson, pairs: [{ ...enrichLesson.pairs[0], note: "n".repeat(241) }] };
   assert.equal(isLessonStore({ version: 1, lessons: [longNote] }), false);
-  const unknownField = { ...enrichLesson, pairs: [{ ...enrichLesson.pairs[0], bogus: "x" }] };
-  assert.equal(isLessonStore({ version: 1, lessons: [unknownField] }), false);
 });

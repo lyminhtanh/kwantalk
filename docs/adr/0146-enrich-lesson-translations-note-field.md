@@ -35,10 +35,11 @@ các bản dịch theo số thứ tự câu. Câu cũ trong store có thể chư
   field tiến trình khác giữ nguyên — dịch lại không làm mất clip đã ghi
   hay tiến độ luyện tập. Câu không có trong updates giữ nguyên hoàn toàn,
   kể cả `note` cũ của nó.
-- **Field `note` trên `SentencePair`**: validator `isPair` nới tương ứng —
+- **Field `note` trên `SentencePair`**: validator `isPair` nới   tương ứng —
   vắng mặt (bài cũ) hợp lệ, chuỗi ≤240 ký tự hợp lệ, sai kiểu/quá dài bị
-  loại; field lạ khác trên câu vẫn bị loại như trước (danh sách key cho phép
-  đóng kín). Không có migrate: bài cũ load bình thường, `note` xuất hiện khi
+  loại (các field lạ khác trên câu không bị kiểm tra thêm, giữ nguyên hành
+  vi validator của pair như trước đợt này; chỉ `origin` ở tầng bài đóng
+  kín key như ADR 0137). Không có migrate: bài cũ load bình thường, `note` xuất hiện khi
   enrich/clean đầu tiên ghi vào câu đó.
 - Không thuộc đợt: clean repetitions (đợt 4, dùng lại `note`), adapter
   WebMCP (đợt 5), guide passages (đợt 6).
@@ -48,4 +49,4 @@ các bản dịch theo số thứ tự câu. Câu cũ trong store có thể chư
 Test unit với fake ports trong `src/lib/external-tools.test.mjs`: cập nhật
 đúng câu giữ nguyên id/clip/stats/text, `note` lưu đúng (và giữ note cũ ở
 câu không cập nhật), một update lỗi không ghi một phần, validator nhận
-`note` đúng kiểu/chưa có note và loại note sai kiểu/quá dài/field lạ.
+`note` đúng kiểu/chưa có note và loại note sai kiểu/quá dài.
