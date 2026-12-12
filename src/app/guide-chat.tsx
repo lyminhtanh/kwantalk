@@ -11,7 +11,9 @@ import type { Passage } from "@/lib/guide/passages";
 import { parseCommand } from "@/lib/guide/flow/commands";
 import { COMMUNITY_STORAGE_KEY, loadCommunity, saveCommunity } from "@/lib/guide/flow/community-storage";
 import { type CommunityEvent, type CommunityState, INITIAL_COMMUNITY } from "@/lib/guide/flow/community-types";
-import { matchCommunityIntent, matchDriveSyncIntent, matchScheduleIntent, matchVaultIntent, wantsScriptSetup, wantsStepByStepSetup } from "@/lib/guide/flow/intents";
+import { matchCommunityIntent, matchCreateLessonIntent, matchDriveSyncIntent, matchResegmentIntent, matchScheduleIntent, matchVaultIntent, wantsScriptSetup, wantsStepByStepSetup } from "@/lib/guide/flow/intents";
+import { TOOL_STORAGE_KEY, loadTool, saveTool } from "@/lib/guide/tool-flow/tool-storage";
+import { INITIAL_TOOL, type ToolEvent, type ToolState } from "@/lib/guide/tool-flow/tool-flow";
 import { VAULT_STORAGE_KEY, loadVault, saveVault } from "@/lib/guide/flow/vault-storage";
 import { INITIAL_VAULT, type VaultEvent, type VaultState } from "@/lib/guide/flow/vault-flow";
 import { readVaultPrefs, writeVaultPrefs } from "@/lib/vaults";
@@ -45,6 +47,8 @@ export const GUIDE_EVENT = "kwankii:guide";
 
 /** Drive card loads with the drive package chunk, not in the initial guide-chat chunk (ADR 0041). */
 const DriveCard = dynamic(() => import("@/lib/guide/drive/card").then((m) => m.DriveCard), { ssr: false });
+/** Tool card loads with its flow chunk, not in the initial guide-chat chunk (ADR 0149). */
+const ToolCard = dynamic(() => import("@/lib/guide/tool-flow/card").then((m) => m.ToolCard), { ssr: false });
 const SOUND_STORAGE_KEY = "kwankii.guide-sound.v1";
 const THINKING_MIN_MS = 700;
 
@@ -82,6 +86,7 @@ export function GuideChat() {
   const [vault, setVault] = useState<VaultState>(INITIAL_VAULT);
   const [drive, setDrive] = useState<DriveState>(INITIAL_DRIVE);
   const [scheduleFlow, setScheduleFlow] = useState<ScheduleFlowState>(INITIAL_SCHEDULE_FLOW);
+  const [toolFlow, setToolFlow] = useState<ToolState>(INITIAL_TOOL);
   const [canPublish, setCanPublish] = useState(false);
   const [showMoreActions, setShowMoreActions] = useState(false);
   const [showAllTopics, setShowAllTopics] = useState(false);
@@ -91,7 +96,7 @@ export function GuideChat() {
   const [micSupported, setMicSupported] = useState(false);
   const [listening, setListening] = useState(false);
   const [voiceNotice, setVoiceNotice] = useState("");
-  const { store, setStore, patchLesson, syncNow, uiLang } = useLessons();
+  const { store, setStore, patchLesson, syncNow, uiLang, openLesson } = useLessons();
   const nextId = useRef(1);
   const listRef = useRef<HTMLDivElement>(null);
   // The listener below is registered once, so it reads the live state through refs.
@@ -100,6 +105,7 @@ export function GuideChat() {
   const vaultRef = useRef(vault);
   const driveRef = useRef(drive);
   const scheduleFlowRef = useRef(scheduleFlow);
+  const toolFlowRef = useRef(toolFlow);
   const busyRef = useRef(false);
   const storeRef = useRef(store);
   const soundRef = useRef(true);
@@ -229,6 +235,7 @@ export function GuideChat() {
     if (communityRef.current.step !== "idle") updateCommunity(INITIAL_COMMUNITY);
     if (driveRef.current.step !== "idle") updateDrive(INITIAL_DRIVE);
     if (scheduleFlowRef.current.step !== "idle") updateScheduleFlow(INITIAL_SCHEDULE_FLOW);
+    if (toolFlowRef.current.step !== "idle") updateToolFlow(INITIAL_TOOL);
     void sendVault({ type: "START" });
   }
 
@@ -265,6 +272,7 @@ export function GuideChat() {
     if (vaultRef.current.step !== "idle") updateVault(INITIAL_VAULT);
     if (driveRef.current.step !== "idle") updateDrive(INITIAL_DRIVE);
     if (scheduleFlowRef.current.step !== "idle") updateScheduleFlow(INITIAL_SCHEDULE_FLOW);
+    if (toolFlowRef.current.step !== "idle") updateToolFlow(INITIAL_TOOL);
     void sendDrive(direct ? { type: "START_DRIVE" } : { type: "START" });
   }
 
@@ -298,6 +306,7 @@ export function GuideChat() {
     if (vaultRef.current.step !== "idle") updateVault(INITIAL_VAULT);
     if (driveRef.current.step !== "idle") updateDrive(INITIAL_DRIVE);
     if (scheduleFlowRef.current.step !== "idle") updateScheduleFlow(INITIAL_SCHEDULE_FLOW);
+    if (toolFlowRef.current.step !== "idle") updateToolFlow(INITIAL_TOOL);
     void sendScheduleFlow({ type: "START" });
   }
 
@@ -308,7 +317,48 @@ export function GuideChat() {
     if (vaultRef.current.step !== "idle") updateVault(INITIAL_VAULT);
     if (driveRef.current.step !== "idle") updateDrive(INITIAL_DRIVE);
     if (scheduleFlowRef.current.step !== "idle") updateScheduleFlow(INITIAL_SCHEDULE_FLOW);
+    if (toolFlowRef.current.step !== "idle") updateToolFlow(INITIAL_TOOL);
     void sendCommunity(event);
+  }
+
+  function updateToolFlow(next: ToolState) {
+    toolFlowRef.current = next;
+    setToolFlow(next);
+    window.localStorage.setItem(TOOL_STORAGE_KEY, saveTool(next));
+  }
+
+  async function sendToolFlow(event: ToolEvent) {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      const { runToolFlow } = await import("@/lib/guide/tool-flow/tool-flow");
+      const ports = { getStore: () => storeRef.current, setStore };
+      const services = { ports, listLessons: () => storeRef.current.lessons };
+      const before = toolFlowRef.current;
+      const next = await runToolFlow(toolFlowRef.current, event, services);
+      updateToolFlow(next);
+      if (next.step === "done" && before.step !== "done") {
+        say({ from: "guide", text: next.restored ? `Đã khôi phục bản cũ của “${next.lessonTitle || next.resultTitle}” (${next.resultCount} câu).` : next.mode === "create" ? `Đã tạo bài “${next.resultTitle}” gồm ${next.resultCount} câu.` : `Đã tách/gộp câu của “${next.lessonTitle}”: ${next.oldCount} → ${next.resultCount} câu. Bản cũ vẫn khôi phục được bằng nút Hoàn tác trên thẻ.` });
+      }
+    } catch (error) {
+      console.error("Guide tool flow failed", error);
+      say({ from: "guide", text: "Có lỗi khi chạy bước này. Bạn thử lại, hoặc gõ “hủy” để dừng." });
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }
+
+  function startToolFlow(event: ToolEvent) {
+    setOpen(true);
+    if (setupRef.current.step !== "idle") update(INITIAL_SETUP);
+    if (communityRef.current.step !== "idle") updateCommunity(INITIAL_COMMUNITY);
+    if (vaultRef.current.step !== "idle") updateVault(INITIAL_VAULT);
+    if (driveRef.current.step !== "idle") updateDrive(INITIAL_DRIVE);
+    if (scheduleFlowRef.current.step !== "idle") updateScheduleFlow(INITIAL_SCHEDULE_FLOW);
+    if (toolFlowRef.current.step !== "idle") updateToolFlow(INITIAL_TOOL);
+    void sendToolFlow(event);
   }
 
   /** Every sent question first shows the thinking face for at least THINKING_MIN_MS (ADR 0026), whatever path answers it: guide, flow, or no match. The user's own bubble lands at once; the answer follows. The hold applies even with reduced motion: the bubble itself is static then (dots and entrances are already off via CSS), and seeing that the message landed is feedback, not decoration. */
@@ -337,17 +387,18 @@ export function GuideChat() {
     const inVault = vaultRef.current.step !== "idle";
     const inDrive = driveRef.current.step !== "idle";
     const inScheduleFlow = scheduleFlowRef.current.step !== "idle";
-    const inFlow = step !== "idle" || inCommunity || inVault || inDrive || inScheduleFlow;
+    const inToolFlow = toolFlowRef.current.step !== "idle";
+    const inFlow = step !== "idle" || inCommunity || inVault || inDrive || inScheduleFlow || inToolFlow;
 
     const command = inFlow ? parseCommand(text) : null;
     if (command === "help") return sayGuide({ from: "guide", text: HELP });
     if (command === "cancel") {
-      sayGuide({ from: "guide", text: inCommunity || inVault || inDrive || inScheduleFlow ? "Đã dừng." : "Đã dừng việc cài Cloudflare." });
-      return void (inVault ? sendVault({ type: "CANCEL" }) : inCommunity ? sendCommunity({ type: "CANCEL" }) : inDrive ? sendDrive({ type: "CANCEL" }) : inScheduleFlow ? sendScheduleFlow({ type: "CANCEL" }) : sendSetup({ type: "CANCEL" }));
+      sayGuide({ from: "guide", text: inCommunity || inVault || inDrive || inScheduleFlow || inToolFlow ? "Đã dừng." : "Đã dừng việc cài Cloudflare." });
+      return void (inVault ? sendVault({ type: "CANCEL" }) : inCommunity ? sendCommunity({ type: "CANCEL" }) : inDrive ? sendDrive({ type: "CANCEL" }) : inScheduleFlow ? sendScheduleFlow({ type: "CANCEL" }) : inToolFlow ? sendToolFlow({ type: "CANCEL" }) : sendSetup({ type: "CANCEL" }));
     }
     if (command === "back") {
       sayUserOnly();
-      return void (inVault ? sendVault({ type: "CANCEL" }) : inCommunity ? sendCommunity({ type: "BACK" }) : inDrive ? sendDrive({ type: "CANCEL" }) : inScheduleFlow ? sendScheduleFlow({ type: "CANCEL" }) : sendSetup({ type: "BACK" }));
+      return void (inVault ? sendVault({ type: "CANCEL" }) : inCommunity ? sendCommunity({ type: "BACK" }) : inDrive ? sendDrive({ type: "CANCEL" }) : inScheduleFlow ? sendScheduleFlow({ type: "CANCEL" }) : inToolFlow ? sendToolFlow(toolFlowRef.current.step === "confirm" ? { type: "BACK_TO_COLLECT" } : { type: "CANCEL" }) : sendSetup({ type: "BACK" }));
     }
     if ((step === "url" || (step === "failed" && setupRef.current.path !== "script")) && isWorkerAddress(text)) {
       sayUserOnly();
@@ -360,6 +411,14 @@ export function GuideChat() {
     if (wantsStepByStepSetup(text)) {
       sayUserOnly();
       return startSetup();
+    }
+    if (matchCreateLessonIntent(text)) {
+      sayUserOnly();
+      return startToolFlow({ type: "START_CREATE" });
+    }
+    if (matchResegmentIntent(text)) {
+      sayUserOnly();
+      return startToolFlow({ type: "START_RESEGMENT" });
     }
     if (matchVaultIntent(text)) {
       sayUserOnly();
@@ -439,6 +498,7 @@ export function GuideChat() {
     if (vaultRef.current.step !== "idle") updateVault(INITIAL_VAULT);
     if (driveRef.current.step !== "idle") updateDrive(INITIAL_DRIVE);
     if (scheduleFlowRef.current.step !== "idle") updateScheduleFlow(INITIAL_SCHEDULE_FLOW);
+    if (toolFlowRef.current.step !== "idle") updateToolFlow(INITIAL_TOOL);
     const step = setupRef.current.step;
     if (step === "idle" || step === "done" || step === "failed") void sendSetup({ type: "START" });
   }
@@ -450,6 +510,7 @@ export function GuideChat() {
     if (vaultRef.current.step !== "idle") updateVault(INITIAL_VAULT);
     if (driveRef.current.step !== "idle") updateDrive(INITIAL_DRIVE);
     if (scheduleFlowRef.current.step !== "idle") updateScheduleFlow(INITIAL_SCHEDULE_FLOW);
+    if (toolFlowRef.current.step !== "idle") updateToolFlow(INITIAL_TOOL);
     const step = setupRef.current.step;
     if (step === "idle" || step === "done" || step === "failed") void sendSetup({ type: "START_SCRIPT" });
   }
@@ -472,6 +533,9 @@ export function GuideChat() {
       const savedScheduleFlow = loadScheduleFlow(window.localStorage.getItem(SCHEDULE_FLOW_STORAGE_KEY));
       scheduleFlowRef.current = savedScheduleFlow.state;
       setScheduleFlow(savedScheduleFlow.state);
+      const savedToolFlow = loadTool(window.localStorage.getItem(TOOL_STORAGE_KEY));
+      toolFlowRef.current = savedToolFlow.state;
+      setToolFlow(savedToolFlow.state);
       const sound = window.localStorage.getItem(SOUND_STORAGE_KEY) !== "0";
       soundRef.current = sound;
       setSoundOn(sound);
@@ -522,7 +586,7 @@ export function GuideChat() {
     const list = listRef.current;
     if (!list || !open) return;
     // A fresh chat starts at the top so the greeting and the actions are seen.
-    const fresh = messages.length === 0 && setup.step === "idle" && community.step === "idle" && vault.step === "idle" && drive.step === "idle" && scheduleFlow.step === "idle";
+    const fresh = messages.length === 0 && setup.step === "idle" && community.step === "idle" && vault.step === "idle" && drive.step === "idle" && scheduleFlow.step === "idle" && toolFlow.step === "idle";
     if (fresh) {
       lastScrolledRef.current = 0;
       lastFlowRef.current = "";
@@ -547,7 +611,7 @@ export function GuideChat() {
     lastScrolledRef.current = newest.id;
     const el = list.querySelector<HTMLElement>(`[data-message-id="${newest.id}"]`);
     if (el) scrollToEl(el);
-  }, [messages, open, setup, community, vault, drive, scheduleFlow]);
+  }, [messages, open, setup, community, vault, drive, scheduleFlow, toolFlow]);
 
   // The question box grows with its text, up to the CSS max height.
   useEffect(() => {
@@ -593,7 +657,7 @@ export function GuideChat() {
     ask(input);
   }
 
-  const fresh = messages.length === 0 && setup.step === "idle" && community.step === "idle" && vault.step === "idle" && drive.step === "idle" && scheduleFlow.step === "idle";
+  const fresh = messages.length === 0 && setup.step === "idle" && community.step === "idle" && vault.step === "idle" && drive.step === "idle" && scheduleFlow.step === "idle" && toolFlow.step === "idle";
 
   return (
     <>
@@ -640,6 +704,8 @@ export function GuideChat() {
                   {store.lessons.some((lesson) => lesson.published) && <button className="chip action" onClick={() => startCommunity({ type: "START_UNPUBLISH" })}>Gỡ bài đã đăng</button>}
                   <button className="chip action" onClick={startVault}>Ngăn bài theo ngôn ngữ</button>
                   <button className="chip action" onClick={startScheduleFlow}>Lịch ôn</button>
+                  <button className="chip action" onClick={() => startToolFlow({ type: "START_CREATE" })}>Tạo bài từ văn bản</button>
+                  <button className="chip action" onClick={() => startToolFlow({ type: "START_RESEGMENT" })}>Tách/gộp câu trong bài</button>
                 </div>
                 )}
                 <details className="guide-topics">
@@ -736,6 +802,11 @@ export function GuideChat() {
             {scheduleFlow.step !== "idle" && (
               <div className="guide-bubble flow">
                 <ScheduleCard state={scheduleFlow} busy={busy} onEvent={(event) => void sendScheduleFlow(event)} />
+              </div>
+            )}
+            {toolFlow.step !== "idle" && (
+              <div className="guide-bubble flow">
+                <ToolCard state={toolFlow} host={{ busy, onEvent: (event) => void sendToolFlow(event), lessons: store.lessons, onOpenLesson: (lessonId) => { const lesson = storeRef.current.lessons.find((item) => item.id === lessonId); if (lesson) { setOpen(false); openLesson(lesson); } } }} />
               </div>
             )}
           </div>
