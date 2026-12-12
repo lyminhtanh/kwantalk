@@ -308,7 +308,7 @@ async function readOrCreateDeviceId(): Promise<string> {
   return deviceId;
 }
 
-async function makeRevisionRemote(backend: SyncBackend): Promise<RevisionRemote> {
+async function makeRevisionRemote(backend: SyncBackend, interactive = false): Promise<RevisionRemote> {
   if (backend === "google-drive") {
     const token = await getDriveToken();
     const folders = await ensureDriveFolders(token);
@@ -362,7 +362,7 @@ async function makeRevisionRemote(backend: SyncBackend): Promise<RevisionRemote>
   if (backend === "local-folder") {
     // ADR 0124 + perf gate: dynamic import keeps the folder module out of the home bundle.
     const { FolderGoneError, FolderPermissionError, loadFolderStore } = await import("./local-folder");
-    const store = await loadFolderStore();
+    const store = await loadFolderStore({ interactive });
     if (!store) throw new FolderGoneError("(chưa chọn)");
     return {
       list: async () => {
@@ -414,11 +414,11 @@ async function makeRevisionRemote(backend: SyncBackend): Promise<RevisionRemote>
 // the same 00:00-local boundary formatQuotaReset (ADR 0090) names in its notice.
 const writeDayKey = (now: number): string => localDayKey(now);
 
-export async function syncLessonStore(store: LessonStore, now = Date.now()): Promise<{ store: LessonStore; summary: SyncSummary; deviceId: string }> {
+export async function syncLessonStore(store: LessonStore, now = Date.now(), options: { interactive?: boolean } = {}): Promise<{ store: LessonStore; summary: SyncSummary; deviceId: string }> {
   const prefs = readSyncPreferences();
   if (prefs.backend === "off") throw new Error("Đồng bộ đang tắt.");
   const backend = prefs.backend;
-  const backendRemote = await makeRevisionRemote(backend);
+  const backendRemote = await makeRevisionRemote(backend, options.interactive ?? false);
   const metaKey = `state:${backend}`;
   const deviceId = await readOrCreateDeviceId();
   let loadedMeta = await readValue<SyncMeta>(META, metaKey);

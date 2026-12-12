@@ -10,7 +10,8 @@ function fakeDir(name = "Kwankii") {
     name,
     permission: "granted",
     queryPermission: async () => dir.permission,
-    requestPermission: async () => dir.permission,
+    requestCount: 0,
+    requestPermission: async () => { dir.requestCount += 1; return dir.permission; },
     getFileHandle: async (fileName, options) => {
       if (!files.has(fileName) && !options?.create) throw new Error("NotFound");
       return {
@@ -50,4 +51,26 @@ test("permission denied surfaces FolderPermissionError before IO", async () => {
   await assert.rejects(() => ensureFolderPermission(dir, "readwrite"), FolderPermissionError);
   const store = createFolderFileStore(dir);
   await assert.rejects(() => store.writeFile("x.json", "{}"), FolderPermissionError);
+});
+
+test("non-interactive sync never requests permission (listFiles/writeFile)", async () => {
+  const dir = fakeDir();
+  dir.permission = "prompt";
+  const store = createFolderFileStore(dir);
+  await assert.rejects(() => store.listFiles(), FolderPermissionError);
+  assert.equal(dir.requestCount, 0);
+  await assert.rejects(() => store.writeFile("x.json", "{}"), FolderPermissionError);
+  assert.equal(dir.requestCount, 0);
+  await assert.rejects(() => store.deleteFile("x.json"), FolderPermissionError);
+  assert.equal(dir.requestCount, 0);
+});
+
+test("interactive sync requests permission then reads/writes after grant", async () => {
+  const dir = fakeDir();
+  dir.permission = "prompt";
+  dir.requestPermission = async () => { dir.requestCount += 1; dir.permission = "granted"; return dir.permission; };
+  const store = createFolderFileStore(dir, { interactive: true });
+  await store.writeFile("notes.txt", "hello");
+  assert.ok(dir.requestCount >= 1);
+  assert.deepEqual((await store.listFiles()).map((f) => f.text), ["hello"]);
 });

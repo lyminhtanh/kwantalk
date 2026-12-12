@@ -503,8 +503,14 @@ function LocalFolderSyncSettings({ prefs, onPrefsChange }: { prefs: SyncPreferen
             <>
               <div className="setting-row">
                 <span role="status">{syncStatus.message || t(uiLang, "sync.waiting")}{counts}</span>
-                <button type="button" className="btn" disabled={syncStatus.state === "syncing"} onClick={() => void syncNow()}>{t(uiLang, "sync.now")}</button>
+                <button type="button" className="btn" disabled={syncStatus.state === "syncing"} onClick={() => void syncNow("grant")}>{t(uiLang, "sync.now")}</button>
               </div>
+              {syncStatus.folderPermissionError && (
+                <div className="setting-row">
+                  <span />
+                  <button type="button" className="btn primary" disabled={busy || syncStatus.state === "syncing"} onClick={() => void syncNow("grant")}>{t(uiLang, "sync.folderRegrant")}</button>
+                </div>
+              )}
               <div className="setting-row">
                 <span />
                 <button type="button" className="btn" disabled={busy} onClick={() => void turnOff()}>{t(uiLang, "sync.folderOff")}</button>

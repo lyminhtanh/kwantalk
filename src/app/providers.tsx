@@ -52,7 +52,7 @@ export type MicFailure = { lessonId: string; pairIndex: number; kind: "denied" |
 export type Summary = { correct: number; total: number };
 export type PlayPhase = "listen" | "speak" | "reveal";
 export type PlayEnded = { ok: number; no: number; skipped: number; total: number; kind: "lesson" | "difficult" | "pair" | "practice"; lessonId: string; pairIndex: number; notOkRefs: { lessonId: string; pairId: string }[] };
-export type SyncStatus = { state: "off" | "idle" | "syncing" | "success" | "error"; message: string; summary?: SyncSummary };
+export type SyncStatus = { state: "off" | "idle" | "syncing" | "success" | "error"; message: string; summary?: SyncSummary; folderPermissionError?: boolean };
 export type SyncTrigger = "manual" | "grant" | "eod";
 
 type Api = {
@@ -587,7 +587,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     const syncInput = storeRef.current;
     setSyncStatus({ state: "syncing", message: "Đang đồng bộ bài học và tiến độ…" });
     try {
-      const result = await syncLessonStore(syncInput);
+      const result = await syncLessonStore(syncInput, Date.now(), { interactive: trigger === "grant" });
       await uploadSyncedAudio(result.deviceId, new Set(result.store.lessons.map((lesson) => lesson.id)));
       const changedDuring = storeRef.current !== syncInput;
       if (!changedDuring && JSON.stringify(syncInput) !== JSON.stringify(result.store)) setStoreState(result.store);
@@ -604,7 +604,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
       console.error("Cross-device sync failed", error);
       const folderMessage = error instanceof Error && (error.name === "FolderPermissionError" || error.name === "FolderGoneError") ? error.message : null;
       const quotaMessage = folderMessage ?? (error instanceof SyncQuotaError ? tx(uiLangRef.current, "notice.syncQuota", { reset: formatQuotaReset(uiLangRef.current) }) : null);
-      setSyncStatus({ state: "error", message: quotaMessage ?? tx(uiLangRef.current, "notice.syncFail", {}) });
+      setSyncStatus({ state: "error", message: quotaMessage ?? tx(uiLangRef.current, "notice.syncFail", {}), folderPermissionError: error instanceof Error && error.name === "FolderPermissionError" });
       if (lastSyncError.current !== message) {
         setNotice(quotaMessage ?? tx(uiLangRef.current, "notice.syncFail", {}));
         lastSyncError.current = message;
