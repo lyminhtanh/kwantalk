@@ -34,3 +34,63 @@ test("guide opening at 390px shows 3 samples + at most 4 primary chips; the rest
   await panel.getByRole("button", { name: "Xem thêm", exact: true }).click();
   await expect(topics).toHaveCount(GUIDE_PAGES.length);
 });
+
+test("mobile sheet at 360px: scrim blocks tap-through and closes, chips stay one scrollable row, send reads enabled only with text (ADR 0153)", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  await page.evaluate(() => window.scrollTo(0, 300));
+  const scrollYBeforeOpen = await page.evaluate(() => window.scrollY);
+  await page.evaluate(() => document.querySelector<HTMLButtonElement>('.guide-fab')?.click());
+  const panel = page.getByRole("dialog", { name: "Trợ lý hướng dẫn" });
+  await expect(panel).toBeVisible();
+
+  // Chips: one row, horizontally scrollable, no wrap misalignment.
+  const row = panel.locator(".guide-chips").first();
+  const overflowX = await row.evaluate((el) => getComputedStyle(el).overflowX);
+  expect(overflowX).toBe("auto");
+  const chipTops = await row.locator(".chip").evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
+  expect(new Set(chipTops).size).toBe(1);
+
+  // Send: disabled while empty, primary-token enabled once text is typed.
+  const send = panel.getByRole("button", { name: "Hỏi", exact: true });
+  await expect(send).toBeDisabled();
+  const disabledBg = await send.evaluate((el) => getComputedStyle(el).backgroundColor);
+  await panel.getByLabel("Câu hỏi cho trợ lý").fill("cách đồng bộ Drive");
+  await expect(send).toBeEnabled();
+  const enabledBg = await send.evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(enabledBg).not.toBe(disabledBg);
+
+  // Scrim tap closes the sheet (and blocks the page below while open).
+  await page.getByTestId("guide-scrim").click({ position: { x: 180, y: 20 } });
+  await expect(panel).toHaveCount(0);
+  // Background scroll position is restored on close (body-scroll lock, ADR 0153).
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrollYBeforeOpen);
+});
+
+test("mobile sheet at 360px: swiping inside the sheet scrolls only the conversation, background stays put (ADR 0153)", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 500 });
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  await page.evaluate(() => window.scrollTo(0, 300));
+  const scrollYBeforeOpen = await page.evaluate(() => window.scrollY);
+  await page.evaluate(() => document.querySelector<HTMLButtonElement>('.guide-fab')?.click());
+  const panel = page.getByRole("dialog", { name: "Trợ lý hướng dẫn" });
+  await expect(panel).toBeVisible();
+  // Grow the conversation past the list height so the list really can scroll.
+  await panel.getByRole("button", { name: "Cài giọng đám mây miễn phí", exact: true }).click();
+  await expect.poll(() => panel.locator(".guide-bubble.me").count()).toBe(1);
+  await page.waitForTimeout(1500);
+  const list = panel.locator(".guide-list");
+  expect(await list.evaluate((el) => getComputedStyle(el).overscrollBehaviorY)).toBe("contain");
+  expect(await list.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+  // The conversation list is the scroll region: scrolling it works immediately.
+  await list.evaluate((el) => { el.scrollTop = 200; });
+  await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  // Pinned body: the background page cannot scroll behind the sheet.
+  await page.evaluate(() => window.scrollTo(0, 999));
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  await panel.getByRole("button", { name: "Đóng trợ lý" }).click();
+  await expect(panel).toHaveCount(0);
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrollYBeforeOpen);
+});
