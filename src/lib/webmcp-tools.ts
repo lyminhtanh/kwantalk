@@ -1,0 +1,273 @@
+import {
+  cleanLessonRepetitions,
+  createLessonFromPairs,
+  enrichLessonTranslations,
+  resegmentLessonSentences,
+  type CleanLessonRepetitionsInput,
+  type CreateLessonFromPairsInput,
+  type EnrichLessonTranslationsInput,
+  type ExternalToolsPorts,
+  type ResegmentInput,
+} from "./external-tools.ts";
+
+/**
+ * WebMCP adapter (ADR 0148, PO-W5 đợt 5): thin registration of the four
+ * external-tools cores onto `document.modelContext` (Chrome Origin Trial,
+ * https://developer.chrome.com/docs/ai/webmcp/imperative-api). Progressive
+ * enhancement only — where modelContext is absent nothing is registered and
+ * the cores stay callable from the in-app import UI.
+ */
+
+/** Structural subset of the WebMCP imperative API; avoids a webmcp-types dep. */
+export type WebMcpToolAnnotations = {
+  readOnlyHint: boolean;
+  consequentialHint: boolean;
+  untrustedContentHint: boolean;
+};
+
+export type WebMcpToolDefinition = {
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+  annotations: WebMcpToolAnnotations;
+  execute: (input: never) => Promise<unknown>;
+};
+
+export type WebMcpModelContext = {
+  registerTool: (tool: WebMcpToolDefinition, options?: { signal?: AbortSignal }) => Promise<unknown>;
+};
+
+/** User confirmation shown before any write; resolves false on cancel/dismiss. */
+export type WebMcpConfirm = (summary: { title: string; detail: string }) => Promise<boolean>;
+
+export type WebMcpRegistration = { supported: boolean; abort: () => void };
+
+const ANNOTATIONS: WebMcpToolAnnotations = {
+  readOnlyHint: false,
+  consequentialHint: true,
+  untrustedContentHint: true,
+};
+
+export const WEBMCP_CANCELLED = "cancelled: user declined the confirmation; nothing was written";
+
+function lessonTitle(ports: ExternalToolsPorts, lessonId: unknown): string {
+  if (typeof lessonId !== "string") return "";
+  return ports.getStore().lessons.find((lesson) => lesson.id === lessonId)?.title ?? "";
+}
+
+function countOf(value: unknown): number {
+  return Array.isArray(value) ? value.length : 0;
+}
+
+/**
+ * Builds the four tool definitions. Each execute first asks `confirm` with a
+ * one-line summary (sentence counts / lesson title); only on confirmation is
+ * the matching core called. A declined confirmation writes nothing and
+ * returns `{ ok: false, error: WEBMCP_CANCELLED }`.
+ */
+export function buildWebMcpTools(ports: ExternalToolsPorts, confirm: WebMcpConfirm): WebMcpToolDefinition[] {
+  const guard = async (title: string, detail: string): Promise<boolean> => confirm({ title, detail });
+
+  return [
+    {
+      name: "import_lesson_from_external_source",
+      description:
+        "Creates a new lesson from sentences supplied by an external source (subtitles, transcript, another AI). " +
+        "Sentence times are clip.startMs/endMs in milliseconds. The user confirms before anything is saved.",
+      annotations: ANNOTATIONS,
+      inputSchema: {
+        type: "object",
+        properties: {
+          title: { type: "string", description: "Lesson title; derived from the first sentence when omitted." },
+          sentences: {
+            type: "array",
+            minItems: 1,
+            items: {
+              type: "object",
+              properties: {
+                text: { type: "string", description: "Sentence text in the practice language." },
+                translation: { type: "string", description: "Sentence translation in the meaning language." },
+                clip: {
+                  type: "object",
+                  properties: {
+                    startMs: { type: "number", description: "Clip start in milliseconds." },
+                    endMs: { type: "number", description: "Clip end in milliseconds." },
+                  },
+                  required: ["startMs", "endMs"],
+                },
+              },
+              required: ["text"],
+            },
+          },
+          langPair: {
+            type: "object",
+            properties: {
+              practice: { type: "string", description: "Language code being practised, e.g. 'en'." },
+              meaning: { type: "string", description: "Language code for translations, e.g. 'vi'." },
+            },
+            required: ["practice", "meaning"],
+          },
+          tags: { type: "array", items: { type: "string" } },
+          origin: {
+            type: "object",
+            properties: {
+              url: { type: "string", description: "Source URL the sentences came from." },
+              type: { type: "string", description: "Source kind, e.g. 'subtitle', 'transcript', 'external-ai'." },
+            },
+          },
+        },
+        required: ["sentences"],
+      },
+      execute: async (input: CreateLessonFromPairsInput) => {
+        const title = input?.title?.trim() || "New lesson";
+        const ok = await guard(
+          "import_lesson_from_external_source",
+          `${title} — ${countOf(input?.sentences)} sentence(s) will be created.`,
+        );
+        return ok ? createLessonFromPairs(input, ports) : { ok: false, error: WEBMCP_CANCELLED };
+      },
+    },
+    {
+      name: "enrich_lesson_translations",
+      description:
+        "Replaces the translation (and optional note) of selected sentences in an existing lesson. " +
+        "sentenceNumber is 1-based. A styleHint is only guidance for you, the calling AI (e.g. 'keep it short and spoken'); " +
+        "it is never stored — pass the desired language via translationLang instead. The user confirms before anything is saved.",
+      annotations: ANNOTATIONS,
+      inputSchema: {
+        type: "object",
+        properties: {
+          lessonId: { type: "string", description: "ID of the lesson to update." },
+          translationLang: { type: "string", description: "Language the new translations are in; hint only, never stored." },
+          updates: {
+            type: "array",
+            minItems: 1,
+            items: {
+              type: "object",
+              properties: {
+                sentenceNumber: { type: "integer", minimum: 1, description: "1-based sentence number in the lesson." },
+                translation: { type: "string", description: "New translation text; required, non-empty." },
+                note: { type: "string", description: "Optional note stored on the sentence (max 240 characters)." },
+              },
+              required: ["sentenceNumber", "translation"],
+            },
+          },
+        },
+        required: ["lessonId", "updates"],
+      },
+      execute: async (input: EnrichLessonTranslationsInput) => {
+        const title = lessonTitle(ports, input?.lessonId);
+        const ok = await guard(
+          "enrich_lesson_translations",
+          `${title || "Lesson"} — translation of ${countOf(input?.updates)} sentence(s) will change.`,
+        );
+        return ok ? enrichLessonTranslations(ports, input) : { ok: false, error: WEBMCP_CANCELLED };
+      },
+    },
+    {
+      name: "resegment_lesson_sentences",
+      description:
+        "Replaces a lesson's sentences wholesale with a new, complete list (merge/split done by the calling AI), " +
+        "optionally mapping each new sentence to its 1-based source sentence numbers to inherit clips/stats. " +
+        "The previous sentences are kept as a one-level backup unless preserveOriginalBackup is false. " +
+        "The user confirms before anything is saved.",
+      annotations: ANNOTATIONS,
+      inputSchema: {
+        type: "object",
+        properties: {
+          lessonId: { type: "string", description: "ID of the lesson to resegment." },
+          sentences: {
+            type: "array",
+            minItems: 1,
+            items: {
+              type: "object",
+              properties: {
+                text: { type: "string" },
+                translation: { type: "string" },
+                startSec: { type: "number", minimum: 0, description: "Clip start in seconds; overrides inherited clip." },
+                endSec: { type: "number", minimum: 0, description: "Clip end in seconds; overrides inherited clip." },
+                fromSentenceNumbers: {
+                  type: "array",
+                  items: { type: "integer", minimum: 1 },
+                  description: "1-based source sentence numbers this sentence came from.",
+                },
+              },
+              required: ["text"],
+            },
+          },
+          preserveOriginalBackup: {
+            type: "boolean",
+            description: "Save current sentences as the one-level backup first. Default true.",
+          },
+        },
+        required: ["lessonId", "sentences"],
+      },
+      execute: async (input: ResegmentInput) => {
+        const title = lessonTitle(ports, input?.lessonId);
+        const ok = await guard(
+          "resegment_lesson_sentences",
+          `${title || "Lesson"} — ${countOf(input?.sentences)} new sentence(s) will replace the current list` +
+            `${input?.preserveOriginalBackup === false ? "." : "; the current list is kept as backup."}`,
+        );
+        return ok ? resegmentLessonSentences(ports, input) : { ok: false, error: WEBMCP_CANCELLED };
+      },
+    },
+    {
+      name: "clean_repetitions_and_speech",
+      description:
+        "Records AI-proposed cleaned sentences (fillers, repeated words, stutters removed) for selected sentences " +
+        "of an existing lesson. sentenceNumber is 1-based. aggressiveness ('light' | 'standard') is a hint for you, " +
+        "the calling AI; the app never cleans text itself. The user confirms before anything is saved.",
+      annotations: ANNOTATIONS,
+      inputSchema: {
+        type: "object",
+        properties: {
+          lessonId: { type: "string", description: "ID of the lesson to clean." },
+          aggressiveness: { type: "string", enum: ["light", "standard"], description: "Hint for the calling AI only." },
+          keepRawTextInNote: {
+            type: "boolean",
+            description: "Keep the pre-clean original in the sentence note when it changes. Default true.",
+          },
+          cleanedSentences: {
+            type: "array",
+            minItems: 1,
+            items: {
+              type: "object",
+              properties: {
+                sentenceNumber: { type: "integer", minimum: 1, description: "1-based sentence number in the lesson." },
+                cleanedText: { type: "string", description: "Cleaned sentence text; required, non-empty." },
+                translation: { type: "string" },
+                removedPatterns: { type: "array", items: { type: "string" } },
+              },
+              required: ["sentenceNumber", "cleanedText"],
+            },
+          },
+        },
+        required: ["lessonId", "cleanedSentences"],
+      },
+      execute: async (input: CleanLessonRepetitionsInput) => {
+        const title = lessonTitle(ports, input?.lessonId);
+        const ok = await guard(
+          "clean_repetitions_and_speech",
+          `${title || "Lesson"} — ${countOf(input?.cleanedSentences)} sentence(s) will be cleaned.`,
+        );
+        return ok ? cleanLessonRepetitions(ports, input) : { ok: false, error: WEBMCP_CANCELLED };
+      },
+    },
+  ];
+}
+
+/** Feature-detects `document.modelContext`; registers all tools under one AbortSignal. */
+export async function registerWebMcpTools(args: {
+  modelContext: WebMcpModelContext | undefined | null;
+  ports: ExternalToolsPorts;
+  confirm: WebMcpConfirm;
+}): Promise<WebMcpRegistration> {
+  const controller = new AbortController();
+  if (!args.modelContext) return { supported: false, abort: () => controller.abort() };
+  const tools = buildWebMcpTools(args.ports, args.confirm);
+  await Promise.allSettled(
+    tools.map((tool) => args.modelContext!.registerTool(tool, { signal: controller.signal })),
+  );
+  return { supported: true, abort: () => controller.abort() };
+}
