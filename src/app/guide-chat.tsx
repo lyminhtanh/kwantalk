@@ -598,6 +598,36 @@ export function GuideChat() {
     }
   }, [open]);
 
+  // While the sheet is open the page behind must not scroll or chain touches
+  // (ADR 0153): pin the body at the current scroll offset (iOS-safe) and
+  // restore scroll and styles on close/unmount. The conversation list is
+  // then the only scroll region — see overscroll-behavior on .guide-list.
+  useEffect(() => {
+    if (!open) return;
+    const { body, documentElement: html } = document;
+    const scrollY = window.scrollY;
+    const prev = {
+      bodyPosition: body.style.position,
+      bodyTop: body.style.top,
+      bodyWidth: body.style.width,
+      bodyOverflow: body.style.overflow,
+      htmlOverflow: html.style.overflow,
+    };
+    body.style.position = "fixed";
+    body.style.top = `-${scrollY}px`;
+    body.style.width = "100%";
+    body.style.overflow = "hidden";
+    html.style.overflow = "hidden";
+    return () => {
+      body.style.position = prev.bodyPosition;
+      body.style.top = prev.bodyTop;
+      body.style.width = prev.bodyWidth;
+      body.style.overflow = prev.bodyOverflow;
+      html.style.overflow = prev.htmlOverflow;
+      window.scrollTo(0, scrollY);
+    };
+  }, [open]);
+
   useEffect(() => {
     const list = listRef.current;
     if (!list || !open) return;

@@ -18,3 +18,7 @@ The guide assistant sheet is anchored above the bottom navigation, so the strip 
 ## Consequences
 
 Scrim sits below the sheet (z-index 44 vs 45) and above page chrome, so no tap reaches the bottom navigation while the assistant is open. Chip content and cancel/tool labels are untouched (separate sessions ADR 0151/0152 scope).
+
+## Addendum (2026-12-12, real-device finding)
+
+On a real phone (`kwantalk.pages.dev/settings/`, mobile) swiping with the sheet open scrolled the page behind it and the swipe did not take in the sheet — body scroll chaining. Fix: while the sheet is open, `guide-chat.tsx` pins the body (`position:fixed; top:-scrollY; width:100%`, `overflow:hidden` on body and html — the iOS-safe pattern) and restores the exact previous styles and `scrollY` on close/unmount. `.guide-panel` and `.guide-list` also carry `overscroll-behavior: contain` (list keeps `-webkit-overflow-scrolling: touch`), so the conversation list is the only scroll region and a swipe inside it is consumed there immediately. The e2e suite records `scrollY` before open, asserts the pinned window cannot scroll and the list does scroll under a wheel swipe at 360px, and asserts the background `scrollY` is restored after close.
