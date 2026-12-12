@@ -7,6 +7,7 @@ import {
   type LessonStore,
   type SentencePair,
 } from "./lessons.ts";
+import { stripFillersAndStutters } from "./refine-core.ts";
 
 /** One sentence handed to the core by an outside caller (ADR 0137). Times are milliseconds. */
 export type ExternalSentence = {
@@ -381,6 +382,132 @@ export function enrichLessonTranslations(ports: ExternalToolsPorts, input: Enric
                 ...pair,
                 vietnamese: update.translation.trim(),
                 ...(update.note !== undefined ? { note: update.note.trim() } : {}),
+              };
+            }),
+          },
+    ),
+  }));
+  return { ok: true, lessonId: input.lessonId, sentenceCount: lesson.pairs.length };
+}
+
+// --- Clean repetitions / speech (ADR 0147, PO-W4 đợt 4). ---
+
+export type CleanSentence = {
+  /** 1-based sentence number in the lesson; mapped to pair.id in the core. */
+  sentenceNumber: number;
+  /** AI-proposed cleaned text; required, non-empty. The core never cleans text itself. */
+  cleanedText: string;
+  translation?: string;
+  /** Pattern names the AI reports removed; stored in the note only if they fit, no new field. */
+  removedPatterns?: string[];
+};
+
+export type CleanLessonRepetitionsInput = {
+  lessonId: string;
+  /** Passed through for the future AI adapter only; the core does not clean by it. */
+  aggressiveness?: "light" | "standard";
+  /** Keep the pre-clean original in the pair's note when a sentence actually changes. Default true. */
+  keepRawTextInNote?: boolean;
+  cleanedSentences: CleanSentence[];
+};
+
+export type CleanLessonRepetitionsResult =
+  | { ok: true; lessonId: string; sentenceCount: number }
+  | { ok: false; error: string };
+
+/** Crude length sanity bounds for an AI proposal, relative to the existing filler stripper. */
+const MAX_CLEAN_GROWTH_RATIO = 1.5;
+const MAX_CLEAN_GROWTH_SLACK = 20;
+const MIN_CLEAN_KEEP_RATIO = 0.5;
+
+function buildCleanNote(pair: SentencePair, cleaned: string, update: CleanSentence): string | undefined {
+  if (cleaned === pair.english.trim()) return pair.note;
+  const patterns = (update.removedPatterns ?? []).filter((p) => p.trim() !== "");
+  const withPatterns = patterns.length > 0 ? `Raw: ${pair.english.trim()} | removed: ${patterns.join(", ")}` : `Raw: ${pair.english.trim()}`;
+  const candidate = withPatterns.length <= MAX_NOTE_CHARS ? withPatterns : `Raw: ${pair.english.trim()}`;
+  const truncated = candidate.slice(0, MAX_NOTE_CHARS);
+  // Preserve a prior note only if it still fits alongside the raw text.
+  if (pair.note) {
+    const combined = `${truncated} | ${pair.note}`;
+    return combined.length <= MAX_NOTE_CHARS ? combined : truncated;
+  }
+  return truncated;
+}
+
+/**
+ * Records AI-proposed cleaned sentences (ADR 0147, PO-W4). `aggressiveness` is
+ * only a pass-through hint for the future AI adapter: this core never runs a
+ * model or cleans text by regex — it only writes the proposal (after a crude
+ * length sanity check against `stripFillersAndStutters`, the existing local
+ * filler stripper). Only `english` (plus `vietnamese` when a translation is
+ * given) of targeted pairs changes; id, clip, stats and unlisted sentences
+ * are untouched. When `keepRawTextInNote` (default) and the text really
+ * changes, the original is kept in `note`, truncated to MAX_NOTE_CHARS
+ * (240) — the limit is NOT raised; `removedPatterns` rides in the note only
+ * when it fits whole, otherwise it is dropped. The whole list is validated
+ * before any write, so a bad entry writes nothing.
+ */
+export function cleanLessonRepetitions(ports: ExternalToolsPorts, input: CleanLessonRepetitionsInput): CleanLessonRepetitionsResult {
+  const fail = (error: string): CleanLessonRepetitionsResult => ({ ok: false, error });
+
+  if (!input || typeof input.lessonId !== "string" || input.lessonId === "") return fail("lessonId must be a non-empty string");
+  if (input.aggressiveness !== undefined && input.aggressiveness !== "light" && input.aggressiveness !== "standard") {
+    return fail("aggressiveness must be 'light' or 'standard'");
+  }
+  if (input.keepRawTextInNote !== undefined && typeof input.keepRawTextInNote !== "boolean") return fail("keepRawTextInNote must be a boolean");
+  if (!Array.isArray(input.cleanedSentences) || input.cleanedSentences.length === 0) return fail("cleanedSentences must be a non-empty list");
+
+  const lesson = ports.getStore().lessons.find((item) => item.id === input.lessonId);
+  if (!lesson) return fail("lesson not found");
+
+  const seen = new Set<number>();
+  for (const update of input.cleanedSentences) {
+    if (!update || !Number.isInteger(update.sentenceNumber) || update.sentenceNumber < 1 || update.sentenceNumber > lesson.pairs.length) {
+      return fail("sentenceNumber must be a 1-based number within the lesson");
+    }
+    if (seen.has(update.sentenceNumber)) return fail("duplicate sentenceNumber");
+    seen.add(update.sentenceNumber);
+    if (typeof update.cleanedText !== "string" || update.cleanedText.trim() === "") return fail("every cleaned sentence needs non-empty cleanedText");
+    const cleaned = update.cleanedText.trim();
+    if (cleaned.length > MAX_SENTENCE_CHARS) return fail(`cleanedText exceeds ${MAX_SENTENCE_CHARS} characters`);
+    if (update.translation !== undefined && typeof update.translation !== "string") return fail("translation must be a string");
+    if ((update.translation ?? "").trim().length > MAX_TRANSLATION_CHARS) return fail(`translation exceeds ${MAX_TRANSLATION_CHARS} characters`);
+    if (update.removedPatterns !== undefined && (!Array.isArray(update.removedPatterns) || update.removedPatterns.some((p) => typeof p !== "string"))) {
+      return fail("removedPatterns must be a list of strings");
+    }
+    // Crude sanity only (no new cleaning algorithm): cleaned must not balloon
+    // past the original, nor drop far more than the existing filler stripper would.
+    const original = lesson.pairs[update.sentenceNumber - 1].english.trim();
+    if (cleaned.length > original.length * MAX_CLEAN_GROWTH_RATIO + MAX_CLEAN_GROWTH_SLACK) {
+      return fail("cleanedText is implausibly longer than the original text");
+    }
+    const strippedLen = stripFillersAndStutters(original).length;
+    if (strippedLen > 0 && cleaned.length < strippedLen * MIN_CLEAN_KEEP_RATIO) {
+      return fail("cleanedText drops implausibly much content");
+    }
+  }
+
+  const keepRaw = input.keepRawTextInNote ?? true;
+  const updateByPairId = new Map<string, CleanSentence>();
+  for (const update of input.cleanedSentences) updateByPairId.set(lesson.pairs[update.sentenceNumber - 1].id, update);
+
+  ports.setStore((store) => ({
+    ...store,
+    lessons: store.lessons.map((item) =>
+      item.id !== input.lessonId
+        ? item
+        : {
+            ...item,
+            pairs: item.pairs.map((pair) => {
+              const update = updateByPairId.get(pair.id);
+              if (!update) return pair;
+              const cleaned = update.cleanedText.trim();
+              const note = keepRaw ? buildCleanNote(pair, cleaned, update) : pair.note;
+              return {
+                ...pair,
+                english: cleaned,
+                ...(update.translation !== undefined ? { vietnamese: update.translation.trim() } : {}),
+                ...(note !== undefined ? { note } : {}),
               };
             }),
           },

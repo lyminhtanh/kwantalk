@@ -232,3 +232,93 @@ test("validator: note correct type/length ok, old pairs without note ok, wrong n
   const longNote = { ...enrichLesson, pairs: [{ ...enrichLesson.pairs[0], note: "n".repeat(241) }] };
   assert.equal(isLessonStore({ version: 1, lessons: [longNote] }), false);
 });
+
+import { cleanLessonRepetitions } from "./external-tools.ts";
+
+const cleanLesson = {
+  id: "l4", title: "Clean", createdAt: NOW, currentIndex: 0, completed: false,
+  pairs: [
+    { id: "c1", english: "Um, I I think we should go um now.", vietnamese: "Tôi nghĩ nên đi.", difficult: true, clip: { startMs: 0, endMs: 2000 }, stats: { attempts: 2, best: 0.8, last: 0.7 } },
+    { id: "c2", english: "Keep me.", vietnamese: "Giữ tôi.", difficult: false },
+    { id: "c3", english: "Exactly this.", vietnamese: "Đúng vậy.", difficult: false },
+  ],
+};
+
+test("clean replaces only proposed sentences, keeps id/clip/stats, note holds raw original", () => {
+  const fake = fakeStore([cleanLesson]);
+  const result = cleanLessonRepetitions(fake.ports, {
+    lessonId: "l4", aggressiveness: "light",
+    cleanedSentences: [
+      { sentenceNumber: 1, cleanedText: "I think we should go now.", translation: "Tôi nghĩ nên đi bây giờ.", removedPatterns: ["um", "stutter"] },
+      { sentenceNumber: 3, cleanedText: "Exactly this." },
+    ],
+  });
+  assert.deepEqual(result, { ok: true, lessonId: "l4", sentenceCount: 3 });
+  const pairs = fake.store.lessons[0].pairs;
+  assert.equal(pairs[0].english, "I think we should go now.");
+  assert.equal(pairs[0].vietnamese, "Tôi nghĩ nên đi bây giờ.");
+  assert.equal(pairs[0].id, "c1");
+  assert.deepEqual(pairs[0].clip, { startMs: 0, endMs: 2000 });
+  assert.deepEqual(pairs[0].stats, { attempts: 2, best: 0.8, last: 0.7 });
+  assert.equal(pairs[0].note, "Raw: Um, I I think we should go um now. | removed: um, stutter");
+  assert.deepEqual(pairs[1], cleanLesson.pairs[1]); // not proposed: untouched
+  assert.equal(pairs[2].english, "Exactly this.");
+  assert.equal(pairs[2].note, undefined); // unchanged text: no raw note
+  assert.equal(isLessonStore(fake.store), true);
+});
+
+test("clean: standard is only a pass-through (core never cleans by itself); keepRawTextInNote=false writes no note", () => {
+  // Proposal still carries the filler: core records it verbatim under both levels.
+  for (const aggressiveness of ["light", "standard"]) {
+    const f = fakeStore([cleanLesson]);
+    const result = cleanLessonRepetitions(f.ports, {
+      lessonId: "l4", aggressiveness, keepRawTextInNote: false,
+      cleanedSentences: [{ sentenceNumber: 1, cleanedText: "Um, I I think we should go um now." }],
+    });
+    assert.equal(result.ok, true);
+    assert.equal(f.store.lessons[0].pairs[0].english, "Um, I I think we should go um now.");
+    assert.equal(f.store.lessons[0].pairs[0].note, undefined);
+  }
+});
+
+test("clean: raw note truncates to 240 chars, removedPatterns dropped when they do not fit whole", () => {
+  const longLesson = { ...cleanLesson, pairs: [{ id: "x1", english: "word ".repeat(60).trim(), vietnamese: "", difficult: false }] };
+  const fake = fakeStore([longLesson]);
+  const result = cleanLessonRepetitions(fake.ports, {
+    lessonId: "l4",
+    cleanedSentences: [{ sentenceNumber: 1, cleanedText: "word word word.", removedPatterns: ["filler-a-very-long-pattern-name"] }],
+  });
+  assert.equal(result.ok, true);
+  const note = fake.store.lessons[0].pairs[0].note;
+  assert.equal(note.length, 240);
+  assert.ok(!note.includes("removed:"), "patterns that do not fit whole are dropped, not truncated in");
+  assert.equal(isLessonStore(fake.store), true);
+});
+
+test("clean errors write nothing (no partial writes), incl. implausible length jumps", () => {
+  const cases = [
+    { lessonId: "missing", cleanedSentences: [{ sentenceNumber: 1, cleanedText: "Ok." }] },
+    { lessonId: "l4", cleanedSentences: [] },
+    { lessonId: "l4", cleanedSentences: [{ sentenceNumber: 0, cleanedText: "Ok." }] },
+    { lessonId: "l4", cleanedSentences: [{ sentenceNumber: 4, cleanedText: "Ok." }] },
+    { lessonId: "l4", cleanedSentences: [{ sentenceNumber: 1.5, cleanedText: "Ok." }] },
+    { lessonId: "l4", cleanedSentences: [{ sentenceNumber: 1, cleanedText: "  " }] },
+    { lessonId: "l4", cleanedSentences: [{ sentenceNumber: 1 }] },
+    { lessonId: "l4", cleanedSentences: [{ sentenceNumber: 1, cleanedText: "x".repeat(10001) }] },
+    { lessonId: "l4", aggressiveness: "heavy", cleanedSentences: [{ sentenceNumber: 1, cleanedText: "Ok." }] },
+    { lessonId: "l4", keepRawTextInNote: "yes", cleanedSentences: [{ sentenceNumber: 1, cleanedText: "Ok." }] },
+    { lessonId: "l4", cleanedSentences: [{ sentenceNumber: 1, cleanedText: "Ok.", removedPatterns: [5] }] },
+    { lessonId: "l4", cleanedSentences: [{ sentenceNumber: 1, cleanedText: "Ok." }, { sentenceNumber: 1, cleanedText: "Again." }] },
+    // One good + one bad: nothing written.
+    { lessonId: "l4", cleanedSentences: [{ sentenceNumber: 1, cleanedText: "I think we should go now." }, { sentenceNumber: 9, cleanedText: "Bad." }] },
+    // Implausibly longer than the original.
+    { lessonId: "l4", cleanedSentences: [{ sentenceNumber: 2, cleanedText: "Keep me. " + "extra ".repeat(30) }] },
+    // Drops far more than stripFillersAndStutters would.
+    { lessonId: "l4", cleanedSentences: [{ sentenceNumber: 1, cleanedText: "Go." }] },
+  ];
+  for (const input of cases) {
+    const fake = fakeStore([cleanLesson]);
+    assert.equal(cleanLessonRepetitions(fake.ports, input).ok, false, JSON.stringify(input).slice(0, 120));
+    assert.deepEqual(fake.store.lessons[0], cleanLesson);
+  }
+});
