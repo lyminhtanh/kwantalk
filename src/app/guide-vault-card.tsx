@@ -21,7 +21,7 @@ export function VaultCard({ state, busy, onEvent }: { state: VaultState; busy: b
             <button type="button" className="btn primary" disabled={busy} onClick={() => onEvent({ type: "TOGGLE" })}>
               {state.enabled ? "Tắt Ngăn bài" : "Bật Ngăn bài"}
             </button>
-            <button type="button" className="btn" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Để sau</button>
+            <button type="button" className="btn" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Hủy, không ghi</button>
           </div>
         </>
       )}

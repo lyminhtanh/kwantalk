@@ -25,7 +25,7 @@ test("guide tool flow creates a lesson from pasted text after confirmation, offl
   await expect(card).toContainText("2 câu");
 
   // Cancelling at confirm writes nothing.
-  await card.getByRole("button", { name: "Để sau" }).click();
+  await card.getByRole("button", { name: "Hủy, không ghi" }).click();
   await expect(card).toHaveCount(0);
   await page.getByRole("dialog", { name: "Trợ lý hướng dẫn" }).getByLabel("Câu hỏi cho trợ lý").waitFor();
 
