@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import GUIDE_PAGES from "../src/lib/guide/pages.json";
 
-test("guide opening at 390px shows 3 samples + at most 4 primary chips; the rest hide behind Việc khác and Xem thêm", async ({ page }) => {
+test("guide opening at 390px shows 2 samples (ADR 0152 dedupe) + at most 4 primary chips; the rest hide behind Việc khác and Xem thêm", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await page.waitForLoadState("networkidle");
@@ -9,7 +9,8 @@ test("guide opening at 390px shows 3 samples + at most 4 primary chips; the rest
   const panel = page.getByRole("dialog", { name: "Trợ lý hướng dẫn" });
   await expect(panel).toBeVisible();
 
-  for (const question of ["Làm sao chuyển bài sang máy khác?", "Cài giọng đám mây miễn phí", "Ôn câu khó là gì?"]) {
+  // ADR 0152: "Cài giọng đám mây miễn phí" sample chip removed as duplicate of the action chip.
+  for (const question of ["Làm sao chuyển bài sang máy khác?", "Ôn câu khó là gì?"]) {
     await expect(panel.getByRole("button", { name: question, exact: true })).toBeVisible();
   }
 
@@ -25,9 +26,9 @@ test("guide opening at 390px shows 3 samples + at most 4 primary chips; the rest
   await expect(panel.getByRole("button", { name: "Ngăn bài theo ngôn ngữ", exact: true })).toBeVisible();
   await expect(panel.getByRole("button", { name: "Lịch ôn", exact: true })).toBeVisible();
 
-  // Topics: relabelled summary, first 6 only, Xem thêm reveals all 13.
-  await expect(panel.getByText("Xem tất cả chủ đề", { exact: true })).toBeVisible();
-  await panel.getByText("Xem tất cả chủ đề", { exact: true }).click();
+  // Topics (ADR 0152 label): first 6 only, Xem thêm reveals all.
+  await expect(panel.getByText("Chủ đề hướng dẫn — xem tất cả", { exact: true })).toBeVisible();
+  await panel.getByText("Chủ đề hướng dẫn — xem tất cả", { exact: true }).click();
   const topics = panel.locator(".guide-topics .chip");
   await expect(topics).toHaveCount(7); // 6 topics + Xem thêm
   await topics.first().scrollIntoViewIfNeeded();
@@ -78,7 +79,7 @@ test("mobile sheet at 360px: swiping inside the sheet scrolls only the conversat
   const panel = page.getByRole("dialog", { name: "Trợ lý hướng dẫn" });
   await expect(panel).toBeVisible();
   // Grow the conversation past the list height so the list really can scroll.
-  await panel.getByRole("button", { name: "Cài giọng đám mây miễn phí", exact: true }).click();
+  await panel.getByRole("button", { name: "Làm sao chuyển bài sang máy khác?", exact: true }).click(); // ADR 0152: deduped sample chip
   await expect.poll(() => panel.locator(".guide-bubble.me").count()).toBe(1);
   await page.waitForTimeout(1500);
   const list = panel.locator(".guide-list");

@@ -742,6 +742,24 @@ export function GuideChat() {
   }
 
   const fresh = messages.length === 0 && setup.step === "idle" && community.step === "idle" && vault.step === "idle" && drive.step === "idle" && scheduleFlow.step === "idle" && toolFlow.step === "idle";
+  // ADR 0152: after the first answer the initial chip rows scroll away, so keep one
+  // suggestion row pinned above the input (latest suggestions, else sample questions)
+  // whenever no guided flow is running its own card.
+  const anyFlow = setup.step !== "idle" || community.step !== "idle" || vault.step !== "idle" || drive.step !== "idle" || scheduleFlow.step !== "idle" || toolFlow.step !== "idle";
+  const lastSuggestions = [...messages].reverse().find((message) => message.suggestions?.length)?.suggestions;
+  // ADR 0152 dedupe (post-rebase): the pinned bar must never duplicate a button name
+  // already rendered in the panel (in-bubble suggestion chips or guide-title buttons),
+  // or role queries by name become ambiguous. Fall back to sample questions, and if
+  // every candidate collides, keep the first sample question only.
+  const visibleButtonNames = new Set<string>();
+  for (const message of messages) {
+    for (const page of message.suggestions ?? []) visibleButtonNames.add(page.title);
+    if (message.pages && message.pages.length > 1) for (const page of message.pages) visibleButtonNames.add(page.title);
+  }
+  const barCandidates = lastSuggestions ?? ["Làm sao chuyển bài sang máy khác?", "Ôn câu khó là gì?"].map((title) => ({ title }));
+  const dedupedBarChips = barCandidates.filter((page, index) => !visibleButtonNames.has(page.title) && barCandidates.findIndex((other) => other.title === page.title) === index);
+  const sampleBarChips = ["Làm sao chuyển bài sang máy khác?", "Ôn câu khó là gì?"].map((title) => ({ title })).filter((page) => !visibleButtonNames.has(page.title));
+  const barChips = dedupedBarChips.length ? dedupedBarChips : sampleBarChips.length ? sampleBarChips : [{ title: "Làm sao chuyển bài sang máy khác?" }];
 
   return (
     <>
@@ -771,12 +789,13 @@ export function GuideChat() {
             <p className="guide-bubble">{GREETING}</p>
             {fresh && (
               <>
-                <p className="guide-note">Gửi câu hỏi mẫu:</p>
+                <p className="guide-note">Hỏi mẫu (xem hướng dẫn):</p>
                 <div className="guide-chips">
-                  {["Làm sao chuyển bài sang máy khác?", "Cài giọng đám mây miễn phí", "Ôn câu khó là gì?"].map((question) => (
+                  {["Làm sao chuyển bài sang máy khác?", "Ôn câu khó là gì?"].map((question) => (
                     <button key={question} type="button" className="chip" onClick={() => ask(question)}>{question}</button>
                   ))}
                 </div>
+                <p className="guide-note">Làm ngay:</p>
                 <div className="guide-chips">
                   {needsSetup && <button className="chip action" onClick={startSetup}>Cài giọng đám mây</button>}
                   <button className="chip action" onClick={() => startCommunity({ type: "START_SEARCH", query: "", level: "" })}>Tìm bài cộng đồng</button>
@@ -798,7 +817,7 @@ export function GuideChat() {
                 </div>
                 )}
                 <details className="guide-topics">
-                  <summary>Xem tất cả chủ đề</summary>
+                  <summary>Chủ đề hướng dẫn — xem tất cả</summary>
                   <div className="chips">
                     {(showAllTopics ? guidePages : guidePages.slice(0, 6)).map((page) => <button key={page.id} className="chip" onClick={() => ask(page.title)}>{page.title}</button>)}
                     {!showAllTopics && guidePages.length > 6 && (
@@ -841,12 +860,12 @@ export function GuideChat() {
                   : message.pages?.map((page) => (
                     <article className="guide-card" key={page.id} data-testid={`guide-${page.id}`}>
                       <h4>{page.title}</h4>
-                      <Body text={page.body} />
                       <div className="card-actions">
                         {page.actions.map((action) => action.href.startsWith("/setup/")
                           ? <a key={action.href + action.label} className="btn" href={action.href} download>{action.label}</a>
                           : <Link key={action.href + action.label} className="btn" href={action.href} onClick={() => setOpen(false)}>{action.label}</Link>)}
                       </div>
+                      <Body text={page.body} />
                     </article>
                   ))}
                 {message.suggestions?.length ? (
@@ -906,6 +925,14 @@ export function GuideChat() {
               </div>
             )}
           </div>
+          {!fresh && !anyFlow && (
+            <div className="guide-chips guide-suggestions-bar" data-testid="guide-suggestions-bar">
+              <span className="guide-note guide-suggestions-label">Hỏi tiếp:</span>
+              {barChips.map((page) => (
+                <button key={page.title} type="button" className="chip" onClick={() => ask(page.title)}>{page.title}</button>
+              ))}
+            </div>
+          )}
           {voiceNotice && <p className="guide-note guide-voice-notice" role="status">{voiceNotice}</p>}
           <form className="guide-form" onSubmit={submit}>
             <textarea
