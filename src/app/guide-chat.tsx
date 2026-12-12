@@ -336,27 +336,9 @@ export function GuideChat() {
       const ports = { getStore: () => storeRef.current, setStore };
       const services = {
         ports, listLessons: () => storeRef.current.lessons,
-        draftViaWorker: async (lines: { id: number; en: string; vi: string }[]) => {
-          const { aiReviewAvailable } = await import("@/lib/ai-review");
-          const config = readCloudConfig();
-          if (!aiReviewAvailable(config)) return null;
-          const { reviewLines } = await import("@/lib/ai-review");
-          const outcome = await reviewLines(config, lines);
-          if (!outcome.suggestions.length && outcome.status !== "ok") return null;
-          return outcome.suggestions.map((s) => ({ id: s.id, vi: s.vi, reason: s.reason }));
-        },
-        draftViaBrowser: async (texts: string[]) => {
-          const { translatorAvailability, createBrowserTranslator } = await import("@/lib/browser-translate");
-          const lesson = storeRef.current.lessons.find((l) => l.id === toolFlowRef.current.lessonId);
-          const practice = lesson?.langPair?.practice ?? "en";
-          const meaning = lesson?.langPair?.meaning ?? "vi";
-          const availability = await Promise.race([translatorAvailability(practice, meaning), new Promise<null>((r) => setTimeout(() => r(null), 5000))]);
-          if (!availability) return null;
-          if (availability !== "available") return null;
-          const translator = await createBrowserTranslator(practice, meaning);
-          if (!translator) return null;
-          try { return await Promise.all(texts.map((text) => translator.translate(text).catch(() => null))); } finally { translator.destroy?.(); }
-        },
+        ...(event.type === "SUBMIT_ENRICH_SELECTION"
+          ? await import("@/lib/guide/tool-flow/enrich-drafters").then((m) => m.enrichDrafters(() => storeRef.current.lessons.find((l) => l.id === toolFlowRef.current.lessonId)?.langPair))
+          : {}),
       };
       const before = toolFlowRef.current;
       const next = await runToolFlow(toolFlowRef.current, event, services);

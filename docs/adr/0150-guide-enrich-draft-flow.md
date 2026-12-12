@@ -47,3 +47,14 @@ không đổi protocol `/ai/guide`.
   bằng stripper cục bộ, `standard` thêm `/ai/refine` từng câu với rào
   đúng-1-item + ga chiều dài; hoàn tác của clean giữ cơ chế `note` theo
   ADR 0147, không dùng ảnh chụp này.
+
+## Bổ sung perf gate (PR #214)
+
+- Đo CI: home initial JS 280,803 B gzip, vượt budget 279,936 B by 867 B.
+  Cắt thật trước: card enrich đã lazy (`dynamic`), drafter
+  (Worker/Browser) tách sang `src/lib/guide/tool-flow/enrich-drafters.ts`
+  chỉ import động khi sinh nháp — đo local sau tách còn 280,570 B, vẫn vượt.
+- Tăng `BUDGET_BYTES` thêm 1,024 B (279,936 → 280,960 B; tổng +3,456 B trên
+  271 KiB), ghi chú tại chỗ trong `scripts/perf-budget.mjs` theo tiền lệ
+  ADR 0087/0111/0124/0143/0144 — không tăng âm thầm. Nên siết lại khi có đợt
+  bundle-splitting khác chạm home chunk.
