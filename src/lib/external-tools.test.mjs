@@ -170,3 +170,65 @@ test("validator accepts valid backupPairs and rejects malformed backup fields", 
   assert.equal(isLessonStore({ version: 1, lessons: [{ ...segLesson, backupAt: "not-a-date" }] }), false);
   assert.equal(isLessonStore({ version: 1, lessons: [{ ...segLesson, backupAt: 123 }] }), false);
 });
+
+import { enrichLessonTranslations } from "./external-tools.ts";
+
+const enrichLesson = {
+  id: "l3", title: "Enrich", createdAt: NOW, currentIndex: 0, completed: false,
+  pairs: [
+    { id: "e1", english: "Hello.", vietnamese: "Chào.", difficult: true, clip: { startMs: 0, endMs: 1000 }, stats: { attempts: 3, best: 0.7, last: 0.6 } },
+    { id: "e2", english: "Bye.", vietnamese: "", difficult: false },
+    { id: "e3", english: "Thanks.", vietnamese: "Cảm ơn.", difficult: false, note: "old note" },
+  ],
+};
+
+test("enrich replaces only targeted translations, keeps id/clip/stats/text, stores note", () => {
+  const fake = fakeStore([enrichLesson]);
+  const result = enrichLessonTranslations(fake.ports, {
+    lessonId: "l3", translationLang: "vi",
+    updates: [
+      { sentenceNumber: 1, translation: " Xin chào. ", note: "greeting" },
+      { sentenceNumber: 2, translation: "Tạm biệt." },
+    ],
+  });
+  assert.deepEqual(result, { ok: true, lessonId: "l3", sentenceCount: 3 });
+  const pairs = fake.store.lessons[0].pairs;
+  assert.deepEqual(pairs[0], { ...enrichLesson.pairs[0], vietnamese: "Xin chào.", note: "greeting" });
+  assert.deepEqual(pairs[1], { ...enrichLesson.pairs[1], vietnamese: "Tạm biệt." });
+  assert.deepEqual(pairs[2], enrichLesson.pairs[2]); // untouched, existing note kept
+  assert.equal(fake.store.lessons[0].translationLang, undefined);
+  assert.equal(isLessonStore(fake.store), true);
+});
+
+test("enrich errors write nothing (no partial writes)", () => {
+  const cases = [
+    { lessonId: "missing", updates: [{ sentenceNumber: 1, translation: "X." }] },
+    { lessonId: "l3", updates: [] },
+    { lessonId: "l3", updates: [{ sentenceNumber: 0, translation: "X." }] },
+    { lessonId: "l3", updates: [{ sentenceNumber: 4, translation: "X." }] },
+    { lessonId: "l3", updates: [{ sentenceNumber: 1.5, translation: "X." }] },
+    { lessonId: "l3", updates: [{ sentenceNumber: 1, translation: "  " }] },
+    { lessonId: "l3", updates: [{ sentenceNumber: 1 }] },
+    { lessonId: "l3", updates: [{ sentenceNumber: 1, translation: "x".repeat(10001) }] },
+    { lessonId: "l3", updates: [{ sentenceNumber: 1, translation: "Ok.", note: "n".repeat(241) }] },
+    { lessonId: "l3", updates: [{ sentenceNumber: 1, translation: "Ok.", note: 5 }] },
+    { lessonId: "l3", updates: [{ sentenceNumber: 1, translation: "Ok." }, { sentenceNumber: 1, translation: "Again." }] },
+    // One good + one bad: nothing written.
+    { lessonId: "l3", updates: [{ sentenceNumber: 1, translation: "New." }, { sentenceNumber: 9, translation: "Bad." }] },
+  ];
+  for (const input of cases) {
+    const fake = fakeStore([enrichLesson]);
+    assert.equal(enrichLessonTranslations(fake.ports, input).ok, false, JSON.stringify(input).slice(0, 120));
+    assert.deepEqual(fake.store.lessons[0], enrichLesson);
+  }
+});
+
+test("validator: note correct type/length ok, old pairs without note ok, wrong note rejected", () => {
+  const withNote = { ...enrichLesson, pairs: [{ ...enrichLesson.pairs[0], note: "n".repeat(240) }] };
+  assert.equal(isLessonStore({ version: 1, lessons: [withNote] }), true);
+  assert.equal(isLessonStore({ version: 1, lessons: [enrichLesson] }), true);
+  const badNote = { ...enrichLesson, pairs: [{ ...enrichLesson.pairs[0], note: 42 }] };
+  assert.equal(isLessonStore({ version: 1, lessons: [badNote] }), false);
+  const longNote = { ...enrichLesson, pairs: [{ ...enrichLesson.pairs[0], note: "n".repeat(241) }] };
+  assert.equal(isLessonStore({ version: 1, lessons: [longNote] }), false);
+});
