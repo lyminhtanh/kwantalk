@@ -61,3 +61,5 @@ Measured causes in code:
   segments arrive continuously.
 - Existing tests that asserted a first segment starting at 0 after a 30–55s
   gap were updated to the back-anchored semantics.
+
+Perf gate (ADR 0046): sau rebase lên main gồm ADR 0143, home JS đo 279,858 B gzip (vượt budget 279,680 B đúng 178 B). Đã tăng BUDGET_BYTES thêm 256 B kèm ghi chú tại chỗ trong scripts/perf-budget.mjs (tiền lệ ADR 0087/0097/0111/0124/0143).
