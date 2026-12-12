@@ -9,6 +9,8 @@ export type TranscribeOptions = {
   allowNetwork: boolean;
   /** Play a non-microphone `track` (tab/file) through the speakers so the default microphone hears it. */
   playbackTrack?: boolean;
+  /** ADR 0143: the ONE origin (performance.now()) the recorder/track started at. Segment atMs counts from here, never from a later start() after setup awaits. */
+  startedAt?: number;
   onSegment: (segment: Segment) => void;
   onInterim?: (text: string) => void;
   onError?: (message: string) => void;

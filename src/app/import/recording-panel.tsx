@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createBrowserTranslator, installTranslatorPack, TranslatorAvailability, TranslatorInstance, translatorAvailability } from "@/lib/browser-translate";
-import { captureMicrophoneAudio, captureTabAudio, FileSource, MAX_RECORDING_MS, recordTrack, trackFromFile } from "@/lib/capture";
+import { captureMicrophoneAudio, captureTabAudio, FileSource, MAX_RECORDING_MS, recordTrack, sanitizeDurationMs, trackFromFile } from "@/lib/capture";
 import { langLabel, ttsLang, type LangPair } from "@/lib/lessons";
 import { t, tx, type UiLang } from "@/lib/i18n";
 import { liveDisplayPieces, toTimedSentences, TimedSentence } from "@/lib/sentences";
@@ -152,13 +152,17 @@ export function RecordingPanel({ onResult, pair, only, uiLang = "vi" }: { onResu
         translator = null;
       }
       const liveTranslator = translator;
-      const startedAt = performance.now();
+      // ADR 0143: ONE origin for recorder, elapsed clock and segment atMs — the
+      // moment recording/playback actually started. Setup awaits above (translator
+      // lookup/creation, recognition availability) must not shift sentence clocks.
+      const startedAt = fileSource?.startedAt ?? recorder?.startedAt ?? performance.now();
       const failures: string[] = [];
       const session: TranscribeSession = transcriber.start(track, {
         lang: recognitionLang,
         allowNetwork: availability !== "available" && networkOk,
         // Tab/file tracks must be heard by the default microphone (standard start() ignores a track argument).
         playbackTrack: source !== "microphone",
+        startedAt,
         onSegment: (segment) => {
           segments.current.push(segment);
           const index = segments.current.length - 1;
@@ -186,7 +190,6 @@ export function RecordingPanel({ onResult, pair, only, uiLang = "vi" }: { onResu
         if (finished) return;
         finished = true;
         window.clearInterval(timer);
-        const totalMs = Math.round(performance.now() - startedAt);
         await session.stop();
         // Wait for queued live translations so they carry into the draft instead of being lost at stop.
         let chain: Promise<void>;
@@ -200,7 +203,9 @@ export function RecordingPanel({ onResult, pair, only, uiLang = "vi" }: { onResu
         stopRef.current = null;
         setRunning(false);
         setInterim("");
-        const sentences = toTimedSentences(segments.current, fileSource?.durationMs || totalMs, translations.current);
+        const elapsedMs = Math.round(performance.now() - startedAt);
+        const measuredDurationMs = sanitizeDurationMs(fileSource?.durationMs, elapsedMs) || elapsedMs;
+        const sentences = toTimedSentences(segments.current, measuredDurationMs, translations.current);
         if (liveTranslator) {
           // A segment split into several sentences gets each piece translated on its own.
           await Promise.all(sentences.map(async (sentence) => {
@@ -222,7 +227,7 @@ export function RecordingPanel({ onResult, pair, only, uiLang = "vi" }: { onResu
           return;
         }
         const date = new Date().toLocaleDateString("vi-VN");
-        onResult({ sentences, blob, durationMs: fileSource?.durationMs || totalMs, title: file ? file.name.replace(/\.[^.]+$/, "") : source === "microphone" ? `Ghi âm micro ${date}` : `Ghi âm ${date}` });
+        onResult({ sentences, blob, durationMs: measuredDurationMs, title: file ? file.name.replace(/\.[^.]+$/, "") : source === "microphone" ? `Ghi âm micro ${date}` : `Ghi âm ${date}` });
       };
       stopRef.current = finish;
       setRunning(true);

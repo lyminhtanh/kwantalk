@@ -114,6 +114,18 @@ test("processLocally is not forced when the on-device pack is unavailable and ne
   await s.stop();
 });
 
+test("ADR 0143: segment atMs counts from the recorder origin passed in, not from start()", async () => {
+  const { FakeRecognition } = install({});
+  const segs = [];
+  const origin = performance.now() - 5000; // recorder started 5s before transcriber setup finished
+  const s = browserTranscriber.start(null, { ...opts((x) => segs.push(x)), startedAt: origin });
+  await tick();
+  FakeRecognition.all.at(-1).emit("Hello there.");
+  assert.equal(segs.length, 1);
+  assert.ok(segs[0].atMs >= 5000, `atMs ${segs[0].atMs} must include pre-start setup delay`);
+  await s.stop();
+});
+
 test("processLocally is set only when available() reports the pack present", async () => {
   const seen = [];
   const { FakeRecognition } = install({ availableResult: "available" });
