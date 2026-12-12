@@ -72,6 +72,10 @@ export type Lesson = {
   source?: { feed: string; item: string };
   /** Where an externally created lesson came from (ADR 0137). Distinct from `source`, the feed dedupe key. Absent on older Bài. */
   origin?: { url?: string; type?: string };
+  /** One-level pre-resegment pairs (ADR 0145). Overwritten on each resegment; absent on older Bài. */
+  backupPairs?: SentencePair[];
+  /** When `backupPairs` was taken (ADR 0145). Absent until a resegment saves a backup. */
+  backupAt?: string;
   /** Set while the lesson is published to the learner's own Worker (ADR 0014). It is kept in backups. */
   published?: { at: string };
   sample?: boolean;
@@ -157,6 +161,8 @@ function isLesson(value: unknown): value is Lesson {
       Object.keys(lesson.origin).every((key) => key === "url" || key === "type") &&
       (lesson.origin.url === undefined || typeof lesson.origin.url === "string") &&
       (lesson.origin.type === undefined || typeof lesson.origin.type === "string"))) &&
+    (lesson.backupPairs === undefined || (Array.isArray(lesson.backupPairs) && lesson.backupPairs.every(isPair))) &&
+    (lesson.backupAt === undefined || (typeof lesson.backupAt === "string" && lesson.backupAt !== "" && Number.isFinite(Date.parse(lesson.backupAt)))) &&
     (lesson.published === undefined || (typeof lesson.published === "object" && lesson.published !== null && typeof lesson.published.at === "string")) &&
     (lesson.sample === undefined || typeof lesson.sample === "boolean") &&
     (lesson.playPhase === undefined || lesson.playPhase === "listen" || lesson.playPhase === "speak" || lesson.playPhase === "reveal")
