@@ -81,7 +81,7 @@ test("timed sentences split long segments and keep increasing spans", () => {
   const long = "so the business uit session covered the mba findings and the elt rollout plan in one long breath that never paused for punctuation at all";
   const [sentence] = [toTimedSentences([{ text: long, atMs: 30000 }], 30000)];
   assert.ok(sentence.length >= 2);
-  // ADR 0143: a 26-word segment finalising at 30s does not start at 0 — the
+  // ADR 0144: a 26-word segment finalising at 30s does not start at 0 — the
   // leading gap is silence, excluded by back-anchoring (end at atMs-lag).
   assert.ok(sentence[0].startMs > 0, `start ${sentence[0].startMs}`);
   for (let i = 1; i < sentence.length; i += 1) assert.ok(sentence[i].startMs >= sentence[i - 1].startMs);
@@ -97,7 +97,7 @@ test("timed pieces cover their segment linearly by characters, with no overlap o
   for (let i = 0; i < sentences.length - 1; i += 1) {
     assert.equal(sentences[i + 1].startMs, sentences[i].endMs, `pieces ${i}/${i + 1} must share a boundary`);
   }
-  // ADR 0143: back-anchored span (55 words ending at 55000-500 lag), not from 0
+  // ADR 0144: back-anchored span (55 words ending at 55000-500 lag), not from 0
   assert.ok(sentences[0].startMs > 25000, `start ${sentences[0].startMs}`);
   assert.ok(sentences[sentences.length - 1].endMs <= 55000);
   for (let i = 1; i < sentences.length; i += 1) assert.ok(sentences[i].startMs >= sentences[i - 1].startMs);
@@ -105,7 +105,7 @@ test("timed pieces cover their segment linearly by characters, with no overlap o
   assert.deepEqual(toTimedSentences([{ text: "Short one.", atMs: 2000 }], 2000).map((s) => s.text), ["Short one."]);
 });
 
-test("ADR 0143: clips never overlap across silence, short/long alternating, and huge durations are sanitised", () => {
+test("ADR 0144: clips never overlap across silence, short/long alternating, and huge durations are sanitised", () => {
   const s = toTimedSentences([
     { text: "Hi.", atMs: 3000 },
     { text: "This is a much longer sentence spoken slowly after a pause.", atMs: 20000 },
@@ -122,7 +122,7 @@ test("ADR 0143: clips never overlap across silence, short/long alternating, and 
   assert.equal(sanitizeTotalMs(2.562047788015e18, 4000), 4000); // finite-but-absurd stream duration -> last segment time
 });
 
-test("ADR 0143: sanitizeDurationMs rejects Infinity/huge stream durations, measured elapsed wins", () => {
+test("ADR 0144: sanitizeDurationMs rejects Infinity/huge stream durations, measured elapsed wins", () => {
   assert.equal(sanitizeDurationMs(Number.POSITIVE_INFINITY, 60000), 0);
   assert.equal(sanitizeDurationMs(2562047788015 * 1000, 120000), 0);
   assert.equal(sanitizeDurationMs(3_600_000, 60000), 60000); // 1h claim after 60s elapsed -> elapsed

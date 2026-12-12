@@ -159,7 +159,7 @@ test("stopping mid-clip pauses the clip and no TTS leaks afterwards", async ({ p
   expect((await audioLog(page)).length).toBe(1);
 });
 
-test("ADR 0143: preview seeks land on each sentence's own span after a silence gap (no bleed into next)", async ({ page }) => {
+test("ADR 0144: preview seeks land on each sentence's own span after a silence gap (no bleed into next)", async ({ page }) => {
   // Clips as produced by the fixed timing model for: short sentence, long
   // pause, long sentence (back-anchored), short sentence — non-overlapping.
   await seed(page, {

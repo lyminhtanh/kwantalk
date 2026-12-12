@@ -152,7 +152,7 @@ export function RecordingPanel({ onResult, pair, only, uiLang = "vi" }: { onResu
         translator = null;
       }
       const liveTranslator = translator;
-      // ADR 0143: ONE origin for recorder, elapsed clock and segment atMs — the
+      // ADR 0144: ONE origin for recorder, elapsed clock and segment atMs — the
       // moment recording/playback actually started. Setup awaits above (translator
       // lookup/creation, recognition availability) must not shift sentence clocks.
       const startedAt = fileSource?.startedAt ?? recorder?.startedAt ?? performance.now();

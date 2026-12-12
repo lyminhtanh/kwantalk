@@ -22,7 +22,7 @@ export async function captureMicrophoneAudio(): Promise<MediaStreamTrack> {
 
 export const MAX_FILE_DURATION_MS = 6 * 60 * 60 * 1000;
 
-/** ADR 0143: a stream/file `duration` can be Infinity or astronomically wrong
+/** ADR 0144: a stream/file `duration` can be Infinity or astronomically wrong
  * (reported: 2562047788015:12:55 on the import screen). Accept only finite,
  * plausible values; when wall-clock elapsed is known, a claimed duration far
  * beyond it is replaced by that measured elapsed. Returns 0 = unknown. */

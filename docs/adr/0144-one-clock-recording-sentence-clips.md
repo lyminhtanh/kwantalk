@@ -1,4 +1,4 @@
-# 0143 — One clock for recording and sentence clips; sanitised durations
+# 0144 — One clock for recording and sentence clips; sanitised durations
 
 Status: accepted (bug fix, import preview played wrong slices)
 

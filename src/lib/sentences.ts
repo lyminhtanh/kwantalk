@@ -5,7 +5,7 @@ export type TimedSentence = { text: string; startMs: number; endMs: number; tran
 const SENTENCE_END = /(?<=[.!?;·])\s+/;
 const LEAD_MS = 1000;
 const TAIL_MS = 500;
-/** ADR 0143 timing model constants. */
+/** ADR 0144 timing model constants. */
 export const MS_PER_WORD = 400;
 export const RECOGNITION_FINAL_LAG_MS = 500;
 export function estimateSpeechMs(text: string): number {
@@ -119,7 +119,7 @@ export function toTimedSentences(segments: Segment[], totalMs: number, translati
     const at = Math.min(total || Number.POSITIVE_INFINITY, Math.max(previousAt, Number.isFinite(segment.atMs) ? segment.atMs : previousAt));
     const pieces = segment.text.split(SENTENCE_END).flatMap((piece) => splitLongSentence(piece));
     if (!pieces.length) { previousAt = at; continue; }
-    // ADR 0143: atMs is when recognition FINALISED the segment — after speech
+    // ADR 0144: atMs is when recognition FINALISED the segment — after speech
     // end + trailing-pause detection. Anchoring the old span to atMs stretched
     // every clip over following silence, so previews bled into the next line.
     // Estimate speech length from word count; when the gap is much longer than
