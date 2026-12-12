@@ -27,7 +27,7 @@ export interface FolderDirHandleLike {
 
 export class FolderPermissionError extends Error {
   constructor() {
-    super("Trình duyệt chưa cho quyền đọc/ghi thư mục đã chọn. Mở Cài đặt, chọn lại thư mục và cấp quyền lại.");
+    super("Quyền truy cập thư mục chưa có — Chrome đã hết quyền khi đóng tab. Hãy bấm nút ‘Cấp lại quyền thư mục’ trong Cài đặt để cấp lại.");
     this.name = "FolderPermissionError";
   }
 }
@@ -47,6 +47,7 @@ type ShowDirectoryPicker = (options?: { mode?: "read" | "readwrite" }) => Promis
 export async function ensureFolderPermission(
   handle: FolderDirHandleLike,
   mode: FolderPermissionMode = "readwrite",
+  optionsArg: { interactive?: boolean } = {},
 ): Promise<void> {
   const options = { mode };
   const query = handle.queryPermission?.bind(handle);
@@ -54,19 +55,20 @@ export async function ensureFolderPermission(
   if (query) {
     if ((await query(options).catch(() => "prompt")) === "granted") return;
   }
-  if (request) {
+  // ADR 0155: only a direct user gesture may call requestPermission (Chrome shows its dialog).
+  if (optionsArg.interactive && request) {
     if ((await request(options).catch(() => "denied")) === "granted") return;
   }
-  if (!query && !request) return; // Non-Chromium fakes / older handles: let the IO surface errors.
+  if (!query && !request) return;
   throw new FolderPermissionError();
 }
 
 /** Minimal file-store over a picked directory, injectable for tests. */
-export function createFolderFileStore(dir: FolderDirHandleLike) {
+export function createFolderFileStore(dir: FolderDirHandleLike, options: { interactive?: boolean } = {}) {
   return {
     dirName: dir.name,
     async listFiles(): Promise<{ name: string; text: string }[]> {
-      await ensureFolderPermission(dir, "read");
+      await ensureFolderPermission(dir, "read", options);
       const files: { name: string; text: string }[] = [];
       for await (const entry of dir.values()) {
         if (entry.kind !== "file") continue;
@@ -81,7 +83,7 @@ export function createFolderFileStore(dir: FolderDirHandleLike) {
       return files;
     },
     async writeFile(name: string, text: string): Promise<void> {
-      await ensureFolderPermission(dir, "readwrite");
+      await ensureFolderPermission(dir, "readwrite", options);
       const handle = await dir.getFileHandle(name, { create: true });
       const writable = await handle.createWritable();
       try {
@@ -91,7 +93,7 @@ export function createFolderFileStore(dir: FolderDirHandleLike) {
       }
     },
     async deleteFile(name: string): Promise<void> {
-      await ensureFolderPermission(dir, "readwrite");
+      await ensureFolderPermission(dir, "readwrite", options);
       await dir.removeEntry(name);
     },
   };
@@ -134,14 +136,14 @@ export async function saveFolderHandle(handle: FolderDirHandleLike): Promise<voi
   }
 }
 
-export async function loadFolderStore(): Promise<FolderFileStore | null> {
+export async function loadFolderStore(options: { interactive?: boolean } = {}): Promise<FolderFileStore | null> {
   const db = await openHandleDb();
   try {
     const row = await handleRequest(db.transaction(HANDLE_STORE, "readonly").objectStore(HANDLE_STORE).get(HANDLE_KEY)) as
       | { handle?: FolderDirHandleLike }
       | undefined;
     if (!row?.handle) return null;
-    return createFolderFileStore(row.handle);
+    return createFolderFileStore(row.handle, options);
   } finally {
     db.close();
   }
