@@ -24,6 +24,8 @@ test("intents match Vietnamese requests and ignore unrelated questions", () => {
   assert.equal(matchResegmentIntent("tách câu trong bài này"), true);
   assert.equal(matchResegmentIntent("gộp các câu của bài"), true);
   assert.equal(matchResegmentIntent("tách câu khó là gì?"), false);
+  assert.equal(matchResegmentIntent("tách câu này thành 2 câu ngắn: I went to the shop and bought milk"), true);
+  assert.equal(matchResegmentIntent("gộp câu này lại thành một câu"), true);
 });
 
 test("create: missing data stays in collect without calling the core; cancel writes nothing", async () => {
@@ -120,6 +122,8 @@ test("enrich intent matches translation requests and ignores questions", () => {
   assert.equal(matchEnrichIntent("dịch lại bản dịch của bài này"), true);
   assert.equal(matchEnrichIntent("translate the sentences in this lesson"), true);
   assert.equal(matchEnrichIntent("dịch câu này là gì?"), false);
+  assert.equal(matchEnrichIntent("Dịch lại câu này sang tiếng Việt: The weather is beautiful today"), true);
+  assert.equal(matchEnrichIntent("dịch lại câu này sang tiếng Việt?"), true);
   assert.equal(matchEnrichIntent("làm sao cài giọng đám mây?"), false);
 });
 
@@ -195,6 +199,8 @@ test("clean intent matches filler/transcript requests and ignores questions", ()
   assert.equal(matchCleanIntent("dọn lặp từ trong bài này"), true);
   assert.equal(matchCleanIntent("xóa um và ngập ngừng trong transcript cuộc họp"), true);
   assert.equal(matchCleanIntent("làm sao dọn lặp từ?"), false);
+  assert.equal(matchCleanIntent("Dọn các câu trùng lặp trong bài này: Hello Hello world"), true);
+  assert.equal(matchCleanIntent("dọn lặp từ trong bài này?"), true);
   assert.equal(matchCleanIntent("dịch lại bản dịch bài này"), false);
 });
 

@@ -394,6 +394,50 @@ export function GuideChat() {
     void sendToolFlow(event);
   }
 
+  /** Chat shortcut for resegment/enrich/clean (ADR 0161): resolve a lesson from the message itself
+   *  (a quoted sentence from a lesson, its title, or the only lesson in the library), select it, and
+   *  advance to the draft (enrich/clean) or summary (resegment) step so the user reviews and confirms
+   *  there. Nothing is written before the existing confirmation step. When no lesson can be resolved,
+   *  say so plainly and leave the lesson picker on the card for the user to choose by button. */
+  async function startToolFromChat(start: Extract<ToolEvent, { type: "START_RESEGMENT" | "START_ENRICH" | "START_CLEAN" }>, rawText: string) {
+    const lessons = storeRef.current.lessons;
+    const haystack = rawText.toLowerCase();
+    const lesson = lessons.find((item) => item.pairs.some((pair) => pair.english.trim().length > 3 && haystack.includes(pair.english.trim().toLowerCase())))
+      ?? lessons.find((item) => item.title.trim().length > 2 && haystack.includes(item.title.trim().toLowerCase()))
+      ?? (lessons.length === 1 ? lessons[0] : undefined);
+    if (!lesson) {
+      say({ from: "guide", text: lessons.length
+        ? "Mình chưa chọn được bài cho thao tác này. Bạn chọn một bài ở thẻ bên dưới, rồi bấm tiếp."
+        : "Thư viện chưa có bài nào để làm thao tác này. Hãy tạo bài mới trước, rồi quay lại đây nhé." });
+      startToolFlow(start);
+      return;
+    }
+    setOpen(true);
+    setContextLabel(guideScreenLabel(pathnameRef.current));
+    if (setupRef.current.step !== "idle") update(INITIAL_SETUP);
+    if (communityRef.current.step !== "idle") updateCommunity(INITIAL_COMMUNITY);
+    if (vaultRef.current.step !== "idle") updateVault(INITIAL_VAULT);
+    if (driveRef.current.step !== "idle") updateDrive(INITIAL_DRIVE);
+    if (scheduleFlowRef.current.step !== "idle") updateScheduleFlow(INITIAL_SCHEDULE_FLOW);
+    if (toolFlowRef.current.step !== "idle") updateToolFlow(INITIAL_TOOL);
+    say({ from: "guide", text: `Mình chọn bài “${lesson.title}”. Bạn kiểm tra bản nháp ở thẻ bên dưới, chưa có gì được ghi cho tới khi bạn xác nhận.` });
+    // A just-finished flow (e.g. clicking “Xong”) may still hold busyRef; sendToolFlow drops events while busy, so wait it out (bounded).
+    for (let attempt = 0; busyRef.current && attempt < 100; attempt++) await delay(50);
+    await sendToolFlow(start);
+    await sendToolFlow({ type: "SELECT_LESSON", lessonId: lesson.id });
+    const current = toolFlowRef.current;
+    if (current.lessonId !== lesson.id) return;
+    if (start.type === "START_RESEGMENT") {
+      await sendToolFlow({ type: "SUBMIT_RESEGMENT", text: current.draftText });
+    } else if (start.type === "START_ENRICH") {
+      const picked = current.enrichRows.filter((row) => row.selected).map((row) => row.sentenceNumber);
+      await sendToolFlow({ type: "SUBMIT_ENRICH_SELECTION", sentenceNumbers: picked.length ? picked : current.enrichRows.map((row) => row.sentenceNumber) });
+    } else {
+      const picked = current.cleanRows.filter((row) => row.selected).map((row) => row.sentenceNumber);
+      await sendToolFlow({ type: "SUBMIT_CLEAN_SELECTION", sentenceNumbers: picked.length ? picked : current.cleanRows.map((row) => row.sentenceNumber), level: "light" });
+    }
+  }
+
   /** Every sent question first shows the thinking face for at least THINKING_MIN_MS (ADR 0026), whatever path answers it: guide, flow, or no match. The user's own bubble lands at once; the answer follows. The hold applies even with reduced motion: the bubble itself is static then (dots and entrances are already off via CSS), and seeing that the message landed is feedback, not decoration. */
   function ask(question: string) {
     const text = question.trim();
@@ -453,15 +497,15 @@ export function GuideChat() {
     }
     if (matchResegmentIntent(text)) {
       sayUserOnly();
-      return startToolFlow({ type: "START_RESEGMENT" });
+      return void startToolFromChat({ type: "START_RESEGMENT" }, text);
     }
     if (matchEnrichIntent(text)) {
       sayUserOnly();
-      return startToolFlow({ type: "START_ENRICH" });
+      return void startToolFromChat({ type: "START_ENRICH" }, text);
     }
     if (matchCleanIntent(text)) {
       sayUserOnly();
-      return startToolFlow({ type: "START_CLEAN" });
+      return void startToolFromChat({ type: "START_CLEAN" }, text);
     }
     if (matchVaultIntent(text)) {
       sayUserOnly();
@@ -811,9 +855,9 @@ export function GuideChat() {
                   <button className="chip action" onClick={startVault}>Ngăn bài theo ngôn ngữ</button>
                   <button className="chip action" onClick={startScheduleFlow}>Lịch ôn</button>
                   <button className="chip action" onClick={() => startToolFlow({ type: "START_CREATE" })}>Tạo bài từ văn bản</button>
-                  <button className="chip action" onClick={() => startToolFlow({ type: "START_RESEGMENT" })}>Tách/gộp câu trong bài</button>
-                  <button className="chip action" onClick={() => startToolFlow({ type: "START_ENRICH" })}>Dịch lại bản dịch trong bài</button>
-                  <button className="chip action" onClick={() => startToolFlow({ type: "START_CLEAN" })}>Dọn lặp từ trong bài</button>
+                  <button className="chip action" onClick={() => void startToolFromChat({ type: "START_RESEGMENT" }, "")}>Tách/gộp câu trong bài</button>
+                  <button className="chip action" onClick={() => void startToolFromChat({ type: "START_ENRICH" }, "")}>Dịch lại bản dịch trong bài</button>
+                  <button className="chip action" onClick={() => void startToolFromChat({ type: "START_CLEAN" }, "")}>Dọn lặp từ trong bài</button>
                 </div>
                 )}
                 <details className="guide-topics">

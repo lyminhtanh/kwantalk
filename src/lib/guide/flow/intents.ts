@@ -45,29 +45,35 @@ export function matchCreateLessonIntent(text: string): boolean {
   return aboutLesson && create && fromText;
 }
 
-/** True for a message that asks to re-split/merge the sentences of an existing lesson, such as "tách câu bài này". */
+/** A definition question ("tách câu là gì?", "dịch câu này là gì?") asks for an explanation, not for a tool run (ADR 0161). */
+function isDefinitionQuestion(text: string, words: Set<string>): boolean {
+  const plain = text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+  return /\bla gi\b/.test(plain) || /\blam sao\b/.test(plain) || (words.has("what") && words.has("is"));
+}
+
+/** True for a message that asks to re-split/merge the sentences of an existing lesson, such as "tách câu bài này" or "tách câu này thành 2 câu ngắn". */
 export function matchResegmentIntent(text: string): boolean {
   const words = new Set(tokenize(text));
-  const aboutLesson = words.has("bai") || words.has("lesson") || words.has("lessons") || words.has("sentences");
+  const aboutLesson = words.has("bai") || words.has("lesson") || words.has("lessons") || words.has("sentences") || words.has("sentence") || words.has("cau");
   const resegment = words.has("tach") || words.has("gop") || words.has("resegment") || words.has("chia") || words.has("sap");
-  return aboutLesson && resegment;
+  return aboutLesson && resegment && !isDefinitionQuestion(text, words);
 }
 
 
-/** True for a message asking to (re)translate sentences of a lesson, such as "dịch lại bản dịch bài này". */
+/** True for a message asking to (re)translate sentences of a lesson, such as "dịch lại bản dịch bài này" or "Dịch lại câu này sang tiếng Việt: …". A trailing "?" alone does not turn a request into a question (ADR 0161). */
 export function matchEnrichIntent(text: string): boolean {
   const words = new Set(tokenize(text));
   const aboutLesson = words.has("bai") || words.has("lesson") || words.has("lessons") || words.has("cau") || words.has("sentences") || words.has("sentence");
-  const translate = words.has("dich") || words.has("translate") || words.has("translation") || words.has("ban") && words.has("dich");
-  return aboutLesson && translate && !text.trim().endsWith("?");
+  const translate = words.has("dich") || words.has("translate") || words.has("translation") || (words.has("ban") && words.has("dich"));
+  return aboutLesson && translate && !isDefinitionQuestion(text, words);
 }
 
-/** True for a message asking to clean fillers/repetitions from a lesson, such as "dọn lặp từ trong bài này". */
+/** True for a message asking to clean fillers/repetitions from a lesson, such as "dọn lặp từ trong bài này" or "Dọn các câu trùng lặp trong bài này". */
 export function matchCleanIntent(text: string): boolean {
   const words = new Set(tokenize(text));
-  const aboutLesson = words.has("bai") || words.has("lesson") || words.has("lessons") || words.has("cau") || words.has("transcript");
-  const clean = words.has("don") || words.has("clean") || words.has("um") || words.has("filler") || words.has("stutter") || (words.has("lap") && words.has("tu")) || (words.has("ngap") && words.has("ngung")) || (words.has("xoa") && (words.has("lap") || words.has("tu") || words.has("um")));
-  return aboutLesson && clean && !text.trim().endsWith("?");
+  const aboutLesson = words.has("bai") || words.has("lesson") || words.has("lessons") || words.has("cau") || words.has("transcript") || words.has("sentences");
+  const clean = words.has("clean") || words.has("filler") || words.has("stutter") || (words.has("don") && (words.has("lap") || words.has("tu") || words.has("trung") || words.has("cau") || words.has("bai") || words.has("um") || words.has("ngap"))) || (words.has("lap") && words.has("tu")) || (words.has("ngap") && words.has("ngung")) || (words.has("xoa") && (words.has("lap") || words.has("tu") || words.has("trung") || words.has("um")));
+  return aboutLesson && clean && !isDefinitionQuestion(text, words);
 }
 
 /** True for a message that asks for the terminal script setup itself, such as "cài bằng script". It jumps straight to the script path, skipping the method choice. */

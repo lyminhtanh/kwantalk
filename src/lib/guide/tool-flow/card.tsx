@@ -47,6 +47,7 @@ export function ToolCard({ state, host }: { state: ToolState; host: ToolCardHost
   return (
     <article className="guide-card" data-testid="tool-card" data-step={state.step} data-mode={state.mode ?? ""}>
       <h4>{isCreate ? "Tạo bài mới từ văn bản" : state.mode === "enrich" ? "Dịch lại bản dịch trong bài" : state.mode === "clean" ? "Dọn lặp từ / ngập ngừng trong bài" : "Tách / gộp câu trong bài"}</h4>
+      {state.step === "collect" && !isCreate && lessons.length === 0 && <p role="status">Thư viện chưa có bài nào. Hãy tạo bài mới trước, rồi quay lại chọn bài ở đây.</p>}
       {state.step === "collect" && isCreate && (
         <>
           <p>Mỗi dòng là một câu. Viết theo mẫu: Câu gốc | Bản dịch (dấu | là tuỳ chọn).</p>
@@ -199,7 +200,7 @@ export function ToolCard({ state, host }: { state: ToolState; host: ToolCardHost
               ? `Sẽ ghi bản dịch mới cho ${state.enrichRows.filter((r) => r.selected).length} câu đã chọn của “${state.lessonTitle}”. Câu cũ rỗng sẽ không khôi phục được bằng Hoàn tác. Chưa có gì được ghi cho tới khi bạn xác nhận.`
               : isCreate
               ? `Sẽ tạo bài mới “${state.title.trim() || state.sentences[0]?.text?.slice(0, 48) || ""}” gồm ${state.sentences.length} câu. Chưa có gì được ghi cho tới khi bạn xác nhận.`
-              : `Sẽ thay ${state.oldCount} câu cũ của “${state.lessonTitle}” bằng ${state.sentences.length} câu mới. Bản cũ được giữ làm backup một mức để hoàn tác.`}
+              : `Sẽ thay ${state.oldCount} câu cũ của “${state.lessonTitle}” bằng ${state.sentences.length} câu mới. Bản cũ được giữ làm backup một mức để hoàn tác. Chưa có gì được ghi cho tới khi bạn xác nhận.`}
           </p>
           {state.error && <p role="alert">{state.error}</p>}
           <div className="card-actions">
