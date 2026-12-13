@@ -721,7 +721,7 @@ body:has(.shell-library) { background: var(--bg); }
 .lib-tile-label { font-size: var(--kt-font-caption); line-height: 1.2; text-align: center; }
 .lib-card-main { flex: 1; min-width: 0; }
 .lib-title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.lib-title { flex: 1 1 calc(var(--kt-touch-min) * 3); min-width: 0; font-size: var(--kt-font-body); font-weight: 500; line-height: 1.35; color: var(--ink); text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.lib-title { flex: 1 1 calc(var(--kt-touch-min) * 3); min-width: 100px; font-size: var(--kt-font-body); font-weight: 500; line-height: 1.35; color: var(--ink); text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
 .lib-title-btn { min-height: var(--kt-touch-min); padding-block: calc((var(--kt-touch-min) / 2) - 0.675em); text-align: left; background: none; border: 0; cursor: pointer; font-family: inherit; }
 .lib-title-btn:disabled { cursor: default; }
 .lib-title-actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; flex: 0 1 auto; max-width: 100%; flex-wrap: wrap; }
@@ -732,12 +732,12 @@ body:has(.shell-library) { background: var(--bg); }
 .lib-play:disabled { opacity: 0.45; }
 .lib-download { min-height: var(--kt-touch-min); height: var(--kt-touch-min); padding: 0 14px; border-radius: 999px; font-size: var(--kt-font-caption); font-weight: 500; border: 1px solid var(--line); background: none; color: var(--ink); white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--kt-touch-min) / 8); flex: none; }
 .lib-download.is-downloaded { background: var(--chip); }
+.lib-download.lib-download-icon { min-width: var(--kt-touch-min); width: var(--kt-touch-min); padding: 0; border-radius: 50%; flex: none; }
 .lib-download:disabled { opacity: 0.75; cursor: default; }
 .lib-dots { min-width: var(--kt-touch-min); min-height: var(--kt-touch-min); width: var(--kt-touch-min); height: var(--kt-touch-min); border-radius: 50%; border: 0; background: none; color: var(--muted); display: flex; align-items: center; justify-content: center; flex: none; padding: 0; }
 .lib-dots:hover { color: var(--ink); background: var(--chip); }
 .lib-meta { margin: 4px 0 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: var(--kt-font-meta); color: var(--muted); }
 .lib-meta-status { color: var(--ink); font-weight: 500; }
-.lib-downloaded-badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; background: var(--chip); color: var(--ink); font-weight: 500; }
 .lib-progress { margin-top: 10px; height: 1.5px; width: 100%; background: var(--line); border-radius: 999px; overflow: hidden; }
 .lib-progress > span { display: block; height: 100%; background: var(--ink); transition: width 0.3s ease; }
 .lib-tags { margin-top: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
