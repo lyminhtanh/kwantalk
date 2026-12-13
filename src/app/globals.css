@@ -564,6 +564,13 @@ details.more-ways > summary, details.tips > summary { cursor: pointer; padding: 
 @keyframes ringfill { to { stroke-dashoffset: 0; } }
 .stage-en { font-size: 32px; font-weight: 700; line-height: 1.2; overflow-wrap: var(--kt-overflow-wrap); }
 .stage-vi { font-size: 18px; color: var(--muted); overflow-wrap: var(--kt-overflow-wrap); }
+.sentence-highlight { background: var(--hl-bg); color: var(--hl-ink); font-weight: 800; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; border-radius: var(--kt-radius-sm, 4px); padding: 0 2px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.speaking-notes { margin-top: var(--kt-space-2, 8px); color: var(--muted); font-size: 14px; line-height: 1.5; }
+.speaking-notes p { margin: 2px 0; }
+.speaking-notes-ipa { font-style: italic; }
+.sentence-visual { display: flex; flex-wrap: wrap; align-items: center; gap: var(--kt-space-2, 8px); margin-top: var(--kt-space-2, 8px); }
+.sentence-visual-img { height: var(--kt-thumb-h, 56px); width: auto; max-width: 100%; object-fit: cover; border-radius: var(--kt-radius-sm, 4px); border: 1px solid var(--line); }
+.sentence-visual-chip { background: var(--hl-bg); color: var(--hl-ink); font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; }
 .stage-prompt { font-size: 20px; font-weight: 600; line-height: 1.45; max-width: 34rem; margin: 0; overflow-wrap: var(--kt-overflow-wrap); }
 .sched-hero { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 16px; margin-top: 14px; }
 .sched-hero-line { margin: 0 0 12px; font-size: calc(var(--kt-font-body) * 1.5); font-weight: 700; line-height: 1.35; }
