@@ -12,8 +12,17 @@ export function stopSourceAudio() {
   const entry = current;
   current = null;
   if (entry.timer !== undefined) window.clearTimeout(entry.timer);
-  entry.audio.pause();
-  URL.revokeObjectURL(entry.url);
+  // Best-effort teardown (ADR 0157): a throwing element/URL must not break stop.
+  try {
+    entry.audio.pause();
+  } catch {
+    // ignore
+  }
+  try {
+    URL.revokeObjectURL(entry.url);
+  } catch {
+    // ignore
+  }
   entry.resolveWait?.();
   entry.onStop?.();
 }
@@ -44,7 +53,13 @@ export async function playSourceAudio(lessonId: string, clip?: Clip, onStop?: ()
       if (current === entry) stopSourceAudio();
     }, Math.max(clip.endMs - clip.startMs, 300));
   }
-  await audio.play();
+  try {
+    await audio.play();
+  } catch (error) {
+    // Clean up so a rejected play() leaves no dangling entry/timer (ADR 0157).
+    if (current === entry) stopSourceAudio();
+    throw error;
+  }
   return true;
 }
 
@@ -95,7 +110,12 @@ export async function playBlobClipAwaitable(blob: Blob, clip: Clip, rate = 1): P
     if (audio.currentTime >= clip.endMs / 1000) finish();
   };
   entry.timer = window.setTimeout(finish, clipWaitMs(clip, safeRate));
-  await audio.play();
+  try {
+    await audio.play();
+  } catch (error) {
+    if (current === entry) stopSourceAudio();
+    throw error;
+  }
   await done;
   return true;
 }

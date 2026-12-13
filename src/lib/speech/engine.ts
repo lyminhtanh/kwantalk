@@ -38,7 +38,15 @@ export async function speakWithFallback(
   shouldContinue: () => boolean = () => true,
   onFallback?: (failed: SpeechEngine, next: SpeechEngine, error: unknown) => void,
 ): Promise<void> {
-  const usable = engines.filter((engine) => engine.supports(options.lang));
+  // A supports() that throws (broken headless backend probing, ADR 0157) counts
+  // as "unsupported" for that engine — it must never abort the whole chain.
+  const usable = engines.filter((engine) => {
+    try {
+      return engine.supports(options.lang);
+    } catch {
+      return false;
+    }
+  });
   let lastError: unknown = new Error(`No speech engine supports ${options.lang}`);
   for (let index = 0; index < usable.length; index += 1) {
     try {
@@ -47,7 +55,13 @@ export async function speakWithFallback(
     } catch (error) {
       lastError = error;
       if (!shouldContinue()) throw error;
-      if (index + 1 < usable.length) onFallback?.(usable[index], usable[index + 1], error);
+      if (index + 1 < usable.length) {
+        try {
+          onFallback?.(usable[index], usable[index + 1], error);
+        } catch {
+          // A notification callback must not abort the fallback chain (ADR 0157).
+        }
+      }
     }
   }
   throw lastError;
