@@ -40,3 +40,6 @@ Audit 2026-12-13 (C-schedule) on `/schedule`:
   still use lesson pair indices.
 - E2E `lich-on.spec.ts` covers all three: session progress `1/2` from a
   mixed lesson, difficult badges, and a single expand toggle.
+- Perf gate (ADR 0046): after rebase onto #220 (ADR 0161, budget 283,136 B),
+  Pages build on the rebased tree measures 283,455 B gzip; budget kept at
+  the higher side 283,520 B (not summed), recorded in `scripts/perf-budget.mjs`.

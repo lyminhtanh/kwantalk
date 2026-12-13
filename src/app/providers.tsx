@@ -1252,13 +1252,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     const session = playSessionRef.current;
     if (session && session.kind !== "lesson" && session.items.length) {
       const next = Math.min(session.items.length - 1, Math.max(0, index));
-      const items: PlayItem[] = [];
-      for (const ref of session.items.slice(next)) {
-        const l = storeRef.current.lessons.find((item) => item.id === ref.lessonId);
-        const pair = l?.pairs.find((pp) => pp.id === ref.pairId);
-        const idx = l ? l.pairs.indexOf(pair!) : -1;
-        if (l && pair && idx >= 0) items.push({ pair, index: idx, lessonId: l.id, langPair: lessonLangPair(l) });
-      }
+      const items = session.items.slice(next).flatMap(({ lessonId, pairId }) => { const l = storeRef.current.lessons.find((i) => i.id === lessonId); const pair = l?.pairs.find((pp) => pp.id === pairId); return l && pair ? [{ pair, index: l.pairs.indexOf(pair), lessonId: l.id, langPair: lessonLangPair(l) }] : []; });
       if (items.length) { setActiveId(items[0].lessonId); setSheetOpen(true); void playPairs(session.kind, items[0].lessonId, items); }
       return;
     }

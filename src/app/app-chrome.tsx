@@ -198,8 +198,8 @@ function PlayerStage() {
   const sessionActive = Boolean(playSession && playSession.kind !== "lesson" && playSession.items.length);
   const sessionPos = sessionActive && playing ? playSession!.items.findIndex((ref) => ref.lessonId === playing.lessonId && ref.index === playing.pairIndex) : -1;
   const inSession = sessionActive && (isPlaying || sessionPos >= 0);
-  const sessionPair = inSession && sessionPos >= 0 ? (() => { const ref = playSession!.items[sessionPos]; const l = store.lessons.find((i) => i.id === ref.lessonId); return l?.pairs.find((pp) => pp.id === ref.pairId); })() : undefined;
-  const pair = sessionPair ?? lesson.pairs[index];
+  const sRef = inSession && sessionPos >= 0 ? playSession!.items[sessionPos] : undefined;
+  const pair = (sRef ? store.lessons.find((i) => i.id === sRef.lessonId)?.pairs.find((pp) => pp.id === sRef.pairId) : undefined) ?? lesson.pairs[index];
   const hasVietnamese = Boolean(pair?.vietnamese.trim());
   const ended = playEnded && playEnded.lessonId === lesson.id && !playing ? playEnded : null;
   const hardLeft = store.lessons.reduce((total, item) => total + item.pairs.filter((itemPair) => itemPair.difficult).length, 0);
