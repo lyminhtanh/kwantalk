@@ -185,6 +185,36 @@ test("enrich fallback: browser when worker empty, manual pasting when neither (o
   assert.equal(offline.getStore().lessons[0].pairs[1].vietnamese, "Hai dán tay.");
 });
 
+test("enrich worker failure: explicit AI error, old text labelled + unselected, never silent old-as-new", async () => {
+  const services = fakeServices([structuredClone(enrichLesson)]);
+  services.draftViaWorker = async () => { throw new Error("Worker từ chối domain này. Thêm domain vào ALLOWED_ORIGINS."); };
+  let state = await runToolFlow(INITIAL_TOOL, { type: "START_ENRICH" }, services);
+  state = await runToolFlow(state, { type: "SELECT_LESSON", lessonId: "l2" }, services);
+  state = await runToolFlow(state, { type: "SUBMIT_ENRICH_SELECTION", sentenceNumbers: [1] }, services);
+  assert.equal(state.step, "draft");
+  const row = state.enrichRows[0];
+  assert.equal(row.source, "manual");
+  assert.equal(row.draft, "Một."); // old prefill only...
+  assert.match(row.reason, /AI chưa gọi được/);
+  assert.match(row.reason, /ALLOWED_ORIGINS/);
+  assert.match(row.reason, /chưa dịch lại/);
+  assert.equal(row.selected, false); // ...and unselected so Confirm cannot write it as new
+  state = await runToolFlow(state, { type: "SUBMIT_ENRICH_DRAFTS", rows: [{ sentenceNumber: 1, draft: "Một.", selected: false }] }, services);
+  assert.match(state.error, /chọn ít nhất một câu/);
+  assert.equal(services.getStore().lessons[0].pairs[0].vietnamese, "Một.");
+});
+
+test("enrich worker ok-but-empty: labelled, not presented as AI draft", async () => {
+  const services = fakeServices([structuredClone(enrichLesson)]);
+  services.draftViaWorker = async () => [];
+  let state = await runToolFlow(INITIAL_TOOL, { type: "START_ENRICH" }, services);
+  state = await runToolFlow(state, { type: "SELECT_LESSON", lessonId: "l2" }, services);
+  state = await runToolFlow(state, { type: "SUBMIT_ENRICH_SELECTION", sentenceNumbers: [1] }, services);
+  assert.equal(state.enrichRows[0].source, "manual");
+  assert.match(state.enrichRows[0].reason, /không trả bản dịch mới/);
+  assert.equal(state.enrichRows[0].selected, false);
+});
+
 test("enrich undo: second confirmation restores snapshot; empty old stays unrestorable", async () => {
   const services = fakeServices([structuredClone(enrichLesson)]);
   let state = await runToolFlow(INITIAL_TOOL, { type: "START_ENRICH" }, services);

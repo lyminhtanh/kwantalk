@@ -157,6 +157,7 @@ export function ToolCard({ state, host }: { state: ToolState; host: ToolCardHost
                 </label>
                 <p>Bản dịch cũ: {r.oldVi || "(trống)"}</p>
                 {r.longSource && <p role="status">Câu dài trên 500 ký tự: bản nháp tự sinh có thể bị cắt, hãy kiểm tra tay.</p>}
+                {r.source === "manual" && <p role="status">Chưa dịch lại bằng AI — bản nháp đang giữ bản cũ, hãy sửa tay hoặc bỏ chọn câu này.</p>}
                 {r.reason && <p>Lý do: {r.reason}</p>}
                 <label>Bản nháp<textarea className="input" style={areaStyle} value={edit.draft} onChange={(e) => setRowEdits({ ...rowEdits, [r.sentenceNumber]: { ...edit, draft: e.target.value } })} aria-label={`Bản nháp câu ${r.sentenceNumber}`} /></label>
               </div>
