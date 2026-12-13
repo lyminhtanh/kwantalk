@@ -75,6 +75,8 @@ type Api = {
   speakWindow: { startedAt: number; deadlineAt: number } | null;
   playEnded: PlayEnded | null;
   gradeCurrent: (ok: boolean) => void;
+  stoppedGradeTarget: { lessonId: string; pairIndex: number } | null;
+  gradeStoppedCurrent: (ok: boolean) => void;
   gradeHeld: boolean;
   gradeCycle: number;
   holdGrade: () => void;
@@ -164,6 +166,8 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const [playStepKind, setPlayStepKind] = useState<"prompt" | "model" | "reveal" | null>(null);
   const [speakWindow, setSpeakWindow] = useState<{ startedAt: number; deadlineAt: number } | null>(null);
   const [gradeHeld, setGradeHeld] = useState(false);
+  const [stoppedGradeTarget, setStoppedGradeTarget] = useState<{ lessonId: string; pairIndex: number } | null>(null);
+  const stoppedGradeTargetRef = useRef<{ lessonId: string; pairIndex: number } | null>(null);
   const [gradeCycle, setGradeCycle] = useState(0);
   // ADR 0054: auto-loop of the current sentence (stage toggle). Loop state is
   // playback-local, never persisted; stopPlayback/goTo turn it off.
@@ -778,6 +782,27 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     gradeResolve.current?.(ok);
   }, []);
 
+  const setStoppedGrade = useCallback((target: { lessonId: string; pairIndex: number } | null) => {
+    stoppedGradeTargetRef.current = target;
+    setStoppedGradeTarget(target);
+  }, []);
+  const gradeStoppedCurrent = useCallback((ok: boolean) => {
+    const target = stoppedGradeTargetRef.current;
+    if (!target) return;
+    const lesson = storeRef.current.lessons.find((item) => item.id === target.lessonId);
+    const pair = lesson?.pairs[target.pairIndex];
+    if (!lesson || !pair) { setStoppedGrade(null); return; }
+    patchLesson(lesson.id, (current) => ({
+      ...current,
+      lastListenedAt: new Date().toISOString(),
+      playPhase: undefined,
+      currentIndex: Math.min(current.pairs.length - 1, target.pairIndex + 1),
+      pairs: current.pairs.map((item) => (item.id === pair.id ? withGrade(item, ok, Date.now()) : item)),
+    }));
+    setStoppedGrade(null);
+    if (!ok) showDifficultHint(pair.id);
+  }, [patchLesson, setStoppedGrade, showDifficultHint]);
+
   const holdGrade = useCallback(() => {
     holdResolve.current?.();
   }, []);
@@ -845,6 +870,8 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   }, [notifyFallback, tryPlayClip]);
 
   const stopPlayback = useCallback(() => {
+    const paused = playingRef.current;
+    if (paused) setStoppedGrade({ lessonId: paused.lessonId, pairIndex: paused.pairIndex });
     runId.current += 1;
     loopRef.current = false;
     setLoopCurrentState(false);
@@ -869,7 +896,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     setPlayPhase(null);
     setPlayEnded(null);
     setMicFailure(null);
-  }, []);
+  }, [setStoppedGrade]);
 
   const closeActiveLesson = useCallback(() => {
     stopPlayback();
@@ -977,6 +1004,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
       for (const item of items) {
         if (runId.current !== myRun) return;
         currentItem.current = item;
+        setStoppedGrade(null);
         let micFailedForItem = false;
         setMicFailure(null);
         setPlaying({ kind, lessonId: item.lessonId, pairIndex: item.index });
@@ -998,11 +1026,12 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
             setPlayStepKind("reveal");
             setRevealed(true);
             setPlayPhase("reveal");
+            setStoppedGrade({ lessonId: item.lessonId, pairIndex: item.index });
             if (kind === "lesson") patchLesson(item.lessonId, (l) => ({ ...l, playPhase: "reveal" }));
             continue;
           }
           const resumeThis = firstOfRun && resumePhase === "speak" && step.listen;
-          if (firstOfRun && resumePhase === "reveal") { setRevealed(true); setPlayPhase("reveal"); break; }
+          if (firstOfRun && resumePhase === "reveal") { setRevealed(true); setPlayPhase("reveal"); setStoppedGrade({ lessonId: item.lessonId, pairIndex: item.index }); break; }
           if (resumeThis) {
             setPlayStepKind("prompt");
             setPlayPhase("speak");
@@ -1082,7 +1111,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         if (loopRef.current && !sleepExpired()) { setPlayPhase("listen"); setRevealed(false); continue; }
         break;
         }
-        if ((sheetOpenRef.current || micFailedForItem) && runId.current === myRun) {
+        if ((sheetOpenRef.current || micFailedForItem || speakingRef.current === "off") && runId.current === myRun) {
           let graded: boolean | null = null;
           let remaining = GRADE_WINDOW_MS;
           setGradeHeld(false);
@@ -1137,6 +1166,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
             graded = outcome;
           }
           setGradeHeld(false);
+          setStoppedGrade(null);
           if (graded !== null) {
             if (graded) gradeCounts.current.ok += 1;
             else { gradeCounts.current.no += 1; gradeCounts.current.notOkRefs.push({ lessonId: item.lessonId, pairId: item.pair.id }); }
@@ -1189,7 +1219,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         setPlayPhase(null);
       }
     }
-  }, [patchLesson, notifyFallback, waitPause, ensureEnabledFeatures, showDifficultHint, sleepExpired, tryPlayClip, askSpeakingPromptOnFirstListen, ensureMicPermissionOnFirstListen]);
+  }, [patchLesson, notifyFallback, waitPause, ensureEnabledFeatures, showDifficultHint, sleepExpired, tryPlayClip, askSpeakingPromptOnFirstListen, ensureMicPermissionOnFirstListen, setStoppedGrade]);
 
   const playLesson = useCallback((lesson: Lesson, from?: number) => {
     downloadRecording(lesson.id);
@@ -1313,7 +1343,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
 
   const value: Api = {
     store, hydrated, setStore, patchLesson, notice, setNotice, removed, removePair, undoRemove, deleteLesson,
-    playing, revealed, playPhase, playStepKind, speakWindow, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, sleepTimer, sleepEndsAt, setSleepTimer, difficultHintPairId, showDifficultHint, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, speakVi, setSpeakVi, uiLang, setUiLang, rate, setRate, speechSupported, keepAwake, setKeepAwake, originalFirst, setOriginalFirst, speaking, setSpeaking, speakingPrompt, setSpeakingPrompt, micFailure, retryMic, attempt, summary, voices, setVoice, speakText, prefetchVoiceClips,
+    playing, revealed, playPhase, playStepKind, speakWindow, playEnded, gradeCurrent, stoppedGradeTarget, gradeStoppedCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, sleepTimer, sleepEndsAt, setSleepTimer, difficultHintPairId, showDifficultHint, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, speakVi, setSpeakVi, uiLang, setUiLang, rate, setRate, speechSupported, keepAwake, setKeepAwake, originalFirst, setOriginalFirst, speaking, setSpeaking, speakingPrompt, setSpeakingPrompt, micFailure, retryMic, attempt, summary, voices, setVoice, speakText, prefetchVoiceClips,
     playLesson, openLesson, stopPlayback, closeActiveLesson, goTo, skip, playOne, playDifficult, playReviewItems, syncStatus, syncNow, syncBackend, syncDirty, eodPending,
   };
   return (

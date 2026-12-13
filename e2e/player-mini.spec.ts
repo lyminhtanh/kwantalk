@@ -636,3 +636,47 @@ test("reveal hold hint uses finger wording on a touch (coarse pointer) context (
   await expect(stage.getByTestId("hold-hint")).toHaveText("Chạm “Tôi tự chấm” để tự chấm. Hoặc giữ câu khoảng nửa giây."); // ADR 0099/#180: both ways named (tap + hold)
   await context.close();
 });
+
+test("ADR 0158: pausing keeps a self-grade for the current sentence; grading advances without restarting playback", async ({ page }) => {
+  await stubSpeech(page);
+  await page.goto("/");
+  await page.getByTestId("sample-lesson").locator("button.play-fab").click();
+  const stage = page.getByRole("dialog");
+  await expect(stage.getByTestId("self-grade")).toBeVisible({ timeout: 30_000 });
+  await stage.getByRole("button", { name: "Thoát" }).click();
+  await page.getByTestId("mini-player").getByRole("button", { name: /Mở trình phát/ }).click();
+  const stopped = page.getByTestId("self-grade-stopped");
+  await expect(stopped).toBeVisible();
+  await expect(stopped.getByRole("button", { name: "Ổn", exact: true })).toHaveCSS("min-height", "52px");
+  await stopped.getByRole("button", { name: "Ổn", exact: true }).click();
+  await expect(page.getByRole("dialog").getByRole("heading", { name: "câu 2/4" })).toBeVisible();
+  await expect(page.getByTestId("self-grade-stopped")).toHaveCount(0);
+});
+
+test("ADR 0158: playback settings sheet fits mobile viewports and scrolls internally to every control", async ({ page }) => {
+  await stubSpeech(page);
+  await page.goto("/");
+  await page.getByTestId("sample-lesson").locator("button.play-fab").click();
+  const stage = page.getByRole("dialog");
+  await expect(stage.getByText("Nói thành lời")).toBeVisible({ timeout: 15_000 });
+  await stage.getByRole("button", { name: "Thoát" }).click();
+  for (const viewport of [{ width: 390, height: 844 }, { width: 360, height: 740 }]) {
+    await page.setViewportSize(viewport);
+    await page.getByTestId("mini-player").getByRole("button", { name: /Mở trình phát/ }).click();
+    await stage.getByTestId("stage-settings").click();
+    const panel = stage.getByTestId("stage-settings-panel");
+    await expect(panel).toBeVisible();
+    const box = (await panel.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(viewport.height + 1);
+    await expect(stage.getByTestId("stage-settings-close")).toBeVisible();
+    const panelHeight = await panel.evaluate((el) => el.clientHeight);
+    const scrollHeight = await panel.evaluate((el) => el.scrollHeight);
+    if (scrollHeight > panelHeight) {
+      await panel.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+      await expect(panel.getByRole("button").last()).toBeVisible();
+    }
+    await stage.getByTestId("stage-settings-close").click();
+    await stage.getByRole("button", { name: "Thoát" }).click();
+  }
+});

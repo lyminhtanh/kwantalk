@@ -164,7 +164,7 @@ function SleepTimerStatus() {
 const SpeakingSettingsGroup = dynamic(() => import("./speaking-settings-group").then((m) => m.SpeakingSettingsGroup), { ssr: false });
 
 function PlayerStage() {
-  const { store, activeId, playing, playPhase, playStepKind, speakWindow, speaking, playEnded, gradeCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, setSheetOpen, playLesson, playOne, playReviewItems, stopPlayback, goTo, rate, setRate, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, pauseScale, setPauseScale, sleepTimer, setSleepTimer, uiLang, difficultHintPairId } = useLessons();
+  const { store, activeId, playing, playPhase, playStepKind, speakWindow, speaking, playEnded, gradeCurrent, stoppedGradeTarget, gradeStoppedCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, setSheetOpen, playLesson, playOne, playReviewItems, stopPlayback, goTo, rate, setRate, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, pauseScale, setPauseScale, sleepTimer, setSleepTimer, uiLang, difficultHintPairId } = useLessons();
   const holdTimer = useRef<number | null>(null);
   const [ratePickerOpen, setRatePickerOpen] = useState(false);
   const [sleepPickerOpen, setSleepPickerOpen] = useState(false);
@@ -395,6 +395,12 @@ function PlayerStage() {
             {gradeHeld && <p className="grade-held" data-testid="grade-held">{t(uiLang, "player.gradeHeld")}</p>}
           </>
         ) : null}
+        {!isPlaying && stoppedGradeTarget?.lessonId === lesson.id && stoppedGradeTarget.pairIndex === index && (
+          <div className="card-actions self-grade-row" data-testid="self-grade-stopped">
+            <button type="button" className="btn" onClick={() => gradeStoppedCurrent(false)}>{t(uiLang, "player.notOk")}</button>
+            <button type="button" className="btn primary" onClick={() => gradeStoppedCurrent(true)}>{t(uiLang, "player.ok")}</button>
+          </div>
+        )}
         {!(isPlaying && playPhase === "reveal") && (
           <div className="player-transport" data-testid="player-transport">
             <div className="player-transport-row">
