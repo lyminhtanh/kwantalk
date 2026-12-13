@@ -122,3 +122,35 @@ test("browser speak rejects on a silent hang (watchdog) so fallback can downgrad
     t.mock.timers.reset();
   }
 });
+
+test("ADR 0157: a speech backend that throws synchronously (broken headless) settles as failure, never a crash", async () => {
+  installMock();
+  const { browserEngine } = await import("./browser.ts");
+  const throwing = {
+    getVoices() { throw new Error("headless boom"); },
+    addEventListener() { throw new Error("headless boom"); },
+    removeEventListener() { throw new Error("headless boom"); },
+    speak() { throw new Error("headless boom"); },
+    cancel() { throw new Error("headless boom"); },
+  };
+  globalThis.speechSynthesis = throwing;
+  // loadVoices resolves (empty) instead of throwing.
+  assert.deepEqual(await loadVoices(throwing, 20), []);
+  // speak rejects as a normal engine failure.
+  await assert.rejects(browserEngine.speak("hello", { lang: "en-US", rate: 1 }), /headless boom/);
+  // cancel is best-effort and does not throw.
+  browserEngine.cancel();
+  assert.equal(browserEngine.supports("en-US"), true);
+});
+
+test("ADR 0157: listVoices on a throwing backend resolves empty", async () => {
+  const { browserEngine } = await import("./browser.ts");
+  globalThis.speechSynthesis = {
+    getVoices() { throw new Error("headless boom"); },
+    addEventListener() { throw new Error("headless boom"); },
+    removeEventListener() { throw new Error("headless boom"); },
+    speak() { throw new Error("headless boom"); },
+    cancel() { throw new Error("headless boom"); },
+  };
+  assert.deepEqual(await browserEngine.listVoices("en-US"), []);
+});

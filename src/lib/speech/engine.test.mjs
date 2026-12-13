@@ -85,3 +85,16 @@ test("registering puts a package engine ahead of the browser; unregister removes
     unregisterEngine("cloud");
   }
 });
+
+test("ADR 0157: a throwing supports() counts as unsupported and a throwing onFallback does not abort the chain", async () => {
+  const broken = fakeEngine("broken");
+  broken.supports = () => { throw new Error("headless boom"); };
+  const browser = fakeEngine("browser");
+  await speakWithFallback([broken, browser], "hello", options);
+  assert.deepEqual(browser.calls, ["hello"]);
+
+  const failing = fakeEngine("failing", () => { throw new Error("quota"); });
+  const next = fakeEngine("next");
+  await speakWithFallback([failing, next], "hello", options, () => true, () => { throw new Error("notify boom"); });
+  assert.deepEqual(next.calls, ["hello"]);
+});

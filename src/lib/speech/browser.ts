@@ -48,21 +48,38 @@ type VoiceSource = Pick<SpeechSynthesis, "getVoices" | "addEventListener" | "rem
  */
 const loadedVoices = new WeakMap<VoiceSource, SpeechSynthesisVoice[]>();
 
+/** A broken/headless speech backend can throw synchronously from getVoices (ADR 0157); treat that as "no voices", never as a crash. */
+function safeGetVoices(synth: VoiceSource): SpeechSynthesisVoice[] {
+  try {
+    return synth.getVoices() ?? [];
+  } catch {
+    return [];
+  }
+}
+
 /** Resolve with the voices once any exist, or with whatever is there when the wait expires. */
 export function loadVoices(synth: VoiceSource, timeoutMs: number = VOICES_WAIT_MS): Promise<SpeechSynthesisVoice[]> {
   const cached = loadedVoices.get(synth);
   if (cached?.length) return Promise.resolve(cached);
-  const now = synth.getVoices();
+  const now = safeGetVoices(synth);
   const wait = now.length
     ? Promise.resolve(now)
     : new Promise<SpeechSynthesisVoice[]>((resolve) => {
         const timer = window.setTimeout(() => done(), timeoutMs);
         const done = () => {
           window.clearTimeout(timer);
-          synth.removeEventListener?.("voiceschanged", done);
-          resolve(synth.getVoices());
+          try {
+            synth.removeEventListener?.("voiceschanged", done);
+          } catch {
+            // A throwing backend must not stop the promise from settling (ADR 0157).
+          }
+          resolve(safeGetVoices(synth));
         };
-        synth.addEventListener?.("voiceschanged", done);
+        try {
+          synth.addEventListener?.("voiceschanged", done);
+        } catch {
+          // No event source: the timeout above still settles the wait.
+        }
       });
   return wait.then((voices) => {
     if (voices.length) loadedVoices.set(synth, voices);
@@ -74,7 +91,14 @@ export function loadVoices(synth: VoiceSource, timeoutMs: number = VOICES_WAIT_M
 export const browserEngine: SpeechEngine = {
   id: "browser",
   label: "Giọng của trình duyệt",
-  supports: () => typeof window !== "undefined" && "speechSynthesis" in window,
+  // Merely touching window.speechSynthesis can throw in a broken headless backend (ADR 0157).
+  supports: () => {
+    try {
+      return typeof window !== "undefined" && "speechSynthesis" in window;
+    } catch {
+      return false;
+    }
+  },
   async listVoices(lang: string): Promise<VoiceInfo[]> {
     if (!this.supports(lang)) return [];
     const base = langBase(lang);
@@ -103,16 +127,30 @@ export const browserEngine: SpeechEngine = {
       };
       const watchdog = window.setTimeout(() => {
         settle(() => {
-          synth.cancel();
+          try {
+            synth.cancel();
+          } catch {
+            // Cancel is best-effort; the timeout failure is what matters (ADR 0157).
+          }
           reject(new Error("speech timed out"));
         });
       }, utteranceWatchdogMs(text, options.rate));
       utterance.onend = () => settle(resolve);
       utterance.onerror = (event) => settle(() => reject(new Error(event?.error ? `speech failed: ${event.error}` : "speech failed")));
-      synth.speak(utterance);
+      // A synchronous throw here (broken headless backend, ADR 0157) becomes a
+      // normal engine failure the fallback chain downgrades from.
+      try {
+        synth.speak(utterance);
+      } catch (error) {
+        settle(() => reject(error instanceof Error ? error : new Error("speech failed")));
+      }
     });
   },
   cancel() {
-    window.speechSynthesis?.cancel();
+    try {
+      window.speechSynthesis?.cancel();
+    } catch {
+      // Best-effort stop; a throwing backend must not break the caller (ADR 0157).
+    }
   },
 };
