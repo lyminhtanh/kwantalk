@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildSampleLesson, byLastListenedDesc, editPairText, isLessonStore, lessonLangPair, parseLines, pauseMs, promptTextForPair, SAMPLE_LESSON_ID, snapPauseScale, stepIsPracticeSentence, stepsForPair } from "./lessons.ts";
+import { buildHighlightSpans, buildSampleLesson, byLastListenedDesc, editPairText, isLessonStore, lessonLangPair, parseLines, pauseMs, promptTextForPair, SAMPLE_LESSON_ID, snapPauseScale, stepIsPracticeSentence, stepsForPair } from "./lessons.ts";
 import { vaultPairsOf } from "./vaults.ts";
 
 const ids = () => {
@@ -218,4 +218,76 @@ test("ADR 0074: editing english drops the clip, editing vietnamese keeps it", ()
   assert.deepEqual(vi.clip, { startMs: 100, endMs: 900 });
   assert.equal(vi.stats, undefined);
   assert.equal(editPairText(p, "english", p.english), p, "unchanged text keeps the pair untouched");
+});
+
+test("buildHighlightSpans: plain text / empty inputs yield no spans", () => {
+  assert.deepEqual(buildHighlightSpans("Hello world.", {}), []);
+  assert.deepEqual(buildHighlightSpans("Hello world.", { highlightWords: [] }), []);
+  assert.deepEqual(buildHighlightSpans("", { highlightWords: ["Hello"] }), []);
+  assert.deepEqual(buildHighlightSpans(null, { highlightWords: ["Hello"] }), []);
+  assert.deepEqual(buildHighlightSpans(undefined, null), []);
+});
+
+test("buildHighlightSpans: case-insensitive match, all occurrences, original casing kept", () => {
+  assert.deepEqual(buildHighlightSpans("Hello hello HELLO", { highlightWords: ["hello"] }), [
+    { startChar: 0, endChar: 5, text: "Hello", word: "hello", source: "highlightWord" },
+    { startChar: 6, endChar: 11, text: "hello", word: "hello", source: "highlightWord" },
+    { startChar: 12, endChar: 17, text: "HELLO", word: "hello", source: "highlightWord" },
+  ]);
+});
+
+test("buildHighlightSpans: multi-word phrase matches as one span", () => {
+  assert.deepEqual(buildHighlightSpans("I would like a cup of coffee.", { highlightWords: ["would like"] }), [
+    { startChar: 2, endChar: 12, text: "would like", word: "would like", source: "highlightWord" },
+  ]);
+});
+
+test("buildHighlightSpans: regex-special characters are literal", () => {
+  const text = "Learn C++ and a.b (really).";
+  assert.deepEqual(buildHighlightSpans(text, { highlightWords: ["C++", "a.b", "(really)"] }).map((x) => x.text), ["C++", "a.b", "(really)"]);
+  // "." must not act as a wildcard: "a.b" needs the literal dot.
+  assert.deepEqual(buildHighlightSpans("acb a.b", { highlightWords: ["a.b"] }).map((x) => x.text), ["a.b"]);
+});
+
+test("buildHighlightSpans: missing words are skipped without throwing", () => {
+  assert.deepEqual(buildHighlightSpans("Hello world.", { highlightWords: ["absent", "world", ""] }).map((x) => x.text), ["world"]);
+});
+
+test("buildHighlightSpans: valid tokens override highlightWords; invalid tokens dropped", () => {
+  const text = "Hello world.";
+  const spans = buildHighlightSpans(text, {
+    highlightWords: ["Hello"],
+    tokens: [
+      { text: "world", startChar: 6, endChar: 11 },
+      { text: "Hello", startChar: 0, endChar: 99 }, // out of range -> dropped
+      { text: "nope", startChar: 0, endChar: 5 }, // slice mismatch -> dropped
+      { text: "world", startChar: 6, endChar: 11 }, // duplicate -> merged
+    ],
+  });
+  assert.deepEqual(spans, [{ startChar: 6, endChar: 11, text: "world", word: "world", source: "token" }]);
+});
+
+test("buildHighlightSpans: no valid tokens falls back to highlightWords", () => {
+  const spans = buildHighlightSpans("Hello world.", {
+    highlightWords: ["Hello"],
+    tokens: [{ text: "Hello", startChar: -1, endChar: 5 }, { text: "world", startChar: 6, endChar: 6 }],
+  });
+  assert.deepEqual(spans.map((x) => [x.text, x.source]), [["Hello", "highlightWord"]]);
+});
+
+test("buildHighlightSpans: out-of-range / malformed spans never throw and yield nothing", () => {
+  for (const token of [
+    { text: "Hello", startChar: 0, endChar: 6 },
+    { text: "Hello", startChar: 5, endChar: 0 },
+    { text: "Hello", startChar: 0.5, endChar: 5 },
+    { text: "", startChar: 0, endChar: 0 },
+  ]) {
+    assert.deepEqual(buildHighlightSpans("Hello", { tokens: [token] }), []);
+  }
+});
+
+test("buildHighlightSpans: overlapping spans merged and sorted deterministically", () => {
+  const spans = buildHighlightSpans("abcdef", { highlightWords: ["cde", "abc", "bcd"] });
+  assert.deepEqual(spans, [{ startChar: 0, endChar: 5, text: "abcde", word: "abc", source: "highlightWord" }]);
+  assert.deepEqual(buildHighlightSpans("abcdef", { highlightWords: ["bcd", "abc", "cde"] }), spans);
 });
