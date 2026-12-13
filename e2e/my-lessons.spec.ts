@@ -3067,8 +3067,17 @@ test("library card shows the Downloaded badge only when every sentence is stored
   });
   await page.reload();
   await page.waitForLoadState("networkidle");
-  await expect(page.getByTestId("lesson-Stored offline").getByTestId("downloaded-badge")).toContainText("Đã tải · nghe được không cần mạng");
+  const storedCard = page.getByTestId("lesson-Stored offline");
+  await expect(storedCard.getByTestId("downloaded-badge")).toHaveCount(0);
+  const indicator = storedCard.getByTestId("card-download-btn");
+  await expect(indicator).toHaveAttribute("aria-label", "Đã tải · nghe được không cần mạng");
+  await expect(indicator).toBeDisabled();
+  await expect(indicator).toHaveText("");
+  const indBox = await indicator.boundingBox();
+  expect(indBox?.width ?? 0).toBeGreaterThanOrEqual(44);
+  expect(indBox?.height ?? 0).toBeGreaterThanOrEqual(44);
   await expect(page.getByTestId("lesson-Partly stored").getByTestId("downloaded-badge")).toHaveCount(0);
+  await expect(page.getByTestId("lesson-Partly stored").getByTestId("card-download-btn")).toHaveCount(0);
 });
 
 // ADR 0085: the "Đã tải" pill filters the library to badge-carrying lessons only
@@ -3103,7 +3112,7 @@ test("library Downloaded pill filters to fully-stored lessons only and persists 
   });
   await page.reload();
   await page.waitForLoadState("networkidle");
-  const pill = page.getByRole("button", { name: /Đã tải/ });
+  const pill = page.getByRole("button", { name: /^Đã tải\d/ });
   await expect(pill).toBeVisible();
   await expect(page.getByTestId("count-downloaded")).toContainText("1 bài");
   await expect(page.getByTestId("lesson-Partly stored")).toBeVisible();
@@ -3115,10 +3124,10 @@ test("library Downloaded pill filters to fully-stored lessons only and persists 
   // persisted across a visit (ADR 0083 prefs), still filtering
   await page.reload();
   await page.waitForLoadState("networkidle");
-  await expect(page.getByRole("button", { name: /Đã tải/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: /^Đã tải\d/ })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByTestId("lesson-Partly stored")).toHaveCount(0);
   // toggling off shows everything again and unpersists
-  await page.getByRole("button", { name: /Đã tải/ }).click();
+  await page.getByRole("button", { name: /^Đã tải\d/ }).click();
   await expect(page.getByTestId("lesson-Partly stored")).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("kwankii.library.v1"))).toContain('"downloadedOnly":false');
 });
@@ -3165,9 +3174,13 @@ test("library card face download button starts the download, shows progress, the
   await expect.poll(async () => (await btn.innerText())).toMatch(/Đang tải giọng/);
   await expect(card.getByTestId("lesson-menu")).toHaveCount(0);
   // completion flips the face button to the downloaded state matching the badge
-  await expect(btn).toContainText("Đã tải", { timeout: 15_000 });
+  await expect(btn).toHaveAttribute("aria-label", "Đã tải · nghe được không cần mạng", { timeout: 15_000 });
   await expect(btn).toBeDisabled();
-  await expect(card.getByTestId("downloaded-badge")).toContainText("Đã tải · nghe được không cần mạng");
+  await expect(btn).toHaveText("");
+  const doneBox = await btn.boundingBox();
+  expect(doneBox?.width ?? 0).toBeGreaterThanOrEqual(44);
+  expect(doneBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+  await expect(card.getByTestId("downloaded-badge")).toHaveCount(0);
   // the menu entry mirrors the face button (ADR 0090): same "Đã tải" state, disabled —
   // no second name for the same job, and no pointless re-download once stored
   await card.getByRole("button", { name: "Tùy chọn khác" }).click();
@@ -3207,8 +3220,9 @@ test("downloaded library card keeps its title readable at 360px (no squeeze regr
   await page.waitForLoadState("networkidle");
   const card = page.getByTestId(`lesson-${longTitle}`);
   await expect(card).toBeVisible();
-  await expect(card.getByTestId("downloaded-badge")).toBeVisible();
-  await expect(card.getByTestId("card-download-btn")).toContainText("Đã tải");
+  await expect(card.getByTestId("downloaded-badge")).toHaveCount(0);
+  await expect(card.getByTestId("card-download-btn")).toHaveAttribute("aria-label", "Đã tải · nghe được không cần mạng");
+  await expect(card.getByTestId("card-download-btn")).toHaveText("");
   const title = card.locator(".lib-title-btn");
   await expect(title).toContainText(longTitle);
   const titleBox = await title.boundingBox();
