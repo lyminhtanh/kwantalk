@@ -41,3 +41,14 @@ yarn-error.log*
 next-env.d.ts
 /test-results/
 /playwright-report/
+
+# video pipeline outputs (never commit media/secrets)
+/tools/video-pipeline/out/
+/tools/video-pipeline/.venv/
+/tools/video-pipeline/__pycache__/
+/tools/video-pipeline/video_pipeline/__pycache__/
+/tools/video-pipeline/tests/__pycache__/
+/tools/video-pipeline/remotion/node_modules/
+/tools/video-pipeline/remotion/dist/
+/tools/video-pipeline/remotion/public/stage/*
+!/tools/video-pipeline/remotion/public/stage/.gitkeep
