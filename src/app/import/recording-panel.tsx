@@ -81,14 +81,31 @@ export function RecordingPanel({ onResult, pair, only, uiLang = "vi" }: { onResu
   const { stopPlayback } = useLessons();
   const supported = (() => { try { return transcriber.supported(); } catch { return false; } })();
 
-  // ADR 0156: opening a tab must never touch SpeechRecognition/Translator APIs
-  // (headless/fake-device Chromium crashed the renderer on eager availability()).
-  // Availability is probed only when the learner actually starts a capture.
+  // ADR 0156 (corrected): opening a tab must never start media capture
+  // (getUserMedia/MediaRecorder/file decode) — those run only from begin().
+  // Availability *queries* are probed after first paint (idle), guarded so a
+  // slow/hanging probe can never wedge the tab: while unknown, the consent
+  // checkbox is shown and ticking it enables capture (network path).
+  useEffect(() => {
+    let alive = true;
+    const run = () => {
+      if (!alive) return;
+      void transcriber.availability(recognitionLang).then((value) => {
+        if (alive) setAvailabilityState({ lang: recognitionLang, value });
+      }).catch(() => { if (alive) setAvailabilityState({ lang: recognitionLang, value: "unavailable" }); });
+      void translatorAvailability(pair.practice, pair.meaning).then((value) => {
+        if (alive) setTranslateState({ key: pairKey, value });
+      }).catch(() => { if (alive) setTranslateState({ key: pairKey, value: "unsupported" }); });
+    };
+    // A short timer (not requestIdleCallback, which headless Chromium may starve) keeps the probe off the tab-open paint path.
+    const handle = window.setTimeout(run, 50);
+    return () => { alive = false; window.clearTimeout(handle); };
+  }, [recognitionLang, pair.practice, pair.meaning, pairKey]);
 
   useEffect(() => () => void stopRef.current?.(), []);
 
   const needsConsent = availability !== "available";
-  const blocked = !supported || (availability !== "checking" && needsConsent && !networkOk);
+  const blocked = !supported || (needsConsent && !networkOk);
 
   async function install() {
     setInstalling(true);
