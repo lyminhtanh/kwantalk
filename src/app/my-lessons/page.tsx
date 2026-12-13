@@ -37,6 +37,9 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
   // closes, focus starts on the safe cancel and returns on close) instead of
   // an inline box in the card (supersedes the inline scroll-into-view of ADR 0101).
   const deleteDialogRef = useDialogFocus(Boolean(confirmDelete), () => setConfirmDelete(null));
+  // Audit C2: focus lands on the safe cancel explicitly on open, not only via
+  // the shared trap's first-focusable rule.
+  useEffect(() => { if (confirmDelete) deleteCancelRef.current?.focus(); }, [confirmDelete]);
   const [sourcePlaying, setSourcePlaying] = useState(false);
   const { setNotice, voices, uiLang, prefetchVoiceClips } = useLessons();
   const [canPrefetch, setCanPrefetch] = useState(false);
@@ -254,7 +257,9 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
             <span aria-hidden="true">·</span>
             <span className={started ? "lib-meta-status" : undefined}>{status}</span>
             {downloaded && <span className="lib-downloaded-badge" data-testid="downloaded-badge"><Icon name="download" size={16} />{t(uiLang, "card.downloadedBadge")}</span>}
+            {lesson.sample && <span className="source-badge sample" data-testid="sample-badge">{t(uiLang, "card.sampleBadge")}</span>}
           </p>
+          {lesson.sample && <p className="lib-sample-guide" data-testid="sample-guide">{t(uiLang, "card.sampleGuide")}</p>}
           {started && (
             <div className="lib-progress" aria-hidden="true"><span style={{ width: `${percent}%` }} /></div>
           )}
@@ -328,9 +333,9 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
 
       {confirmDelete && (
         <div className="modal-backdrop lib-delete-backdrop" onClick={(event) => { if (event.target === event.currentTarget) setConfirmDelete(null); }}>
-        <div ref={deleteDialogRef as Ref<HTMLDivElement>} className="lib-delete-confirm modal" role="alertdialog" aria-modal="true" aria-labelledby="lib-delete-confirm-title" data-testid="delete-confirm">
+        <div ref={deleteDialogRef as Ref<HTMLDivElement>} className="lib-delete-confirm modal" role="dialog" aria-modal="true" aria-labelledby="lib-delete-confirm-title" aria-describedby="lib-delete-confirm-desc" data-testid="delete-confirm">
           <h3 id="lib-delete-confirm-title">{confirmDelete === "lesson" ? t(uiLang, "card.deleteLesson") : t(uiLang, "card.deleteAudio")}</h3>
-          <p>{confirmDelete === "lesson" ? tx(uiLang, "card.deleteLessonConfirm", { title: lesson.title }) : tx(uiLang, "card.deleteAudioConfirm", { title: lesson.title })}</p>
+          <p id="lib-delete-confirm-desc">{confirmDelete === "lesson" ? tx(uiLang, "card.deleteLessonConfirm", { title: lesson.title }) : tx(uiLang, "card.deleteAudioConfirm", { title: lesson.title })}</p>
           <div className="lib-delete-confirm-actions">
             <button ref={deleteCancelRef} type="button" className="btn" onClick={() => setConfirmDelete(null)}>{t(uiLang, "card.cancelDelete")}</button>
             <button type="button" className="btn danger lib-delete-confirm-yes" onClick={() => { const kind = confirmDelete; setConfirmDelete(null); if (kind === "lesson") deleteLesson(lesson); else void removeAudio(); }}>{confirmDelete === "lesson" ? t(uiLang, "card.deleteLesson") : t(uiLang, "card.deleteAudio")}</button>
@@ -628,7 +633,7 @@ export default function LibraryPage() {
         </>
       )}
 
-      {store.lessons.length > 0 && hasActiveFilter && (
+      {store.lessons.length > 0 && hasActiveFilter && visible.length > 0 && (
         <p className="lib-filter-notice" data-testid="library-filter-notice" role="status">
           <span>{activeFilterNames.length > 0 ? tx(uiLang, "library.filterNoticeNamed", { names: activeFilterNames.join(", ") }) : t(uiLang, "library.filterNotice")}</span>
           <button type="button" className="lib-clear" onClick={clearFilters}>{t(uiLang, "library.showAll")}</button>

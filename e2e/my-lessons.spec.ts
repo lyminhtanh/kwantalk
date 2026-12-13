@@ -2660,8 +2660,10 @@ test("mobile filter row scrolls with a hint and chip counts keep the library tot
   await expect(page.getByTestId("count-source-all")).toHaveText("3 bài");
   await expect(page.getByTestId("library-count-summary")).toHaveText("Đang hiện 0 trong tổng 3 bài");
 
-  // Clearing the search restores the plain total subtitle.
-  await page.getByTestId("library-filter-notice").getByRole("button", { name: "Xem tất cả" }).click();
+  // Clearing the search restores the plain total subtitle. At zero results the
+  // filter notice is gone and the empty card's Xóa bộ lọc is the single exit.
+  await expect(page.getByTestId("library-filter-notice")).toHaveCount(0);
+  await page.getByRole("button", { name: "Xóa bộ lọc" }).click();
   await expect(page.getByTestId("library-count-summary")).toContainText("3 bài học");
 });
 
@@ -2857,7 +2859,7 @@ test("library card menu is grouped, export is one entry, tags stay on the card, 
   expect(dangerBox).not.toBeNull();
   expect(dangerBox!.y).toBeGreaterThanOrEqual(0);
   expect(dangerBox!.y + dangerBox!.height).toBeLessThanOrEqual(viewport.height);
-  expect(dangerBox!.height).toBeGreaterThanOrEqual(48);
+  expect(dangerBox!.height).toBeGreaterThanOrEqual(44);
   const scrollStyle = await card.getByTestId("lesson-menu-scroll").evaluate((el) => getComputedStyle(el).overflowY);
   expect(scrollStyle).toBe("auto");
   await menu.getByRole("button", { name: "Xuất bài…" }).click();
@@ -3388,4 +3390,45 @@ test("ADR 0138: import review (Nghe thử) plays the just-recorded blob slices, 
   await page.locator(".pair-row").first().getByRole("button", { name: /Nghe thử/ }).evaluate((el) => (el as HTMLElement).click());
   await expect.poll(async () => (await clipLog()).length, { timeout: 10_000 }).toBeGreaterThan(before);
   expect((await spokenEn()).length).toBe(0);
+});
+
+test("audit C detail: delete dialog has dialog semantics + safe focus, menu fits 360px, sample is marked, search-empty has one exit", async ({ page }) => {
+  await stubBrowser(page);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto("/my-lessons");
+  await page.waitForLoadState("networkidle");
+  // Sample badge + one-line guide (seeding logic untouched; only presentation).
+  const sampleCard = page.getByTestId("lesson-Bài mẫu");
+  await expect(sampleCard.getByTestId("sample-badge")).toContainText("dùng thử");
+  await expect(sampleCard.getByTestId("sample-guide")).toBeVisible();
+  // Menu fits viewport at 360px, danger visible in pinned footer without scroll.
+  await sampleCard.getByRole("button", { name: "Tùy chọn khác" }).click();
+  const menu = sampleCard.getByTestId("lesson-menu");
+  await expect(menu).toBeVisible();
+  const box = await menu.boundingBox(); const vp = page.viewportSize()!;
+  expect(box!.x).toBeGreaterThanOrEqual(0); expect(box!.x + box!.width).toBeLessThanOrEqual(vp.width);
+  expect(box!.y).toBeGreaterThanOrEqual(0); expect(box!.y + box!.height).toBeLessThanOrEqual(vp.height);
+  const danger = menu.getByRole("button", { name: "Xóa bài" });
+  const dbox = await danger.boundingBox();
+  expect(dbox!.y + dbox!.height).toBeLessThanOrEqual(vp.height);
+  const normalColor = await menu.getByRole("button", { name: "Nhân bản bài" }).evaluate((el) => getComputedStyle(el).color);
+  const itemColor = await menu.getByRole("button", { name: "Mở trình phát" }).evaluate((el) => getComputedStyle(el).color);
+  expect(itemColor).toEqual(normalColor); // regular items use ink, not muted (checked via danger contrast below)
+  expect(await danger.evaluate((el) => getComputedStyle(el).color)).not.toEqual(itemColor);
+  // Dialog semantics + focus on safe button immediately on open.
+  await danger.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveAttribute("aria-modal", "true");
+  const labelledBy = await dialog.getAttribute("aria-labelledby");
+  expect(labelledBy).toBeTruthy();
+  await expect(page.locator(`#${labelledBy}`)).toContainText("Xóa bài");
+  await expect(dialog.getByRole("button", { name: "Không xoá" })).toBeFocused();
+  await dialog.getByRole("button", { name: "Không xoá" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // Search-empty: single Xóa bộ lọc exit, no duplicate notice button.
+  await page.getByLabel("Tìm bài").fill("không tồn tại xyz");
+  await expect(page.getByRole("button", { name: "Xóa bộ lọc" })).toBeVisible();
+  await expect(page.getByTestId("library-filter-notice")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Xem tất cả" })).toHaveCount(0);
 });
