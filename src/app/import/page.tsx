@@ -16,6 +16,7 @@ import { ENGINES, fetchCloudHealth, readCloudConfig, writeCloudHealth } from "@/
 import { formatQuotaReset, t, tx, type UiLang } from "@/lib/i18n";
 import { readVaultPrefs, readVaultSelected, vaultPairsOf, VAULTS_EVENT } from "@/lib/vaults";
 import { RecordingPanel, RecordingResult } from "./recording-panel";
+import { clearImportDraft, getImportDraft, type ImportDraftSourceMeta } from "@/lib/import-draft";
 import { FeedSection } from "../my-lessons/feed-section";
 import { useLessons } from "../providers";
 
@@ -66,6 +67,9 @@ export default function ImportPage() {
   const [title, setTitle] = useState("");
   const [input, setInput] = useState("");
   const [previewPairs, setPreviewPairs] = useState<SentencePair[]>([]);
+  const [draftWarnings, setDraftWarnings] = useState<string[]>([]);
+  const [draftId, setDraftId] = useState<string | null>(null);
+  const [draftSource, setDraftSource] = useState<ImportDraftSourceMeta | null>(null);
   // Sentences the learner unticked in the review list (ADR 0068): excluded at save time only,
   // so their removal never re-indexes the kept pairs' recording clips.
   const [excludedIds, setExcludedIds] = useState<string[]>([]);
@@ -124,6 +128,33 @@ export default function ImportPage() {
       window.removeEventListener(VAULTS_EVENT, read);
     };
   }, []);
+  // ADR 0163 dec.5-6 (B3): load a WebMCP-staged draft into the same preview/edit
+  // state as pasted import. No draft = unchanged behaviour.
+  useEffect(() => {
+    const draft = getImportDraft();
+    if (!draft || !draft.pairs?.length) return;
+    const pairs = draft.pairs.map((pair) => ({
+      id: typeof pair.id === "string" && pair.id ? pair.id : `draft-${Math.random().toString(36).slice(2)}`,
+      english: typeof pair.english === "string" ? pair.english : "",
+      vietnamese: typeof pair.vietnamese === "string" ? pair.vietnamese : typeof (pair as unknown as { translation?: unknown }).translation === "string" ? (pair as unknown as { translation: string }).translation : "",
+      difficult: Boolean(pair.difficult),
+      ...(pair.clip && typeof pair.clip.startMs === "number" && typeof pair.clip.endMs === "number" ? { clip: pair.clip } : {}),
+      ...Object.fromEntries(Object.entries(pair).filter(([k]) => !["id","english","vietnamese","difficult","clip","blobUrl","objectUrl","audio"].includes(k))),
+    })) as SentencePair[];
+    /* eslint-disable react-hooks/set-state-in-effect -- draft is external session state only known on the client */
+    setPreviewPairs(pairs);
+    setDraftWarnings(draft.warnings ?? []);
+    setDraftId(draft.draftId);
+    setDraftSource(draft.source ?? {});
+    setInput(pairs.map((pair) => pair.vietnamese.trim() ? `${pair.english} | ${pair.vietnamese}` : pair.english).join("\n"));
+    if (draft.source?.title) setTitle(draft.source.title);
+    const lp = draft.source?.langPair as { practice?: string; meaning?: string } | undefined;
+    if (lp?.practice && lp?.meaning) { const key = `${lp.practice}|${lp.meaning}`; if (parsePairKey(key)) setChosenKey(key); }
+    const guide = (draft.source?.metadata as { recordingGuide?: { mode?: string } } | undefined)?.recordingGuide;
+    if (guide?.mode === "tab-audio") setTab("record");
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, []);
+
   const [recording, setRecording] = useState<{ blob: Blob; durationMs: number; sentences: TimedSentence[] } | null>(null);
   const [previewPlaying, setPreviewPlaying] = useState(false);
   const previewRun = useRef(0);
@@ -228,6 +259,7 @@ export default function ImportPage() {
       }));
       if (!clips.some(Boolean)) setNotice(t(uiLang, "import.clipsDropped"));
     }
+    /* eslint-disable react-hooks/set-state-in-effect -- draft is external session state only known on the client */
     setPreviewPairs(pairs);
     setConfirmSave(false);
     setExcludedIds([]);
@@ -359,6 +391,7 @@ export default function ImportPage() {
       const clips = clipsForRefined(recording.sentences, refined.map((pair) => pair.english));
       pairs = refined.map((pair, clipIndex) => (clips[clipIndex] ? { ...pair, clip: clips[clipIndex] } : pair));
     }
+    /* eslint-disable react-hooks/set-state-in-effect -- draft is external session state only known on the client */
     setPreviewPairs(pairs);
     setNonEnglish([]);
     if (literalPair) void findNonEnglish(pairs.map((pair) => pair.english)).then(setNonEnglish);
@@ -552,8 +585,19 @@ export default function ImportPage() {
           translation: pair.vietnamese,
           difficult: pair.difficult,
           ...(pair.clip ? { clip: pair.clip } : {}),
+          ...((pair as SentencePair).note ? { note: (pair as SentencePair).note } : {}),
+          ...((pair as unknown as { imageUrl?: string }).imageUrl ? { imageUrl: (pair as unknown as { imageUrl: string }).imageUrl } : {}),
+          ...((pair as unknown as { visualRef?: string }).visualRef ? { visualRef: (pair as unknown as { visualRef: string }).visualRef } : {}),
+          ...((pair as unknown as { highlightWords?: string[] }).highlightWords ? { highlightWords: (pair as unknown as { highlightWords: string[] }).highlightWords } : {}),
+          ...((pair as unknown as { tokens?: unknown }).tokens ? { tokens: (pair as unknown as { tokens: never }).tokens } : {}),
+          ...((pair as unknown as { speakingNotes?: unknown }).speakingNotes ? { speakingNotes: (pair as unknown as { speakingNotes: never }).speakingNotes } : {}),
+          ...((pair as unknown as { audio?: unknown }).audio ? { audio: (pair as unknown as { audio: never }).audio } : {}),
         })),
-        ...(vaultOn ? { langPair: chosenPair } : {}),
+        ...(draftSource?.origin ? { origin: draftSource.origin as { url?: string; type?: string } } : {}),
+        ...(typeof (draftSource as { coverImageUrl?: unknown } | null)?.coverImageUrl === "string" ? { coverImageUrl: (draftSource as { coverImageUrl: string }).coverImageUrl } : {}),
+        ...(draftSource?.metadata ? { metadata: draftSource.metadata as never } : {}),
+        ...(Array.isArray((draftSource as { tags?: unknown } | null)?.tags) ? { tags: (draftSource as { tags: string[] }).tags } : {}),
+        ...(vaultOn || draftSource?.langPair ? { langPair: (draftSource?.langPair as never) ?? chosenPair } : {}),
       },
       { getStore: () => store, setStore },
     );
@@ -563,6 +607,7 @@ export default function ImportPage() {
     }
     const lessonId = result.lessonId;
     const lessonTitle = result.title;
+    if (draftId) { clearImportDraft(); setDraftId(null); setDraftWarnings([]); setDraftSource(null); }
     if (recording) void keepRecording(lessonId, recording);
     setTitle("");
     setRecording(null);
@@ -663,7 +708,7 @@ export default function ImportPage() {
         </>
       )}
 
-      {tab === "record" && <TabErrorBoundary fallbackLabel={lt(uiLang, "tabCrash")} retryLabel={lt(uiLang, "tabRetry")}><RecordingPanel only="record" onResult={acceptRecording} pair={chosenPair} uiLang={uiLang} /></TabErrorBoundary>}
+      {tab === "record" && <TabErrorBoundary fallbackLabel={lt(uiLang, "tabCrash")} retryLabel={lt(uiLang, "tabRetry")}><RecordingPanel only="record" preferredSource={(draftSource?.metadata as { recordingGuide?: { mode?: string } } | undefined)?.recordingGuide?.mode === "tab-audio" ? "tab" : undefined} onResult={acceptRecording} pair={chosenPair} uiLang={uiLang} /></TabErrorBoundary>}
       {tab === "file" && <TabErrorBoundary fallbackLabel={lt(uiLang, "tabCrash")} retryLabel={lt(uiLang, "tabRetry")}><RecordingPanel only="file" onResult={acceptRecording} pair={chosenPair} uiLang={uiLang} /></TabErrorBoundary>}
 
       {(errors.length > 0 || previewPairs.length > 0) && (
@@ -680,6 +725,11 @@ export default function ImportPage() {
           <label className="field-label" htmlFor="lesson-title">{t(uiLang, "card.lessonName")}</label>
           <input id="lesson-title" className="input" value={title} onChange={(event) => setTitle(event.target.value)} placeholder={t(uiLang, "import.titlePlaceholder")} maxLength={100} />
           {cleanNote && <p className="progress-note" role="status" data-testid="clean-note">{cleanNote}</p>}
+          {draftWarnings.length > 0 && (
+            <div className="error-box" role="status" data-testid="draft-warnings">
+              {draftWarnings.map((warning, index) => (<p key={index}>{warning}</p>))}
+            </div>
+          )}
           {reviewNote && <p className="progress-note" role="status" data-testid="review-note">{reviewNote}</p>}
           {refineNote && <p className="progress-note" role="status" data-testid="refine-note">{refineNote}</p>}
           {Object.keys(suggestions).length > 1 && (

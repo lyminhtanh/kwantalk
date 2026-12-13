@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildWebMcpTools, registerWebMcpTools, WEBMCP_CANCELLED } from "./webmcp-tools.ts";
+import { ImportDraftStore } from "./import-draft.ts";
 
 const NOW = "2026-12-12T00:00:00.000Z";
 
@@ -24,6 +25,11 @@ const lesson = {
 };
 
 const tool = (tools, name) => tools.find((t) => t.name === name);
+function fakeDraftStore() {
+  const mem = new Map(); let n = 0;
+  const store = new ImportDraftStore({ storage: { getItem: (k) => mem.get(k) ?? null, setItem: (k,v)=>mem.set(k,v), removeItem:(k)=>mem.delete(k) }, makeId: () => `draft-${++n}`, now: () => NOW });
+  return store;
+}
 
 test("registers 4 tools with the shared annotations; enrich mentions styleHint only as guidance", () => {
   const fake = fakeStore([lesson]);
@@ -41,24 +47,37 @@ test("registers 4 tools with the shared annotations; enrich mentions styleHint o
   assert.equal("styleHint" in tool(tools, "enrich_lesson_translations").inputSchema.properties, false);
 });
 
-test("confirmed execute maps input to the core and writes", async () => {
+test("confirmed import stages a draft (B3) and does not persist a lesson", async () => {
   const fake = fakeStore([lesson]);
+  const drafts = fakeDraftStore();
   const seen = [];
-  const tools = buildWebMcpTools(fake.ports, async (summary) => { seen.push(summary); return true; });
+  const tools = buildWebMcpTools(fake.ports, async (summary) => { seen.push(summary); return true; }, drafts);
   const created = await tool(tools, "import_lesson_from_external_source").execute({ title: "Bài mới", sentences: [{ text: "Hi." }] });
-  assert.equal(created.ok, true);
-  assert.match(seen[0].detail, /1 sentence\(s\) will be created/);
+  assert.equal(created.status, "draft_ready_for_confirmation");
+  assert.equal(created.draftId, "draft-1");
+  assert.equal(created.sentenceCount, 1);
+  assert.equal(created.nextAction, "confirm_import_then_record_tab_audio");
+  assert.ok(Array.isArray(created.warnings));
+  assert.equal(fake.store.lessons.length, 1);
+  assert.equal(drafts.get().pairs[0].english, "Hi.");
+  assert.match(seen[0].detail, /will load into \/import/);
+  // second call replaces + warns discarded
+  const second = await tool(tools, "import_lesson_from_external_source").execute({ title: "Bài hai", sentences: [{ text: "Two." }, { text: "Three.", translation: "Ba." }] });
+  assert.equal(second.status, "draft_ready_for_confirmation");
+  assert.ok(second.warnings.some((w) => /previous draft discarded/.test(w)));
+  assert.equal(fake.store.lessons.length, 1);
+  assert.equal(drafts.get().pairs.length, 2);
   const enriched = await tool(tools, "enrich_lesson_translations").execute({
     lessonId: "l1", updates: [{ sentenceNumber: 1, translation: "Mới." }],
   });
   assert.equal(enriched.ok, true);
   assert.equal(fake.store.lessons[0].pairs[0].vietnamese, "Mới.");
-  assert.match(seen[1].detail, /Bài cũ/);
+  assert.match(seen[2].detail, /Bài cũ/);
 });
 
 test("declined confirmation writes nothing and returns the cancelled result", async () => {
   const fake = fakeStore([lesson]);
-  const tools = buildWebMcpTools(fake.ports, async () => false);
+  const tools = buildWebMcpTools(fake.ports, async () => false, fakeDraftStore());
   for (const [name, input] of [
     ["import_lesson_from_external_source", { sentences: [{ text: "Hi." }] }],
     ["enrich_lesson_translations", { lessonId: "l1", updates: [{ sentenceNumber: 1, translation: "X." }] }],
