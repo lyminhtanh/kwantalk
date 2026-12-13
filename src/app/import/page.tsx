@@ -16,7 +16,8 @@ import { playBlobClipAwaitable, stopSourceAudio } from "@/lib/source-audio";
 import { ENGINES, fetchCloudHealth, readCloudConfig, writeCloudHealth } from "@/lib/speech";
 import { formatQuotaReset, t, tx, type UiLang } from "@/lib/i18n";
 import { readVaultPrefs, readVaultSelected, vaultPairsOf, VAULTS_EVENT } from "@/lib/vaults";
-import { RecordingPanel, RecordingResult } from "./recording-panel";
+import { GuidedSentenceRecorder, RecordingPanel, RecordingResult } from "./recording-panel";
+import { GuidedTabAudioSession, mergePerSentenceBlobs, planMergedClips } from "@/lib/guided-tab-audio";
 import { clearImportDraft, getImportDraft, type ImportDraftSourceMeta } from "@/lib/import-draft";
 import { FeedSection } from "../my-lessons/feed-section";
 import { useLessons } from "../providers";
@@ -157,6 +158,13 @@ export default function ImportPage() {
   }, []);
 
   const [recording, setRecording] = useState<{ blob: Blob; durationMs: number; sentences: TimedSentence[] } | null>(null);
+  // ADR 0163 B4: guided per-sentence tab takes live in-session only; merged at Save.
+  const [guidedSession, setGuidedSession] = useState<GuidedTabAudioSession | null>(null);
+  const [guidedVersion, setGuidedVersion] = useState(0);
+  // Render-phase adjustment (React docs pattern): recreates the session when the sentence count changes.
+  if ((guidedSession?.sentenceCount ?? 0) !== previewPairs.length) {
+    setGuidedSession(previewPairs.length ? new GuidedTabAudioSession(previewPairs.length) : null);
+  }
   const [previewPlaying, setPreviewPlaying] = useState(false);
   const previewRun = useRef(0);
 
@@ -567,7 +575,7 @@ export default function ImportPage() {
     if (!title.trim() && !kept[0]?.english.trim()) { setNotice(t(uiLang, "import.needOne")); return; }
     setConfirmSave(true);
   }
-  function saveLesson() {
+  async function saveLesson() {
     setConfirmSave(false);
     stopDraft();
     // ADR 0068: unticked sentences drop out here, just before saving; kept pairs keep their clip as-is.
@@ -575,6 +583,22 @@ export default function ImportPage() {
     if (blocker || !keptPairs.length) {
       setNotice(blocker || t(uiLang, "import.needOne"));
       return;
+    }
+    // ADR 0163 B4/Q9: merge guided per-sentence takes into the single lesson blob; clips become ranges in it.
+    let guidedAudio: { blob: Blob; durationMs: number } | null = null;
+    let guidedClips: ReturnType<typeof planMergedClips> | null = null;
+    const gSession = guidedSession;
+    if (gSession && gSession.size > 0 && !recording) {
+      try {
+        const entries = gSession.entries();
+        guidedClips = planMergedClips(entries);
+        const total = entries.reduce((s2, e) => s2 + e.durationMs, 0);
+        guidedAudio = { blob: await mergePerSentenceBlobs(entries), durationMs: total };
+      } catch (error) {
+        console.error("Could not merge guided sentence recordings", error);
+        setNotice(uiLang === "en" ? "Could not merge the per-sentence recordings; the lesson was not saved without its audio. Try again or record one whole-tab take." : "Không ghép được các đoạn ghi theo câu; bài chưa được lưu thiếu âm thanh. Hãy thử lại hoặc ghi một lần nguyên tab.");
+        return;
+      }
     }
     // ADR 0137: creation goes through the shared pure core; the import page only maps its preview pairs onto it.
     const result = createLessonFromPairs(
@@ -586,6 +610,7 @@ export default function ImportPage() {
           translation: pair.vietnamese,
           difficult: pair.difficult,
           ...(pair.clip ? { clip: pair.clip } : {}),
+          ...((() => { const gc = guidedClips?.get(previewPairs.indexOf(pair)); return gc ? { clip: gc } : {}; })()),
           ...((pair as SentencePair).note ? { note: (pair as SentencePair).note } : {}),
           ...((pair as unknown as { imageUrl?: string }).imageUrl ? { imageUrl: (pair as unknown as { imageUrl: string }).imageUrl } : {}),
           ...((pair as unknown as { visualRef?: string }).visualRef ? { visualRef: (pair as unknown as { visualRef: string }).visualRef } : {}),
@@ -593,6 +618,7 @@ export default function ImportPage() {
           ...((pair as unknown as { tokens?: unknown }).tokens ? { tokens: (pair as unknown as { tokens: never }).tokens } : {}),
           ...((pair as unknown as { speakingNotes?: unknown }).speakingNotes ? { speakingNotes: (pair as unknown as { speakingNotes: never }).speakingNotes } : {}),
           ...((pair as unknown as { audio?: unknown }).audio ? { audio: (pair as unknown as { audio: never }).audio } : {}),
+          ...((() => { const gc = guidedClips?.get(previewPairs.indexOf(pair)); return gc ? { audio: { ...((pair as unknown as { audio?: object }).audio ?? {}), status: "recorded" as const, trimStartMs: 0, trimEndMs: gc.endMs - gc.startMs } } : {}; })()),
         })),
         ...(draftSource?.origin ? { origin: draftSource.origin as { url?: string; type?: string } } : {}),
         ...(typeof (draftSource as { coverImageUrl?: unknown } | null)?.coverImageUrl === "string" ? { coverImageUrl: (draftSource as { coverImageUrl: string }).coverImageUrl } : {}),
@@ -610,6 +636,8 @@ export default function ImportPage() {
     const lessonTitle = result.title;
     if (draftId) { clearImportDraft(); setDraftId(null); setDraftWarnings([]); setDraftSource(null); }
     if (recording) void keepRecording(lessonId, recording);
+    else if (guidedAudio) void keepRecording(lessonId, guidedAudio);
+    guidedSession?.clear();
     setTitle("");
     setRecording(null);
     setInput("");
@@ -710,6 +738,10 @@ export default function ImportPage() {
       )}
 
       {tab === "record" && <TabErrorBoundary fallbackLabel={lt(uiLang, "tabCrash")} retryLabel={lt(uiLang, "tabRetry")}><RecordingPanel only="record" preferredSource={(draftSource?.metadata as { recordingGuide?: { mode?: string } } | undefined)?.recordingGuide?.mode === "tab-audio" ? "tab" : undefined} onResult={acceptRecording} pair={chosenPair} uiLang={uiLang} /></TabErrorBoundary>}
+      {tab === "record" && previewPairs.length > 0 && guidedSession && guidedSession.sentenceCount === previewPairs.length && (() => {
+        const guide = (draftSource?.metadata as { recordingGuide?: { autoAdvance?: boolean; loopSentence?: boolean } } | undefined)?.recordingGuide;
+        return <GuidedSentenceRecorder key={guidedVersion} sentences={previewPairs.map((p) => p.english)} session={guidedSession} autoAdvance={guide?.autoAdvance} loopSentence={guide?.loopSentence} onChange={() => setGuidedVersion((v) => v + 1)} />;
+      })()}
       {tab === "file" && <TabErrorBoundary fallbackLabel={lt(uiLang, "tabCrash")} retryLabel={lt(uiLang, "tabRetry")}><RecordingPanel only="file" onResult={acceptRecording} pair={chosenPair} uiLang={uiLang} /></TabErrorBoundary>}
 
       {(errors.length > 0 || previewPairs.length > 0) && (

@@ -9,7 +9,7 @@ import {
   type ExternalToolsPorts,
   type ResegmentInput,
 } from "./external-tools.ts";
-import { draftReadyForConfirmation, importDraftStore, stripSessionUrls, type ImportDraftStore } from "./import-draft.ts";
+import { draftReadyForConfirmation, focusDraftSentence, importDraftStore, setDraftSentenceAudioTrim, stripSessionUrls, type ImportDraftStore } from "./import-draft.ts";
 
 /**
  * WebMCP adapter (ADR 0148, PO-W5 đợt 5): thin registration of the four
@@ -299,6 +299,44 @@ export function buildWebMcpTools(ports: ExternalToolsPorts, confirm: WebMcpConfi
           `${title || "Lesson"} — ${countOf(input?.cleanedSentences)} sentence(s) will be cleaned.`,
         );
         return ok ? cleanLessonRepetitions(ports, input) : { ok: false, error: WEBMCP_CANCELLED };
+      },
+    },
+    {
+      name: "focus_lesson_sentence",
+      description:
+        "Reads one sentence of the current /import draft (ADR 0163 B4): text, translation, clip, speakingNotes and image cue for the given 0-based sentenceIndex. " +
+        "Read-only — no confirmation needed and nothing is written. Returns a bounds error when sentenceIndex is outside 0..sentenceCount-1 or when no draft exists.",
+      annotations: { readOnlyHint: true, consequentialHint: false, untrustedContentHint: true },
+      inputSchema: {
+        type: "object",
+        properties: { sentenceIndex: { type: "integer", minimum: 0, description: "0-based index into the import draft sentences." } },
+        required: ["sentenceIndex"],
+      },
+      execute: async (input: { sentenceIndex?: unknown }) => focusDraftSentence(draftStore, input?.sentenceIndex),
+    },
+    {
+      name: "set_sentence_audio_trim",
+      description:
+        "Sets the audio trim (trimStartMs/trimEndMs) and optional status ('recorded'|'verified') of ONE sentence of the current /import draft (ADR 0163 B4). " +
+        "Trimming a verified sentence without an explicit status resets it to 'recorded' (re-record semantics); other sentences are untouched. " +
+        "The user confirms before anything changes; declining writes nothing.",
+      annotations: ANNOTATIONS,
+      inputSchema: {
+        type: "object",
+        properties: {
+          sentenceIndex: { type: "integer", minimum: 0, description: "0-based index into the import draft sentences." },
+          trimStartMs: { type: "number", minimum: 0 },
+          trimEndMs: { type: "number", minimum: 0 },
+          status: { type: "string", enum: ["recorded", "verified"] },
+        },
+        required: ["sentenceIndex"],
+      },
+      execute: async (input: { sentenceIndex?: unknown; trimStartMs?: unknown; trimEndMs?: unknown; status?: unknown }) => {
+        const focused = focusDraftSentence(draftStore, input?.sentenceIndex);
+        const label = focused.ok ? `sentence ${input?.sentenceIndex}: "${focused.text.slice(0, 48)}"` : "sentence";
+        const ok = await guard("set_sentence_audio_trim", `${label} — audio trim${input?.status ? ` / status ${input.status}` : ""} will change in the /import draft.`);
+        if (!ok) return { ok: false, error: WEBMCP_CANCELLED };
+        return setDraftSentenceAudioTrim(draftStore, input ?? {});
       },
     },
   ];

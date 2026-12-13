@@ -31,7 +31,7 @@ function fakeDraftStore() {
   return store;
 }
 
-test("registers 4 tools with the shared annotations; enrich mentions styleHint only as guidance", () => {
+test("registers 6 tools; enrich mentions styleHint only as guidance", () => {
   const fake = fakeStore([lesson]);
   const tools = buildWebMcpTools(fake.ports, async () => true);
   assert.deepEqual(tools.map((t) => t.name), [
@@ -39,10 +39,13 @@ test("registers 4 tools with the shared annotations; enrich mentions styleHint o
     "enrich_lesson_translations",
     "resegment_lesson_sentences",
     "clean_repetitions_and_speech",
+    "focus_lesson_sentence",
+    "set_sentence_audio_trim",
   ]);
-  for (const t of tools) {
+  for (const t of tools.slice(0, 4)) {
     assert.deepEqual(t.annotations, { readOnlyHint: false, consequentialHint: true, untrustedContentHint: true });
   }
+  assert.deepEqual(tool(tools, "focus_lesson_sentence").annotations, { readOnlyHint: true, consequentialHint: false, untrustedContentHint: true });
   assert.match(tool(tools, "enrich_lesson_translations").description, /styleHint/);
   assert.equal("styleHint" in tool(tools, "enrich_lesson_translations").inputSchema.properties, false);
 });
@@ -106,7 +109,7 @@ test("registers all tools under one signal; abort unregisters", async () => {
   };
   const registration = await registerWebMcpTools({ modelContext, ports: fake.ports, confirm: async () => true });
   assert.equal(registration.supported, true);
-  assert.equal(registered.length, 4);
+  assert.equal(registered.length, 6);
   assert.ok(registered.every((r) => r.signal instanceof AbortSignal && r.signal === registered[0].signal));
   assert.equal(registered[0].signal.aborted, false);
   registration.abort();
@@ -123,4 +126,38 @@ test("WebMCP schema advertises BWF alias/provenance fields", () => {
   assert.ok(schema.properties.metadata.properties.channelOrAuthor);
   assert.ok(schema.properties.metadata.properties.recordingGuide);
   assert.ok(schema.properties.origin.properties.name);
+});
+
+test("B4: focus returns draft sentence cue; bounds and no-draft errors", async () => {
+  const fake = fakeStore([lesson]);
+  const drafts = fakeDraftStore();
+  const tools = buildWebMcpTools(fake.ports, async () => true, drafts);
+  assert.match((await tool(tools, "focus_lesson_sentence").execute({ sentenceIndex: 0 })).error, /no import draft/);
+  await tool(tools, "import_lesson_from_external_source").execute({ title: "T", sentences: [{ text: "Hello world.", translation: "Chào.", clip: { startMs: 0, endMs: 900 } }, { text: "Bye.", translation: "Tạm biệt." }] });
+  const f = await tool(tools, "focus_lesson_sentence").execute({ sentenceIndex: 1 });
+  assert.equal(f.ok, true); assert.equal(f.text, "Bye."); assert.equal(f.sentenceCount, 2);
+  assert.match((await tool(tools, "focus_lesson_sentence").execute({ sentenceIndex: 2 })).error, /out of bounds/);
+  assert.match((await tool(tools, "focus_lesson_sentence").execute({ sentenceIndex: -1 })).error, /out of bounds/);
+});
+
+test("B4: trim updates only target sentence; verified resets to recorded; confirm gates writes", async () => {
+  const fake = fakeStore([lesson]);
+  const drafts = fakeDraftStore();
+  let allow = true;
+  const tools = buildWebMcpTools(fake.ports, async () => allow, drafts);
+  await tool(tools, "import_lesson_from_external_source").execute({ title: "T", sentences: [{ text: "One.", translation: "Một." }, { text: "Two.", translation: "Hai." }] });
+  const before2 = structuredClone(drafts.get().pairs[1]);
+  const r = await tool(tools, "set_sentence_audio_trim").execute({ sentenceIndex: 0, trimStartMs: 100, trimEndMs: 800, status: "verified" });
+  assert.equal(r.ok, true); assert.equal(r.audio.status, "verified"); assert.deepEqual(r.clip, { startMs: 100, endMs: 800 });
+  assert.deepEqual(drafts.get().pairs[1], before2);
+  const r2 = await tool(tools, "set_sentence_audio_trim").execute({ sentenceIndex: 0, trimStartMs: 150 });
+  assert.equal(r2.audio.status, "recorded", "re-trim of verified resets");
+  assert.equal(r2.audio.trimStartMs, 150); assert.equal(r2.audio.trimEndMs, 800);
+  assert.match((await tool(tools, "set_sentence_audio_trim").execute({ sentenceIndex: 9, trimStartMs: 0 })).error, /out of bounds/);
+  assert.match((await tool(tools, "set_sentence_audio_trim").execute({ sentenceIndex: 0, trimStartMs: 900, trimEndMs: 100 })).error, /trimEndMs/);
+  allow = false;
+  const snap = structuredClone(drafts.get().pairs);
+  const denied = await tool(tools, "set_sentence_audio_trim").execute({ sentenceIndex: 0, trimStartMs: 0 });
+  assert.deepEqual(denied, { ok: false, error: WEBMCP_CANCELLED });
+  assert.deepEqual(drafts.get().pairs, snap);
 });
