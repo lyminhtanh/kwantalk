@@ -261,6 +261,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const eodPendingRef = useRef(false);
   const eodEvalTimer = useRef<number | null>(null);
   const eodEvalInFlight = useRef<Promise<void> | null>(null);
+  const eodEvalQueued = useRef<"hydrate" | "foreground" | "store" | "interval" | "online" | null>(null);
   const triggerStateRef = useRef<TriggerState>({ ...initialTriggerState });
   const applyTrigger = useCallback((action: ReturnType<typeof decideTrigger>) => { triggerStateRef.current = action.state; if (action.state.eodPending !== eodPendingRef.current) { eodPendingRef.current = action.state.eodPending; setEodPending(action.state.eodPending); } return action; }, []);
 
@@ -664,16 +665,28 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   // PO-D2: Drive syncs automatically only at end of the local calendar day (catch-up on the first foreground of a new session), or when a pending EOD run retries on an offline→online transition. All other Drive events only refresh dirty state and evaluate the due date.
   const evaluateDriveEod = useCallback(async (reason: "hydrate" | "foreground" | "store" | "interval" | "online") => {
     if (readSyncPreferences().backend !== "google-drive") return;
-    // Concurrent evaluations (online + foreground + store) must share one meta read and one
-    // decision; two racing reads can both see the pre-sync meta and start duplicate EOD runs.
-    if (eodEvalInFlight.current) return eodEvalInFlight.current;
+    // Concurrent evaluations must share one meta read and one decision; two racing reads can both
+    // see the pre-sync meta and start duplicate EOD runs. A call arriving mid-flight is NOT dropped:
+    // its reason is queued and re-evaluated once this run settles. Dropping it lost the offline→online
+    // retry when `online` fired during a hydrate/store eval (PO-D6 CI flake: syncLists never moved).
+    if (eodEvalInFlight.current) {
+      if (reason === "online" || !eodEvalQueued.current) eodEvalQueued.current = reason;
+      return eodEvalInFlight.current;
+    }
+    let currentReason = reason;
     const run = (async () => {
-      const meta = await readSyncMeta("google-drive").catch(() => undefined);
-      const decision = applyTrigger(decideTrigger({ type: "evaluate", reason, eodDue: isEodDue(meta?.lastSyncSuccessAt, Date.now()), online: navigator.onLine }, triggerStateRef.current));
-      // Mirror coalesce flags into legacy refs read by syncNow adapter.
-      drivePendingRun.current = triggerStateRef.current.pendingRun;
-      eodDueDuringRun.current = triggerStateRef.current.eodDueDuringRun;
-      if (decision.kind === "sync-eod") await syncNowRef.current("eod");
+      for (;;) {
+        const meta = await readSyncMeta("google-drive").catch(() => undefined);
+        const decision = applyTrigger(decideTrigger({ type: "evaluate", reason: currentReason, eodDue: isEodDue(meta?.lastSyncSuccessAt, Date.now()), online: navigator.onLine }, triggerStateRef.current));
+        // Mirror coalesce flags into legacy refs read by syncNow adapter.
+        drivePendingRun.current = triggerStateRef.current.pendingRun;
+        eodDueDuringRun.current = triggerStateRef.current.eodDueDuringRun;
+        if (decision.kind === "sync-eod") await syncNowRef.current("eod");
+        const queued = eodEvalQueued.current;
+        if (!queued) break;
+        eodEvalQueued.current = null;
+        currentReason = queued;
+      }
     })();
     eodEvalInFlight.current = run;
     try {
