@@ -52,6 +52,9 @@ import { join } from "node:path";
 // 283,694 B on the rebased tree, 174 B over the higher side (+6,016 B);
 // raised by a further 256 B (new total +6,272 B over 271 KiB), not the sum
 // of the two raises, not silent.
+// ADR 0156 (import tab crash/split/save-confirm): import strings moved
+// route-local (out of home chunk); measured 283,055 B on its pre-0158 base.
+// Budget stays at main's 283,776 B (271 KiB + 6,272 B); not silent.
 export const BUDGET_BYTES = 271 * 1024 + 6272;
 
 const root = process.cwd();

@@ -13,7 +13,7 @@ import { chunkTexts, clipsForPairs, clipsForRefined, pipeLeftTexts, readStripFil
 import { splitLongSentence, TimedSentence } from "@/lib/sentences";
 import { playBlobClipAwaitable, stopSourceAudio } from "@/lib/source-audio";
 import { ENGINES, fetchCloudHealth, readCloudConfig, writeCloudHealth } from "@/lib/speech";
-import { formatQuotaReset, t, tx } from "@/lib/i18n";
+import { formatQuotaReset, t, tx, type UiLang } from "@/lib/i18n";
 import { readVaultPrefs, readVaultSelected, vaultPairsOf, VAULTS_EVENT } from "@/lib/vaults";
 import { RecordingPanel, RecordingResult } from "./recording-panel";
 import { FeedSection } from "../my-lessons/feed-section";
@@ -25,6 +25,19 @@ const PlayGlyph = () => (
 const StopGlyph = () => (
   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5" /></svg>
 );
+
+/** ADR 0156 strings stay route-local (like RECOGNITION_LOCAL) so they never enter the home chunk (perf gate ADR 0046). */
+const IMPORT_LOCAL: Record<string, Record<UiLang, string>> = {
+  confirmSaveTitle: { vi: "Xác nhận lưu bài", en: "Confirm saving this lesson" },
+  confirmSaveBody: { vi: "Lưu bài “{title}” gồm {count} câu lên thiết bị này?", en: "Save “{title}” with {count} sentences on this device?" },
+  confirmSaveCancel: { vi: "Hủy — quay lại sửa", en: "Cancel — go back and edit" },
+  confirmSaveOk: { vi: "Xác nhận lưu", en: "Confirm save" },
+  tabCrash: { vi: "Không mở được mục này trên thiết bị/trình duyệt hiện tại. Hãy thử lại, hoặc dùng trình duyệt khác.", en: "Could not open this section on this device/browser. Try again, or use another browser." },
+  tabRetry: { vi: "Thử mở lại", en: "Try opening again" },
+};
+const lt = (lang: UiLang, key: string) => IMPORT_LOCAL[key][lang];
+const ltx = (lang: UiLang, key: string, vars: Record<string, string | number>) =>
+  Object.entries(vars).reduce((s, [k, v]) => s.replaceAll(`{${k}}`, String(v)), IMPORT_LOCAL[key][lang]);
 
 /** ADR 0156: a failure mounting the record/file tab must degrade to a retryable notice, never crash the page. */
 class TabErrorBoundary extends Component<{ children: ReactNode; fallbackLabel: string; retryLabel: string }, { failed: boolean }> {
@@ -650,8 +663,8 @@ export default function ImportPage() {
         </>
       )}
 
-      {tab === "record" && <TabErrorBoundary fallbackLabel={t(uiLang, "import.tabCrash")} retryLabel={t(uiLang, "import.tabRetry")}><RecordingPanel only="record" onResult={acceptRecording} pair={chosenPair} uiLang={uiLang} /></TabErrorBoundary>}
-      {tab === "file" && <TabErrorBoundary fallbackLabel={t(uiLang, "import.tabCrash")} retryLabel={t(uiLang, "import.tabRetry")}><RecordingPanel only="file" onResult={acceptRecording} pair={chosenPair} uiLang={uiLang} /></TabErrorBoundary>}
+      {tab === "record" && <TabErrorBoundary fallbackLabel={lt(uiLang, "tabCrash")} retryLabel={lt(uiLang, "tabRetry")}><RecordingPanel only="record" onResult={acceptRecording} pair={chosenPair} uiLang={uiLang} /></TabErrorBoundary>}
+      {tab === "file" && <TabErrorBoundary fallbackLabel={lt(uiLang, "tabCrash")} retryLabel={lt(uiLang, "tabRetry")}><RecordingPanel only="file" onResult={acceptRecording} pair={chosenPair} uiLang={uiLang} /></TabErrorBoundary>}
 
       {(errors.length > 0 || previewPairs.length > 0) && (
         <section aria-label={t(uiLang, "import.check")}>
@@ -763,12 +776,12 @@ export default function ImportPage() {
       )}
 
       {confirmSave && previewPairs.length > 0 && (
-        <section className="card" aria-label={t(uiLang, "import.confirmSaveTitle")} data-testid="import-save-confirm">
-          <h2>{t(uiLang, "import.confirmSaveTitle")}</h2>
-          <p>{tx(uiLang, "import.confirmSaveBody", { title: title.trim() || keptPairs[0]?.english.trim().slice(0, 48) || "", count: keptPairs.length })}</p>
+        <section className="card" aria-label={lt(uiLang, "confirmSaveTitle")} data-testid="import-save-confirm">
+          <h2>{lt(uiLang, "confirmSaveTitle")}</h2>
+          <p>{ltx(uiLang, "confirmSaveBody", { title: title.trim() || keptPairs[0]?.english.trim().slice(0, 48) || "", count: keptPairs.length })}</p>
           <div className="card-actions">
-            <button type="button" className="btn primary" onClick={saveLesson}>{t(uiLang, "import.confirmSaveOk")}</button>
-            <button type="button" className="btn" onClick={() => setConfirmSave(false)}>{t(uiLang, "import.confirmSaveCancel")}</button>
+            <button type="button" className="btn primary" onClick={saveLesson}>{lt(uiLang, "confirmSaveOk")}</button>
+            <button type="button" className="btn" onClick={() => setConfirmSave(false)}>{lt(uiLang, "confirmSaveCancel")}</button>
           </div>
         </section>
       )}

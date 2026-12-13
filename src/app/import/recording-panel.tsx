@@ -41,6 +41,10 @@ const RECOGNITION_LOCAL: Record<string, Record<UiLang, string>> = {
     vi: "Máy này chưa có gói nhận dạng ngôn ngữ để chạy trên máy. Hãy tick đồng ý dùng dịch vụ trực tuyến ở trên rồi ghi âm lại, cài gói nhận dạng, hoặc quay lại màn Thêm bài và tải file âm thanh lên.",
     en: "This device has no on-device recognition pack for this language. Tick the consent box above to use the online service and record again, install the recognition pack, or go back to the Add lesson screen and upload an audio file.",
   },
+  "tab-crash": {
+    vi: "Không mở được mục này trên thiết bị/trình duyệt hiện tại. Hãy thử lại, hoặc dùng trình duyệt khác.",
+    en: "Could not open this section on this device/browser. Try again, or use another browser.",
+  },
   "service-not-allowed": {
     vi: "Trình duyệt không cho phép dịch vụ nhận dạng giọng nói. Hãy cho phép micro trong trình duyệt, rồi thử ghi âm lại; hoặc quay lại màn Thêm bài và tải file âm thanh lên.",
     en: "The browser does not allow the speech recognition service. Allow the microphone in your browser, then try recording again; or go back to the Add lesson screen and upload an audio file.",
@@ -239,7 +243,7 @@ export function RecordingPanel({ onResult, pair, only, uiLang = "vi" }: { onResu
     }
   }
 
-  if (!supported) return <div className="error-box" role="alert"><p>{t(uiLang, "import.tabCrash")}</p></div>;
+  if (!supported) return <div className="error-box" role="alert"><p>{recognitionError(uiLang, "tab-crash")}</p></div>;
 
   return (
     <section className="card" aria-label="Ghi âm hoặc tải file âm thanh">
