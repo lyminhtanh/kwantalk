@@ -97,6 +97,38 @@ test("Ôn ngay plays a due sentence as a real round and grades it", async ({ pag
   await expect(stage.getByText(/1 câu ổn/)).toBeVisible({ timeout: 15_000 });
 });
 
+test("ADR 0160: Ôn ngay session contains only the counted due sentences (progress matches button)", async ({ page }) => {
+  await stubSpeech(page);
+  await page.addInitScript(() => {
+    const now = Date.now();
+    const mk = (id: string, english: string, due: number | null, difficult = false) => ({
+      id, english, vietnamese: `Nghĩa ${id}`, difficult,
+      ...(due === null ? {} : { review: { step: 1, due }, grades: [{ id: `g-${id}`, at: new Date(now - 3_600_000).toISOString(), ok: false }] }),
+    });
+    const lesson = {
+      id: "l-scope", title: "Bài phạm vi",
+      createdAt: new Date(now - 86_400_000).toISOString(),
+      pairs: [
+        mk("p-due1", "Due one.", now - 120_000, true),
+        mk("p-future", "Future not due.", now + 86_400_000),
+        mk("p-due2", "Due two.", now - 60_000),
+        mk("p-never", "Never reviewed.", null),
+      ],
+      currentIndex: 0, completed: false,
+    };
+    localStorage.setItem("pimsleur.custom-lessons.v1", JSON.stringify({ version: 1, lessons: [lesson] }));
+    localStorage.setItem("kwankii.schedule.v1", JSON.stringify({ enabled: true }));
+  });
+  await page.goto("/schedule");
+  const heroBtn = page.getByTestId("schedule-review-now-hero");
+  await expect(heroBtn).toHaveText("Ôn ngay (2 câu)");
+  await heroBtn.click();
+  const stage = page.getByRole("dialog");
+  await expect(stage.getByText("câu 1/2")).toBeVisible({ timeout: 20_000 });
+  await expect(stage.getByTestId("difficult-pair-badge")).toHaveText("Câu khó");
+  await page.keyboard.press("Escape").catch(() => {});
+});
+
 test("mốc thang khoảng cách vắng ở mặt trang, chỉ có trong chi tiết câu đã mở (ADR 0059)", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => {
@@ -259,7 +291,10 @@ test("mặc định thu hẹp ở Hôm nay; Xem tất cả các ngày mở toàn
   await expect(page.getByText("Tomorrow sentence.")).toBeHidden();
   const viewAll = page.getByTestId("schedule-view-all");
   await expect(viewAll).toBeVisible();
-  await expect(viewAll).toHaveText("Xem tất cả các ngày");
+  await expect(viewAll).toContainText("Mọi ngày");
+  // ADR 0160: exactly one expand/collapse toggle; no second "Xem tất cả các ngày" button.
+  await expect(page.getByText("Xem tất cả các ngày", { exact: true })).toHaveCount(0);
+  await expect(page.getByTestId("schedule-difficult-badge").first()).toHaveText("Câu khó");
   // Chữ hạn: đơn vị đầy đủ cạnh số, cỡ chữ body token (16px) thay vì <small> mặc định.
   await expect(page.getByTestId("schedule-due-time").first()).toContainText(/Quá hạn 1 giờ/);
   const dueSize = await page.getByTestId("schedule-due-time").first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
@@ -269,14 +304,11 @@ test("mặc định thu hẹp ở Hôm nay; Xem tất cả các ngày mở toàn
   expect(box!.height).toBeGreaterThanOrEqual(48);
   await viewAll.click();
   await expect(page.getByText("Tomorrow sentence.")).toBeVisible();
-  await expect(page.locator(".wk button.on")).toHaveCount(0);
-  await expect(page.getByTestId("schedule-view-today")).toBeVisible();
-  await expect(page.getByTestId("schedule-view-today")).toHaveText("Chỉ xem hôm nay");
 
-  // Chọn ngày mai trên dải tuần vẫn xem được ngày đó một mình.
-  await page.getByTestId("schedule-view-today").click();
-  await expect(page.getByText("Tomorrow sentence.")).toBeHidden();
+  // Chọn ngày mai trên dải tuần vẫn xem được ngày đó một mình. (chip 0 = Mọi ngày, 1 = Hôm nay, 2 = ngày mai)
   await page.locator(".wk button").nth(1).click();
+  await expect(page.getByText("Tomorrow sentence.")).toBeHidden();
+  await page.locator(".wk button").nth(2).click();
   await expect(page.getByText("Tomorrow sentence.")).toBeVisible();
   await expect(page.getByText("Later today sentence.")).toBeHidden();
 });

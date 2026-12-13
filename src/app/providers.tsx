@@ -51,6 +51,7 @@ export type AttemptView = { lessonId: string; pairIndex: number; result: Attempt
 export type MicFailure = { lessonId: string; pairIndex: number; kind: "denied" | "fail" };
 export type Summary = { correct: number; total: number };
 export type PlayPhase = "listen" | "speak" | "reveal";
+export type PlaySession = { kind: "lesson" | "difficult" | "pair" | "practice"; items: { lessonId: string; pairId: string; index: number }[] };
 export type PlayEnded = { ok: number; no: number; skipped: number; total: number; kind: "lesson" | "difficult" | "pair" | "practice"; lessonId: string; pairIndex: number; notOkRefs: { lessonId: string; pairId: string }[] };
 export type SyncStatus = { state: "off" | "idle" | "syncing" | "success" | "error"; message: string; summary?: SyncSummary; folderPermissionError?: boolean };
 export type SyncTrigger = "manual" | "grant" | "eod";
@@ -74,6 +75,7 @@ type Api = {
   /** ADR 0131: the one deadline the speak ring counts down to; the mic window extends it live. */
   speakWindow: { startedAt: number; deadlineAt: number } | null;
   playEnded: PlayEnded | null;
+  playSession: PlaySession | null;
   gradeCurrent: (ok: boolean) => void;
   stoppedGradeTarget: { lessonId: string; pairIndex: number } | null;
   gradeStoppedCurrent: (ok: boolean) => void;
@@ -189,6 +191,8 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   }, []);
   const sleepExpired = useCallback(() => sleepTimerRef.current !== "off" && sleepEndsAtRef.current !== null && Date.now() >= sleepEndsAtRef.current, []);
   const [playEnded, setPlayEnded] = useState<PlayEnded | null>(null);
+  const [playSession, setPlaySession] = useState<PlaySession | null>(null);
+  const playSessionRef = useRef<PlaySession | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [pauseScale, setPauseScale] = useState<number>(1.1);
@@ -985,6 +989,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     await ensureMicPermissionOnFirstListen();
     if (runId.current !== myRun) return;
     clipFallbackNotifiedRef.current = false;
+    { const session = { kind, items: items.map((item) => ({ lessonId: item.lessonId, pairId: item.pair.id, index: item.index })) }; playSessionRef.current = session; setPlaySession(session); }
     stopSourceAudio();
     cancelSpeech();
     listening.current?.cancel();
@@ -1003,6 +1008,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         let micFailedForItem = false;
         setMicFailure(null);
         setPlaying({ kind, lessonId: item.lessonId, pairIndex: item.index });
+        if (kind !== "lesson") setActiveId(item.lessonId);
         const firstOfRun = item === items[0];
         if (kind === "lesson") patchLesson(item.lessonId, (lesson) => ({ ...lesson, currentIndex: item.index, completed: false, lastListenedAt: new Date().toISOString(), playPhase: firstOfRun && resumePhase ? resumePhase : "listen" }));
         setRevealed(false);
@@ -1234,6 +1240,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     downloadRecording(lesson.id);
     setActiveId(lesson.id);
     setPlayEnded(null);
+    playSessionRef.current = null; setPlaySession(null);
     setPlayPhase(null);
     setSheetOpen(true);
   }, [downloadRecording]);
@@ -1241,14 +1248,29 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const goTo = useCallback((index: number) => {
     loopRef.current = false;
     setLoopCurrentState(false);
+    // ADR 0160: non-lesson sessions (due/difficult) navigate by SESSION position, not lesson pair index.
+    const session = playSessionRef.current;
+    if (session && session.kind !== "lesson" && session.items.length) {
+      const next = Math.min(session.items.length - 1, Math.max(0, index));
+      const items = session.items.slice(next).flatMap(({ lessonId, pairId }) => { const l = storeRef.current.lessons.find((i) => i.id === lessonId); const pair = l?.pairs.find((pp) => pp.id === pairId); return l && pair ? [{ pair, index: l.pairs.indexOf(pair), lessonId: l.id, langPair: lessonLangPair(l) }] : []; });
+      if (items.length) { setActiveId(items[0].lessonId); setSheetOpen(true); void playPairs(session.kind, items[0].lessonId, items); }
+      return;
+    }
     const lesson = storeRef.current.lessons.find((item) => item.id === activeRef.current);
     if (!lesson || !lesson.pairs.length) return;
     const next = Math.min(lesson.pairs.length - 1, Math.max(0, index));
     if (playingRef.current?.kind === "lesson") playLesson(lesson, next);
     else patchLesson(lesson.id, (item) => ({ ...item, currentIndex: next, completed: false }));
-  }, [patchLesson, playLesson]);
+  }, [patchLesson, playLesson, playPairs]);
 
   const skip = useCallback((direction: -1 | 1) => {
+    const session = playSessionRef.current;
+    const playingNow = playingRef.current;
+    if (session && session.kind !== "lesson" && playingNow) {
+      const cur = session.items.findIndex((ref) => ref.lessonId === playingNow.lessonId && ref.index === playingNow.pairIndex);
+      goTo((cur >= 0 ? cur : 0) + direction);
+      return;
+    }
     const lesson = storeRef.current.lessons.find((item) => item.id === activeRef.current);
     if (lesson) goTo(lesson.currentIndex + direction);
   }, [goTo]);
@@ -1338,7 +1360,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
 
   const value: Api = {
     store, hydrated, setStore, patchLesson, notice, setNotice, removed, removePair, undoRemove, deleteLesson,
-    playing, revealed, playPhase, playStepKind, speakWindow, playEnded, gradeCurrent, stoppedGradeTarget, gradeStoppedCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, sleepTimer, sleepEndsAt, setSleepTimer, difficultHintPairId, showDifficultHint, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, speakVi, setSpeakVi, uiLang, setUiLang, rate, setRate, speechSupported, keepAwake, setKeepAwake, originalFirst, setOriginalFirst, speaking, setSpeaking, speakingPrompt, setSpeakingPrompt, micFailure, retryMic, attempt, summary, voices, setVoice, speakText, prefetchVoiceClips,
+    playing, revealed, playPhase, playStepKind, speakWindow, playEnded, playSession, gradeCurrent, stoppedGradeTarget, gradeStoppedCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, sleepTimer, sleepEndsAt, setSleepTimer, difficultHintPairId, showDifficultHint, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, speakVi, setSpeakVi, uiLang, setUiLang, rate, setRate, speechSupported, keepAwake, setKeepAwake, originalFirst, setOriginalFirst, speaking, setSpeaking, speakingPrompt, setSpeakingPrompt, micFailure, retryMic, attempt, summary, voices, setVoice, speakText, prefetchVoiceClips,
     playLesson, openLesson, stopPlayback, closeActiveLesson, goTo, skip, playOne, playDifficult, playReviewItems, syncStatus, syncNow, syncBackend, syncDirty, eodPending,
   };
   return (
