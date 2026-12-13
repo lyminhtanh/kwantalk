@@ -9,6 +9,7 @@ import {
   type ExternalToolsPorts,
   type ResegmentInput,
 } from "./external-tools.ts";
+import { draftReadyForConfirmation, importDraftStore, stripSessionUrls, type ImportDraftStore } from "./import-draft.ts";
 
 /**
  * WebMCP adapter (ADR 0148, PO-W5 đợt 5): thin registration of the four
@@ -65,15 +66,15 @@ function countOf(value: unknown): number {
  * the matching core called. A declined confirmation writes nothing and
  * returns `{ ok: false, error: WEBMCP_CANCELLED }`.
  */
-export function buildWebMcpTools(ports: ExternalToolsPorts, confirm: WebMcpConfirm): WebMcpToolDefinition[] {
+export function buildWebMcpTools(ports: ExternalToolsPorts, confirm: WebMcpConfirm, draftStore: ImportDraftStore = importDraftStore): WebMcpToolDefinition[] {
   const guard = async (title: string, detail: string): Promise<boolean> => confirm({ title, detail });
 
   return [
     {
       name: "import_lesson_from_external_source",
       description:
-        "Creates a new lesson from sentences supplied by an external source (subtitles, transcript, another AI). " +
-        "Sentence times are clip.startMs/endMs in milliseconds. The user confirms before anything is saved.",
+        "Stages a new lesson from sentences supplied by an external source (subtitles, transcript, another AI) into the /import preview draft. " +
+        "Nothing is saved as a lesson: the user confirms in /import (Save) and may then record tab audio. Sentence times are clip.startMs/endMs in milliseconds. Returns {status:\"draft_ready_for_confirmation\",draftId,sentenceCount,warnings,nextAction}.",
       annotations: ANNOTATIONS,
       inputSchema: {
         type: "object",
@@ -122,9 +123,38 @@ export function buildWebMcpTools(ports: ExternalToolsPorts, confirm: WebMcpConfi
         const title = input?.title?.trim() || "New lesson";
         const ok = await guard(
           "import_lesson_from_external_source",
-          `${title} — ${countOf(input?.sentences)} sentence(s) will be created.`,
+          `${title} — ${countOf(input?.sentences)} sentence(s) will load into /import for confirmation.`,
         );
-        return ok ? createLessonFromPairs(input, ports) : { ok: false, error: WEBMCP_CANCELLED };
+        if (!ok) return { ok: false, error: WEBMCP_CANCELLED };
+        // ADR 0163 dec.5: validate via the B1 external-tools path but never persist.
+        // Capture the would-be lesson in an ephemeral store, then stage it as a draft.
+        let captured: ReturnType<typeof ports.getStore> | null = null;
+        let latestTitle = title;
+        const ephemeral: ExternalToolsPorts = {
+          ...ports,
+          setStore: (updater) => { captured = updater(captured ?? ports.getStore()); },
+        };
+        const validated = createLessonFromPairs(input, ephemeral);
+        if (!validated.ok) return validated;
+        const lesson = captured!.lessons.find((l) => l.id === validated.lessonId) ?? captured!.lessons[captured!.lessons.length - 1];
+        latestTitle = validated.title || lesson?.title || title;
+        const warnings = [...(validated.warnings ?? [])];
+        for (const pair of lesson?.pairs ?? []) {
+          if (!(pair.vietnamese ?? "").trim()) warnings.push(`sentence ${((lesson!.pairs).indexOf(pair) + 1)}: missing translation`);
+        }
+        const result = draftStore.set({
+          pairs: stripSessionUrls(lesson?.pairs ?? []) as never,
+          warnings,
+          source: {
+            title: latestTitle,
+            ...(lesson?.origin ? { origin: lesson.origin } : input?.origin ? { origin: input.origin } : {}),
+            ...(lesson?.langPair ? { langPair: lesson.langPair } : {}),
+            ...(lesson?.coverImageUrl ? { coverImageUrl: lesson.coverImageUrl } : (input as {coverImageUrl?:string})?.coverImageUrl ? { coverImageUrl: (input as {coverImageUrl?:string}).coverImageUrl } : {}),
+            ...(lesson?.metadata ? { metadata: lesson.metadata } : (input as {metadata?:unknown})?.metadata ? { metadata: (input as {metadata?:unknown}).metadata } : {}),
+            ...(lesson?.tags ? { tags: lesson.tags } : input?.tags ? { tags: input.tags } : {}),
+          },
+        });
+        return draftReadyForConfirmation(result);
       },
     },
     {
@@ -262,10 +292,11 @@ export async function registerWebMcpTools(args: {
   modelContext: WebMcpModelContext | undefined | null;
   ports: ExternalToolsPorts;
   confirm: WebMcpConfirm;
+  draftStore?: ImportDraftStore;
 }): Promise<WebMcpRegistration> {
   const controller = new AbortController();
   if (!args.modelContext) return { supported: false, abort: () => controller.abort() };
-  const tools = buildWebMcpTools(args.ports, args.confirm);
+  const tools = buildWebMcpTools(args.ports, args.confirm, args.draftStore ?? importDraftStore);
   await Promise.allSettled(
     tools.map((tool) => args.modelContext!.registerTool(tool, { signal: controller.signal })),
   );

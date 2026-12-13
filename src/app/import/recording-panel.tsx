@@ -57,7 +57,7 @@ function recognitionError(lang: UiLang, code: string) {
 }
 
 /** `only` narrows the panel to one source tab on /import; omitted shows every source. */
-export function RecordingPanel({ onResult, pair, only, uiLang = "vi" }: { onResult: (result: RecordingResult) => void; pair: LangPair; only?: "record" | "file"; uiLang?: UiLang }) {
+export function RecordingPanel({ onResult, pair, only, preferredSource, uiLang = "vi" }: { onResult: (result: RecordingResult) => void; pair: LangPair; only?: "record" | "file"; preferredSource?: "tab" | "microphone"; uiLang?: UiLang }) {
   const recognitionLang = ttsLang(pair.practice);
   const pairKey = `${pair.practice}|${pair.meaning}`;
   const [availabilityState, setAvailabilityState] = useState<{ lang: string; value: Availability | "checking" }>({ lang: "", value: "checking" });
@@ -306,8 +306,8 @@ export function RecordingPanel({ onResult, pair, only, uiLang = "vi" }: { onResu
           </>)
           : (
             <>
-              {only !== "file" && <button className="btn primary" disabled={blocked} onClick={() => void begin("tab")}>Ghi âm từ tab</button>}
-              {only !== "file" && <button className="btn" disabled={blocked} onClick={() => void begin("microphone")}>Ghi âm bằng micro</button>}
+              {only !== "file" && <button className={`btn${preferredSource === "microphone" ? "" : " primary"}`} data-preferred-source={preferredSource === "microphone" ? undefined : "tab"} disabled={blocked} onClick={() => void begin("tab")}>Ghi âm từ tab</button>}
+              {only !== "file" && <button className={`btn${preferredSource === "microphone" ? " primary" : ""}`} data-preferred-source={preferredSource === "microphone" ? "microphone" : undefined} disabled={blocked} onClick={() => void begin("microphone")}>Ghi âm bằng micro</button>}
               {only !== "record" && <label className={`btn${blocked ? " disabled" : ""}`}>
                 Tải file âm thanh
                 <input
