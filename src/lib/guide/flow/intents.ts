@@ -76,6 +76,14 @@ export function matchCleanIntent(text: string): boolean {
   return aboutLesson && clean && !isDefinitionQuestion(text, words);
 }
 
+/** Resolves which lesson a chat tool shortcut means (ADR 0161): a quoted sentence belonging to a lesson, its title mentioned in the message, or the library's only lesson. */
+export function resolveChatLesson<T extends { title: string; pairs: { english: string }[] }>(lessons: T[], text: string): T | undefined {
+  const haystack = text.toLowerCase();
+  return lessons.find((item) => item.pairs.some((pair) => pair.english.trim().length > 3 && haystack.includes(pair.english.trim().toLowerCase())))
+    ?? lessons.find((item) => item.title.trim().length > 2 && haystack.includes(item.title.trim().toLowerCase()))
+    ?? (lessons.length === 1 ? lessons[0] : undefined);
+}
+
 /** True for a message that asks for the terminal script setup itself, such as "cài bằng script". It jumps straight to the script path, skipping the method choice. */
 export function wantsScriptSetup(text: string): boolean {
   const words = new Set(tokenize(text));

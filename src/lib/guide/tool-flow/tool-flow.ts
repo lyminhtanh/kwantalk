@@ -67,6 +67,8 @@ export type ToolEvent =
   | { type: "START_RESEGMENT" }
   | { type: "START_ENRICH" }
   | { type: "START_CLEAN" }
+  /** Chat shortcut (ADR 0161): start a mode, select a lesson the chat already resolved, and advance to its draft (enrich/clean) or confirm (resegment) step in one lazy-chunk run. */
+  | { type: "CHAT_START"; mode: Exclude<ToolMode, "create">; lessonId: string }
   | { type: "SUBMIT_CREATE"; title: string; text: string }
   | { type: "SELECT_LESSON"; lessonId: string }
   | { type: "SUBMIT_ENRICH_SELECTION"; sentenceNumbers: number[] }
@@ -218,6 +220,19 @@ export async function runToolFlow(state: ToolState, event: ToolEvent, services: 
       return { ...INITIAL_TOOL, step: "collect", mode: "enrich" };
     case "START_CLEAN":
       return { ...INITIAL_TOOL, step: "collect", mode: "clean" };
+    case "CHAT_START": {
+      const start: ToolEvent = event.mode === "resegment" ? { type: "START_RESEGMENT" } : event.mode === "enrich" ? { type: "START_ENRICH" } : { type: "START_CLEAN" };
+      let next = await runToolFlow(state, start, services);
+      next = await runToolFlow(next, { type: "SELECT_LESSON", lessonId: event.lessonId }, services);
+      if (next.lessonId !== event.lessonId) return next;
+      if (event.mode === "resegment") return runToolFlow(next, { type: "SUBMIT_RESEGMENT", text: next.draftText }, services);
+      if (event.mode === "enrich") {
+        const picked = next.enrichRows.filter((r) => r.selected).map((r) => r.sentenceNumber);
+        return buildEnrichDrafts(next, services, picked.length ? picked : next.enrichRows.map((r) => r.sentenceNumber));
+      }
+      const picked = next.cleanRows.filter((r) => r.selected).map((r) => r.sentenceNumber);
+      return buildCleanDrafts(next, services, picked.length ? picked : next.cleanRows.map((r) => r.sentenceNumber), "light");
+    }
     case "SUBMIT_CREATE": {
       if (state.step !== "collect" || state.mode !== "create") return state;
       const v = validateText(event.text);

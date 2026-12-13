@@ -148,7 +148,7 @@ test("chat shortcuts for resegment/enrich/clean resolve the only lesson and reac
   // Enrich from free chat: auto-selects and lands on the draft step.
   await ask("Dịch lại câu này sang tiếng Việt: um I I think we we should go.");
   card = panel.getByTestId("tool-card");
-  await expect(card).toHaveAttribute("data-mode", "enrich");
+  await expect(card).toHaveAttribute("data-mode", "enrich", { timeout: 20000 });
   await expect(card).toHaveAttribute("data-step", "draft", { timeout: 20000 });
   await card.getByRole("button", { name: "Hủy, không ghi" }).click();
   await expect(card).toHaveCount(0);

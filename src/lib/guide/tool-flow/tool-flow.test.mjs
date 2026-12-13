@@ -81,6 +81,20 @@ test("resegment: select prefills current sentences, confirm replaces with backup
   assert.deepEqual(services.getStore().lessons[0].pairs.map((p) => p.english), ["One two.", "Three four."]);
 });
 
+test("CHAT_START resolves lesson and advances in one run (resegment to confirm, enrich to draft)", async () => {
+  const services = fakeServices([structuredClone(lesson), structuredClone(enrichLesson)]);
+  const seg = await runToolFlow(INITIAL_TOOL, { type: "CHAT_START", mode: "resegment", lessonId: "l1" }, services);
+  assert.equal(seg.step, "confirm");
+  assert.equal(seg.mode, "resegment");
+  assert.equal(seg.lessonId, "l1");
+  const enr = await runToolFlow(INITIAL_TOOL, { type: "CHAT_START", mode: "enrich", lessonId: "l2" }, services);
+  assert.equal(enr.step, "draft");
+  assert.deepEqual(enr.enrichRows.map((r) => r.sentenceNumber), [2]);
+  const missing = await runToolFlow(INITIAL_TOOL, { type: "CHAT_START", mode: "resegment", lessonId: "nope" }, services);
+  assert.equal(missing.step, "collect");
+  assert.match(missing.error, /Không tìm thấy bài/);
+});
+
 test("limits block before confirm: >2000 sentences and >10000 chars", async () => {
   const services = fakeServices();
   let state = await runToolFlow(INITIAL_TOOL, { type: "START_CREATE" }, services);
