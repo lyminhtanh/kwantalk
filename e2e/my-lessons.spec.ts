@@ -2608,6 +2608,37 @@ test("library filter notice names the active filters with Show all reset (ADR 00
   await expect(page.getByRole("radio", { name: "Mọi nguồn" })).toHaveAttribute("aria-checked", "true");
 });
 
+// ADR 0159 (audit L2/L3): on a 390px phone the filter-chip row scrolls
+// sideways inside its frame (fade hint at the right edge, page itself
+// never overflows), chip counts stay relative to the whole library while
+// a no-match search runs, and the subtitle separates the filtered result
+// count from the library total.
+test("mobile filter row scrolls with a hint and chip counts keep the library total while searching", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await stubBrowser(page, { translator: false });
+  await seedTwoLessons(page);
+  await page.goto("/my-lessons");
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByTestId("count-source-all")).toHaveText("3 bài");
+
+  // L2: the row scrolls inside its own frame; the page does not overflow.
+  const row = page.locator(".lib-filter-row");
+  await expect(row).toBeVisible();
+  const overflow = await row.evaluate((el) => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth }));
+  expect(overflow.scrollWidth).toBeGreaterThan(overflow.clientWidth);
+  expect(overflow.pageOverflow).toBeLessThanOrEqual(0);
+
+  // L3: a no-match search must not collapse the chip count to "Tất cả 0 bài".
+  await page.getByLabel("Tìm bài").fill("không tồn tại xyz");
+  await page.waitForTimeout(400);
+  await expect(page.getByTestId("count-source-all")).toHaveText("3 bài");
+  await expect(page.getByTestId("library-count-summary")).toHaveText("Đang hiện 0 trong tổng 3 bài");
+
+  // Clearing the search restores the plain total subtitle.
+  await page.getByTestId("library-filter-notice").getByRole("button", { name: "Xem tất cả" }).click();
+  await expect(page.getByTestId("library-count-summary")).toContainText("3 bài học");
+});
+
 test("the last card clears the tab bar and the mini-player at a narrow width", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 700 });
   await stubBrowser(page, { translator: false });

@@ -463,12 +463,16 @@ export default function LibraryPage() {
   const inSourceFilter = (lesson: Lesson) =>
     sourceFilter === "all" ||
     (sourceFilter === "recording" ? audioIds.has(lesson.id) : lesson.currentIndex > 0 && !lesson.completed);
-  const matchesSearch = (lesson: Lesson) => !searching || queryTokens.every((token) => haystacks.get(lesson.id)?.includes(token));
   // Facet counts (ADR 0054): each pill counts lessons passing every OTHER active
   // filter, before its own filter applies — so a pill always answers
   // "how many would I get if I switched this on?" and never collapses to 0
   // just because it is already on.
-  const facetBase = (lesson: Lesson) => inVault(lesson) && matchesSearch(lesson);
+  // ADR 0159: search text is NOT part of the facet base. A no-match search
+  // used to collapse every pill to "0 bài" (e.g. "Tất cả 0 bài" while the
+  // library really holds lessons), reading as if the lessons had vanished.
+  // Pill counts now stay relative to the whole library; the subtitle +
+  // filter notice carry the "showing X of total Y" result count instead.
+  const facetBase = (lesson: Lesson) => inVault(lesson);
   const completedCount = store.lessons.filter((lesson) => facetBase(lesson) && inSourceFilter(lesson) && (!difficultOnly || lesson.pairs.some((pair) => pair.difficult)) && (!downloadedOnly || downloadedIds.has(lesson.id)) && lesson.completed).length;
   const difficultCount = store.lessons.filter((lesson) => facetBase(lesson) && inSourceFilter(lesson) && (!completedOnly || lesson.completed) && (!downloadedOnly || downloadedIds.has(lesson.id)) && lesson.pairs.some((pair) => pair.difficult)).length;
   const downloadedCount = store.lessons.filter((lesson) => facetBase(lesson) && inSourceFilter(lesson) && (!completedOnly || lesson.completed) && (!difficultOnly || lesson.pairs.some((pair) => pair.difficult)) && downloadedIds.has(lesson.id)).length;
@@ -482,7 +486,6 @@ export default function LibraryPage() {
   // passing every OTHER active filter (search, source, completed, difficult),
   // before the vault filter itself applies.
   const vaultCount = (key: string) => store.lessons.filter((lesson) =>
-    matchesSearch(lesson) &&
     inSourceFilter(lesson) &&
     (!completedOnly || lesson.completed) &&
     (!downloadedOnly || downloadedIds.has(lesson.id)) &&
@@ -580,7 +583,7 @@ export default function LibraryPage() {
       <header className="lib-header">
         <div>
           <h1 className="lib-title-page">{t(uiLang, "library.title")}</h1>
-          <p className="lib-subtitle">{tx(uiLang, "library.subtitleCount", { count: visible.length })}</p>
+          <p className="lib-subtitle" data-testid="library-count-summary">{hasActiveFilter ? tx(uiLang, "library.showingCount", { shown: visible.length, total: store.lessons.length }) : tx(uiLang, "library.subtitleCount", { count: visible.length })}</p>
         </div>
       </header>
 
