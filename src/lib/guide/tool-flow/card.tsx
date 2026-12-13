@@ -14,6 +14,8 @@ export type ToolCardHost = {
 
 const areaStyle = { width: "100%", minHeight: 120 } as const;
 
+
+
 export function ToolCard({ state, host }: { state: ToolState; host: ToolCardHost }) {
   const { busy, onEvent, lessons, onOpenLesson } = host;
   const [title, setTitle] = useState(state.title);
@@ -21,12 +23,19 @@ export function ToolCard({ state, host }: { state: ToolState; host: ToolCardHost
   const [picked, setPicked] = useState<number[]>([]);
   const [rowEdits, setRowEdits] = useState<Record<number, { draft: string; selected: boolean }>>({});
   const [cleanLevel, setCleanLevel] = useState<"light" | "standard">("light");
+  const [inputKind, setInputKind] = useState<"text" | "json">(state.createInput ?? "text");
+  const [jsonText, setJsonText] = useState(state.draftText);
+  const [copied, setCopied] = useState(false);
+  const [skillText, setSkillText] = useState("");
+  const loadSkill = () => { void import("./skill-text").then((m) => setSkillText(m.SKILL_TEXT)).catch(() => {}); return import("./skill-text").then((m) => m.SKILL_TEXT).catch(() => ""); };
   const [seen, setSeen] = useState(`${state.mode}:${state.lessonId}:${state.step}`);
   const key = `${state.mode}:${state.lessonId}:${state.step === "collect" ? "collect" : ""}`;
   if (key !== seen) {
     setSeen(key);
     setTitle(state.title);
     setText(state.draftText);
+    setInputKind(state.createInput ?? "text");
+    setJsonText(state.draftText);
   }
   const rowsKey = state.enrichRows.map((r) => r.sentenceNumber).join(",");
   const [seenRows, setSeenRows] = useState("");
@@ -50,18 +59,42 @@ export function ToolCard({ state, host }: { state: ToolState; host: ToolCardHost
       {state.step === "collect" && !isCreate && lessons.length === 0 && <p role="status">Thư viện chưa có bài nào. Hãy tạo bài mới trước, rồi quay lại chọn bài ở đây.</p>}
       {state.step === "collect" && isCreate && (
         <>
-          <p>Mỗi dòng là một câu. Viết theo mẫu: Câu gốc | Bản dịch (dấu | là tuỳ chọn).</p>
-          <label>
-            Tên bài (tuỳ chọn)
-            <input className="input" type="text" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Để trống sẽ lấy từ câu đầu" />
-          </label>
-          <label>
-            Các câu
-            <textarea className="input" style={areaStyle} value={text} onChange={(e) => setText(e.target.value)} aria-label="Các câu của bài mới" />
-          </label>
+          <p>Chọn cách nhập bài:</p>
+          <div className="card-actions" role="group" aria-label="Cách nhập bài">
+            <button type="button" className={inputKind === "text" ? "btn primary" : "btn"} aria-pressed={inputKind === "text"} onClick={() => setInputKind("text")}>Dán văn bản</button>
+            <button type="button" className={inputKind === "json" ? "btn primary" : "btn"} aria-pressed={inputKind === "json"} onClick={() => setInputKind("json")}>Dán JSON từ AI</button>
+          </div>
+          {inputKind === "text" ? (
+            <>
+              <p>Mỗi dòng là một câu. Viết theo mẫu: Câu gốc | Bản dịch (dấu | là tuỳ chọn).</p>
+              <label>
+                Tên bài (tuỳ chọn)
+                <input className="input" type="text" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Để trống sẽ lấy từ câu đầu" />
+              </label>
+              <label>
+                Các câu
+                <textarea className="input" style={areaStyle} value={text} onChange={(e) => setText(e.target.value)} aria-label="Các câu của bài mới" />
+              </label>
+            </>
+          ) : (
+            <>
+              <p>1. Bấm “Chép câu lệnh mẫu” dưới đây. 2. Dán câu lệnh vào chat AI bên ngoài (Gemini, ChatGPT…) kèm nội dung hoặc phụ đề cần học. 3. Chép JSON AI trả về, dán lại vào ô dưới đây.</p>
+              <button type="button" className="btn" disabled={busy} onClick={() => { void loadSkill().then((t) => navigator.clipboard?.writeText(t)).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 2000); }).catch(() => {}); }}>{copied ? "Đã chép — dán vào chat AI kia" : "Chép câu lệnh mẫu"}</button>
+              <details onClick={() => { if (!skillText) loadSkill(); }}>
+                <summary>Câu lệnh mẫu cho AI ngoài</summary>
+                <pre>{skillText || "Đang tải câu lệnh mẫu…"}</pre>
+              </details>
+              <label>
+                Dán JSON AI đã tạo
+                <textarea className="input" style={areaStyle} value={jsonText} onChange={(e) => setJsonText(e.target.value)} aria-label="Dán JSON AI đã tạo" />
+              </label>
+            </>
+          )}
           {state.error && <p role="alert">{state.error}</p>}
           <div className="card-actions">
-            <button type="button" className="btn primary" disabled={busy} onClick={() => onEvent({ type: "SUBMIT_CREATE", title, text })}>Xem tóm tắt</button>
+            {inputKind === "json"
+              ? <button type="button" className="btn primary" disabled={busy || !jsonText.trim()} onClick={() => onEvent({ type: "SUBMIT_CREATE_JSON", json: jsonText })}>Xem tóm tắt</button>
+              : <button type="button" className="btn primary" disabled={busy} onClick={() => onEvent({ type: "SUBMIT_CREATE", title, text })}>Xem tóm tắt</button>}
             <button type="button" className="btn" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Hủy, không ghi</button>
           </div>
         </>

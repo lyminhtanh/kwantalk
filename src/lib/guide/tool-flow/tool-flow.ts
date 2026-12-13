@@ -60,16 +60,20 @@ export type ToolState = {
   unrestorableCount: number;
   cleanRows: CleanDraftRow[];
   cleanLevel: CleanLevel;
+  createInput: "text" | "json";
+  createLangPair?: { practice: string; meaning: string };
+  createOrigin?: { url?: string; type?: string };
 };
 
 export type ToolEvent =
-  | { type: "START_CREATE" }
+  | { type: "START_CREATE"; source?: "json" }
   | { type: "START_RESEGMENT" }
   | { type: "START_ENRICH" }
   | { type: "START_CLEAN" }
   /** Chat shortcut (ADR 0161): start a mode, select a lesson the chat already resolved, and advance to its draft (enrich/clean) or confirm (resegment) step in one lazy-chunk run. */
   | { type: "CHAT_START"; mode: Exclude<ToolMode, "create">; lessonId: string }
   | { type: "SUBMIT_CREATE"; title: string; text: string }
+  | { type: "SUBMIT_CREATE_JSON"; json: string }
   | { type: "SELECT_LESSON"; lessonId: string }
   | { type: "SUBMIT_ENRICH_SELECTION"; sentenceNumbers: number[] }
   | { type: "SUBMIT_ENRICH_DRAFTS"; rows: { sentenceNumber: number; draft: string; selected: boolean }[] }
@@ -116,11 +120,63 @@ function validateText(text: string): { sentences: ExternalSentence[]; error: str
   return { sentences: pairs.map((p) => ({ text: p.english, translation: p.vietnamese })), error: "" };
 }
 
+
+const JSON_LANGS = new Set(["vi", "en", "ja", "zh", "ko"]);
+export type JsonValidation = { sentences: ExternalSentence[]; title: string; langPair?: { practice: string; meaning: string }; origin?: { url?: string; type?: string }; error: string };
+export function validateCreateJson(raw: string): JsonValidation {
+  const empty: JsonValidation = { sentences: [], title: "", error: "" };
+  let v: unknown;
+  try { v = JSON.parse(raw); } catch (e) {
+    const pos = e instanceof Error ? /position (\d+)/i.exec(e.message)?.[1] : undefined;
+    return { ...empty, error: `JSON chưa đúng định dạng${pos ? ` ở đoạn thứ ${pos}` : ""}. Hãy chép lại đúng phần từ dấu { đến dấu } cuối cùng rồi thử lại.` };
+  }
+  if (!v || typeof v !== "object" || Array.isArray(v)) return { ...empty, error: "JSON phải là một đối tượng bắt đầu bằng { và kết thúc bằng }." };
+  const o = v as Record<string, unknown>;
+  for (const k of Object.keys(o)) if (!["title", "sentences", "langPair", "origin"].includes(k)) return { ...empty, error: `Trường "${k}" không được hỗ trợ. Chỉ giữ title, sentences, langPair, origin.` };
+  if (o.title !== undefined && typeof o.title !== "string") return { ...empty, error: "Tên bài (title) phải là chữ." };
+  if (!Array.isArray(o.sentences) || o.sentences.length === 0) return { ...empty, error: "Chưa có câu nào trong JSON. Hãy bảo AI tạo lại với danh sách sentences có ít nhất một câu." };
+  if (o.sentences.length > MAX_SENTENCES) return { ...empty, error: `Tối đa ${MAX_SENTENCES} câu, hiện có ${o.sentences.length} câu.` };
+  let langPair: { practice: string; meaning: string } | undefined;
+  if (o.langPair !== undefined) {
+    const lp = o.langPair as Record<string, unknown> | null;
+    if (!lp || typeof lp !== "object" || typeof lp.practice !== "string" || typeof lp.meaning !== "string" || !JSON_LANGS.has(lp.practice) || !JSON_LANGS.has(lp.meaning) || lp.practice === lp.meaning)
+      return { ...empty, error: "Cặp ngôn ngữ chưa rõ. Xoá langPair khỏi JSON là được — app sẽ tự lấy ngôn ngữ mặc định." };
+    langPair = { practice: lp.practice, meaning: lp.meaning };
+  }
+  let origin: { url?: string; type?: string } | undefined;
+  if (o.origin !== undefined) {
+    const og = o.origin as Record<string, unknown> | null;
+    if (!og || typeof og !== "object" || (og.url !== undefined && typeof og.url !== "string") || (og.type !== undefined && typeof og.type !== "string"))
+      return { ...empty, error: "Phần origin trong JSON chưa đúng. Xoá origin khỏi JSON là được." };
+    origin = { ...(og.url !== undefined ? { url: og.url as string } : {}), ...(og.type !== undefined ? { type: og.type as string } : {}) };
+  }
+  const sentences: ExternalSentence[] = [];
+  for (let i = 0; i < o.sentences.length; i++) {
+    const n = i + 1;
+    const c = o.sentences[i] as Record<string, unknown> | null;
+    if (!c || typeof c !== "object" || Array.isArray(c)) return { ...empty, error: `Câu ${n} chưa đúng định dạng. Mỗi câu phải là một đối tượng có text.` };
+    for (const k of Object.keys(c)) if (!["text", "translation", "clip"].includes(k)) return { ...empty, error: `Câu ${n}: trường "${k}" không được hỗ trợ. Chỉ giữ text, translation, clip.` };
+    if (typeof c.text !== "string" || !c.text.trim()) return { ...empty, error: `Câu ${n} thiếu phần text. Sửa JSON câu ${n} rồi dán lại.` };
+    if (c.text.length > MAX_CHARS) return { ...empty, error: `Câu ${n} quá dài (tối đa ${MAX_CHARS} ký tự).` };
+    if (c.translation !== undefined && typeof c.translation !== "string") return { ...empty, error: `Câu ${n}: phần dịch (translation) phải là chữ, không để số/null.` };
+    if (typeof c.translation === "string" && c.translation.length > MAX_CHARS) return { ...empty, error: `Bản dịch câu ${n} quá dài (tối đa ${MAX_CHARS} ký tự).` };
+    let clip: { startMs: number; endMs: number } | undefined;
+    if (c.clip !== undefined) {
+      const cl = c.clip as Record<string, unknown> | null;
+      if (!cl || typeof cl !== "object" || !Number.isInteger(cl.startMs) || !Number.isInteger(cl.endMs) || (cl.startMs as number) < 0 || (cl.endMs as number) < (cl.startMs as number))
+        return { ...empty, error: `Câu ${n}: mốc thời gian phải là số mili-giây nguyên, đầu không lớn hơn cuối. Nếu không chắc, bảo AI bỏ hẳn clip của câu này.` };
+      clip = { startMs: cl.startMs as number, endMs: cl.endMs as number };
+    }
+    sentences.push({ text: c.text.trim(), ...(typeof c.translation === "string" && c.translation.trim() ? { translation: c.translation.trim() } : {}), ...(clip ? { clip } : {}) });
+  }
+  return { sentences, title: typeof o.title === "string" ? o.title.trim() : "", langPair, origin, error: "" };
+}
+
 function execute(state: ToolState, services: ToolServices): ToolState {
   const working: ToolState = { ...state, step: "working", error: "" };
   try {
     if (state.mode === "create") {
-      const r = createLessonFromPairs({ ...(state.title.trim() ? { title: state.title.trim() } : {}), sentences: state.sentences }, services.ports);
+      const r = createLessonFromPairs({ ...(state.title.trim() ? { title: state.title.trim() } : {}), sentences: state.sentences, ...(state.createLangPair ? { langPair: state.createLangPair as never } : {}), ...(state.createOrigin ? { origin: state.createOrigin } : {}) }, services.ports);
       if (!r.ok) return { ...working, step: "failed", error: r.error };
       return { ...working, step: "done", resultLessonId: r.lessonId, resultTitle: r.title, resultCount: r.sentenceCount };
     }
@@ -213,7 +269,7 @@ async function buildCleanDrafts(state: ToolState, services: ToolServices, number
 export async function runToolFlow(state: ToolState, event: ToolEvent, services: ToolServices): Promise<ToolState> {
   switch (event.type) {
     case "START_CREATE":
-      return { ...INITIAL_TOOL, step: "collect", mode: "create" };
+      return { ...INITIAL_TOOL, step: "collect", mode: "create", createInput: event.source === "json" ? "json" : "text" };
     case "START_RESEGMENT":
       return { ...INITIAL_TOOL, step: "collect", mode: "resegment" };
     case "START_ENRICH":
@@ -238,6 +294,12 @@ export async function runToolFlow(state: ToolState, event: ToolEvent, services: 
       const v = validateText(event.text);
       if (v.error) return { ...state, title: event.title, draftText: event.text, error: v.error };
       return { ...state, step: "confirm", title: event.title, draftText: event.text, sentences: v.sentences, error: "" };
+    }
+    case "SUBMIT_CREATE_JSON": {
+      if (state.step !== "collect" || state.mode !== "create") return state;
+      const v = validateCreateJson(event.json);
+      if (v.error) return { ...state, createInput: "json", draftText: event.json, error: v.error };
+      return { ...state, step: "confirm", createInput: "json", title: v.title, draftText: event.json, sentences: v.sentences, createLangPair: v.langPair, createOrigin: v.origin, error: "" };
     }
     case "SELECT_LESSON": {
       if (state.step !== "collect" || (state.mode !== "resegment" && state.mode !== "enrich" && state.mode !== "clean")) return state;

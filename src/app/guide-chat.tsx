@@ -13,8 +13,8 @@ import { parseCommand } from "@/lib/guide/flow/commands";
 import { COMMUNITY_STORAGE_KEY, loadCommunity, saveCommunity } from "@/lib/guide/flow/community-storage";
 import { type CommunityEvent, type CommunityState, INITIAL_COMMUNITY } from "@/lib/guide/flow/community-types";
 // Intent matchers load lazily on the first routed question, keeping them out of the home initial JS (ADR 0161 perf note).
-import { TOOL_STORAGE_KEY, loadTool, saveTool } from "@/lib/guide/tool-flow/tool-storage";
-import { INITIAL_TOOL, type ToolEvent, type ToolState } from "@/lib/guide/tool-flow/tool-flow";
+import { INITIAL_TOOL, TOOL_STORAGE_KEY, loadTool, saveTool } from "@/lib/guide/tool-flow/tool-storage";
+import type { ToolEvent, ToolState } from "@/lib/guide/tool-flow/tool-flow";
 import { VAULT_STORAGE_KEY, loadVault, saveVault } from "@/lib/guide/flow/vault-storage";
 import { INITIAL_VAULT, type VaultEvent, type VaultState } from "@/lib/guide/flow/vault-flow";
 import { readVaultPrefs, writeVaultPrefs } from "@/lib/vaults";
@@ -605,10 +605,12 @@ export function GuideChat() {
       setSoundOn(sound);
     });
     const onGuide = (event: Event) => {
-      const query = (event as CustomEvent<{ query?: string }>).detail?.query;
+      const detail = (event as CustomEvent<{ query?: string; flow?: string }>).detail;
+      const query = detail?.query;
       setShowMoreActions(false);
       setShowAllTopics(false);
       setOpen(true);
+      if (detail?.flow === "create-json") { startToolFlow({ type: "START_CREATE", source: "json" }); return; }
       if (query) ask(query);
     };
     window.addEventListener(GUIDE_EVENT, onGuide);

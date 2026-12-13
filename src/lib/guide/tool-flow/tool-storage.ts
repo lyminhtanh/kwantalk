@@ -8,7 +8,7 @@ export const TOOL_STEPS = ["idle", "collect", "draft", "confirm", "working", "do
 export const INITIAL_TOOL: ToolState = {
   v: 1, step: "idle", mode: null, title: "", draftText: "", lessonId: "", lessonTitle: "",
   oldCount: 0, sentences: [], resultLessonId: "", resultTitle: "", resultCount: 0, restored: false, error: "",
-  enrichRows: [], enrichSnapshot: [], unrestorableCount: 0, cleanRows: [], cleanLevel: "light",
+  enrichRows: [], enrichSnapshot: [], unrestorableCount: 0, cleanRows: [], cleanLevel: "light", createInput: "text",
 };
 
 export const TOOL_STORAGE_KEY = "kwankii:guide-flow:tool";
@@ -33,7 +33,7 @@ export function loadTool(raw: string | null): { state: ToolState; reset: boolean
       (value.enrichRows === undefined || (Array.isArray(value.enrichRows) && value.enrichRows.every((r) => typeof (r as { sentenceNumber?: unknown })?.sentenceNumber === "number" && typeof (r as { draft?: unknown })?.draft === "string"))) &&
       (value.enrichSnapshot === undefined || Array.isArray(value.enrichSnapshot)) &&
       (value.cleanRows === undefined || (Array.isArray(value.cleanRows) && value.cleanRows.every((r) => typeof (r as { sentenceNumber?: unknown })?.sentenceNumber === "number" && typeof (r as { draft?: unknown })?.draft === "string" && typeof (r as { original?: unknown })?.original === "string"))) &&
-      (value.cleanLevel === undefined || value.cleanLevel === "light" || value.cleanLevel === "standard");
+      (value.cleanLevel === undefined || value.cleanLevel === "light" || value.cleanLevel === "standard") && (value.createInput === undefined || value.createInput === "text" || value.createInput === "json");
     if (!ok) return { state: INITIAL_TOOL, reset: true };
     // A persisted "working" step never finished; show it as failed so the learner can retry or leave.
     const state = { ...INITIAL_TOOL, ...value } as ToolState;

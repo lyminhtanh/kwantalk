@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { INITIAL_TOOL, runToolFlow } from "./tool-flow.ts";
+import { INITIAL_TOOL, runToolFlow, validateCreateJson } from "./tool-flow.ts";
 import { loadTool, saveTool } from "./tool-storage.ts";
 import { matchCreateLessonIntent, matchResegmentIntent } from "../flow/intents.ts";
 
@@ -281,4 +281,30 @@ test("clean storage round-trips cleanRows and resets on corrupt clean data", () 
   const state = { ...INITIAL_TOOL, step: "draft", mode: "clean", cleanLevel: "standard", cleanRows: [{ sentenceNumber: 1, original: "um hi", draft: "hi", source: "light", reason: "", selected: true }] };
   assert.deepEqual(loadTool(saveTool(state)).state.cleanRows, state.cleanRows);
   assert.equal(loadTool('{"v":1,"step":"draft","mode":"clean","title":"","draftText":"","lessonId":"","lessonTitle":"","oldCount":0,"sentences":[],"resultLessonId":"","resultTitle":"","resultCount":0,"restored":false,"error":"","cleanRows":[{"sentenceNumber":1}]}').reset, true);
+});
+
+test("create JSON (ADR 0162): valid example reaches confirm, writes with clip/langPair only after CONFIRM", async () => {
+  const services = fakeServices();
+  let state = await runToolFlow(INITIAL_TOOL, { type: "START_CREATE", source: "json" }, services);
+  assert.equal(state.createInput, "json");
+  state = await runToolFlow(state, { type: "SUBMIT_CREATE_JSON", json: '{"title":"Hello at the station","langPair":{"practice":"en","meaning":"vi"},"sentences":[{"text":"Excuse me, where is the platform?","translation":"Xin lỗi, sân ga ở đâu vậy?","clip":{"startMs":1200,"endMs":3400}}],"origin":{"type":"external-ai"}}' }, services);
+  assert.equal(state.step, "confirm");
+  assert.equal(services.getStore().lessons.length, 0);
+  state = await runToolFlow(state, { type: "CONFIRM" }, services);
+  assert.equal(state.step, "done");
+  const l = services.getStore().lessons[0];
+  assert.equal(l.title, "Hello at the station");
+  assert.deepEqual(l.langPair, { practice: "en", meaning: "vi" });
+  assert.deepEqual(l.pairs[0].clip, { startMs: 1200, endMs: 3400 });
+  assert.equal(l.origin.type, "external-ai");
+});
+
+test("create JSON errors (ADR 0162): first Vietnamese error, right sentence, nothing written", () => {
+  assert.match(validateCreateJson("not json").error, /chưa đúng định dạng/);
+  assert.match(validateCreateJson('{"sentences":[]}').error, /Chưa có câu nào/);
+  assert.match(validateCreateJson('{"sentences":[{"text":"Ok"},{"translation":"x"}]}').error, /Câu 2 thiếu phần text/);
+  assert.match(validateCreateJson('{"sentences":[{"text":"Ok","translation":5}]}').error, /Câu 1: phần dịch/);
+  assert.match(validateCreateJson('{"sentences":[{"text":"Ok","clip":{"startMs":9,"endMs":1}}]}').error, /Câu 1: mốc thời gian/);
+  assert.match(validateCreateJson('{"sentences":[{"text":"Ok"}],"langPair":{"practice":"en","meaning":"en"}}').error, /Cặp ngôn ngữ/);
+  assert.match(validateCreateJson('{"sentences":[{"text":"Ok","id":"x"}]}').error, /Câu 1: trường "id"/);
 });
