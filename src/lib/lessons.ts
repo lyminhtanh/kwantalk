@@ -17,7 +17,25 @@ export type SentencePair = {
   review?: Review;
   /** Short free-text note attached to this sentence (ADR 0146), e.g. raw text kept by clean (đợt 4). Absent on older Bài. */
   note?: string;
+  /** Rich optional fields (ADR 0163 B1). Absent on older Bài; validated only when present. `blobUrl` is session-only and never persisted. */
+  imageUrl?: string;
+  visualRef?: string;
+  highlightWords?: string[];
+  tokens?: SentenceToken[];
+  speakingNotes?: { focus?: string; ipaHint?: string; stressCues?: string[] };
+  audio?: SentenceAudio;
 };
+
+export type LessonLevel = "beginner" | "intermediate" | "advanced";
+export type LessonMetadata = {
+  thumbnailUrl?: string;
+  durationMs?: number;
+  level?: LessonLevel;
+  topicTags?: string[];
+  recordingGuide?: { mode?: "tab-audio"; autoAdvance?: boolean; loopSentence?: boolean };
+};
+export type SentenceToken = { text: string; startChar: number; endChar: number; startMs?: number; endMs?: number; highlight?: boolean; note?: string };
+export type SentenceAudio = { status?: "pending" | "recorded" | "verified"; durationMs?: number; trimStartMs?: number; trimEndMs?: number; recordedAt?: string };
 
 /** Max length of `SentencePair.note` (ADR 0146). */
 export const MAX_NOTE_CHARS = 240;
@@ -84,6 +102,9 @@ export type Lesson = {
   /** Set while the lesson is published to the learner's own Worker (ADR 0014). It is kept in backups. */
   published?: { at: string };
   sample?: boolean;
+  /** Rich optional metadata (ADR 0163). Absent on older Bài. */
+  coverImageUrl?: string;
+  metadata?: LessonMetadata;
 };
 
 export type LessonStore = { version: 1; lessons: Lesson[] };
@@ -143,7 +164,13 @@ function isPair(value: unknown): value is SentencePair {
     (pair.grades === undefined || (Array.isArray(pair.grades) && pair.grades.every((grade) =>
       typeof grade.id === "string" && grade.id !== "" && typeof grade.at === "string" && Number.isFinite(Date.parse(grade.at)) && typeof grade.ok === "boolean"))) &&
     (pair.review === undefined || (typeof pair.review === "object" && pair.review !== null && Number.isInteger(pair.review.step) && Number.isFinite(pair.review.due))) &&
-    (pair.note === undefined || (typeof pair.note === "string" && pair.note.length < 241))
+    (pair.note === undefined || (typeof pair.note === "string" && pair.note.length < 241)) &&
+    (pair.imageUrl === undefined || (typeof pair.imageUrl === "string" && pair.imageUrl !== "")) &&
+    (pair.visualRef === undefined || typeof pair.visualRef === "string") &&
+    (pair.highlightWords === undefined || (Array.isArray(pair.highlightWords) && pair.highlightWords.every((w) => typeof w === "string"))) &&
+    (pair.tokens === undefined || (Array.isArray(pair.tokens) && pair.tokens.every((t) => t && typeof t === "object" && typeof t.text === "string" && Number.isInteger(t.startChar) && Number.isInteger(t.endChar) && t.startChar >= 0 && t.endChar >= t.startChar && (t.startMs === undefined || Number.isFinite(t.startMs)) && (t.endMs === undefined || Number.isFinite(t.endMs)) && (t.highlight === undefined || typeof t.highlight === "boolean") && (t.note === undefined || typeof t.note === "string")))) &&
+    (pair.speakingNotes === undefined || (typeof pair.speakingNotes === "object" && pair.speakingNotes !== null && !Array.isArray(pair.speakingNotes) && (pair.speakingNotes.focus === undefined || typeof pair.speakingNotes.focus === "string") && (pair.speakingNotes.ipaHint === undefined || typeof pair.speakingNotes.ipaHint === "string") && (pair.speakingNotes.stressCues === undefined || (Array.isArray(pair.speakingNotes.stressCues) && pair.speakingNotes.stressCues.every((s) => typeof s === "string"))))) &&
+    (pair.audio === undefined || (typeof pair.audio === "object" && pair.audio !== null && !Array.isArray(pair.audio) && !("blobUrl" in pair.audio) && (pair.audio.status === undefined || pair.audio.status === "pending" || pair.audio.status === "recorded" || pair.audio.status === "verified") && (pair.audio.durationMs === undefined || Number.isFinite(pair.audio.durationMs)) && (pair.audio.trimStartMs === undefined || Number.isFinite(pair.audio.trimStartMs)) && (pair.audio.trimEndMs === undefined || Number.isFinite(pair.audio.trimEndMs)) && (pair.audio.recordedAt === undefined || typeof pair.audio.recordedAt === "string")))
   );
 }
 
@@ -171,7 +198,14 @@ function isLesson(value: unknown): value is Lesson {
     (lesson.backupAt === undefined || (typeof lesson.backupAt === "string" && lesson.backupAt !== "" && Number.isFinite(Date.parse(lesson.backupAt)))) &&
     (lesson.published === undefined || (typeof lesson.published === "object" && lesson.published !== null && typeof lesson.published.at === "string")) &&
     (lesson.sample === undefined || typeof lesson.sample === "boolean") &&
-    (lesson.playPhase === undefined || lesson.playPhase === "listen" || lesson.playPhase === "speak" || lesson.playPhase === "reveal")
+    (lesson.playPhase === undefined || lesson.playPhase === "listen" || lesson.playPhase === "speak" || lesson.playPhase === "reveal") &&
+    (lesson.coverImageUrl === undefined || (typeof lesson.coverImageUrl === "string" && lesson.coverImageUrl !== "")) &&
+    (lesson.metadata === undefined || (typeof lesson.metadata === "object" && lesson.metadata !== null && !Array.isArray(lesson.metadata) &&
+      (lesson.metadata.thumbnailUrl === undefined || typeof lesson.metadata.thumbnailUrl === "string") &&
+      (lesson.metadata.durationMs === undefined || Number.isFinite(lesson.metadata.durationMs)) &&
+      (lesson.metadata.level === undefined || lesson.metadata.level === "beginner" || lesson.metadata.level === "intermediate" || lesson.metadata.level === "advanced") &&
+      (lesson.metadata.topicTags === undefined || (Array.isArray(lesson.metadata.topicTags) && lesson.metadata.topicTags.every((t) => typeof t === "string"))) &&
+      (lesson.metadata.recordingGuide === undefined || (typeof lesson.metadata.recordingGuide === "object" && lesson.metadata.recordingGuide !== null && (lesson.metadata.recordingGuide.mode === undefined || lesson.metadata.recordingGuide.mode === "tab-audio") && (lesson.metadata.recordingGuide.autoAdvance === undefined || typeof lesson.metadata.recordingGuide.autoAdvance === "boolean") && (lesson.metadata.recordingGuide.loopSentence === undefined || typeof lesson.metadata.recordingGuide.loopSentence === "boolean")))))
   );
 }
 
