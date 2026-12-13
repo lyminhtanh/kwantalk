@@ -185,3 +185,27 @@ test.describe("desktop header clearance (ADR 0128)", () => {
     await expect(page.getByTestId("import-parse-hint")).toContainText(/Lưu bài học/);
   });
 });
+
+test("library desktop uses 2-column grid with no overflow and search clear (audit A-desktop)", async ({ page }) => {
+  const size = page.viewportSize()!;
+  test.skip(size.width < 1024, "desktop only");
+  await stubSpeech(page);
+  await page.addInitScript(() => {
+    const mk = (n: number) => ({ id: `g${n}`, title: `Bài ${n}`, createdAt: `2026-01-0${n}T00:00:00.000Z`, pairs: [{ id: `p${n}`, english: "Hello.", vietnamese: "Xin chào.", difficult: false }], currentIndex: 0, completed: false, sample: false });
+    localStorage.setItem("pimsleur.custom-lessons.v1", JSON.stringify({ version: 1, lessons: [mk(1), mk(2), mk(3)] }));
+  });
+  await page.goto("/my-lessons");
+  await expect(page.locator(".lib-card").first()).toBeVisible();
+  const m = await page.evaluate(() => {
+    const cards = [...document.querySelectorAll(".lib-list .lib-card")].slice(0, 2).map((e) => e.getBoundingClientRect());
+    return { scroll: document.documentElement.scrollWidth, x0: cards[0]?.x, x1: cards[1]?.x, y0: cards[0]?.y, y1: cards[1]?.y };
+  });
+  expect(m.scroll).toBeLessThanOrEqual(size.width + 1);
+  expect(m.x1).toBeGreaterThan(m.x0! + 50);
+  expect(Math.abs(m.y1! - m.y0!)).toBeLessThan(2);
+  await page.getByLabel("Tìm bài").fill("Bài 1");
+  await expect(page.getByTestId("library-search-clear")).toBeVisible();
+  await page.getByTestId("library-search-clear").click();
+  await expect(page.getByLabel("Tìm bài")).toHaveValue("");
+  await expect(page.locator(".lib-list").getByText("Bài 2", { exact: true }).first()).toBeVisible();
+});
