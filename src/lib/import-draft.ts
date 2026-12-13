@@ -156,6 +156,14 @@ export class ImportDraftStore {
     return { draft, previousDiscarded, warnings };
   }
 
+  /** Replace pairs in place (companion-tool edits); session blobUrls stay in memory only. */
+  updatePairs(pairs: DraftPair[]): ImportDraft | null {
+    if (!this.current) return null;
+    this.current = { ...this.current, pairs };
+    try { this.storage?.setItem(IMPORT_DRAFT_STORAGE_KEY, serializeImportDraft(this.current)); } catch { /* in-memory remains */ }
+    return this.current;
+  }
+
   clear(): void {
     this.current = null;
     try {
@@ -194,3 +202,59 @@ export function draftReadyForConfirmation(result: ReturnType<ImportDraftStore["s
   };
 }
 export type DraftReadyForConfirmation = ReturnType<typeof draftReadyForConfirmation>;
+
+// --- ADR 0163 B4 companion tools (pure over the draft store) ---
+export type FocusSentenceResult =
+  | { ok: true; sentenceIndex: number; sentenceCount: number; text: string; translation: string; clip?: { startMs: number; endMs: number }; speakingNotes?: unknown; imageUrl?: string; visualRef?: string; audio?: Record<string, unknown> }
+  | { ok: false; error: string };
+export function focusDraftSentence(store: ImportDraftStore, sentenceIndex: unknown): FocusSentenceResult {
+  const draft = store.get();
+  if (!draft) return { ok: false, error: "no import draft: call import_lesson_from_external_source first" };
+  const n = draft.pairs.length;
+  if (typeof sentenceIndex !== "number" || !Number.isInteger(sentenceIndex) || sentenceIndex < 0 || sentenceIndex >= n)
+    return { ok: false, error: `sentenceIndex out of bounds: ${String(sentenceIndex)} (draft has ${n} sentence(s), valid 0..${Math.max(0, n - 1)})` };
+  const pair = draft.pairs[sentenceIndex];
+  return { ok: true, sentenceIndex, sentenceCount: n, text: pair.english, translation: pair.vietnamese ?? "", ...(pair.clip ? { clip: { ...pair.clip } } : {}), ...(pair.speakingNotes ? { speakingNotes: pair.speakingNotes } : {}), ...(pair.imageUrl ? { imageUrl: pair.imageUrl } : {}), ...(pair.visualRef ? { visualRef: pair.visualRef } : {}), ...(pair.audio ? { audio: { ...(pair.audio as Record<string, unknown>) } } : {}) };
+}
+
+export type SetSentenceTrimInput = { sentenceIndex?: unknown; trimStartMs?: unknown; trimEndMs?: unknown; status?: unknown };
+export function setDraftSentenceAudioTrim(store: ImportDraftStore, input: SetSentenceTrimInput): { ok: boolean; error?: string; sentenceIndex?: number; audio?: Record<string, unknown>; clip?: { startMs: number; endMs: number } } {
+  const draft = store.get();
+  if (!draft) return { ok: false, error: "no import draft: call import_lesson_from_external_source first" };
+  const idx = input.sentenceIndex;
+  const n = draft.pairs.length;
+  if (typeof idx !== "number" || !Number.isInteger(idx) || idx < 0 || idx >= n)
+    return { ok: false, error: `sentenceIndex out of bounds: ${String(idx)} (draft has ${n} sentence(s), valid 0..${Math.max(0, n - 1)})` };
+  const num = (v: unknown, name: string) => {
+    if (v === undefined) return undefined;
+    if (typeof v !== "number" || !Number.isFinite(v) || v < 0) throw new Error(`${name} must be a finite number >= 0`);
+    return Math.round(v);
+  };
+  let trimStartMs: number | undefined, trimEndMs: number | undefined;
+  try { trimStartMs = num(input.trimStartMs, "trimStartMs"); trimEndMs = num(input.trimEndMs, "trimEndMs"); }
+  catch (e) { return { ok: false, error: e instanceof Error ? e.message : "invalid trim" }; }
+  if (trimStartMs !== undefined && trimEndMs !== undefined && trimEndMs < trimStartMs)
+    return { ok: false, error: "trimEndMs must be >= trimStartMs" };
+  if (input.status !== undefined && input.status !== "recorded" && input.status !== "verified" && input.status !== "pending")
+    return { ok: false, error: "status must be 'recorded' or 'verified' (or 'pending')" };
+  const pair = draft.pairs[idx];
+  const prevAudio = (pair.audio ?? {}) as Record<string, unknown>;
+  const changingAudio = trimStartMs !== undefined || trimEndMs !== undefined;
+  // Re-record/trim of a verified sentence drops it back to recorded unless caller explicitly verifies.
+  const status = input.status !== undefined ? input.status : changingAudio && prevAudio.status === "verified" ? "recorded" : prevAudio.status;
+  const audio: Record<string, unknown> = {
+    ...prevAudio,
+    ...(trimStartMs !== undefined ? { trimStartMs } : {}),
+    ...(trimEndMs !== undefined ? { trimEndMs } : {}),
+    ...(status !== undefined ? { status } : {}),
+    ...((trimStartMs !== undefined || trimEndMs !== undefined) && status === "recorded" ? { recordedAt: new Date().toISOString() } : {}),
+  };
+  const start = trimStartMs ?? (typeof audio.trimStartMs === "number" ? audio.trimStartMs : pair.clip?.startMs);
+  const end = trimEndMs ?? (typeof audio.trimEndMs === "number" ? audio.trimEndMs : pair.clip?.endMs);
+  const clip = start !== undefined && end !== undefined && end >= start ? { startMs: start, endMs: end } : pair.clip;
+  const nextPair: DraftPair = { ...pair, audio: audio as DraftPair["audio"], ...(clip ? { clip } : {}) };
+  const pairs = draft.pairs.map((p, i) => (i === idx ? nextPair : p));
+  store.updatePairs(pairs);
+  return { ok: true, sentenceIndex: idx, audio, ...(clip ? { clip } : {}) };
+}
+

@@ -6,6 +6,7 @@ import { captureMicrophoneAudio, captureTabAudio, FileSource, MAX_RECORDING_MS, 
 import { langLabel, ttsLang, type LangPair } from "@/lib/lessons";
 import { t, tx, type UiLang } from "@/lib/i18n";
 import { liveDisplayPieces, toTimedSentences, TimedSentence } from "@/lib/sentences";
+import { GuidedTabAudioSession } from "@/lib/guided-tab-audio";
 import { useLessons } from "../providers";
 import { useKeepAwake } from "../use-keep-awake";
 import { Availability, Segment, TRANSCRIBERS, TranscribeSession } from "@/lib/transcribe";
@@ -345,6 +346,63 @@ export function RecordingPanel({ onResult, pair, only, preferredSource, uiLang =
           {interim && <p className="muted">{interim}</p>}
         </div>
       )}
+    </section>
+  );
+}
+
+/** Guided sentence-by-sentence tab audio (ADR 0163 B4): focus a sentence, record its clip from the shared tab.
+ * Cancel/permission denial leaves prior takes untouched (session.record only on a finished take). */
+export function GuidedSentenceRecorder({ sentences, session, autoAdvance = false, loopSentence = false, onChange }: {
+  sentences: string[]; session: GuidedTabAudioSession; autoAdvance?: boolean; loopSentence?: boolean; onChange: () => void;
+}) {
+  const [focused, setFocused] = useState(session.focusedIndex);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const stopRef = useRef<(() => Promise<void>) | null>(null);
+  const { stopPlayback } = useLessons();
+  if (!sentences.length) return null;
+  const idx = Math.min(focused, sentences.length - 1);
+  async function recordFocused() {
+    setBusy(true); setError("");
+    try {
+      const track = await captureTabAudio();
+      stopPlayback();
+      const recorder = recordTrack(track);
+      stopRef.current = async () => {
+        const blob = await recorder.stop();
+        track.stop();
+        if (blob.size > 0) {
+          session.record(idx, blob, Math.round(performance.now() - recorder.startedAt));
+          if (autoAdvance) { const next = session.nextUnrecorded(idx + 1); if (next >= 0) { session.focus(next); setFocused(next); } }
+        }
+        setBusy(false); stopRef.current = null; onChange();
+      };
+    } catch {
+      setError("Không ghi được âm thanh tab cho câu này. Các câu đã ghi vẫn giữ nguyên.");
+      setBusy(false);
+    }
+  }
+  async function playCurrent() {
+    const b = session.get(idx)?.blob; if (!b) return;
+    const url = URL.createObjectURL(b); const audio = new Audio(url); audio.loop = loopSentence;
+    try { await audio.play(); if (loopSentence) window.setTimeout(() => { audio.pause(); URL.revokeObjectURL(url); }, 5000); else audio.onended = () => URL.revokeObjectURL(url); }
+    catch { URL.revokeObjectURL(url); }
+  }
+  return (
+    <section className="card" aria-label="Ghi âm tab theo từng câu">
+      <h3>Ghi âm tab theo từng câu</h3>
+      <p className="hint">Câu {idx + 1}/{sentences.length}: {sentences[idx]} {session.has(idx) ? "· đã ghi" : ""}</p>
+      <ol className="live-list">
+        {sentences.map((text, i) => (
+          <li key={i}><button type="button" className="btn small" aria-current={i === idx} onClick={() => { session.focus(i); setFocused(i); }}>{i + 1}. {text} {session.has(i) ? "✓" : ""}</button></li>
+        ))}
+      </ol>
+      <div className="card-actions">
+        {!busy ? <button type="button" className="btn primary" onClick={() => void recordFocused()}>Ghi câu này từ tab</button>
+          : <button type="button" className="btn" onClick={() => void stopRef.current?.()}>Dừng ghi câu này</button>}
+        <button type="button" className="btn" disabled={busy || !session.has(idx)} onClick={() => void playCurrent()}>{loopSentence ? "Nghe lặp câu này" : "Nghe câu này"}</button>
+      </div>
+      {error && <div className="error-box" role="alert"><p>{error}</p></div>}
     </section>
   );
 }
