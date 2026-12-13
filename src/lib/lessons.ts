@@ -378,3 +378,93 @@ export function duplicateLesson(lesson: Lesson, existingTitles: string[], makeId
   };
   return dup;
 }
+
+/** Minimal structural shapes for the ADR 0163 B2 token builder (decisions 3-4). */
+export type HighlightTokenLike = {
+  text: string;
+  startChar: number;
+  endChar: number;
+  startMs?: number;
+  endMs?: number;
+  highlight?: boolean;
+  note?: string;
+};
+
+export type HighlightSourceLike = {
+  tokens?: readonly HighlightTokenLike[] | null;
+  highlightWords?: readonly string[] | null;
+};
+
+export type HighlightSpan = {
+  startChar: number;
+  endChar: number;
+  text: string;
+  /** Explicit token text, or the highlight word that produced this span. */
+  word: string;
+  source: "token" | "highlightWord";
+};
+
+function mergeHighlightSpans(spans: HighlightSpan[]): HighlightSpan[] {
+  const sorted = [...spans].sort((a, b) => a.startChar - b.startChar || a.endChar - b.endChar || a.word.localeCompare(b.word));
+  const merged: HighlightSpan[] = [];
+  for (const span of sorted) {
+    const last = merged[merged.length - 1];
+    if (last && span.startChar <= last.endChar && span.word === last.word) {
+      // Same word overlapping/touching itself: extend rather than duplicate (deterministic).
+      if (span.endChar > last.endChar) last.endChar = span.endChar; // text is recomputed from the merged range by the caller
+    } else if (last && span.startChar < last.endChar) {
+      // Overlapping spans from different words/tokens: merge into the earlier span, keeping its word.
+      if (span.endChar > last.endChar) last.endChar = span.endChar;
+    } else {
+      merged.push({ ...span });
+    }
+  }
+  return merged;
+}
+
+/**
+ * Pure, deterministic highlight spans for `text` (ADR 0163 decisions 3-4, batch B2).
+ * Valid explicit tokens win: integer, in-bounds, non-empty spans whose token
+ * text exactly matches `text.slice(startChar, endChar)`; invalid tokens are
+ * dropped. Only when no valid token remains does it fall back to
+ * case-insensitive, literal substring searches for each `highlightWords`
+ * entry (multi-word phrases included; regex-special characters are literal;
+ * missing words are skipped). Never throws on empty/missing input.
+ * Overlapping spans are merged and the result is sorted by startChar.
+ */
+export function buildHighlightSpans(
+  text: string | null | undefined,
+  source: HighlightSourceLike | null | undefined,
+): HighlightSpan[] {
+  if (typeof text !== "string" || text.length === 0) return [];
+  const input = source ?? {};
+  const exactText = (span: HighlightSpan): HighlightSpan => ({ ...span, text: text.slice(span.startChar, span.endChar) });
+
+  const tokenSpans: HighlightSpan[] = [];
+  for (const token of input.tokens ?? []) {
+    if (!token || typeof token.text !== "string" || token.text.length === 0) continue;
+    const { startChar, endChar } = token;
+    if (!Number.isInteger(startChar) || !Number.isInteger(endChar)) continue;
+    if (startChar < 0 || endChar > text.length || startChar >= endChar) continue;
+    if (text.slice(startChar, endChar) !== token.text) continue;
+    tokenSpans.push({ startChar, endChar, text: token.text, word: token.text, source: "token" });
+  }
+  if (tokenSpans.length > 0) return mergeHighlightSpans(tokenSpans).map(exactText);
+
+  const spans: HighlightSpan[] = [];
+  const lowerText = text.toLocaleLowerCase();
+  for (const rawWord of input.highlightWords ?? []) {
+    if (typeof rawWord !== "string") continue;
+    const word = rawWord; // literal: no trim/normalisation beyond empty check, phrases keep inner spaces
+    if (word.length === 0) continue;
+    const needle = word.toLocaleLowerCase();
+    let from = 0;
+    while (from <= text.length - needle.length) {
+      const found = lowerText.indexOf(needle, from);
+      if (found === -1) break;
+      spans.push({ startChar: found, endChar: found + needle.length, text: text.slice(found, found + needle.length), word, source: "highlightWord" });
+      from = found + Math.max(1, needle.length);
+    }
+  }
+  return mergeHighlightSpans(spans).map(exactText);
+}
