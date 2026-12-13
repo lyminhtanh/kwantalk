@@ -369,3 +369,24 @@ test("B1: validator rejects malformed rich fields, accepts absent",()=>{
   assert.equal(isLessonStore({version:1,lessons:[{...base,pairs:[{...base.pairs[0],tokens:[{text:"Hi"}]}]}]}),false);
   assert.equal(isLessonStore({version:1,lessons:[{...base,pairs:[{...base.pairs[0],audio:{blobUrl:"blob:x"}}]}]}),false);
 });
+
+test("BWF: bare endMs/startMs survive, precedence clip{endMs}>clipEndMs>endMs, overlap+>30s warnings, provenance round-trip",()=>{
+  const fake=fakeStore();
+  const res=createLessonFromPairs({
+    title:"BWF mini", sourceName:"BWF TV", sourceType:"youtube", sourceUrl:"https://youtube.com/watch?v=x",
+    language:"en", targetLanguage:"vi",
+    metadata:{channelOrAuthor:"BWF TV", durationMs:487000, level:"intermediate", topicTags:["badminton"], recordingGuide:{mode:"tab-audio",autoAdvance:false}},
+    sentences:[
+      {id:"s-01", text:"What a save.", translation:"Cứu cầu.", clipStartMs:1000, endMs:8000},
+      {id:"s-02", text:"Second sentence here.", translation:"Câu hai.", startMs:7000, endMs:14000},
+      {id:"s-03", text:"Long third sentence.", translation:"Câu ba.", clip:{startMs:408000,endMs:468000}, clipEndMs:410000, endMs:5000},
+    ]}, fake.ports);
+  assert.equal(res.ok,true,JSON.stringify(res));
+  const l=fake.store.lessons[0];
+  assert.deepEqual(l.pairs.map(p=>p.clip),[{startMs:1000,endMs:8000},{startMs:7000,endMs:14000},{startMs:408000,endMs:468000}]);
+  assert.ok(!res.warnings?.some(w=>w.includes("dropped out-of-range clip")), JSON.stringify(res.warnings));
+  assert.ok(res.warnings.some(w=>w.includes("s-01")&&w.includes("s-02")&&w.includes("overlap")), JSON.stringify(res.warnings));
+  assert.ok(res.warnings.some(w=>w.includes("s-03")&&w.includes("clip dài bất thường")), JSON.stringify(res.warnings));
+  assert.equal(l.origin.name,"BWF TV"); assert.equal(l.metadata.channelOrAuthor,"BWF TV");
+  assert.equal(isLessonStore(fake.store),true);
+});

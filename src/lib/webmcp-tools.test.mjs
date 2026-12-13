@@ -112,3 +112,15 @@ test("registers all tools under one signal; abort unregisters", async () => {
   registration.abort();
   assert.equal(registered[0].signal.aborted, true);
 });
+
+test("WebMCP schema advertises BWF alias/provenance fields", () => {
+  const fake = fakeStore();
+  const tools = buildWebMcpTools(fake.ports, async () => true, fakeDraftStore());
+  const schema = tool(tools, "import_lesson_from_external_source").inputSchema;
+  const sentProps = schema.properties.sentences.items.properties;
+  for (const k of ["endMs","startMs","clipStartMs","clipEndMs","id","highlightWords","speakingNotes"]) assert.ok(sentProps[k], k);
+  for (const k of ["sourceName","sourceUrl","sourceType","language","targetLanguage","metadata","durationMs"]) assert.ok(schema.properties[k], k);
+  assert.ok(schema.properties.metadata.properties.channelOrAuthor);
+  assert.ok(schema.properties.metadata.properties.recordingGuide);
+  assert.ok(schema.properties.origin.properties.name);
+});

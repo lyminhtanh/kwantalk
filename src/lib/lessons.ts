@@ -33,6 +33,7 @@ export type LessonMetadata = {
   level?: LessonLevel;
   topicTags?: string[];
   recordingGuide?: { mode?: "tab-audio"; autoAdvance?: boolean; loopSentence?: boolean };
+  channelOrAuthor?: string;
 };
 export type SentenceToken = { text: string; startChar: number; endChar: number; startMs?: number; endMs?: number; highlight?: boolean; note?: string };
 export type SentenceAudio = { status?: "pending" | "recorded" | "verified"; durationMs?: number; trimStartMs?: number; trimEndMs?: number; recordedAt?: string };
@@ -94,7 +95,7 @@ export type Lesson = {
   /** Where an imported lesson came from, so it is not imported twice (ADR 0012). */
   source?: { feed: string; item: string };
   /** Where an externally created lesson came from (ADR 0137). Distinct from `source`, the feed dedupe key. Absent on older Bài. */
-  origin?: { url?: string; type?: string };
+  origin?: { url?: string; type?: string; name?: string };
   /** One-level pre-resegment pairs (ADR 0145). Overwritten on each resegment; absent on older Bài. */
   backupPairs?: SentencePair[];
   /** When `backupPairs` was taken (ADR 0145). Absent until a resegment saves a backup. */
@@ -191,9 +192,10 @@ function isLesson(value: unknown): value is Lesson {
     (lesson.tags === undefined || (Array.isArray(lesson.tags) && lesson.tags.every((tag) => typeof tag === "string"))) &&
     (lesson.source === undefined || (typeof lesson.source === "object" && lesson.source !== null && typeof lesson.source.feed === "string" && typeof lesson.source.item === "string")) &&
     (lesson.origin === undefined || (typeof lesson.origin === "object" && lesson.origin !== null && !Array.isArray(lesson.origin) &&
-      Object.keys(lesson.origin).every((key) => key === "url" || key === "type") &&
+      Object.keys(lesson.origin).every((key) => key === "url" || key === "type" || key === "name") &&
       (lesson.origin.url === undefined || typeof lesson.origin.url === "string") &&
-      (lesson.origin.type === undefined || typeof lesson.origin.type === "string"))) &&
+      (lesson.origin.type === undefined || typeof lesson.origin.type === "string") &&
+      (lesson.origin.name === undefined || typeof lesson.origin.name === "string"))) &&
     (lesson.backupPairs === undefined || (Array.isArray(lesson.backupPairs) && lesson.backupPairs.every(isPair))) &&
     (lesson.backupAt === undefined || (typeof lesson.backupAt === "string" && lesson.backupAt !== "" && Number.isFinite(Date.parse(lesson.backupAt)))) &&
     (lesson.published === undefined || (typeof lesson.published === "object" && lesson.published !== null && typeof lesson.published.at === "string")) &&
@@ -202,6 +204,7 @@ function isLesson(value: unknown): value is Lesson {
     (lesson.coverImageUrl === undefined || (typeof lesson.coverImageUrl === "string" && lesson.coverImageUrl !== "")) &&
     (lesson.metadata === undefined || (typeof lesson.metadata === "object" && lesson.metadata !== null && !Array.isArray(lesson.metadata) &&
       (lesson.metadata.thumbnailUrl === undefined || typeof lesson.metadata.thumbnailUrl === "string") &&
+      (lesson.metadata.channelOrAuthor === undefined || typeof lesson.metadata.channelOrAuthor === "string") &&
       (lesson.metadata.durationMs === undefined || Number.isFinite(lesson.metadata.durationMs)) &&
       (lesson.metadata.level === undefined || lesson.metadata.level === "beginner" || lesson.metadata.level === "intermediate" || lesson.metadata.level === "advanced") &&
       (lesson.metadata.topicTags === undefined || (Array.isArray(lesson.metadata.topicTags) && lesson.metadata.topicTags.every((t) => typeof t === "string"))) &&
