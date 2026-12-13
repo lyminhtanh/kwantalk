@@ -12,7 +12,7 @@ import type { Passage } from "@/lib/guide/passages";
 import { parseCommand } from "@/lib/guide/flow/commands";
 import { COMMUNITY_STORAGE_KEY, loadCommunity, saveCommunity } from "@/lib/guide/flow/community-storage";
 import { type CommunityEvent, type CommunityState, INITIAL_COMMUNITY } from "@/lib/guide/flow/community-types";
-import { matchCommunityIntent, matchCreateLessonIntent, matchDriveSyncIntent, matchCleanIntent, matchEnrichIntent, matchResegmentIntent, matchScheduleIntent, matchVaultIntent, wantsScriptSetup, wantsStepByStepSetup } from "@/lib/guide/flow/intents";
+// Intent matchers load lazily on the first routed question, keeping them out of the home initial JS (ADR 0161 perf note).
 import { TOOL_STORAGE_KEY, loadTool, saveTool } from "@/lib/guide/tool-flow/tool-storage";
 import { INITIAL_TOOL, type ToolEvent, type ToolState } from "@/lib/guide/tool-flow/tool-flow";
 import { VAULT_STORAGE_KEY, loadVault, saveVault } from "@/lib/guide/flow/vault-storage";
@@ -289,12 +289,7 @@ export function GuideChat() {
   function startDrive(direct: boolean) {
     setOpen(true);
     setContextLabel(guideScreenLabel(pathnameRef.current));
-    if (setupRef.current.step !== "idle") update(INITIAL_SETUP);
-    if (communityRef.current.step !== "idle") updateCommunity(INITIAL_COMMUNITY);
-    if (vaultRef.current.step !== "idle") updateVault(INITIAL_VAULT);
-    if (driveRef.current.step !== "idle") updateDrive(INITIAL_DRIVE);
-    if (scheduleFlowRef.current.step !== "idle") updateScheduleFlow(INITIAL_SCHEDULE_FLOW);
-    if (toolFlowRef.current.step !== "idle") updateToolFlow(INITIAL_TOOL);
+    closeOtherCards();
     void sendDrive(direct ? { type: "START_DRIVE" } : { type: "START" });
   }
 
@@ -324,12 +319,7 @@ export function GuideChat() {
   function startScheduleFlow() {
     setOpen(true);
     setContextLabel(guideScreenLabel(pathnameRef.current));
-    if (setupRef.current.step !== "idle") update(INITIAL_SETUP);
-    if (communityRef.current.step !== "idle") updateCommunity(INITIAL_COMMUNITY);
-    if (vaultRef.current.step !== "idle") updateVault(INITIAL_VAULT);
-    if (driveRef.current.step !== "idle") updateDrive(INITIAL_DRIVE);
-    if (scheduleFlowRef.current.step !== "idle") updateScheduleFlow(INITIAL_SCHEDULE_FLOW);
-    if (toolFlowRef.current.step !== "idle") updateToolFlow(INITIAL_TOOL);
+    closeOtherCards();
     void sendScheduleFlow({ type: "START" });
   }
 
@@ -337,11 +327,7 @@ export function GuideChat() {
   function startCommunity(event: CommunityEvent) {
     setOpen(true);
     setContextLabel(guideScreenLabel(pathnameRef.current));
-    if (setupRef.current.step !== "idle") update(INITIAL_SETUP);
-    if (vaultRef.current.step !== "idle") updateVault(INITIAL_VAULT);
-    if (driveRef.current.step !== "idle") updateDrive(INITIAL_DRIVE);
-    if (scheduleFlowRef.current.step !== "idle") updateScheduleFlow(INITIAL_SCHEDULE_FLOW);
-    if (toolFlowRef.current.step !== "idle") updateToolFlow(INITIAL_TOOL);
+    closeOtherCards();
     void sendCommunity(event);
   }
 
@@ -358,13 +344,14 @@ export function GuideChat() {
     try {
       const { runToolFlow } = await import("@/lib/guide/tool-flow/tool-flow");
       const ports = { getStore: () => storeRef.current, setStore };
+      const chatLessonId = event.type === "CHAT_START" ? event.lessonId : undefined;
       const services = {
         ports, listLessons: () => storeRef.current.lessons,
-        ...(event.type === "SUBMIT_ENRICH_SELECTION"
-          ? await import("@/lib/guide/tool-flow/enrich-drafters").then((m) => m.enrichDrafters(() => storeRef.current.lessons.find((l) => l.id === toolFlowRef.current.lessonId)?.langPair))
+        ...(event.type === "SUBMIT_ENRICH_SELECTION" || (event.type === "CHAT_START" && event.mode === "enrich")
+          ? await import("@/lib/guide/tool-flow/enrich-drafters").then((m) => m.enrichDrafters(() => storeRef.current.lessons.find((l) => l.id === (chatLessonId ?? toolFlowRef.current.lessonId))?.langPair))
           : {}),
         ...(event.type === "SUBMIT_CLEAN_SELECTION"
-          ? await import("@/lib/guide/tool-flow/clean-drafters").then((m) => ({ cleanViaWorker: (text: string) => m.cleanDraftForSentence(text, () => storeRef.current.lessons.find((l) => l.id === toolFlowRef.current.lessonId)?.langPair) }))
+          ? await import("@/lib/guide/tool-flow/clean-drafters").then((m) => ({ cleanViaWorker: (text: string) => m.cleanDraftForSentence(text, () => storeRef.current.lessons.find((l) => l.id === (chatLessonId ?? toolFlowRef.current.lessonId))?.langPair) }))
           : {}),
       };
       const before = toolFlowRef.current;
@@ -382,16 +369,47 @@ export function GuideChat() {
     }
   }
 
-  function startToolFlow(event: ToolEvent) {
-    setOpen(true);
-    setContextLabel(guideScreenLabel(pathnameRef.current));
+  function closeOtherCards() {
     if (setupRef.current.step !== "idle") update(INITIAL_SETUP);
     if (communityRef.current.step !== "idle") updateCommunity(INITIAL_COMMUNITY);
     if (vaultRef.current.step !== "idle") updateVault(INITIAL_VAULT);
     if (driveRef.current.step !== "idle") updateDrive(INITIAL_DRIVE);
     if (scheduleFlowRef.current.step !== "idle") updateScheduleFlow(INITIAL_SCHEDULE_FLOW);
     if (toolFlowRef.current.step !== "idle") updateToolFlow(INITIAL_TOOL);
+  }
+
+  function startToolFlow(event: ToolEvent) {
+    setOpen(true);
+    setContextLabel(guideScreenLabel(pathnameRef.current));
+    closeOtherCards();
     void sendToolFlow(event);
+  }
+
+  /** Chat shortcut for resegment/enrich/clean (ADR 0161): resolve a lesson from the message itself
+   *  (a quoted sentence from a lesson, its title, or the only lesson in the library), select it, and
+   *  advance to the draft (enrich/clean) or summary (resegment) step so the user reviews and confirms
+   *  there. Nothing is written before the existing confirmation step. When no lesson can be resolved,
+   *  say so plainly and leave the lesson picker on the card for the user to choose by button. */
+  async function startToolFromChat(start: Extract<ToolEvent, { type: "START_RESEGMENT" | "START_ENRICH" | "START_CLEAN" }>, rawText: string) {
+    const lessons = storeRef.current.lessons;
+    const { resolveChatLesson } = await import("@/lib/guide/flow/intents");
+    const lesson = resolveChatLesson(lessons, rawText);
+    if (!lesson) {
+      say({ from: "guide", text: lessons.length
+        ? "Chưa chọn được bài. Chọn một bài ở thẻ dưới đây, rồi bấm tiếp."
+        : "Thư viện chưa có bài nào. Hãy tạo bài mới trước, rồi quay lại đây nhé." });
+      startToolFlow(start);
+      return;
+    }
+    setOpen(true);
+    setContextLabel(guideScreenLabel(pathnameRef.current));
+    closeOtherCards();
+    say({ from: "guide", text: `Đã chọn bài “${lesson.title}”. Xem bản nháp ở thẻ dưới; chưa ghi gì cho tới khi bạn xác nhận.` });
+    // A just-finished flow (e.g. clicking “Xong”) may still hold busyRef; sendToolFlow drops events while busy, so wait it out (bounded).
+    for (let attempt = 0; busyRef.current && attempt < 100; attempt++) await delay(50);
+    // One CHAT_START event runs START+SELECT+auto-advance inside the lazy tool-flow chunk (ADR 0161 perf note).
+    const mode = start.type === "START_RESEGMENT" ? "resegment" : start.type === "START_ENRICH" ? "enrich" : "clean";
+    await sendToolFlow({ type: "CHAT_START", mode, lessonId: lesson.id });
   }
 
   /** Every sent question first shows the thinking face for at least THINKING_MIN_MS (ADR 0026), whatever path answers it: guide, flow, or no match. The user's own bubble lands at once; the answer follows. The hold applies even with reduced motion: the bubble itself is static then (dots and entrances are already off via CSS), and seeing that the message landed is feedback, not decoration. */
@@ -439,6 +457,7 @@ export function GuideChat() {
       sayUserOnly();
       return void sendSetup({ type: "SET_URL", url: text });
     }
+    const { matchCommunityIntent, matchCreateLessonIntent, matchDriveSyncIntent, matchCleanIntent, matchEnrichIntent, matchResegmentIntent, matchScheduleIntent, matchVaultIntent, wantsScriptSetup, wantsStepByStepSetup } = await import("@/lib/guide/flow/intents");
     if (wantsScriptSetup(text)) {
       sayUserOnly();
       return startSetupScript();
@@ -453,15 +472,15 @@ export function GuideChat() {
     }
     if (matchResegmentIntent(text)) {
       sayUserOnly();
-      return startToolFlow({ type: "START_RESEGMENT" });
+      return void startToolFromChat({ type: "START_RESEGMENT" }, text);
     }
     if (matchEnrichIntent(text)) {
       sayUserOnly();
-      return startToolFlow({ type: "START_ENRICH" });
+      return void startToolFromChat({ type: "START_ENRICH" }, text);
     }
     if (matchCleanIntent(text)) {
       sayUserOnly();
-      return startToolFlow({ type: "START_CLEAN" });
+      return void startToolFromChat({ type: "START_CLEAN" }, text);
     }
     if (matchVaultIntent(text)) {
       sayUserOnly();
@@ -811,9 +830,9 @@ export function GuideChat() {
                   <button className="chip action" onClick={startVault}>Ngăn bài theo ngôn ngữ</button>
                   <button className="chip action" onClick={startScheduleFlow}>Lịch ôn</button>
                   <button className="chip action" onClick={() => startToolFlow({ type: "START_CREATE" })}>Tạo bài từ văn bản</button>
-                  <button className="chip action" onClick={() => startToolFlow({ type: "START_RESEGMENT" })}>Tách/gộp câu trong bài</button>
-                  <button className="chip action" onClick={() => startToolFlow({ type: "START_ENRICH" })}>Dịch lại bản dịch trong bài</button>
-                  <button className="chip action" onClick={() => startToolFlow({ type: "START_CLEAN" })}>Dọn lặp từ trong bài</button>
+                  <button className="chip action" onClick={() => void startToolFromChat({ type: "START_RESEGMENT" }, "")}>Tách/gộp câu trong bài</button>
+                  <button className="chip action" onClick={() => void startToolFromChat({ type: "START_ENRICH" }, "")}>Dịch lại bản dịch trong bài</button>
+                  <button className="chip action" onClick={() => void startToolFromChat({ type: "START_CLEAN" }, "")}>Dọn lặp từ trong bài</button>
                 </div>
                 )}
                 <details className="guide-topics">

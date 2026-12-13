@@ -114,3 +114,55 @@ test("guide clean flow drafts light offline, confirms, and points to the note fo
   await expect(card).toContainText("ghi chú (note)");
   await expect(card.getByRole("button", { name: "Hoàn tác" })).toHaveCount(0);
 });
+
+test("chat shortcuts for resegment/enrich/clean resolve the only lesson and reach draft or confirm", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: "Mở trợ lý hướng dẫn" }).click();
+  const panel = page.getByRole("dialog", { name: "Trợ lý hướng dẫn" });
+  const ask = async (text: string) => {
+    await panel.getByLabel("Câu hỏi cho trợ lý").fill(text);
+    await panel.getByLabel("Câu hỏi cho trợ lý").press("Enter");
+  };
+  // Seed one lesson via the create form.
+  await ask("tạo bài mới từ văn bản dán");
+  let card = panel.getByTestId("tool-card");
+  await card.getByLabel("Các câu của bài mới").fill("um I I think we we should go. | Tôi nghĩ nên đi.");
+  await card.getByRole("button", { name: "Xem tóm tắt" }).click();
+  await card.getByRole("button", { name: "Xác nhận ghi" }).click();
+  await expect(card).toHaveAttribute("data-step", "done");
+  await card.getByRole("button", { name: "Xong" }).click();
+
+  // Resegment from free chat: auto-selects the only lesson and lands on the confirmation box.
+  await ask("Tách câu này thành 2 câu ngắn: um I I think we we should go.");
+  card = panel.getByTestId("tool-card");
+  await expect(card).toHaveAttribute("data-mode", "resegment");
+  await expect(card).toHaveAttribute("data-step", "confirm");
+  await expect(card).toContainText("Chưa có gì được ghi cho tới khi bạn xác nhận");
+  await card.getByRole("button", { name: "Hủy, không ghi" }).click();
+  await expect(card).toHaveCount(0);
+
+  // Enrich from free chat: auto-selects and lands on the draft step.
+  await ask("Dịch lại câu này sang tiếng Việt: um I I think we we should go.");
+  card = panel.getByTestId("tool-card");
+  await expect(card).toHaveAttribute("data-mode", "enrich", { timeout: 20000 });
+  await expect(card).toHaveAttribute("data-step", "draft", { timeout: 20000 });
+  await card.getByRole("button", { name: "Hủy, không ghi" }).click();
+  await expect(card).toHaveCount(0);
+
+  // Clean from free chat: auto-selects and lands on the draft step with cleaned text.
+  await ask("Dọn các câu trùng lặp trong bài này: um I I think we we should go.");
+  card = panel.getByTestId("tool-card");
+  await expect(card).toHaveAttribute("data-mode", "clean");
+  await expect(card).toHaveAttribute("data-step", "draft");
+  await expect(card.getByLabel("Bản đã dọn câu 1")).toHaveValue("I think we should go.");
+  await card.getByLabel("Bản đã dọn câu 1").fill("I think we should go.");
+  await card.getByRole("button", { name: "Xem tóm tắt" }).click();
+  await expect(card).toHaveAttribute("data-step", "confirm");
+  await expect(card).toContainText("Chưa có gì được ghi cho tới khi bạn xác nhận");
+  await card.getByRole("button", { name: "Hủy, không ghi" }).click();
+  await expect(card).toHaveCount(0);
+});
