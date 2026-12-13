@@ -1,0 +1,19 @@
+{
+  "name": "kwantalk-video-remotion",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Remotion compositions for the KwanTalk video guide pipeline (ADR 0165 reopened). Tooling-side only; never bundled into the learner app.",
+  "scripts": {
+    "render": "remotion render GuideVideo",
+    "studio": "remotion studio"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.549"
+  },
+  "devDependencies": {
+    "@remotion/cli": "4.0.549",
+    "@types/react": "^19"
+  }
+}
