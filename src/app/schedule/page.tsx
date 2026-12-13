@@ -157,7 +157,7 @@ export default function SchedulePage() {
     return (
       <div className="it" key={key} data-testid="schedule-upcoming-item">
         <button type="button" className="hd" aria-expanded={open} onClick={() => setOpenKey(open ? null : key)}>
-          <span className="tx"><b>{item.pair.english}</b><small>{item.pair.vietnamese}</small></span>
+          <span className="tx"><b>{item.pair.english}</b><small>{item.pair.vietnamese}</small>{item.pair.difficult && <span className="source-badge" data-testid="schedule-difficult-badge">{t(uiLang, "library.difficult")}</span>}</span>
           <span className="mt">{dots(item)}<small className="due-time" data-testid="schedule-due-time">{dueText(item)}</small></span>
         </button>
         {open && detail(item)}
@@ -221,6 +221,11 @@ export default function SchedulePage() {
           </div>
 
           <div className="wk">
+            <button type="button" data-testid="schedule-view-all" className={selectedDay === null ? "on" : ""} aria-pressed={selectedDay === null} aria-label={`${t(uiLang, "schedule.viewAll")}: ${items.length}`} onClick={() => setSelectedDay(null)}>
+              <small>{t(uiLang, "schedule.viewAllDaysShort")}</small>
+              <span className="bw"><span className="bar" style={{ height: items.length ? 6 + Math.min(items.length, 7) * 7 : 3, background: items.length ? "var(--green)" : undefined }} /></span>
+              <b>{items.length}</b>
+            </button>
             {[0, 1, 2, 3, 4, 5, 6].map((offset) => {
               const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
               const count = items.filter((item) => dayOffset(item.dueMs, nowMs) === offset).length;
@@ -235,11 +240,6 @@ export default function SchedulePage() {
             })}
           </div>
 
-          {selectedDay === null ? (
-            <button type="button" className="btn" data-testid="schedule-view-today" onClick={() => setSelectedDay(0)}>{t(uiLang, "schedule.viewToday")}</button>
-          ) : (
-            <button type="button" className="btn" data-testid="schedule-view-all" onClick={() => setSelectedDay(null)}>{t(uiLang, "schedule.viewAll")}</button>
-          )}
 
           {filtered.length === 0 && <p className="muted">{t(uiLang, "schedule.emptyDay")}</p>}
           <div className="tl">

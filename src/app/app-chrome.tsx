@@ -164,7 +164,7 @@ function SleepTimerStatus() {
 const SpeakingSettingsGroup = dynamic(() => import("./speaking-settings-group").then((m) => m.SpeakingSettingsGroup), { ssr: false });
 
 function PlayerStage() {
-  const { store, activeId, playing, playPhase, playStepKind, speakWindow, speaking, playEnded, gradeCurrent, stoppedGradeTarget, gradeStoppedCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, setSheetOpen, playLesson, playOne, playReviewItems, stopPlayback, goTo, rate, setRate, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, pauseScale, setPauseScale, sleepTimer, setSleepTimer, uiLang, difficultHintPairId } = useLessons();
+  const { store, activeId, playing, playPhase, playStepKind, speakWindow, speaking, playEnded, playSession, gradeCurrent, stoppedGradeTarget, gradeStoppedCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, setSheetOpen, playLesson, playOne, playReviewItems, stopPlayback, goTo, rate, setRate, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, pauseScale, setPauseScale, sleepTimer, setSleepTimer, uiLang, difficultHintPairId } = useLessons();
   const holdTimer = useRef<number | null>(null);
   const [ratePickerOpen, setRatePickerOpen] = useState(false);
   const [sleepPickerOpen, setSleepPickerOpen] = useState(false);
@@ -194,12 +194,17 @@ function PlayerStage() {
   if (!lesson) return null;
   const isPlaying = Boolean(playing && playing.lessonId === lesson.id);
   const index = isPlaying && playing ? playing.pairIndex : lesson.currentIndex;
-  const pair = lesson.pairs[index];
+  // ADR 0160: due/difficult sessions progress by session position (X of session total), not lesson pair index.
+  const sessionActive = Boolean(playSession && playSession.kind !== "lesson" && playSession.items.length);
+  const sessionPos = sessionActive && playing ? playSession!.items.findIndex((ref) => ref.lessonId === playing.lessonId && ref.index === playing.pairIndex) : -1;
+  const inSession = sessionActive && (isPlaying || sessionPos >= 0);
+  const sessionPair = inSession && sessionPos >= 0 ? (() => { const ref = playSession!.items[sessionPos]; const l = store.lessons.find((i) => i.id === ref.lessonId); return l?.pairs.find((pp) => pp.id === ref.pairId); })() : undefined;
+  const pair = sessionPair ?? lesson.pairs[index];
   const hasVietnamese = Boolean(pair?.vietnamese.trim());
   const ended = playEnded && playEnded.lessonId === lesson.id && !playing ? playEnded : null;
   const hardLeft = store.lessons.reduce((total, item) => total + item.pairs.filter((itemPair) => itemPair.difficult).length, 0);
   const langPair = lessonLangPair(lesson);
-  const seekable = !playing || playing.kind === "lesson";
+  const seekable = !playing || playing.kind === "lesson" || sessionActive;
   // Nearest unfinished lesson (newest first) other than this one — the single
   // primary action on the end screen. No streak/XP is shown: no real streak
   // data exists, so nothing is invented (ADR 0049).
@@ -220,11 +225,13 @@ function PlayerStage() {
       <button type="button" className="chip" data-testid="pause-inc" aria-label={t(uiLang, "player.pauseInc")} disabled={pausePresetIndex >= PAUSE_PRESETS.length - 1} onClick={() => setPauseScale(neighbourPauseScale(pauseScale, 1))}>+</button>
     </span>
   );
+  const navIndex = inSession && sessionPos >= 0 ? sessionPos : index;
+  const navTotal = inSession ? playSession!.items.length : lesson.pairs.length;
   const prevButton = (
-    <button type="button" className="icon-btn" data-testid="stage-prev" aria-label={t(uiLang, "player.prev")} disabled={!seekable || index <= 0} onClick={() => goTo(index - 1)}><Icon name="prev" /></button>
+    <button type="button" className="icon-btn" data-testid="stage-prev" aria-label={t(uiLang, "player.prev")} disabled={!seekable || navIndex <= 0} onClick={() => goTo(navIndex - 1)}><Icon name="prev" /></button>
   );
   const nextButton = (
-    <button type="button" className="icon-btn" data-testid="stage-next" aria-label={t(uiLang, "player.next")} disabled={!seekable || index >= lesson.pairs.length - 1} onClick={() => goTo(index + 1)}><Icon name="next" /></button>
+    <button type="button" className="icon-btn" data-testid="stage-next" aria-label={t(uiLang, "player.next")} disabled={!seekable || navIndex >= navTotal - 1} onClick={() => goTo(navIndex + 1)}><Icon name="next" /></button>
   );
   // ADR 0051: speed chip lives on the stage transport beside play (like the
   // mini's mini-rate), always visible; the settings sheet keeps its copy.
@@ -424,12 +431,12 @@ function PlayerStage() {
     <section ref={dialogRef} className="player-stage" role="dialog" aria-modal="true" aria-label={tx(uiLang, "player.dialogLabel", { title: lesson.title })}>
       <div className="player-head">
         <button type="button" className="icon-btn" aria-label={t(uiLang, "player.exit")} onClick={exit}><Icon name="close" /></button>
-        <h2>{ended ? lesson.title : <>{playing?.kind === "difficult" && <span className="source-badge" data-testid="difficult-session-badge">{tx(uiLang, "player.difficultBadge", { n: store.lessons.reduce((s, l) => s + l.pairs.filter((p) => p.difficult).length, 0) })}</span>}{tx(uiLang, "player.sentenceOf", { n: index + 1, total: lesson.pairs.length })}</>}</h2>
+        <h2>{ended ? lesson.title : <>{playing?.kind === "difficult" && <span className="source-badge" data-testid="difficult-session-badge">{tx(uiLang, "player.difficultBadge", { n: store.lessons.reduce((s, l) => s + l.pairs.filter((p) => p.difficult).length, 0) })}</span>}{pair?.difficult && <span className="source-badge" data-testid="difficult-pair-badge">{t(uiLang, "library.difficult")}</span>}{tx(uiLang, "player.sentenceOf", { n: inSession && sessionPos >= 0 ? sessionPos + 1 : index + 1, total: inSession ? playSession!.items.length : lesson.pairs.length })}</>}</h2>
         <span style={{ width: 40 }} aria-hidden="true" />
       </div>
       <SleepTimerStatus />
-      {!ended && lesson.pairs.length > 1 && (
-        <SentenceSeek index={index} total={lesson.pairs.length} disabled={!seekable} onSeek={goTo} testId="stage-seek" />
+      {!ended && (inSession ? playSession!.items.length > 1 : lesson.pairs.length > 1) && (
+        <SentenceSeek index={inSession && sessionPos >= 0 ? sessionPos : index} total={inSession ? playSession!.items.length : lesson.pairs.length} disabled={!seekable} onSeek={goTo} testId="stage-seek" />
       )}
       <div className="player-body">{body}</div>
       {revealControls && <div className="reveal-controls">{revealControls}</div>}
