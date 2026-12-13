@@ -697,11 +697,11 @@ body:has(.shell-library) { background: var(--bg); }
 .lib-tile { min-width: 56px; min-height: 56px; padding: 6px 4px; border-radius: 12px; background: var(--chip); border: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--ink); flex: none; margin-top: 2px; }
 .lib-tile-label { font-size: var(--kt-font-caption); line-height: 1.2; text-align: center; }
 .lib-card-main { flex: 1; min-width: 0; }
-.lib-title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.lib-title { flex: 1; min-width: 0; font-size: var(--kt-font-body); font-weight: 500; line-height: 1.35; color: var(--ink); text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.lib-title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.lib-title { flex: 1 1 calc(var(--kt-touch-min) * 3); min-width: 0; font-size: var(--kt-font-body); font-weight: 500; line-height: 1.35; color: var(--ink); text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
 .lib-title-btn { min-height: var(--kt-touch-min); padding-block: calc((var(--kt-touch-min) / 2) - 0.675em); text-align: left; background: none; border: 0; cursor: pointer; font-family: inherit; }
 .lib-title-btn:disabled { cursor: default; }
-.lib-title-actions { display: flex; align-items: center; gap: 12px; flex: none; }
+.lib-title-actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; flex: 0 1 auto; max-width: 100%; flex-wrap: wrap; }
 .lib-play { min-height: var(--kt-touch-primary); height: var(--kt-touch-primary); padding: 0 14px; border-radius: 999px; font-size: var(--kt-font-caption); font-weight: 500; border: 1px solid transparent; background: var(--chip); color: var(--ink); white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--kt-touch-min) / 8); flex: none; }
 .lib-play:hover { background: var(--chip); }
 .lib-play.started { background: var(--ink); color: var(--bg); }

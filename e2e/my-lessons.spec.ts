@@ -3173,6 +3173,56 @@ test("library card face download button starts the download, shows progress, the
   await expect(card.getByTestId("lesson-menu-download")).toBeDisabled();
 });
 
+test("downloaded library card keeps its title readable at 360px (no squeeze regression)", async ({ page }) => {
+  await stubBrowser(page);
+  await page.setViewportSize({ width: 360, height: 740 });
+  const longTitle = "A rather long lesson title that must stay visible";
+  await page.addInitScript((title) => {
+    localStorage.setItem("pimsleur.custom-lessons.v1", JSON.stringify({
+      version: 1,
+      lessons: [
+        { id: "stored-360", title, createdAt: "2026-12-01T00:00:00.000Z", pairs: [{ id: "p1", english: "Hello there.", vietnamese: "Xin chào.", difficult: false }], currentIndex: 0, completed: false },
+      ],
+    }));
+    localStorage.setItem("kwankii.cloudvoice.v1", JSON.stringify({ enabled: true, url: "https://voice.test", key: "secret-key", storeClips: true }));
+  }, longTitle);
+  await page.goto("/my-lessons");
+  await page.waitForLoadState("networkidle");
+  await page.evaluate(async () => {
+    await new Promise<void>((resolve, reject) => {
+      const req = indexedDB.open("kwankii-voice", 1);
+      req.onupgradeneeded = () => req.result.createObjectStore("clips", { keyPath: "key" });
+      req.onsuccess = () => {
+        const put = req.result.transaction("clips", "readwrite").objectStore("clips")
+          .put({ key: "aura-1|luna|Hello there.", blob: new Blob(["MP3"], { type: "audio/mpeg" }), size: 3, lastUsed: Date.now() });
+        put.onsuccess = () => resolve();
+        put.onerror = () => reject(put.error);
+      };
+      req.onerror = () => reject(req.error);
+    });
+  });
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  const card = page.getByTestId(`lesson-${longTitle}`);
+  await expect(card).toBeVisible();
+  await expect(card.getByTestId("downloaded-badge")).toBeVisible();
+  await expect(card.getByTestId("card-download-btn")).toContainText("Đã tải");
+  const title = card.locator(".lib-title-btn");
+  await expect(title).toContainText(longTitle);
+  const titleBox = await title.boundingBox();
+  expect(titleBox?.width ?? 0).toBeGreaterThanOrEqual(100);
+  expect(titleBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+  const cardBox = await card.boundingBox();
+  expect(titleBox!.x + titleBox!.width).toBeLessThanOrEqual(cardBox!.x + cardBox!.width + 1);
+  for (const btn of [card.getByTestId("card-download-btn"), card.locator(".lib-play"), card.locator(".lib-dots")]) {
+    const box = await btn.boundingBox();
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(cardBox!.x + cardBox!.width + 1);
+  }
+  const overflow = await card.evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+});
+
 // ADR 0100: the ended summary must lead straight back into practising the
 // sentences just self-graded "Chưa ổn" in that run — not via the global
 // difficult queue. With all-OK grades there is nothing to practise, so no button.
