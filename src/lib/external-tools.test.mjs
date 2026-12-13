@@ -60,8 +60,6 @@ test("invalid input writes nothing", () => {
   const cases = [
     { sentences: [] },
     { sentences: [{ text: "  " }] },
-    { sentences: [{ text: "Ok.", clip: { startMs: 500, endMs: 100 } }] },
-    { sentences: [{ text: "Ok.", clip: { startMs: -1, endMs: 100 } }] },
     { sentences: [{ text: "Ok." }], langPair: { practice: "en", meaning: "en" } },
     { sentences: [{ text: "Ok." }], langPair: { practice: "xx", meaning: "vi" } },
     { sentences: [{ text: "Ok.", id: "dup" }, { text: "Again.", id: "dup" }] },
@@ -321,4 +319,53 @@ test("clean errors write nothing (no partial writes), incl. implausible length j
     assert.equal(cleanLessonRepetitions(fake.ports, input).ok, false, JSON.stringify(input).slice(0, 120));
     assert.deepEqual(fake.store.lessons[0], cleanLesson);
   }
+});
+
+test("B1: bad URLs stripped not fail, level/tags sanitized, blobUrl never persisted, clip clamp/drop",()=>{
+  const fake=fakeStore();
+  const res=createLessonFromPairs({
+    coverImageUrl:"javascript:alert(1)", level:"expert", topicTags:["food",42,"travel"], durationMs:5000,
+    sentences:[
+      {text:"Hello world.", translation:"Chào.", imageUrl:"//evil.com/x.png", visualRef:"img-1", clipStartMs:0, clipEndMs:9000, audio:{status:"recorded",blobUrl:"blob:xyz",trimEndMs:9999}, tokens:[{text:"Hello",startChar:0,endChar:5},{text:"bad",startChar:9,endChar:99}]},
+      {text:"Second.", imageUrl:"data:image/png;base64,AAA", clip:{startMs:500,endMs:100}},
+      {text:"Third.", imageUrl:"https://cdn.example.com/a.png", clip:{startMs:-1,endMs:10}},
+      {text:"Fourth.", imageUrl:"../secret.png"},
+      {text:"Minimal."},
+    ]}, fake.ports);
+  assert.equal(res.ok,true);
+  assert.ok(Array.isArray(res.warnings)&&res.warnings.length>=5, JSON.stringify(res.warnings));
+  assert.ok(res.warnings.some(w=>w.includes("clamped clip")));
+  assert.ok(res.warnings.some(w=>w.includes("stripped")));
+  const l=fake.store.lessons[0];
+  assert.equal(l.coverImageUrl,undefined);
+  assert.equal(l.metadata.level,undefined);
+  assert.deepEqual(l.metadata.topicTags,["food","travel"]);
+  assert.equal(l.metadata.durationMs,5000);
+  assert.equal(l.pairs[0].imageUrl,undefined);
+  assert.equal(l.pairs[0].visualRef,"img-1");
+  assert.deepEqual(l.pairs[0].clip,{startMs:0,endMs:5000});
+  assert.equal(l.pairs[0].audio.blobUrl,undefined);
+  assert.equal(l.pairs[0].audio.trimEndMs,5000);
+  assert.equal(l.pairs[0].tokens.length,1);
+  assert.equal(l.pairs[1].imageUrl,undefined); assert.equal(l.pairs[1].clip,undefined);
+  assert.equal(l.pairs[2].imageUrl,"https://cdn.example.com/a.png"); assert.equal(l.pairs[2].clip,undefined);
+  assert.equal(l.pairs[3].imageUrl,undefined);
+  assert.ok(!JSON.stringify(l).includes("blob:"));
+  assert.equal(isLessonStore(fake.store),true);
+});
+test("B1: spec aliases mapped, backward compat minimal",()=>{
+  const fake=fakeStore();
+  const res=createLessonFromPairs({sourceUrl:"https://example.com/src",sourceType:"video",language:"en",targetLanguage:"vi", sentences:[{text:"Only text."}]}, fake.ports);
+  assert.equal(res.ok,true); assert.equal(res.warnings,undefined);
+  const l=fake.store.lessons[0];
+  assert.deepEqual(l.origin,{url:"https://example.com/src",type:"video"});
+  assert.deepEqual(l.langPair,{practice:"en",meaning:"vi"});
+});
+test("B1: validator rejects malformed rich fields, accepts absent",()=>{
+  const base={id:"x",title:"T",createdAt:NOW,currentIndex:0,completed:false,pairs:[{id:"p",english:"Hi.",vietnamese:"",difficult:false,highlightWords:["Hi"],tokens:[{text:"Hi",startChar:0,endChar:2}]}]};
+  assert.equal(isLessonStore({version:1,lessons:[base]}),true);
+  assert.equal(isLessonStore({version:1,lessons:[{...base,coverImageUrl:5}]}),false);
+  assert.equal(isLessonStore({version:1,lessons:[{...base,metadata:{level:"expert"}}]}),false);
+  assert.equal(isLessonStore({version:1,lessons:[{...base,pairs:[{...base.pairs[0],tokens:[{text:"Hi"}]}]}]}),false);
+  assert.equal(isLessonStore({version:1,lessons:[{...base,pairs:[{...base.pairs[0],audio:{blobUrl:"blob:x"}}]}]}),false);
 });
