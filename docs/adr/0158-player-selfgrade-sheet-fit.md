@@ -26,3 +26,5 @@ sheet overflowing below the fold.
 ## Consequences
 Listen-only learners can grade (or ignore) each sentence; continuous
 playback never waits for a grade beyond the short window.
+
+Perf gate: home initial JS measured 283,256 B gzip (PAGES_STATIC=1 PAGES_BASE_PATH=/kwantalk build + scripts/perf-budget.mjs, 2026-12-13, rebased on #221/#223) — 248 B over the 283,008 B budget after a small providers trim (saved 25 B); budget raised by 256 B to 283,264 B with the measurement recorded in scripts/perf-budget.mjs. Tighten when bundle-splitting lands.

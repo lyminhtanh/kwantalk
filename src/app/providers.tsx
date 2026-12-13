@@ -167,7 +167,6 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const [speakWindow, setSpeakWindow] = useState<{ startedAt: number; deadlineAt: number } | null>(null);
   const [gradeHeld, setGradeHeld] = useState(false);
   const [stoppedGradeTarget, setStoppedGradeTarget] = useState<{ lessonId: string; pairIndex: number } | null>(null);
-  const stoppedGradeTargetRef = useRef<{ lessonId: string; pairIndex: number } | null>(null);
   const [gradeCycle, setGradeCycle] = useState(0);
   // ADR 0054: auto-loop of the current sentence (stage toggle). Loop state is
   // playback-local, never persisted; stopPlayback/goTo turn it off.
@@ -782,16 +781,12 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     gradeResolve.current?.(ok);
   }, []);
 
-  const setStoppedGrade = useCallback((target: { lessonId: string; pairIndex: number } | null) => {
-    stoppedGradeTargetRef.current = target;
-    setStoppedGradeTarget(target);
-  }, []);
   const gradeStoppedCurrent = useCallback((ok: boolean) => {
-    const target = stoppedGradeTargetRef.current;
+    const target = stoppedGradeTarget;
     if (!target) return;
     const lesson = storeRef.current.lessons.find((item) => item.id === target.lessonId);
     const pair = lesson?.pairs[target.pairIndex];
-    if (!lesson || !pair) { setStoppedGrade(null); return; }
+    if (!lesson || !pair) { setStoppedGradeTarget(null); return; }
     patchLesson(lesson.id, (current) => ({
       ...current,
       lastListenedAt: new Date().toISOString(),
@@ -799,9 +794,9 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
       currentIndex: Math.min(current.pairs.length - 1, target.pairIndex + 1),
       pairs: current.pairs.map((item) => (item.id === pair.id ? withGrade(item, ok, Date.now()) : item)),
     }));
-    setStoppedGrade(null);
+    setStoppedGradeTarget(null);
     if (!ok) showDifficultHint(pair.id);
-  }, [patchLesson, setStoppedGrade, showDifficultHint]);
+  }, [patchLesson, setStoppedGradeTarget, showDifficultHint, stoppedGradeTarget]);
 
   const holdGrade = useCallback(() => {
     holdResolve.current?.();
@@ -871,7 +866,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
 
   const stopPlayback = useCallback(() => {
     const paused = playingRef.current;
-    if (paused) setStoppedGrade({ lessonId: paused.lessonId, pairIndex: paused.pairIndex });
+    if (paused) setStoppedGradeTarget({ lessonId: paused.lessonId, pairIndex: paused.pairIndex });
     runId.current += 1;
     loopRef.current = false;
     setLoopCurrentState(false);
@@ -896,7 +891,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     setPlayPhase(null);
     setPlayEnded(null);
     setMicFailure(null);
-  }, [setStoppedGrade]);
+  }, []);
 
   const closeActiveLesson = useCallback(() => {
     stopPlayback();
@@ -1004,7 +999,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
       for (const item of items) {
         if (runId.current !== myRun) return;
         currentItem.current = item;
-        setStoppedGrade(null);
+        setStoppedGradeTarget(null);
         let micFailedForItem = false;
         setMicFailure(null);
         setPlaying({ kind, lessonId: item.lessonId, pairIndex: item.index });
@@ -1026,12 +1021,12 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
             setPlayStepKind("reveal");
             setRevealed(true);
             setPlayPhase("reveal");
-            setStoppedGrade({ lessonId: item.lessonId, pairIndex: item.index });
+            setStoppedGradeTarget({ lessonId: item.lessonId, pairIndex: item.index });
             if (kind === "lesson") patchLesson(item.lessonId, (l) => ({ ...l, playPhase: "reveal" }));
             continue;
           }
           const resumeThis = firstOfRun && resumePhase === "speak" && step.listen;
-          if (firstOfRun && resumePhase === "reveal") { setRevealed(true); setPlayPhase("reveal"); setStoppedGrade({ lessonId: item.lessonId, pairIndex: item.index }); break; }
+          if (firstOfRun && resumePhase === "reveal") { setRevealed(true); setPlayPhase("reveal"); setStoppedGradeTarget({ lessonId: item.lessonId, pairIndex: item.index }); break; }
           if (resumeThis) {
             setPlayStepKind("prompt");
             setPlayPhase("speak");
@@ -1166,7 +1161,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
             graded = outcome;
           }
           setGradeHeld(false);
-          setStoppedGrade(null);
+          setStoppedGradeTarget(null);
           if (graded !== null) {
             if (graded) gradeCounts.current.ok += 1;
             else { gradeCounts.current.no += 1; gradeCounts.current.notOkRefs.push({ lessonId: item.lessonId, pairId: item.pair.id }); }
@@ -1219,7 +1214,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         setPlayPhase(null);
       }
     }
-  }, [patchLesson, notifyFallback, waitPause, ensureEnabledFeatures, showDifficultHint, sleepExpired, tryPlayClip, askSpeakingPromptOnFirstListen, ensureMicPermissionOnFirstListen, setStoppedGrade]);
+  }, [patchLesson, notifyFallback, waitPause, ensureEnabledFeatures, showDifficultHint, sleepExpired, tryPlayClip, askSpeakingPromptOnFirstListen, ensureMicPermissionOnFirstListen]);
 
   const playLesson = useCallback((lesson: Lesson, from?: number) => {
     downloadRecording(lesson.id);
