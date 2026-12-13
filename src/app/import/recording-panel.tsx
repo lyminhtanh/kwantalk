@@ -75,32 +75,16 @@ export function RecordingPanel({ onResult, pair, only, uiLang = "vi" }: { onResu
   const translationQueue = useRef<Promise<void>>(Promise.resolve());
   const stopRef = useRef<(() => Promise<void>) | null>(null);
   const { stopPlayback } = useLessons();
-  const supported = transcriber.supported();
+  const supported = (() => { try { return transcriber.supported(); } catch { return false; } })();
 
-  useEffect(() => {
-    let alive = true;
-    void transcriber.availability(recognitionLang).then((value) => {
-      if (alive) setAvailabilityState({ lang: recognitionLang, value });
-    });
-    return () => {
-      alive = false;
-    };
-  }, [recognitionLang]);
-
-  useEffect(() => {
-    let alive = true;
-    void translatorAvailability(pair.practice, pair.meaning).then((value) => {
-      if (alive) setTranslateState({ key: pairKey, value });
-    });
-    return () => {
-      alive = false;
-    };
-  }, [pair.practice, pair.meaning, pairKey]);
+  // ADR 0156: opening a tab must never touch SpeechRecognition/Translator APIs
+  // (headless/fake-device Chromium crashed the renderer on eager availability()).
+  // Availability is probed only when the learner actually starts a capture.
 
   useEffect(() => () => void stopRef.current?.(), []);
 
   const needsConsent = availability !== "available";
-  const blocked = !supported || (needsConsent && !networkOk);
+  const blocked = !supported || (availability !== "checking" && needsConsent && !networkOk);
 
   async function install() {
     setInstalling(true);
@@ -122,6 +106,17 @@ export function RecordingPanel({ onResult, pair, only, uiLang = "vi" }: { onResu
 
   async function begin(source: "tab" | "microphone" | "file", file?: File) {
     setError("");
+    try {
+      const [av, tv] = await Promise.all([
+        transcriber.availability(recognitionLang).catch(() => "unavailable" as Availability),
+        translatorAvailability(pair.practice, pair.meaning).catch(() => "unsupported" as TranslatorAvailability),
+      ]);
+      setAvailabilityState({ lang: recognitionLang, value: av });
+      setTranslateState({ key: pairKey, value: tv });
+    } catch {
+      setError(t(uiLang, "notice.recognition.startFail"));
+      return;
+    }
     segments.current = [];
     translations.current = [];
     translationQueue.current = Promise.resolve();
@@ -244,7 +239,7 @@ export function RecordingPanel({ onResult, pair, only, uiLang = "vi" }: { onResu
     }
   }
 
-  if (!supported) return null;
+  if (!supported) return <div className="error-box" role="alert"><p>{t(uiLang, "import.tabCrash")}</p></div>;
 
   return (
     <section className="card" aria-label="Ghi âm hoặc tải file âm thanh">
@@ -275,7 +270,7 @@ export function RecordingPanel({ onResult, pair, only, uiLang = "vi" }: { onResu
           <button className="btn" disabled={installingTranslate || running} onClick={() => void installTranslate()}>{installingTranslate ? `Đang cài…${translateProgress}` : "Cài gói dịch"}</button>
         </div>
       )}
-      {supported && needsConsent && availability !== "checking" && (
+      {supported && needsConsent && (
         <label className="consent">
           <input type="checkbox" checked={networkOk} onChange={(event) => setNetworkOk(event.target.checked)} />
           Tôi đồng ý để trình duyệt gửi âm thanh tới dịch vụ nhận dạng của nhà cung cấp trình duyệt (chưa có chế độ chạy trên máy).

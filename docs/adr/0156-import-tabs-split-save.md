@@ -1,0 +1,9 @@
+# ADR 0156: Import tabs must not touch media APIs on open; paste splits sentences; save asks first
+
+- Status: accepted (2026-12-13)
+- Context: Audit D-import found (1) clicking “Ghi âm bằng micro” / “Tải âm thanh” crashed the renderer in headless Chrome — mounting `RecordingPanel` eagerly called `SpeechRecognition.available()` and Translator `availability()` in `useEffect`, before any user gesture; (2) paste flow only split by line: a one-line paragraph stayed one sentence and a 79-word sentence was never shortened; (3) “Lưu thành bài học” saved immediately with no summary/confirmation/cancel.
+- Decision:
+  1. Opening a tab performs no media/transcriber/translator API calls. Availability is probed lazily inside `begin()` (start recording/upload), inside try/catch, surfacing a normal error message. Unsupported engines render an actionable notice instead of `null`. Both tabs are wrapped in an error boundary that degrades to a retryable message — opening a tab can never crash the page.
+  2. `buildPreview` (shared by paste and smart-split) now splits each parsed practice sentence on sentence-ending punctuation, then applies the existing `splitLongSentence` contract (ADR 0134, max ~22 words, cut at clause/word boundary nearest the middle) to every piece. Each piece becomes its own preview row; translations/clips stay with the first piece only.
+  3. Save is two-step: the save bar now opens a summary confirmation (`import-save-confirm`) naming the lesson title and sentence count, with “Xác nhận lưu” to save and “Hủy — quay lại sửa” returning to the editable preview. Missing title/sentences or parse errors still block with a visible notice.
+- Consequences: recording availability (on-device pack / consent) is discovered at first capture attempt rather than on tab open; e2e flows that save must click the confirmation. No new hardcoded px/hex — existing token classes only.

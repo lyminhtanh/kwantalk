@@ -136,6 +136,7 @@ test("save-bar and toast clear the mini-player at this viewport width (ADR 0073)
   expect(overlaps(bar, mini), "save-bar overlaps mini").toBe(false);
   expect(bar.y + bar.height).toBeLessThanOrEqual(mini.y + 1);
   await saveBar.getByRole("button", { name: /Lưu thành bài học/ }).click();
+  await page.getByRole("button", { name: "Xác nhận lưu" }).click();
   const toast = page.locator(".toast").first();
   await expect(toast).toBeVisible({ timeout: 15_000 });
   const toastBox = (await toast.boundingBox())!;
