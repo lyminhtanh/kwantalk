@@ -1,6 +1,6 @@
 // Enrich draft providers (ADR 0150), lazy-loaded only when the enrich flow
 // generates drafts so this code stays out of the home initial JS (perf gate).
-import { aiReviewAvailable, reviewLines } from "../../ai-review.ts";
+import { aiReviewAvailable, REVIEW_MESSAGES, reviewLines } from "../../ai-review.ts";
 import { createBrowserTranslator, translatorAvailability } from "../../browser-translate.ts";
 import { readCloudConfig } from "../../speech/cloud.ts";
 
@@ -15,7 +15,10 @@ export function enrichDrafters(langPair: () => { practice: string; meaning: stri
       const config = readCloudConfig();
       if (!aiReviewAvailable(config)) return null;
       const outcome = await reviewLines(config, lines);
-      if (!outcome.suggestions.length && outcome.status !== "ok") return null;
+      // Surface the failure reason instead of collapsing to null, so the caller can
+      // tell the user AI was unreachable (offline/unauthorized/outdated/quota/error)
+      // rather than silently keeping the old translation as the draft.
+      if (outcome.status !== "ok") throw new Error(outcome.status === "quota" ? "Hết hạn mức AI miễn phí hôm nay. Thử lại sau." : REVIEW_MESSAGES[outcome.status]);
       return outcome.suggestions.map((s) => ({ id: s.id, vi: s.vi, reason: s.reason }));
     },
     draftViaBrowser: async (texts) => {

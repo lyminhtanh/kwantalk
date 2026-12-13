@@ -69,7 +69,17 @@ test("guide enrich flow drafts offline by pasting, confirms, then undoes via sec
   await card.getByRole("checkbox").first().check();
   await card.getByRole("button", { name: "Sinh bản nháp" }).click();
   await expect(card).toHaveAttribute("data-step", "draft", { timeout: 20000 });
+  // No Worker seeded: offline manual draft is honestly labelled and UNselected,
+  // so it cannot be written back as if it were a fresh AI translation.
+  await expect(card).toContainText("Chưa dịch lại bằng AI");
+  const draftCheckbox = card.getByLabel(/Câu 1:/);
+  await expect(draftCheckbox).not.toBeChecked();
+  await card.getByRole("button", { name: "Xem tóm tắt" }).click();
+  await expect(card).toHaveAttribute("data-step", "draft");
+  await expect(card.getByRole("alert")).toContainText("Hãy chọn ít nhất một câu để ghi.");
   await card.getByLabel("Bản nháp câu 1").fill("Xin chào mới");
+  // Explicit opt-in after editing the manual draft, then confirm-before-write applies.
+  await draftCheckbox.check();
   await card.getByRole("button", { name: "Xem tóm tắt" }).click();
   await expect(card).toHaveAttribute("data-step", "confirm");
   await card.getByRole("button", { name: "Xác nhận ghi" }).click();

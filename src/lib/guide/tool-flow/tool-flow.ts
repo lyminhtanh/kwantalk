@@ -214,11 +214,14 @@ async function buildEnrichDrafts(state: ToolState, services: ToolServices, numbe
   const picked = lesson.pairs.map((p, i) => ({ n: i + 1, en: p.english, vi: p.vietnamese })).filter((p) => wanted.has(p.n));
   for (const p of picked) if (p.en.length > MAX_CHARS) return { ...state, error: `Câu ${p.n} quá dài (tối đa ${MAX_CHARS} ký tự).` };
   const byWorker = new Map<number, { vi: string; reason: string }>();
+  let workerError = "";
+  let workerRan = false;
   if (services.draftViaWorker) {
     try {
       const out = await services.draftViaWorker(picked.map((p) => ({ id: p.n, en: p.en, vi: "" })));
+      workerRan = true;
       for (const s of out ?? []) if (wanted.has(s.id) && s.vi?.trim()) byWorker.set(s.id, { vi: s.vi, reason: s.reason ?? "" });
-    } catch { /* fall through to browser/manual */ }
+    } catch (e) { workerError = e instanceof Error ? e.message : "AI chưa gọi được."; }
   }
   const needBrowser = picked.filter((p) => !byWorker.has(p.n));
   const byBrowser = new Map<number, string>();
@@ -231,10 +234,20 @@ async function buildEnrichDrafts(state: ToolState, services: ToolServices, numbe
   const rows: EnrichDraftRow[] = picked.map((p) => {
     const w = byWorker.get(p.n);
     const b = byBrowser.get(p.n);
+    const source = w ? "worker" : b ? "browser" : "manual";
+    // Never pass the old translation off as an AI draft: when no tier produced a new
+    // translation, label it explicitly, keep the old text only as a labelled prefill,
+    // and leave it unselected so Confirm cannot write it back as if it were new.
+    const manualReason = workerError
+      ? `AI chưa gọi được: ${workerError}`
+      : workerRan
+        ? "AI đã chạy nhưng không trả bản dịch mới cho câu này (Worker có thể thiếu tính năng ai-review hoặc câu được đánh giá đã đúng)."
+        : "Chưa gọi được AI (chưa kết nối Worker có tính năng ai-review, hoặc đang ngoại tuyến).";
+    const reason = w?.reason ?? (source === "manual" ? (p.vi.trim() ? `${manualReason} Bản nháp bên dưới là bản cũ, chưa dịch lại.` : `${manualReason} Hãy nhập bản dịch tay.`) : "");
     return {
       sentenceNumber: p.n, english: p.en, oldVi: p.vi,
-      draft: w?.vi ?? b ?? p.vi, reason: w?.reason ?? "", source: w ? "worker" : b ? "browser" : "manual",
-      selected: true, longSource: p.en.length > 500 || p.vi.length > 500,
+      draft: w?.vi ?? b ?? p.vi, reason, source,
+      selected: source === "manual" ? !p.vi.trim() : true, longSource: p.en.length > 500 || p.vi.length > 500,
     };
   });
   return { ...state, step: "draft", enrichRows: rows, error: "" };
