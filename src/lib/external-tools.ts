@@ -19,6 +19,8 @@ export type ExternalSentence = {
   clip?: { startMs: number; endMs: number };
   clipStartMs?: number;
   clipEndMs?: number;
+  startMs?: number;
+  endMs?: number;
   id?: string;
   difficult?: boolean;
   note?: string;
@@ -37,7 +39,8 @@ export type CreateLessonFromPairsInput = {
   sentences: ExternalSentence[];
   langPair?: LangPair;
   tags?: string[];
-  origin?: { url?: string; type?: string };
+  origin?: { url?: string; type?: string; name?: string };
+  sourceName?: string;
   // Spec aliases mapped at edge (ADR 0163 dec.1)
   sourceUrl?: string;
   sourceType?: string;
@@ -102,8 +105,8 @@ export function createLessonFromPairs(input: CreateLessonFromPairsInput, ports: 
     if (typeof practice==="string" && typeof meaning==="string" && LANG_CODES.has(practice) && LANG_CODES.has(meaning) && practice!==meaning) input = {...input, langPair:{practice: practice as LangPair["practice"], meaning: meaning as LangPair["meaning"]}};
     else warnings.push("dropped invalid language/targetLanguage");
   }
-  if (input.origin === undefined && (input.sourceUrl!==undefined || input.sourceType!==undefined)) {
-    input = {...input, origin:{...(input.sourceUrl!==undefined?{url:input.sourceUrl}:{}), ...(input.sourceType!==undefined?{type:input.sourceType}:{})}};
+  if (input.origin === undefined && (input.sourceUrl!==undefined || input.sourceType!==undefined || input.sourceName!==undefined)) {
+    input = {...input, origin:{...(input.sourceUrl!==undefined?{url:input.sourceUrl}:{}), ...(input.sourceType!==undefined?{type:input.sourceType}:{}), ...(input.sourceName!==undefined?{name:input.sourceName}:{})}};
   }
   for (const [i,sentence] of input.sentences.entries()) {
     const text = sentence?.text ?? sentence.english;
@@ -124,11 +127,12 @@ export function createLessonFromPairs(input: CreateLessonFromPairsInput, ports: 
     langPair = { practice, meaning };
   }
   if (input.tags !== undefined && (!Array.isArray(input.tags) || input.tags.some((t)=>typeof t!=="string"))) return fail("tags must be strings");
+  if (input.sourceName!==undefined && typeof input.sourceName!=="string") warnings.push("dropped invalid sourceName");
   let origin: CreateLessonFromPairsInput["origin"];
   if (input.origin !== undefined) {
-    const { url, type } = input.origin;
-    if ((url !== undefined && typeof url !== "string") || (type !== undefined && typeof type !== "string")) return fail("origin url/type must be strings");
-    origin = { ...(url !== undefined ? { url } : {}), ...(type !== undefined ? { type } : {}) };
+    const { url, type, name } = input.origin;
+    if ((url !== undefined && typeof url !== "string") || (type !== undefined && typeof type !== "string") || (name !== undefined && typeof name !== "string")) return fail("origin url/type/name must be strings");
+    origin = { ...(url !== undefined ? { url } : {}), ...(type !== undefined ? { type } : {}), ...(name !== undefined ? { name } : {}) };
   }
   // duration for clamp
   const durationMs = (typeof input.durationMs==="number" && Number.isFinite(input.durationMs) && input.durationMs>=0) ? input.durationMs : (typeof (input.metadata as { durationMs?: unknown } | undefined)?.durationMs==="number" ? (input.metadata as { durationMs?: number }).durationMs : undefined);
@@ -143,7 +147,7 @@ export function createLessonFromPairs(input: CreateLessonFromPairsInput, ports: 
     const tr = (sentence.translation ?? sentence.vietnamese ?? "").trim();
     // clip from clip{} or clipStartMs/clipEndMs aliases; out-of-range dropped+warn (B1), end>duration warn+clamp
     let clipRaw: { startMs: number | undefined; endMs: number | undefined } | undefined = sentence.clip ? {startMs: sentence.clip.startMs, endMs: sentence.clip.endMs} : undefined;
-    if (!clipRaw && (sentence.clipStartMs!==undefined || sentence.clipEndMs!==undefined)) clipRaw = {startMs: sentence.clipStartMs, endMs: sentence.clipEndMs};
+    if (!sentence.clip && (sentence.clipStartMs!==undefined || sentence.clipEndMs!==undefined || sentence.startMs!==undefined || sentence.endMs!==undefined)) clipRaw = {startMs: sentence.clipStartMs ?? sentence.startMs, endMs: sentence.clipEndMs ?? sentence.endMs};
     let clip: SentencePair["clip"];
     if (clipRaw !== undefined) {
       if (typeof clipRaw!=="object" || clipRaw===null || !Number.isFinite(clipRaw.startMs) || !Number.isFinite(clipRaw.endMs) || (clipRaw.startMs as number)<0 || (clipRaw.endMs as number)<(clipRaw.startMs as number)) warnings.push(`sentence ${idx+1}: dropped out-of-range clip`);
@@ -212,6 +216,7 @@ export function createLessonFromPairs(input: CreateLessonFromPairsInput, ports: 
     } as SentencePair;
   });
   if (new Set(pairs.map((p)=>p.id)).size !== pairs.length) return fail("duplicate sentence id");
+  for (let i=0;i<pairs.length;i++) { const c=pairs[i].clip; if (!c) continue; const durMs=c.endMs-c.startMs; if (durMs>30000) warnings.push(`sentence ${i+1} (${pairs[i].id}): clip dài bất thường (${Math.round(durMs/1000)}s, >30s)`); if (i+1<pairs.length && pairs[i+1].clip && pairs[i+1].clip!.startMs < c.endMs) warnings.push(`sentence ${i+1} (${pairs[i].id}) clip overlaps sentence ${i+2} (${pairs[i+1].id}) by ${c.endMs-pairs[i+1].clip!.startMs}ms`); }
 
   // Lesson-level rich fields
   const coverImageUrl = sanitizeSafeUrl(input.coverImageUrl, "coverImageUrl", warnings);
@@ -228,12 +233,19 @@ export function createLessonFromPairs(input: CreateLessonFromPairsInput, ports: 
       else { topicTags=ttRaw.filter((x: unknown)=>typeof x==="string"); if(topicTags.length!==ttRaw.length) warnings.push("filtered non-string topicTags"); }
     }
     const thumb = sanitizeSafeUrl(m.thumbnailUrl, "metadata.thumbnailUrl", warnings);
+    const rawChannel = (m as {channelOrAuthor?:unknown}).channelOrAuthor;
+    let channelOrAuthor: string|undefined;
+    if (rawChannel!==undefined) { if (typeof rawChannel==="string" && rawChannel.trim()) channelOrAuthor=rawChannel.trim(); else warnings.push("dropped invalid metadata.channelOrAuthor"); }
+    // provenance: top-level sourceName wins for origin.name, else channelOrAuthor; never silent-drop either valid value
+    const originName = (typeof input.sourceName==="string" && input.sourceName.trim()) ? input.sourceName.trim() : channelOrAuthor;
+    if (originName && (!origin || origin.name===undefined)) origin = {...(origin??{}), ...(originName?{name:originName}:{})};
     const rg = m.recordingGuide;
     metadata = {
       ...(thumb?{thumbnailUrl:thumb}:{}),
       ...(durationMs!==undefined?{durationMs}:{}),
       ...(level?{level}:{}),
       ...(topicTags?.length?{topicTags}:{}),
+      ...(channelOrAuthor?{channelOrAuthor}:{}),
       ...(rg&&typeof rg==="object"?{recordingGuide:{...(rg.mode==="tab-audio"?{mode:"tab-audio" as const}:{}),...(typeof rg.autoAdvance==="boolean"?{autoAdvance:rg.autoAdvance}:{}),...(typeof rg.loopSentence==="boolean"?{loopSentence:rg.loopSentence}:{})}}:{}),
     };
     if (metadata.recordingGuide && !Object.keys(metadata.recordingGuide).length) delete metadata.recordingGuide;
