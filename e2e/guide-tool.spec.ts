@@ -166,3 +166,35 @@ test("chat shortcuts for resegment/enrich/clean resolve the only lesson and reac
   await card.getByRole("button", { name: "Hủy, không ghi" }).click();
   await expect(card).toHaveCount(0);
 });
+
+test("guide JSON import (ADR 0162): valid JSON via /import entry -> confirm -> lesson; bad JSON errors without writing", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  await page.evaluate(() => localStorage.clear());
+  await page.goto("/import");
+  await page.waitForLoadState("networkidle");
+  await page.locator(".advanced-toggle").click();
+  await page.getByRole("button", { name: "Nhập bằng AI (dán JSON)" }).click();
+  const panel = page.getByRole("dialog", { name: "Trợ lý hướng dẫn" });
+  const card = panel.getByTestId("tool-card");
+  await expect(card).toHaveAttribute("data-mode", "create");
+  await expect(card).toHaveAttribute("data-step", "collect");
+  await expect(card.getByLabel("Dán JSON AI đã tạo")).toBeVisible();
+  await expect(card.getByRole("button", { name: "Chép câu lệnh mẫu" })).toBeVisible();
+
+  // Bad JSON: error names the sentence, nothing written.
+  await card.getByLabel("Dán JSON AI đã tạo").fill('{"sentences":[{"text":"One"},{"translation":"x"}]}');
+  await card.getByRole("button", { name: "Xem tóm tắt" }).click();
+  await expect(card.getByRole("alert")).toContainText("Câu 2 thiếu phần text");
+  await expect(card).toHaveAttribute("data-step", "collect");
+
+  // Valid JSON: confirm step, then write, then Mở bài.
+  await card.getByLabel("Dán JSON AI đã tạo").fill('{"title":"JSON AI bài thử","sentences":[{"text":"Hello from JSON","translation":"Xin chào từ JSON"}]}');
+  await card.getByRole("button", { name: "Xem tóm tắt" }).click();
+  await expect(card).toHaveAttribute("data-step", "confirm");
+  await card.getByRole("button", { name: "Xác nhận ghi" }).click();
+  await expect(card).toHaveAttribute("data-step", "done");
+  await expect(card.getByRole("button", { name: "Mở bài" })).toBeVisible();
+  await card.getByRole("link", { name: "Về thư viện" }).click();
+  await expect(page.getByText("JSON AI bài thử", { exact: false }).first()).toBeVisible();
+});

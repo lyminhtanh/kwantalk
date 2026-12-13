@@ -745,6 +745,7 @@ export default function ImportPage() {
       {advancedOpen && (
         <section id="import-advanced" className="advanced-panel" aria-label={t(uiLang, "import.advancedOpen")}>
           <div className="advanced-controls">
+            <button type="button" className="btn" onClick={() => window.dispatchEvent(new CustomEvent("kwankii:guide", { detail: { flow: "create-json" } }))}>Nhập bằng AI (dán JSON)</button>
             <label className="consent">
               <input type="checkbox" checked={stripFillers} onChange={(event) => chooseStripFillers(event.target.checked)} />
               {t(uiLang, "import.stripFillers")}
