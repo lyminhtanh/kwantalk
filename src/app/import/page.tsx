@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { Component, FormEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { hasAudioStorage, MAX_TOTAL_BYTES, requestPersistence, saveAudio, totalAudioBytes } from "@/lib/audio-store";
 import { aiReviewAvailable, REVIEW_MESSAGES, reviewLines, Suggestion } from "@/lib/ai-review";
 import { createBrowserTranslator, TranslatorInstance, translatorApiPresent, translatorAvailability, translatorSecure } from "@/lib/browser-translate";
@@ -13,7 +13,7 @@ import { chunkTexts, clipsForPairs, clipsForRefined, pipeLeftTexts, readStripFil
 import { splitLongSentence, TimedSentence } from "@/lib/sentences";
 import { playBlobClipAwaitable, stopSourceAudio } from "@/lib/source-audio";
 import { ENGINES, fetchCloudHealth, readCloudConfig, writeCloudHealth } from "@/lib/speech";
-import { formatQuotaReset, t, tx } from "@/lib/i18n";
+import { formatQuotaReset, t, tx, type UiLang } from "@/lib/i18n";
 import { readVaultPrefs, readVaultSelected, vaultPairsOf, VAULTS_EVENT } from "@/lib/vaults";
 import { RecordingPanel, RecordingResult } from "./recording-panel";
 import { FeedSection } from "../my-lessons/feed-section";
@@ -25,6 +25,35 @@ const PlayGlyph = () => (
 const StopGlyph = () => (
   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5" /></svg>
 );
+
+/** ADR 0156 strings stay route-local (like RECOGNITION_LOCAL) so they never enter the home chunk (perf gate ADR 0046). */
+const IMPORT_LOCAL: Record<string, Record<UiLang, string>> = {
+  confirmSaveTitle: { vi: "Xác nhận lưu bài", en: "Confirm saving this lesson" },
+  confirmSaveBody: { vi: "Lưu bài “{title}” gồm {count} câu lên thiết bị này?", en: "Save “{title}” with {count} sentences on this device?" },
+  confirmSaveCancel: { vi: "Hủy — quay lại sửa", en: "Cancel — go back and edit" },
+  confirmSaveOk: { vi: "Xác nhận lưu", en: "Confirm save" },
+  tabCrash: { vi: "Không mở được mục này trên thiết bị/trình duyệt hiện tại. Hãy thử lại, hoặc dùng trình duyệt khác.", en: "Could not open this section on this device/browser. Try again, or use another browser." },
+  tabRetry: { vi: "Thử mở lại", en: "Try opening again" },
+};
+const lt = (lang: UiLang, key: string) => IMPORT_LOCAL[key][lang];
+const ltx = (lang: UiLang, key: string, vars: Record<string, string | number>) =>
+  Object.entries(vars).reduce((s, [k, v]) => s.replaceAll(`{${k}}`, String(v)), IMPORT_LOCAL[key][lang]);
+
+/** ADR 0156: a failure mounting the record/file tab must degrade to a retryable notice, never crash the page. */
+class TabErrorBoundary extends Component<{ children: ReactNode; fallbackLabel: string; retryLabel: string }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(error: unknown) { console.error("Import tab failed to open", error); }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <div className="error-box" role="alert">
+        <p>{this.props.fallbackLabel}</p>
+        <button type="button" className="btn" onClick={() => this.setState({ failed: false })}>{this.props.retryLabel}</button>
+      </div>
+    );
+  }
+}
 
 function parsePairKey(key: string): LangPair | null {
   const [practice, meaning] = key.split("|") as [LangCode, LangCode];
@@ -55,6 +84,7 @@ export default function ImportPage() {
   const [speakingPairId, setSpeakingPairId] = useState<string | null>(null);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [confirmSave, setConfirmSave] = useState(false);
   const [stripFillers, setStripFillers] = useState(true);
   const [gemmaOn, setGemmaOn] = useState(false);
   const [refining, setRefining] = useState(false);
@@ -178,7 +208,14 @@ export default function ImportPage() {
     setRawSnapshot(null);
     setRefineNote("");
     const result = parseLines(cleaned.text);
-    let pairs = result.pairs;
+    // ADR 0156: split pasted prose on one line by sentence punctuation, and cut
+    // any remaining >22-word sentence (79 word etc.) via splitLongSentence.
+    let pairs: SentencePair[] = result.pairs.flatMap((pair) => {
+      const pieces = pair.english.split(/(?<=[.!?…])\s+/).map((s) => s.trim()).filter(Boolean)
+        .flatMap((s) => splitLongSentence(s));
+      if (pieces.length <= 1) return [pair];
+      return pieces.map((en, i) => ({ ...pair, id: `${pair.id}-s${i}`, english: en, vietnamese: i === 0 ? pair.vietnamese : "", clip: undefined }));
+    });
     if (recording && !result.errors.length) {
       // ADR 0135: match clips by sentence content in order — cleanup may split or
       // merge lines, so pair count need not equal sentence count. Unmatched pairs
@@ -192,6 +229,7 @@ export default function ImportPage() {
       if (!clips.some(Boolean)) setNotice(t(uiLang, "import.clipsDropped"));
     }
     setPreviewPairs(pairs);
+    setConfirmSave(false);
     setExcludedIds([]);
     setTitle((current) => current.trim() || pairs[0]?.english.trim().slice(0, 48) || current);
     setErrors(result.errors);
@@ -396,6 +434,7 @@ export default function ImportPage() {
     setNonEnglish([]);
     setProgress("");
     setConfirmClear(false);
+    setConfirmSave(false);
   }
 
   function removePair(index: number) {
@@ -487,7 +526,15 @@ export default function ImportPage() {
     }
   }
 
+  function requestSave() {
+    stopDraft();
+    const kept = previewPairs.filter((pair) => !excludedIds.includes(pair.id));
+    if (blocker || !kept.length) { setNotice(blocker || t(uiLang, "import.needOne")); return; }
+    if (!title.trim() && !kept[0]?.english.trim()) { setNotice(t(uiLang, "import.needOne")); return; }
+    setConfirmSave(true);
+  }
   function saveLesson() {
+    setConfirmSave(false);
     stopDraft();
     // ADR 0068: unticked sentences drop out here, just before saving; kept pairs keep their clip as-is.
     const keptPairs = previewPairs.filter((pair) => !excludedIds.includes(pair.id));
@@ -616,8 +663,8 @@ export default function ImportPage() {
         </>
       )}
 
-      {tab === "record" && <RecordingPanel only="record" onResult={acceptRecording} pair={chosenPair} uiLang={uiLang} />}
-      {tab === "file" && <RecordingPanel only="file" onResult={acceptRecording} pair={chosenPair} uiLang={uiLang} />}
+      {tab === "record" && <TabErrorBoundary fallbackLabel={lt(uiLang, "tabCrash")} retryLabel={lt(uiLang, "tabRetry")}><RecordingPanel only="record" onResult={acceptRecording} pair={chosenPair} uiLang={uiLang} /></TabErrorBoundary>}
+      {tab === "file" && <TabErrorBoundary fallbackLabel={lt(uiLang, "tabCrash")} retryLabel={lt(uiLang, "tabRetry")}><RecordingPanel only="file" onResult={acceptRecording} pair={chosenPair} uiLang={uiLang} /></TabErrorBoundary>}
 
       {(errors.length > 0 || previewPairs.length > 0) && (
         <section aria-label={t(uiLang, "import.check")}>
@@ -728,12 +775,22 @@ export default function ImportPage() {
         </section>
       )}
 
+      {confirmSave && previewPairs.length > 0 && (
+        <section className="card" aria-label={lt(uiLang, "confirmSaveTitle")} data-testid="import-save-confirm">
+          <h2>{lt(uiLang, "confirmSaveTitle")}</h2>
+          <p>{ltx(uiLang, "confirmSaveBody", { title: title.trim() || keptPairs[0]?.english.trim().slice(0, 48) || "", count: keptPairs.length })}</p>
+          <div className="card-actions">
+            <button type="button" className="btn primary" onClick={saveLesson}>{lt(uiLang, "confirmSaveOk")}</button>
+            <button type="button" className="btn" onClick={() => setConfirmSave(false)}>{lt(uiLang, "confirmSaveCancel")}</button>
+          </div>
+        </section>
+      )}
       {previewPairs.length > 0 && (
         <div className={`save-bar${activeId && !sheetOpen ? " above-mini" : ""}`}>
           <span className="save-bar-text">{pairLabel(chosenPair)} · {tx(uiLang, "card.sentences", { count: keptPairs.length })}</span>
           <span className="save-bar-actions">
             <Link className="btn save-bar-link" href="/my-lessons">{t(uiLang, "import.openLibrary")}</Link>
-            <button type="button" className="btn primary" disabled={Boolean(blocker) || refining || !keptPairs.length} onClick={saveLesson}>{tx(uiLang, "import.saveLessonCount", { count: keptPairs.length })}</button>
+            <button type="button" className="btn primary" disabled={Boolean(blocker) || refining || !keptPairs.length} onClick={requestSave}>{tx(uiLang, "import.saveLessonCount", { count: keptPairs.length })}</button>
           </span>
         </div>
       )}

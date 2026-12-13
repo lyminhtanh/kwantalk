@@ -133,6 +133,7 @@ test("without a Worker, smart split merges and cleans by rule, pipe lines stay p
   await expect(page.locator(".save-bar")).toContainText("1 câu");
   // ADR 0068: the CTA now names the kept count, so the old plain "Lưu bài học" name is gone.
   await page.locator(".save-bar").getByRole("button", { name: "Lưu thành bài học (1 câu)" }).click();
+  await page.getByRole("button", { name: "Xác nhận lưu" }).click();
   await expect(page.getByText(/Đã lưu bài/)).toBeVisible();
   await expect(page.locator(".save-bar")).toHaveCount(0);
 });
@@ -216,6 +217,7 @@ test("review ticks: unticked sentence is excluded, translation toggle is display
   await page.getByLabel("Giữ câu 2 trong bài lưu").click();
   await expect(page.getByRole("button", { name: "Lưu thành bài học (2 câu)" })).toBeVisible();
   await page.getByRole("button", { name: "Lưu thành bài học (2 câu)" }).click();
+  await page.getByRole("button", { name: "Xác nhận lưu" }).click();
   await expect(page.getByText(/Đã lưu bài/)).toBeVisible();
 
   await page.goto("/my-lessons");

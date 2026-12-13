@@ -234,12 +234,14 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
   await expect(save(page)).toBeEnabled();
   await page.locator("#lesson-title").fill("Cafe");
   await save(page).click();
+  await page.getByRole("button", { name: "Xác nhận lưu" }).click();
   await gotoTab(page, "Thư viện");
   await expect(page.getByText("2 bài học")).toBeVisible();
 
   // duplicate title gets suffix
   await createLesson(page, "Cafe", "One. | Một.");
   await save(page).click();
+  await page.getByRole("button", { name: "Xác nhận lưu" }).click();
   await gotoTab(page, "Thư viện");
   // (ADR 0050: the title is static until rename is chosen from the ⋯ menu)
   await openLessonMenu(page.getByTestId("lesson-Cafe (2)"));
@@ -383,6 +385,7 @@ test("shows notice when Translator API is missing and keeps manual entry", async
   await expect(page.getByText(/chưa có Translator API/)).toBeVisible();
   await page.getByLabel("Nghĩa tiếng Việt 1").fill("Chào buổi sáng.");
   await save(page).click();
+  await page.getByRole("button", { name: "Xác nhận lưu" }).click();
   await gotoTab(page, "Thư viện");
   await expect(page.getByText("2 bài học")).toBeVisible();
 });
@@ -762,6 +765,7 @@ test("record a tab, review sentences, keep the audio, play it back, and delete i
   await page.getByLabel("Giữ câu 2 trong bài lưu").click();
   await expect(page.getByRole("button", { name: "Lưu thành bài học (2 câu)" })).toBeVisible();
   await save(page).click();
+  await page.getByRole("button", { name: "Xác nhận lưu" }).click();
   await expect.poll(() => audioRows(page)).toBe(1);
 
   await gotoTab(page, "Thư viện");
@@ -808,6 +812,7 @@ test("record with the device microphone, review sentences, and keep the audio", 
     await page.getByLabel(`Nghĩa tiếng Việt ${index + 1}`).fill(text);
   }
   await save(page).click();
+  await page.getByRole("button", { name: "Xác nhận lưu" }).click();
   await expect.poll(() => audioRows(page)).toBe(1);
 });
 
@@ -946,6 +951,7 @@ test("deleting a lesson also deletes its recording", async ({ page }) => {
   await page.getByTestId("import-parse-btn").click();
   for (const index of [1, 2, 3]) await page.getByLabel(`Nghĩa tiếng Việt ${index}`).fill(`Câu ${index}`);
   await save(page).click();
+  await page.getByRole("button", { name: "Xác nhận lưu" }).click();
   await expect.poll(() => audioRows(page)).toBe(1);
   await gotoTab(page, "Thư viện");
   await openLessonMenu(page.getByTestId(/^lesson-Ghi âm/));
@@ -1021,6 +1027,7 @@ test("media session shows the lesson, follows playback, and handles lock-screen 
   await setPauseScale(page, "3");
   await createLesson(page, "Media", "One. | Một.\nTwo. | Hai.\nThree. | Ba.");
   await save(page).click();
+  await page.getByRole("button", { name: "Xác nhận lưu" }).click();
   await gotoTab(page, "Thư viện");
   expect((await media()).title).toBeNull();
 
@@ -1075,6 +1082,7 @@ async function recordLesson(page: Page) {
   await page.getByTestId("import-parse-btn").click();
   for (const index of [1, 2, 3]) await page.getByLabel(`Nghĩa tiếng Việt ${index}`).fill(`Câu ${index}`);
   await save(page).click();
+  await page.getByRole("button", { name: "Xác nhận lưu" }).click();
   await expect.poll(() => audioRows(page)).toBe(1);
 }
 
@@ -1180,6 +1188,7 @@ test("voice store: saves spoken sentences, prefetches a lesson, stops at the quo
   await createLesson(page, "Fetch", "Good morning.\nGood morning.\nSee you soon.\nHave a nice day.\nThank you.");
   await page.getByLabel("Nghĩa tiếng Việt 1").fill("a");
   await save(page).click();
+  await page.getByRole("button", { name: "Xác nhận lưu" }).click();
   await gotoTab(page, "Cài đặt");
   await openAdvanced(page);
   await expect(page.getByTestId("voice-store")).toContainText(/Đã lưu \d+ câu/, { timeout: 10_000 });
@@ -1306,6 +1315,7 @@ test("speaking mode keeps the microphone on through a mid-sentence pause and hea
   await page.waitForLoadState("networkidle");
   await createLesson(page, "Pause", "See you soon. | Hẹn gặp lại.");
   await save(page).click();
+  await page.getByRole("button", { name: "Xác nhận lưu" }).click();
   await gotoTab(page, "Thư viện");
   await page.getByTestId("lesson-Pause").getByRole("button", { name: "Phát", exact: true }).click();
 
@@ -1322,6 +1332,7 @@ test("speaking mode scores a wrong answer, shows what was heard, saves stats, an
   await setPauseScale(page, "0.5");
   await createLesson(page, "Say", "See you soon. | Hẹn gặp lại.");
   await save(page).click();
+  await page.getByRole("button", { name: "Xác nhận lưu" }).click();
   await gotoTab(page, "Thư viện");
   await page.getByTestId("lesson-Say").getByRole("button", { name: "Phát", exact: true }).click();
 
@@ -1353,6 +1364,7 @@ test("speaking mode counts only heard answers in the lesson summary", async ({ p
   await setPauseScale(page, "0.1");
   await createLesson(page, "Trio", "Good morning. | Chào buổi sáng.\nSee you soon. | Hẹn gặp lại.\nHave a nice day. | Chúc ngày tốt lành.");
   await save(page).click();
+  await page.getByRole("button", { name: "Xác nhận lưu" }).click();
   await gotoTab(page, "Thư viện");
   await page.getByTestId("lesson-Trio").getByRole("button", { name: "Phát", exact: true }).click();
   await gradeOk(page, 3);
@@ -1393,6 +1405,7 @@ test("a microphone failure mid-lesson forces self-grading for that sentence and 
   await setPauseScale(page, "0.1");
   await createLesson(page, "MicFail", "Good morning. | Chào buổi sáng.\nSee you soon. | Hẹn gặp lại.");
   await save(page).click();
+  await page.getByRole("button", { name: "Xác nhận lưu" }).click();
   await gotoTab(page, "Thư viện");
   await page.getByTestId("lesson-MicFail").getByRole("button", { name: "Phát", exact: true }).click();
 
@@ -1423,6 +1436,7 @@ test("speaking mode in the playback sheet needs consent without on-device recogn
   await page.waitForLoadState("networkidle");
   await createLesson(page, "SheetSpeak", "Good morning. | Chào buổi sáng.");
   await save(page).click();
+  await page.getByRole("button", { name: "Xác nhận lưu" }).click();
   await gotoTab(page, "Thư viện");
   await openPlayerStopped(page, "SheetSpeak");
   await expect(page.getByLabel("Bật chế độ nói")).toBeDisabled();
@@ -1444,6 +1458,7 @@ test("speaking mode group is hidden in the playback sheet when the browser has n
   await expect(page.getByLabel("Giọng tiếng Anh")).toBeVisible();
   await createLesson(page, "NoRec", "One. | Một.");
   await save(page).click();
+  await page.getByRole("button", { name: "Xác nhận lưu" }).click();
   await gotoTab(page, "Thư viện");
   await openPlayerStopped(page, "NoRec");
   await expect(page.getByLabel("Bật chế độ nói")).toHaveCount(0);
@@ -1466,6 +1481,7 @@ test("first listen asks in-app about the microphone and accepting enables speaki
   await setPauseScale(page, "0.1");
   await createLesson(page, "AskYes", "Good morning. | Chào buổi sáng.");
   await save(page).click();
+  await page.getByRole("button", { name: "Xác nhận lưu" }).click();
   await gotoTab(page, "Thư viện");
   await page.getByTestId("lesson-AskYes").getByRole("button", { name: "Phát", exact: true }).click();
   await expect(page.getByTestId("speaking-prompt")).toBeVisible({ timeout: 15_000 });
@@ -1481,6 +1497,7 @@ test("first listen declining the microphone plays normally and never asks again"
   await setPauseScale(page, "0.1");
   await createLesson(page, "AskNo", "Good morning. | Chào buổi sáng.");
   await save(page).click();
+  await page.getByRole("button", { name: "Xác nhận lưu" }).click();
   await gotoTab(page, "Thư viện");
   await page.getByTestId("lesson-AskNo").getByRole("button", { name: "Phát", exact: true }).click();
   await expect(page.getByTestId("speaking-prompt")).toBeVisible({ timeout: 15_000 });
@@ -1499,6 +1516,7 @@ test("toggling speaking in the playback sheet persists on", async ({ page }) => 
   await setPauseScale(page, "0.1");
   await createLesson(page, "SheetOn", "One. | Một.");
   await save(page).click();
+  await page.getByRole("button", { name: "Xác nhận lưu" }).click();
   await gotoTab(page, "Thư viện");
   await openPlayerStopped(page, "SheetOn");
   await page.getByLabel("Bật chế độ nói").check();
@@ -1515,6 +1533,7 @@ test("offline: tabs still switch, lessons still load and play", async ({ page, c
   await setPauseScale(page, "0.1");
   await createLesson(page, "Offline", "One. | Một.");
   await save(page).click();
+  await page.getByRole("button", { name: "Xác nhận lưu" }).click();
   // lessons persist to IndexedDB asynchronously; wait for the write to land before reloading
   await expect.poll(async () => (await readLessonStore(page)).lessons.some((lesson) => lesson.title === "Offline")).toBe(true);
   // wait until the service worker controls the page and has finished its offline copy
@@ -1618,6 +1637,7 @@ test("a phone without a Worker plays stored voice from a zip, even offline, with
   await setPauseScale(page, "0.1");
   await createLesson(page, "Trip", "Good morning. | Chào buổi sáng.\nSee you soon. | Hẹn gặp lại.");
   await save(page).click();
+  await page.getByRole("button", { name: "Xác nhận lưu" }).click();
   // the draft preview may have cached the sentences already; clear the store for a clean count
   await gotoTab(page, "Cài đặt");
   await openAdvanced(page);
@@ -1740,6 +1760,7 @@ test("practice with speaking mode: retries, model answer, schedule, and the queu
   await page.waitForLoadState("networkidle");
   await createLesson(page, "Daily", "Good morning. | Chào buổi sáng.\nSee you soon. | Hẹn gặp lại.\nThank you. | Cảm ơn.");
   await save(page).click();
+  await page.getByRole("button", { name: "Xác nhận lưu" }).click();
   await gotoTab(page, "Thư viện");
   await markDifficult(page, "Daily", 2);
   await expect(page.getByText("Câu khó · 2 câu")).toBeVisible();
@@ -1831,6 +1852,7 @@ test("practice without speaking mode: reveal, hear the model, and grade yourself
   await page.waitForLoadState("networkidle");
   await createLesson(page, "Self", "Good night. | Chúc ngủ ngon.\nWelcome. | Chào mừng.");
   await save(page).click();
+  await page.getByRole("button", { name: "Xác nhận lưu" }).click();
   await gotoTab(page, "Thư viện");
   await markDifficult(page, "Self", 2);
   await gotoTab(page, "Học");
@@ -1881,6 +1903,7 @@ test("practice session size: 5 chosen in Settings caps the session, 20 on the do
   await page.waitForLoadState("networkidle");
   await createLesson(page, "Size", "One. | Một.\nTwo. | Hai.\nThree. | Ba.\nFour. | Bốn.\nFive. | Năm.\nSix. | Sáu.");
   await save(page).click();
+  await page.getByRole("button", { name: "Xác nhận lưu" }).click();
   await gotoTab(page, "Thư viện");
   await markDifficult(page, "Size", 6);
   await gotoTab(page, "Cài đặt");
@@ -1913,6 +1936,7 @@ test("practice skip: progress bar advances without grading or recording an attem
   await page.waitForLoadState("networkidle");
   await createLesson(page, "Skip", "Good night. | Chúc ngủ ngon.\nWelcome. | Chào mừng.");
   await save(page).click();
+  await page.getByRole("button", { name: "Xác nhận lưu" }).click();
   await gotoTab(page, "Thư viện");
   await markDifficult(page, "Skip", 2);
   await gotoTab(page, "Cài đặt");
@@ -2145,6 +2169,7 @@ test("the screen stays on while a lesson plays, is let go afterwards, comes back
   await setPauseScale(page, "1");
   await createLesson(page, "Awake", "One. | Một.\nTwo. | Hai.\nThree. | Ba.");
   await save(page).click();
+  await page.getByRole("button", { name: "Xác nhận lưu" }).click();
   expect(await lockState(page)).toEqual([]);
 
   await gotoTab(page, "Thư viện");
@@ -2180,6 +2205,7 @@ test("the screen stays on during practice and recording, sharing one lock", asyn
   await page.waitForLoadState("networkidle");
   await createLesson(page, "Hold", "Good night. | Chúc ngủ ngon.");
   await save(page).click();
+  await page.getByRole("button", { name: "Xác nhận lưu" }).click();
   await gotoTab(page, "Thư viện");
   await markDifficult(page, "Hold", 1);
   await gotoTab(page, "Cài đặt");
@@ -2789,6 +2815,7 @@ test("adding a lesson into a new Japanese vault stores its language pair", async
   await page.getByTestId("import-parse-btn").click();
   await expect(page.getByRole("button", { name: "Lưu thành bài học (2 câu)" })).toBeVisible();
   await page.getByRole("button", { name: "Lưu thành bài học (2 câu)" }).click();
+  await page.getByRole("button", { name: "Xác nhận lưu" }).click();
 
   await expect.poll(async () => {
     const lessons = ((await readLessonStore(page)).lessons ?? []) as unknown as { langPair?: { practice: string }; pairs?: { english: string }[] }[];
@@ -2806,6 +2833,7 @@ test("library card menu is grouped, export is one entry, tags stay on the card, 
   await page.goto("/settings");
   await createLesson(page, "Grouped", "One. | Một.\nTwo. | Hai.");
   await save(page).click();
+  await page.getByRole("button", { name: "Xác nhận lưu" }).click();
   await gotoTab(page, "Thư viện");
   const card = page.getByTestId("lesson-Grouped");
   await expect(card.getByRole("button", { name: "+ Nhãn" })).toBeVisible();
@@ -2975,6 +3003,7 @@ test("library card tap plays the lesson, rename lives behind the menu (ADR 0050)
   await setPauseScale(page, "0.1");
   await createLesson(page, "TapPlay", "One. | Một.");
   await save(page).click();
+  await page.getByRole("button", { name: "Xác nhận lưu" }).click();
   await gotoTab(page, "Thư viện");
   const card = page.getByTestId("lesson-TapPlay");
   await expect(card).toBeVisible();
@@ -3155,6 +3184,7 @@ test("ended screen: practice-not-ok button appears only with not-OK grades and r
   await setPauseScale(page, "0.1");
   await createLesson(page, "EndedNotOk", "Alpha one. | Một.\nBravo two. | Hai.\nCharlie three. | Ba.");
   await save(page).click();
+  await page.getByRole("button", { name: "Xác nhận lưu" }).click();
   await gotoTab(page, "Thư viện");
   const card = page.getByTestId("lesson-EndedNotOk");
   await card.getByRole("button", { name: "Phát", exact: true }).click();
@@ -3235,6 +3265,7 @@ test("edit sentence fields grow and tools are easy to tap on a small screen (ADR
   await page.locator("#lesson-title").fill("Long edit");
   await page.getByLabel("Nghĩa tiếng Việt 1").fill(longVi);
   await save(page).click();
+  await page.getByRole("button", { name: "Xác nhận lưu" }).click();
   await gotoTab(page, "Thư viện");
   const card = page.getByTestId("lesson-Long edit");
   await openLessonMenu(card);

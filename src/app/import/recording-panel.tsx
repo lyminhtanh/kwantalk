@@ -41,6 +41,10 @@ const RECOGNITION_LOCAL: Record<string, Record<UiLang, string>> = {
     vi: "Máy này chưa có gói nhận dạng ngôn ngữ để chạy trên máy. Hãy tick đồng ý dùng dịch vụ trực tuyến ở trên rồi ghi âm lại, cài gói nhận dạng, hoặc quay lại màn Thêm bài và tải file âm thanh lên.",
     en: "This device has no on-device recognition pack for this language. Tick the consent box above to use the online service and record again, install the recognition pack, or go back to the Add lesson screen and upload an audio file.",
   },
+  "tab-crash": {
+    vi: "Không mở được mục này trên thiết bị/trình duyệt hiện tại. Hãy thử lại, hoặc dùng trình duyệt khác.",
+    en: "Could not open this section on this device/browser. Try again, or use another browser.",
+  },
   "service-not-allowed": {
     vi: "Trình duyệt không cho phép dịch vụ nhận dạng giọng nói. Hãy cho phép micro trong trình duyệt, rồi thử ghi âm lại; hoặc quay lại màn Thêm bài và tải file âm thanh lên.",
     en: "The browser does not allow the speech recognition service. Allow the microphone in your browser, then try recording again; or go back to the Add lesson screen and upload an audio file.",
@@ -75,27 +79,28 @@ export function RecordingPanel({ onResult, pair, only, uiLang = "vi" }: { onResu
   const translationQueue = useRef<Promise<void>>(Promise.resolve());
   const stopRef = useRef<(() => Promise<void>) | null>(null);
   const { stopPlayback } = useLessons();
-  const supported = transcriber.supported();
+  const supported = (() => { try { return transcriber.supported(); } catch { return false; } })();
 
+  // ADR 0156 (corrected): opening a tab must never start media capture
+  // (getUserMedia/MediaRecorder/file decode) — those run only from begin().
+  // Availability *queries* are probed after first paint (idle), guarded so a
+  // slow/hanging probe can never wedge the tab: while unknown, the consent
+  // checkbox is shown and ticking it enables capture (network path).
   useEffect(() => {
     let alive = true;
-    void transcriber.availability(recognitionLang).then((value) => {
-      if (alive) setAvailabilityState({ lang: recognitionLang, value });
-    });
-    return () => {
-      alive = false;
+    const run = () => {
+      if (!alive) return;
+      void transcriber.availability(recognitionLang).then((value) => {
+        if (alive) setAvailabilityState({ lang: recognitionLang, value });
+      }).catch(() => { if (alive) setAvailabilityState({ lang: recognitionLang, value: "unavailable" }); });
+      void translatorAvailability(pair.practice, pair.meaning).then((value) => {
+        if (alive) setTranslateState({ key: pairKey, value });
+      }).catch(() => { if (alive) setTranslateState({ key: pairKey, value: "unsupported" }); });
     };
-  }, [recognitionLang]);
-
-  useEffect(() => {
-    let alive = true;
-    void translatorAvailability(pair.practice, pair.meaning).then((value) => {
-      if (alive) setTranslateState({ key: pairKey, value });
-    });
-    return () => {
-      alive = false;
-    };
-  }, [pair.practice, pair.meaning, pairKey]);
+    // A short timer (not requestIdleCallback, which headless Chromium may starve) keeps the probe off the tab-open paint path.
+    const handle = window.setTimeout(run, 50);
+    return () => { alive = false; window.clearTimeout(handle); };
+  }, [recognitionLang, pair.practice, pair.meaning, pairKey]);
 
   useEffect(() => () => void stopRef.current?.(), []);
 
@@ -122,6 +127,17 @@ export function RecordingPanel({ onResult, pair, only, uiLang = "vi" }: { onResu
 
   async function begin(source: "tab" | "microphone" | "file", file?: File) {
     setError("");
+    try {
+      const [av, tv] = await Promise.all([
+        transcriber.availability(recognitionLang).catch(() => "unavailable" as Availability),
+        translatorAvailability(pair.practice, pair.meaning).catch(() => "unsupported" as TranslatorAvailability),
+      ]);
+      setAvailabilityState({ lang: recognitionLang, value: av });
+      setTranslateState({ key: pairKey, value: tv });
+    } catch {
+      setError(t(uiLang, "notice.recognition.startFail"));
+      return;
+    }
     segments.current = [];
     translations.current = [];
     translationQueue.current = Promise.resolve();
@@ -244,7 +260,7 @@ export function RecordingPanel({ onResult, pair, only, uiLang = "vi" }: { onResu
     }
   }
 
-  if (!supported) return null;
+  if (!supported) return <div className="error-box" role="alert"><p>{recognitionError(uiLang, "tab-crash")}</p></div>;
 
   return (
     <section className="card" aria-label="Ghi âm hoặc tải file âm thanh">
@@ -275,7 +291,7 @@ export function RecordingPanel({ onResult, pair, only, uiLang = "vi" }: { onResu
           <button className="btn" disabled={installingTranslate || running} onClick={() => void installTranslate()}>{installingTranslate ? `Đang cài…${translateProgress}` : "Cài gói dịch"}</button>
         </div>
       )}
-      {supported && needsConsent && availability !== "checking" && (
+      {supported && needsConsent && (
         <label className="consent">
           <input type="checkbox" checked={networkOk} onChange={(event) => setNetworkOk(event.target.checked)} />
           Tôi đồng ý để trình duyệt gửi âm thanh tới dịch vụ nhận dạng của nhà cung cấp trình duyệt (chưa có chế độ chạy trên máy).
