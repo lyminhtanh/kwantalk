@@ -247,7 +247,7 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
                 : canPrefetch && lesson.pairs.length > 0 && (prefetchProgress
                   ? <button type="button" className="lib-download" data-testid="card-download-btn" disabled aria-live="polite"><Icon name="download" size={20} />{tx(uiLang, "card.prefetching", { progress: prefetchProgress })}</button>
                   : <button type="button" className="lib-download" data-testid="card-download-btn" onClick={(event) => { event.stopPropagation(); void prefetchVoice(); }}><Icon name="download" size={20} />{t(uiLang, "card.downloadBtn")}</button>)}
-              <button ref={menuButtonRef} type="button" className="lib-dots" aria-label={t(uiLang, "card.menuLabel")} aria-haspopup="true" aria-expanded={menuOpen} onClick={() => setMenuOpen((value) => !value)}><Icon name="dots" size={20} /></button>
+              <button ref={menuButtonRef} type="button" className="lib-dots" aria-label={t(uiLang, "card.menuLabel")} aria-haspopup="true" aria-expanded={menuOpen} onClick={() => setMenuOpen((value) => !value)}><Icon name="dots" size={24} /></button>
             </div>
           </div>
           <p className="lib-meta">

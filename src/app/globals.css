@@ -750,6 +750,19 @@ body:has(.shell-library) { background: var(--bg); }
 .lib-tag-input:focus-visible { border-color: var(--focus-ring); }
 .lib-tag-ok { height: var(--kt-touch-min); min-height: var(--kt-touch-min); min-width: var(--kt-touch-min); padding: 0 8px; border-radius: 999px; border: 0; background: var(--ink); color: var(--bg); font-size: 12px; font-weight: 500; }
 .lib-menu { position: fixed; left: 12px; right: 12px; bottom: calc(var(--kt-nav-height, 64px) + var(--kt-space-2, 8px) + env(safe-area-inset-bottom)); z-index: 65; margin: 0 auto; padding: 10px 12px calc(var(--kt-touch-min) / 4); border: 1px solid var(--line); border-radius: var(--kt-radius-card); background: var(--surface); box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.55), var(--shadow); display: flex; flex-direction: column; align-items: stretch; gap: calc(var(--kt-touch-min) / 4); font-size: var(--kt-font-meta); width: calc(100% - 24px); max-width: 696px; box-sizing: border-box; max-height: min(72dvh, calc(100dvh - var(--kt-nav-height, 64px) - var(--kt-touch-min) * 2)); }
+/* B-mobile issues 4-6 (placed after the base library rules so they win at
+   equal specificity): secondary text at the caption size token (14px) in
+   the secondary --muted token (ADR 0047 contrast), chip counts undimmed,
+   + Nhãn at caption size, dots glyph in --ink, and the type tile stretches
+   the full card height so no empty column sits under it. */
+@media (max-width: 640px) {
+  .lib-meta { font-size: var(--kt-font-caption); }
+  .lib-pill-count { opacity: 1; font-weight: 600; }
+  .lib-add-tag { font-size: var(--kt-font-caption); font-weight: 500; }
+  .lib-dots { color: var(--ink); }
+  .lib-card-row { align-items: stretch; }
+  .lib-tile { align-self: stretch; margin-top: 0; }
+}
 .lib-menu-scroll { overflow-y: auto; min-height: 0; flex: 1 1 auto; display: flex; flex-direction: column; align-items: stretch; gap: calc(var(--kt-touch-min) / 4); overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .lib-menu-group { display: flex; flex-direction: column; align-items: stretch; gap: 2px; width: 100%; }
 .lib-menu-heading { font-size: var(--kt-font-meta); font-weight: 700; color: var(--muted); padding: 2px 8px; text-transform: uppercase; letter-spacing: 0.04em; }
