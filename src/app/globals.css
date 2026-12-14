@@ -152,6 +152,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .sync-dot-syncing { background: var(--muted); }
 .sync-cloud-dirty { color: var(--danger); box-shadow: inset 0 -3px 0 var(--danger); }
 .sync-cloud:disabled { color: var(--muted); }
+.sync-cloud-error { color: var(--danger); }
+.sync-cloud-icon { position: relative; display: inline-flex; }
+.sync-error-badge { position: absolute; top: -6px; right: -8px; min-width: 14px; height: 14px; padding: 0 2px; border-radius: 7px; background: var(--danger); color: var(--bg); font-size: 10px; line-height: 14px; font-weight: 800; text-align: center; }
 .round-btn { min-width: var(--kt-touch-min); min-height: var(--kt-touch-min); width: var(--kt-touch-min); height: var(--kt-touch-min); border-radius: 50%; border: 0; background: var(--chip); }
 .play-fab { width: var(--kt-size-fab); height: var(--kt-size-fab); border-radius: 50%; border: 0; background: var(--ink); color: var(--bg); font-size: 28px; display: grid; place-items: center; }
 /* ADR 0072: visible Play word under the triangle inside the same fab token,

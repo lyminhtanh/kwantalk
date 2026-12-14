@@ -613,10 +613,12 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
       const folderMessage = error instanceof Error && (error.name === "FolderPermissionError" || error.name === "FolderGoneError") ? error.message : null;
       const quotaMessage = folderMessage ?? (error instanceof SyncQuotaError ? tx(uiLangRef.current, "notice.syncQuota", { reset: formatQuotaReset(uiLangRef.current) }) : null);
       setSyncStatus({ state: "error", message: quotaMessage ?? tx(uiLangRef.current, "notice.syncFail", {}), folderPermissionError: error instanceof Error && error.name === "FolderPermissionError" });
-      if (lastSyncError.current !== message) {
+      if (!folderMessage && lastSyncError.current !== message) {
         setNotice(quotaMessage ?? tx(uiLangRef.current, "notice.syncFail", {}));
-        lastSyncError.current = message;
       }
+      // Folder permission/gone: top-bar icon carries the state — never toast
+      // (auto-sync on every reopen re-toasted this). Still record for dedupe.
+      lastSyncError.current = message;
       if (readSyncPreferences().backend === "google-drive") applyTrigger(decideTrigger({ type: "sync-failed", trigger, drive: true }, triggerStateRef.current));
       return { ok: false, changedDuring: storeRef.current !== syncInput };
     }
