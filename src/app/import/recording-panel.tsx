@@ -74,6 +74,7 @@ export function RecordingPanel({ onResult, pair, only, preferredSource, uiLang =
   const [error, setError] = useState("");
   const [installing, setInstalling] = useState(false);
   const [installingTranslate, setInstallingTranslate] = useState(false);
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [translateProgress, setTranslateProgress] = useState("");
   const segments = useRef<Segment[]>([]);
   const translations = useRef<(string | undefined)[]>([]);
@@ -292,13 +293,16 @@ export function RecordingPanel({ onResult, pair, only, preferredSource, uiLang =
           <button className="btn" disabled={installingTranslate || running} onClick={() => void installTranslate()}>{installingTranslate ? `Đang cài…${translateProgress}` : "Cài gói dịch"}</button>
         </div>
       )}
-      {supported && needsConsent && (
+      {supported && needsConsent && (only !== "file" || pendingFile) && (
         <label className="consent">
           <input type="checkbox" checked={networkOk} onChange={(event) => setNetworkOk(event.target.checked)} />
-          Tôi đồng ý để trình duyệt gửi âm thanh tới dịch vụ nhận dạng của nhà cung cấp trình duyệt (chưa có chế độ chạy trên máy).
+          Tôi đồng ý để trình duyệt gửi âm thanh tới dịch vụ nhận dạng của nhà cung cấp trình duyệt.
         </label>
       )}
 
+      {only === "file" && pendingFile && needsConsent && (
+        <button className="btn primary" data-testid="audio-file-start" disabled={!networkOk || running} onClick={() => { const f = pendingFile; setPendingFile(null); if (f) void begin("file", f); }}>Bắt đầu xử lý file đã chọn</button>
+      )}
       <div className="card-actions">
         {running
           ? (<>
@@ -307,20 +311,22 @@ export function RecordingPanel({ onResult, pair, only, preferredSource, uiLang =
           </>)
           : (
             <>
-              {only !== "file" && <button className={`btn${preferredSource === "microphone" ? "" : " primary"}`} data-preferred-source={preferredSource === "microphone" ? undefined : "tab"} disabled={blocked} onClick={() => void begin("tab")}>Ghi âm từ tab</button>}
-              {only !== "file" && <button className={`btn${preferredSource === "microphone" ? " primary" : ""}`} data-preferred-source={preferredSource === "microphone" ? "microphone" : undefined} disabled={blocked} onClick={() => void begin("microphone")}>Ghi âm bằng micro</button>}
-              {only !== "record" && <label className={`btn${blocked ? " disabled" : ""}`}>
+              {only !== "file" && <button className={`btn rec-tab-btn${preferredSource === "microphone" ? "" : " primary"}`} data-preferred-source={preferredSource === "microphone" ? undefined : "tab"} disabled={blocked} onClick={() => void begin("tab")}>Ghi âm từ tab</button>}
+              {only !== "file" && <button className={`btn rec-mic-btn${preferredSource === "microphone" ? " primary" : ""}`} data-preferred-source={preferredSource === "microphone" ? "microphone" : undefined} disabled={blocked} onClick={() => void begin("microphone")}>Ghi âm bằng micro</button>}
+              {only !== "record" && <label className={`btn${(!supported || (only !== "file" && blocked)) ? " disabled" : ""}`}>
                 Tải file âm thanh
                 <input
                   className="visually-hidden"
                   data-testid="audio-file"
                   type="file"
                   accept="audio/*"
-                  disabled={blocked}
+                  disabled={!supported || (only !== "file" && blocked)}
                   onChange={(event) => {
                     const file = event.target.files?.[0];
                     event.target.value = "";
-                    if (file) void begin("file", file);
+                    if (!file) return;
+                    if (only === "file" && needsConsent) setPendingFile(file);
+                    else void begin("file", file);
                   }}
                 />
               </label>}

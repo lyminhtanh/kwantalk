@@ -237,6 +237,12 @@ test("import paste hint sits above the textarea as one merged line (ADR 0058)", 
 
   const hint = page.getByTestId("import-subtitle-hint");
   await expect(hint).toHaveCount(1);
+  // PO clarity fix: long subtitle instructions collapse behind a details
+  // summary (closed by default); the textarea + primary CTA stay uncluttered.
+  const details = page.locator(".import-subtitle-details");
+  await expect(page.locator(".import-subtitle-details summary")).toBeVisible();
+  await expect(hint).toBeHidden();
+  await details.locator("summary").click();
   await expect(hint).toContainText("Dán cả đoạn phụ đề chép sẵn cũng được");
   await expect(hint).toContainText("máy tự bỏ số thứ tự và giờ chạy");
   const order = await page.evaluate(() => {

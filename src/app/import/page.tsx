@@ -719,13 +719,16 @@ export default function ImportPage() {
               <div className="import-toolbar-actions" />
             </div>
             <label className="field-label" htmlFor="lesson-lines">{t(uiLang, "import.linesLabel")}</label>
-            <p className="hint" data-testid="import-subtitle-hint">{t(uiLang, "import.subtitleHint")}</p>
+            <details className="import-subtitle-details">
+              <summary>{t(uiLang, "import.subtitleDetails")}</summary>
+              <p className="hint" data-testid="import-subtitle-hint">{t(uiLang, "import.subtitleHint")}</p>
+            </details>
             <textarea id="lesson-lines" className="textarea" value={input} onChange={(event) => setInput(event.target.value)} placeholder={"I would like a cup of coffee.\nCould I see the menu?"} />
             <div className="card-actions import-listen-row">
-              <button className="btn primary import-listen-btn" type="submit" disabled={previewPlaying} data-testid="import-parse-btn">{t(uiLang, "import.parse")}</button>
+              <button className="btn primary import-listen-btn" type="submit" disabled={previewPlaying || !input.trim()} data-testid="import-parse-btn">{t(uiLang, "import.parse")}</button>
               {previewPlaying && <button type="button" className="btn" onClick={stopDraft}>{t(uiLang, "import.stopListen")}</button>}
             </div>
-            <p className="hint" data-testid="import-parse-hint">{t(uiLang, "import.parseHint")}</p>
+            <p className="hint" data-testid="import-parse-hint">{input.trim() ? t(uiLang, "import.parseHint") : t(uiLang, "import.parseNeedText")}</p>
           </form>
 
           <details className="more-ways tips">
