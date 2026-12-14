@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildHighlightSpans, buildSampleLesson, byLastListenedDesc, editPairText, isLessonStore, lessonLangPair, parseLines, pauseMs, promptTextForPair, SAMPLE_LESSON_ID, snapPauseScale, stepIsPracticeSentence, stepsForPair } from "./lessons.ts";
+import { applyLatestTally, buildHighlightSpans, buildSampleLesson, byLastListenedDesc, editPairText, isLessonStore, lessonLangPair, parseLines, pauseMs, promptTextForPair, SAMPLE_LESSON_ID, snapPauseScale, stepIsPracticeSentence, stepsForPair } from "./lessons.ts";
 import { vaultPairsOf } from "./vaults.ts";
 
 const ids = () => {
@@ -290,4 +290,12 @@ test("buildHighlightSpans: overlapping spans merged and sorted deterministically
   const spans = buildHighlightSpans("abcdef", { highlightWords: ["cde", "abc", "bcd"] });
   assert.deepEqual(spans, [{ startChar: 0, endChar: 5, text: "abcde", word: "abc", source: "highlightWord" }]);
   assert.deepEqual(buildHighlightSpans("abcdef", { highlightWords: ["bcd", "abc", "cde"] }), spans);
+});
+
+test("applyLatestTally: re-speak replaces first attempt, counts sentence once (loop/replay)", () => {
+  const m = new Map();
+  assert.deepEqual(applyLatestTally(m, "l:p1", false), { correct: 0, total: 1 });
+  assert.deepEqual(applyLatestTally(m, "l:p1", true), { correct: 1, total: 1 });
+  assert.deepEqual(applyLatestTally(m, "l:p2", false), { correct: 1, total: 2 });
+  assert.deepEqual(applyLatestTally(m, "l:p2", true), { correct: 2, total: 2 });
 });

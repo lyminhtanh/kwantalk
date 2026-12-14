@@ -19,7 +19,7 @@ import { CLOUD_CONFIG_EVENT, ENGINES, normalizeWorkerUrl, PrefetchResult, readCl
 import { chunksForSpeech } from "@/lib/sentences";
 import { loadLessonStore, saveLessonStore, stashPendingStore } from "@/lib/lessons-store";
 import { createDebouncedSaver, type DebouncedSaver } from "@/lib/debounced-store-save";
-import { lessonLangPair, stepIsPracticeSentence, ttsLang, withAttempt, withGrade, type LangPair } from "@/lib/lessons";
+import { applyLatestTally, lessonLangPair, stepIsPracticeSentence, ttsLang, withAttempt, withGrade, type LangPair } from "@/lib/lessons";
 import { formatQuotaReset, tx, type UiLang } from "@/lib/i18n";
 import type { Availability } from "@/lib/transcribe";
 import dynamic from "next/dynamic";
@@ -250,6 +250,8 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const currentItem = useRef<PlayItem | null>(null);
   const sheetOpenRef = useRef(sheetOpen);
   const tally = useRef<Summary>({ correct: 0, total: 0 });
+  const tallyByPair = useRef(new Map<string, boolean>());
+  const replayPlayback = useRef<Promise<void> | null>(null);
   const syncDisabled = syncStatus.state === "off";
   const syncInProgress = useRef(false);
   const syncQueued = useRef(false);
@@ -876,7 +878,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     stopSourceAudio();
     const run = runId.current;
     const lang = ttsLang(item.langPair.practice);
-    void (async () => {
+    replayPlayback.current = (async () => {
       if (await tryPlayClip(item)) return;
       if (runId.current !== run) return;
       for (const c of chunksForSpeech(item.pair.english)) { if (runId.current !== run) return; await speakWithFallback(ENGINES, c, { lang, rate: rateRef.current, voiceId: voicesRef.current[voiceKey(lang)] }, () => runId.current === run, notifyFallback); await sleep(300); }
@@ -1008,7 +1010,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     stopSourceAudio();
     cancelSpeech();
     listening.current?.cancel();
-    if (kind === "lesson") tally.current = { correct: 0, total: 0 };
+    if (kind === "lesson") { tally.current = { correct: 0, total: 0 }; tallyByPair.current = new Map(); }
     gradeCounts.current = { ok: 0, no: 0, skipped: 0, notOkRefs: [] };
     setPlayEnded(null);
     setSummary(null);
@@ -1035,6 +1037,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         // the sentence changes (goTo) or playback stops (stopPlayback) —
         // both clear loopRef. The self-grade below still runs once, after
         // the loop exits. Seek/score timing inside a cycle is unchanged.
+        let lastPauseMs = 5000;
         for (;;) {
         for (const step of stepsForPair(item.pair, item.index, scaleRef.current, orderRef.current, speakViRef.current, item.langPair)) {
           if (runId.current !== myRun) return;
@@ -1082,6 +1085,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
             setSpeakWindow(null);
             const { listen } = await import("@/lib/listen");
             if (runId.current !== myRun) return;
+            lastPauseMs = step.pauseAfterMs;
             const heard = listen({ lang: "en-US", allowNetwork: speakingRef.current === "network", windowMs: step.pauseAfterMs, onDeadline: (deadlineAt, startedAt) => { if (runId.current === myRun) setSpeakWindow({ startedAt, deadlineAt }); } });
             listening.current = heard;
             const outcome = await heard.done;
@@ -1108,8 +1112,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
               const result = scoreAttempt(item.pair.english, outcome.heard);
               setAttempt({ lessonId: item.lessonId, pairIndex: item.index, result });
               if (result.level !== "silent") {
-                tally.current.total += 1;
-                if (result.level === "correct") tally.current.correct += 1;
+                tally.current = applyLatestTally(tallyByPair.current, `${item.lessonId}:${item.pair.id}`, result.level === "correct");
                 patchLesson(item.lessonId, (lesson) => ({
                   ...lesson,
                   pairs: lesson.pairs.map((pair) => (pair.id === item.pair.id ? withAttempt(pair, result.score) : pair)),
@@ -1132,6 +1135,25 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
           let remaining = GRADE_WINDOW_MS;
           setGradeHeld(false);
           setGradeCycle((value) => value + 1);
+          const captureRespeak = async () => {
+            if (speakingRef.current === "off" || item.langPair.practice !== "en") return;
+            await replayPlayback.current?.catch(() => {});
+            if (runId.current !== myRun) return;
+            setPlayPhase("speak");
+            const { listen } = await import("@/lib/listen");
+            if (runId.current !== myRun) return;
+            const heard = listen({ lang: "en-US", allowNetwork: speakingRef.current === "network", windowMs: lastPauseMs, onDeadline: (deadlineAt, startedAt) => { if (runId.current === myRun) setSpeakWindow({ startedAt, deadlineAt }); } });
+            listening.current = heard;
+            const outcome = await heard.done;
+            listening.current = null;
+            if (runId.current !== myRun || outcome.cancelled || outcome.error) return;
+            const result = scoreAttempt(item.pair.english, outcome.heard);
+            setAttempt({ lessonId: item.lessonId, pairIndex: item.index, result });
+            if (result.level !== "silent") {
+              tally.current = applyLatestTally(tallyByPair.current, `${item.lessonId}:${item.pair.id}`, result.level === "correct");
+              patchLesson(item.lessonId, (lesson) => ({ ...lesson, pairs: lesson.pairs.map((pair) => (pair.id === item.pair.id ? withAttempt(pair, result.score) : pair)) }));
+            }
+          };
           while (graded === null) {
             const outcome = await Promise.race([
               new Promise<boolean | null>((resolve) => { gradeResolve.current = resolve; }),
@@ -1162,6 +1184,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
               }
               if (heldOutcome === "replay") {
                 replayRequested.current = false;
+                await captureRespeak();
                 setGradeHeld(false);
                 setGradeCycle((value) => value + 1);
                 remaining = GRADE_WINDOW_MS;
@@ -1173,6 +1196,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
             if (outcome === "timeout") {
               if (replayRequested.current) {
                 replayRequested.current = false;
+                await captureRespeak();
                 remaining = GRADE_WINDOW_MS;
                 setGradeCycle((value) => value + 1);
                 continue;
