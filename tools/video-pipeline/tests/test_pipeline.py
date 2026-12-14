@@ -132,7 +132,7 @@ class TestV2SeedAndLayout(unittest.TestCase):
         self.assertIn("pimsleur.custom-lessons.v1", seed_init_script())
     def test_default_scenes_purposeful(self):
         from video_pipeline.graph import DEFAULT_SCENES
-        self.assertEqual([s["id"] for s in DEFAULT_SCENES], ["s0-title","s1-open","s2-progress","s3-loop","s4-speed","s5-grade"])
+        self.assertEqual([s["id"] for s in DEFAULT_SCENES], ["s0-hook","s1-open","s2-progress","s3-loop","s4-speed","s5-grade","s6-cta"])
         self.assertTrue(all(s.get("purpose") for s in DEFAULT_SCENES))
         self.assertNotIn("show_sentence_counter", {s.get("ui_action") for s in DEFAULT_SCENES})
         self.assertEqual(validate_script(DEFAULT_SCENES), [])
@@ -213,6 +213,75 @@ class TestRemotionAndEdgeTts(unittest.TestCase):
             self.assertIsNone(props["scenes"][0]["clip"])
             self.assertTrue(props["scenes"][1]["clip"].endswith(".webm"))
             self.assertTrue((root / "stage" / Path(props["scenes"][1]["clip"]).name).exists())
+
+
+class _FakeReviewer:
+    """PO-R8 fake: fixed verdicts for agent criteria, with citations."""
+    def __init__(self, passed=True, evidence="fake citation: narration"):
+        self.passed = passed; self.evidence = evidence; self.calls = 0
+    def review(self, brief, scenes):
+        self.calls += 1
+        return [{"id": cid, "pass": self.passed, "evidence": self.evidence}
+                for cid in ("C3", "C4", "C5", "C6", "C7", "C9")]
+
+
+class TestAgentReviewGate(unittest.TestCase):
+    def _state(self, td):
+        st = default_state(td); st["topic"] = "Hướng dẫn"; return st
+
+    def test_a_fake_pass_reaches_human_review(self):
+        from video_pipeline.graph import build_graph
+        with tempfile.TemporaryDirectory() as td:
+            g = build_graph(agent_reviewer=_FakeReviewer(True))
+            cfg = {"configurable": {"thread_id": "gate-a"}}
+            result = g.invoke(self._state(td), cfg)
+            self.assertEqual(result["__interrupt__"][0].value["type"], "human_review")
+            fin = g.get_state(cfg).values
+            self.assertEqual(fin["review_gate"]["verdict"], "pass")
+            self.assertEqual(fin["review_gate_passing_hash"], fin["review_gate"]["scenes_hash"])
+            self.assertTrue(Path(td, "review-gate-round-1.json").exists())
+            self.assertTrue(Path(td, "review-gate-report.json").exists())
+
+    def test_b_machine_fail_vetoes_agent_pass(self):
+        from video_pipeline.graph import DEFAULT_SCENES
+        from video_pipeline.review_gate import evaluate_review_gate
+        with tempfile.TemporaryDirectory() as td:
+            st = self._state(td)
+            st["scenes"] = [dict(s) for s in DEFAULT_SCENES]
+            st["scenes"][1]["ui_action"] = "click the blue button"  # breaks C1
+            gate = evaluate_review_gate(st, _FakeReviewer(True))
+            self.assertEqual(gate["verdict"], "fail")
+            self.assertFalse(next(c for c in gate["criteria"] if c["id"] == "C1")["pass"])
+
+    def test_c_agent_fail_loops_3_rounds_then_escalates_no_capture(self):
+        from langgraph.types import Command
+        from video_pipeline.graph import build_graph
+        with tempfile.TemporaryDirectory() as td:
+            fake = _FakeReviewer(False)
+            g = build_graph(agent_reviewer=fake)
+            cfg = {"configurable": {"thread_id": "gate-c"}}
+            result = g.invoke(self._state(td), cfg)
+            self.assertEqual(result["__interrupt__"][0].value["type"], "agent_review_exhausted")
+            fin = g.get_state(cfg).values
+            self.assertEqual(fin["review_gate_round"], 3)
+            self.assertGreaterEqual(fake.calls, 3)
+            for n in (1, 2, 3):
+                self.assertTrue(Path(td, f"review-gate-round-{n}.json").exists())
+            result2 = g.invoke(Command(resume={"action": "abort"}), cfg)
+            fin = g.get_state(cfg).values
+            self.assertIn("agent_review_exhausted", fin.get("error") or "")
+            self.assertFalse(Path(td, "raw").exists())
+            self.assertFalse(Path(td, "output.mp4").exists())
+
+    def test_d_agent_pass_does_not_auto_approve(self):
+        from video_pipeline.graph import build_graph
+        with tempfile.TemporaryDirectory() as td:
+            g = build_graph(agent_reviewer=_FakeReviewer(True))
+            cfg = {"configurable": {"thread_id": "gate-d"}}
+            g.invoke(self._state(td), cfg)
+            fin = g.get_state(cfg).values
+            self.assertEqual(fin["review_gate"]["verdict"], "pass")
+            self.assertEqual(fin.get("review_status"), "pending")
 
 
 if __name__ == "__main__":

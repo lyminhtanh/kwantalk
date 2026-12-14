@@ -92,6 +92,8 @@ def main(argv: list[str] | None = None) -> int:
                 else:
                     decision = {"action": "abort"}
                     print("no --approve/--review-file given: aborting at human_review", flush=True)
+            elif itype == "agent_review_exhausted":
+                decision = {"action": "abort"}
             elif itype == "retry_exhausted":
                 decision = {"action": "abort"}
             else:
@@ -103,6 +105,9 @@ def main(argv: list[str] | None = None) -> int:
             {
                 "error": final.get("error"),
                 "review_status": final.get("review_status"),
+                "review_gate": final.get("review_gate"),
+                "review_gate_round": final.get("review_gate_round"),
+                "review_gate_passing_hash": final.get("review_gate_passing_hash"),
                 "output_mp4_path": final.get("output_mp4_path"),
                 "srt_path": final.get("srt_path"),
                 "retry_counts": final.get("retry_counts"),

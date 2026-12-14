@@ -50,6 +50,10 @@ class Scene(TypedDict, total=False):
     purpose: str | None
     highlight: dict | None
     push_in: bool
+    callout: dict | None
+    cta_text: str | None
+    action_at_sec: float
+    voice_sec: float
 
 
 class VideoPipelineState(TypedDict, total=False):
@@ -66,6 +70,10 @@ class VideoPipelineState(TypedDict, total=False):
     retry_counts: dict[str, dict[str, int]]
     max_retries_per_stage: dict[str, int]
     review_status: ReviewStatus
+    review_gate_round: int
+    review_gate: dict | None
+    review_gate_max_rounds: int
+    review_gate_passing_hash: str | None
     checkpoint_ref: str | None  # 'checkpoint_id' is a reserved LangGraph channel
     error: str | None
     base_url: str
@@ -87,6 +95,10 @@ def default_state(workdir: str, base_url: str = "http://127.0.0.1:3210") -> Vide
         "retry_counts": {},
         "max_retries_per_stage": dict(MAX_RETRIES_PER_STAGE),
         "review_status": "pending",
+        "review_gate_round": 0,
+        "review_gate": None,
+        "review_gate_max_rounds": 3,
+        "review_gate_passing_hash": None,
         "checkpoint_ref": None,
         "error": None,
         "base_url": base_url,
