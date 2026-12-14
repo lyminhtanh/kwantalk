@@ -79,7 +79,7 @@ export default function Home() {
 
       {hydrated && resumeLesson && (
         <article className="card" data-testid="home-continue" aria-label={t(uiLang, "home.continueLearning")}>
-          <h3>{resumeLesson.title}</h3>
+          <h3 className="lesson-card-title">{resumeLesson.title}</h3>
           <p>{tx(uiLang, "home.continueProgress", { n: resumeN, total: resumeLesson.pairs.length })}</p>
           <div className="home-continue-progress-bar" role="progressbar" aria-label={t(uiLang, "home.continueProgressLabel")} aria-valuemin={0} aria-valuemax={resumeLesson.pairs.length} aria-valuenow={resumeLesson.completed ? resumeLesson.pairs.length : resumeLesson.currentIndex} aria-valuetext={tx(uiLang, "home.continueProgress", { n: resumeN, total: resumeLesson.pairs.length })} data-testid="home-continue-progress-bar">
             <span style={{ width: `${resumeLesson.pairs.length ? Math.round(((resumeLesson.completed ? resumeLesson.pairs.length : resumeLesson.currentIndex) / resumeLesson.pairs.length) * 100) : 0}%` }} />
@@ -135,7 +135,7 @@ export default function Home() {
         <article key={lesson.id} className="card card-row" data-testid="recent-lesson">
           <span className="cover">{lesson.title.trim().charAt(0).toUpperCase() || "K"}</span>
           <span className="card-main">
-            <h3>{lesson.title}</h3>
+            <h3 className="lesson-card-title">{lesson.title}</h3>
             <p>{tx(uiLang, "card.sentences", { count: lesson.pairs.length })} · {lesson.completed ? t(uiLang, "card.completed") : tx(uiLang, "home.atSentence", { n: lesson.currentIndex + 1 })}</p>
             <Link href="/my-lessons" className="muted home-recent-details">{t(uiLang, "home.recentDetails")} ›</Link>
           </span>
