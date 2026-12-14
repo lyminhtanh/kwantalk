@@ -44,12 +44,22 @@ def _ensure_practice_stage(page, base_url: str) -> None:
         _open_practice(page, base_url)
 
 
+APP_REGION_W = 499
+CAPTURE_W, CAPTURE_H = 390, 844
+def _map_rect(rect):
+    s = 1080 / CAPTURE_H
+    return {'x': round(rect['x']*s), 'y': round(rect['y']*s), 'width': round(rect['width']*s), 'height': round(rect['height']*s)}
+def _rect(page, locator):
+    return _map_rect(locator.first.evaluate("e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height}}"))
+def _counter_rect(page):
+    return _map_rect(page.evaluate("()=>{const h=[...document.querySelectorAll('h2')].find(e=>/Câu/.test(e.textContent||'')); if(!h) throw new Error('counter h2 not found'); const r=h.getBoundingClientRect(); return {x:r.x,y:r.y,width:r.width,height:r.height}}"))
+
 def capture_scene(
     ui_action: str,
     out_dir: Path,
     base_url: str,
     viewport: tuple[int, int] = (390, 844),
-) -> Path:
+) -> tuple[Path, dict | None]:
     from playwright.sync_api import sync_playwright
 
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -81,6 +91,8 @@ def capture_scene(
         # Headless Chromium's speechSynthesis may never fire onend (the app
         # has a watchdog for exactly this, ADR 0085). Complete utterances
         # quickly so the real UI can reach the reveal/grade phases.
+        from .seed import seed_init_script
+        page.add_init_script(seed_init_script())
         page.add_init_script(
             """
             window.speechSynthesis = window.speechSynthesis || {};
@@ -93,22 +105,33 @@ def capture_scene(
             window.speechSynthesis.resume = function(){};
             """
         )
+        highlight = None
         try:
             if ui_action == "open_practice":
-                _open_practice(page, base_url)
+                page.goto(base_url + "/", wait_until="networkidle")
+                play = page.locator("button", has_text="Phát").first
+                highlight = _rect(page, play)
+                play.click()
+                page.wait_for_selector("[data-testid='stage-en']", timeout=15_000)
+                _dismiss_speaking_prompt(page); page.wait_for_timeout(800); _dismiss_speaking_prompt(page)
                 page.wait_for_timeout(1200)
-            elif ui_action == "show_sentence_counter":
+            elif ui_action == "show_progress":
                 _ensure_practice_stage(page, base_url)
+                page.wait_for_timeout(600)
+                highlight = _counter_rect(page)
                 page.wait_for_timeout(1200)
             elif ui_action == "toggle_loop_sentence":
                 _ensure_practice_stage(page, base_url)
-                page.locator("[data-testid='stage-loop-sentence']").first.click(timeout=10_000)
+                loop = page.locator("[data-testid='stage-loop-sentence']").first
+                highlight = _rect(page, loop)
+                loop.click(timeout=10_000)
                 page.wait_for_timeout(1000)
             elif ui_action == "set_speed_075":
                 _ensure_practice_stage(page, base_url)
                 rate = page.locator("[data-testid='stage-rate']").first
                 if rate.count() == 0:
                     raise CaptureError("speed affordance absent: [data-testid='stage-rate'] not found")
+                highlight = _rect(page, rate)
                 rate.click(timeout=10_000)
                 opt = page.locator("[data-testid='stage-rate-option-0.75']")
                 if opt.count() == 0:
@@ -119,6 +142,12 @@ def capture_scene(
                 _ensure_practice_stage(page, base_url)
                 label = "Ổn" if ui_action == "tap_grade_ok" else "Chưa ổn"
                 stopped = page.locator("[data-testid='self-grade-stopped']")
+                try:
+                    _b = stopped.get_by_role("button", name=label, exact=True).first
+                    _b.wait_for(state="visible", timeout=3_000)
+                    highlight = _rect(page, _b)
+                except Exception:
+                    pass
                 if stopped.get_by_role("button", name=label, exact=True).count():
                     stopped.get_by_role("button", name=label, exact=True).first.click(timeout=10_000)
                 else:
@@ -145,4 +174,4 @@ def capture_scene(
             raise
     if not clip_path:
         raise CaptureError("no video recorded")
-    return Path(clip_path)
+    return Path(clip_path), highlight

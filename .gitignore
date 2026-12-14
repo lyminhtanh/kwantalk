@@ -52,3 +52,6 @@ next-env.d.ts
 /tools/video-pipeline/remotion/dist/
 /tools/video-pipeline/remotion/public/stage/*
 !/tools/video-pipeline/remotion/public/stage/.gitkeep
+/tools/video-pipeline/remotion/node_modules
+/tools/video-pipeline/out-v2/
+/tools/video-pipeline/tools/

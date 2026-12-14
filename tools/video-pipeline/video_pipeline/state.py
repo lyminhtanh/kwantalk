@@ -6,7 +6,7 @@ from typing import Literal, TypedDict
 SceneKind = Literal["ui_capture", "overlay", "title"]
 UiAction = Literal[
     "open_practice",
-    "show_sentence_counter",
+    "show_progress",
     "toggle_loop_sentence",
     "set_speed_075",
     "tap_grade_ok",
@@ -19,7 +19,7 @@ Aspect = Literal["9:16", "16:9"]
 UI_ACTIONS: frozenset[str] = frozenset(
     {
         "open_practice",
-        "show_sentence_counter",
+        "show_progress",
         "toggle_loop_sentence",
         "set_speed_075",
         "tap_grade_ok",
@@ -30,7 +30,7 @@ SCENE_KINDS: frozenset[str] = frozenset({"ui_capture", "overlay", "title"})
 ASPECTS: frozenset[str] = frozenset({"9:16", "16:9"})
 # Batch 1 renders 9:16 only (orchestrator ruling); 16:9 exists in the enum
 # for the schema but is rejected by validate_brief until a later batch.
-BATCH1_ASPECTS: frozenset[str] = frozenset({"9:16"})
+BATCH1_ASPECTS: frozenset[str] = frozenset({"16:9"})
 
 MAX_RETRIES_PER_STAGE: dict[str, int] = {"capture": 2, "tts": 2, "render": 1}
 
@@ -47,6 +47,9 @@ class Scene(TypedDict, total=False):
     audio_path: str | None
     status: SceneStatus
     error: str | None
+    purpose: str | None
+    highlight: dict | None
+    push_in: bool
 
 
 class VideoPipelineState(TypedDict, total=False):
@@ -73,7 +76,7 @@ def default_state(workdir: str, base_url: str = "http://127.0.0.1:3210") -> Vide
     return {
         "topic": "",
         "mode": "user_guide",
-        "aspect": "9:16",
+        "aspect": "16:9",
         "target_duration_sec": 30.0,
         "language": "vi",
         "source_lesson_id": "kwankii-sample-v1",
@@ -100,7 +103,7 @@ def validate_brief(state: VideoPipelineState) -> list[str]:
     if state.get("aspect") not in ASPECTS:
         errors.append(f"aspect must be one of {sorted(ASPECTS)}, got {state.get('aspect')!r}")
     elif state.get("aspect") not in BATCH1_ASPECTS:
-        errors.append("aspect 16:9 is not in batch 1 (9:16 only)")
+        errors.append("aspect must be 16:9 (V2, ADR 0166)")
     target = state.get("target_duration_sec") or 0
     if not (5 <= float(target) <= 180):
         errors.append(f"target_duration_sec out of range: {target!r}")

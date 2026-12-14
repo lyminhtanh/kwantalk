@@ -25,60 +25,12 @@ from .state import (
 from .tts import audio_filename, select_adapter
 
 DEFAULT_SCENES: list[Scene] = [
-    {
-        "id": "s0-title",
-        "kind": "title",
-        "narration_vi": "Chào mừng bạn đến với KwanTalk, ứng dụng luyện nghe nói tiếng Anh mỗi ngày.",
-        "ui_action": None,
-        "overlay_text": "KwanTalk — Luyện nghe nói mỗi ngày",
-        "planned_duration_sec": 5.0,
-        "status": "pending",
-    },
-    {
-        "id": "s1-open",
-        "kind": "ui_capture",
-        "narration_vi": "Mở một bài luyện tập, ví dụ bài mẫu có sẵn trong thư viện của bạn.",
-        "ui_action": "open_practice",
-        "overlay_text": None,
-        "planned_duration_sec": 5.0,
-        "status": "pending",
-    },
-    {
-        "id": "s2-counter",
-        "kind": "ui_capture",
-        "narration_vi": "Màn hình luyện tập cho biết bạn đang ở câu số mấy trong tổng số câu.",
-        "ui_action": "show_sentence_counter",
-        "overlay_text": None,
-        "planned_duration_sec": 5.0,
-        "status": "pending",
-    },
-    {
-        "id": "s3-loop",
-        "kind": "ui_capture",
-        "narration_vi": "Bấm nút Tự lặp để câu hiện tại tự phát lại cho đến khi bạn đã thuộc.",
-        "ui_action": "toggle_loop_sentence",
-        "overlay_text": None,
-        "planned_duration_sec": 5.0,
-        "status": "pending",
-    },
-    {
-        "id": "s4-speed",
-        "kind": "ui_capture",
-        "narration_vi": "Bạn có thể giảm tốc độ xuống mức không phẩy bảy mươi lăm để nghe chậm hơn.",
-        "ui_action": "set_speed_075",
-        "overlay_text": None,
-        "planned_duration_sec": 5.0,
-        "status": "pending",
-    },
-    {
-        "id": "s5-grade",
-        "kind": "ui_capture",
-        "narration_vi": "Sau khi nghe xong, hãy tự chấm Ổn nếu nói đúng, hoặc Chưa ổn nếu chưa đúng.",
-        "ui_action": "tap_grade_ok",
-        "overlay_text": None,
-        "planned_duration_sec": 5.0,
-        "status": "pending",
-    },
+    {"id": "s0-title", "kind": "title", "narration_vi": "Chào mừng bạn đến với KwanTalk — luyện nghe nói tiếng Anh mỗi ngày.", "ui_action": None, "overlay_text": "KwanTalk — Luyện nghe nói mỗi ngày", "planned_duration_sec": 5.0, "status": "pending", "purpose": "Brand opening, set topic", "highlight": None, "push_in": False},
+    {"id": "s1-open", "kind": "ui_capture", "narration_vi": "Mở một bài luyện tập trong thư viện của bạn.", "ui_action": "open_practice", "overlay_text": None, "planned_duration_sec": 5.0, "status": "pending", "purpose": "Show seeded library, tap Play on non-sample lesson", "highlight": None, "push_in": False},
+    {"id": "s2-progress", "kind": "ui_capture", "narration_vi": "Bạn đang ở câu 2 trong tổng số 4 câu — học tới đâu lưu tới đó.", "ui_action": "show_progress", "overlay_text": None, "planned_duration_sec": 5.0, "status": "pending", "purpose": "Demonstrate seeded mid-lesson state via counter", "highlight": None, "push_in": True},
+    {"id": "s3-loop", "kind": "ui_capture", "narration_vi": "Bấm «Tự lặp» để câu hiện tại tự phát lại cho đến khi thuộc.", "ui_action": "toggle_loop_sentence", "overlay_text": None, "planned_duration_sec": 5.0, "status": "pending", "purpose": "Toggle self-loop affordance, active state visible", "highlight": None, "push_in": False},
+    {"id": "s4-speed", "kind": "ui_capture", "narration_vi": "Giảm tốc độ xuống 0,75× để nghe chậm và bắt chước dễ hơn.", "ui_action": "set_speed_075", "overlay_text": None, "planned_duration_sec": 5.0, "status": "pending", "purpose": "Slow playback to 0.75x via rate picker", "highlight": None, "push_in": False},
+    {"id": "s5-grade", "kind": "ui_capture", "narration_vi": "Nghe xong, tự chấm «Ổn» nếu nói đúng — hoặc «Chưa ổn» để ôn lại.", "ui_action": "tap_grade_ok", "overlay_text": None, "planned_duration_sec": 5.0, "status": "pending", "purpose": "Close loop: self-grade with grade row visible", "highlight": None, "push_in": False},
 ]
 
 
@@ -120,7 +72,7 @@ def validate_script_node(state: VideoPipelineState) -> dict[str, Any]:
 
 
 def plan_capture_node(state: VideoPipelineState) -> dict[str, Any]:
-    # 9:16 viewport assignment lives in capture.capture_scene (390x844).
+    # Phone viewport 390x844 in capture; pillarboxed into 1920x1080 app region at render.
     return {}
 
 
@@ -149,11 +101,12 @@ def capture_node(state: VideoPipelineState) -> dict[str, Any]:
             continue
         while True:
             try:
-                clip = capture_scene(
+                clip, highlight = capture_scene(
                     str(scene.get("ui_action")),
                     workdir / "raw" / scene["id"],
                     base_url,
                 )
+                scene["highlight"] = highlight
                 scene["ui_clip_path"] = str(clip)
                 scene["status"] = "captured"
                 scene["error"] = None
@@ -247,8 +200,8 @@ def verify_node(state: VideoPipelineState) -> dict[str, Any]:
         problems.append(f"duration {actual:.2f}s vs scenes sum {expected:.2f}s")
     if len(audio) != 1:
         problems.append(f"audio streams={len(audio)}, expected 1")
-    if not video or (video[0].get("width"), video[0].get("height")) != (720, 1280):
-        problems.append(f"video stream not 720x1280: {video}")
+    if not video or (video[0].get("width"), video[0].get("height")) != (1920, 1080):
+        problems.append(f"video stream not 1920x1080: {video}")
     if problems:
         interrupt({"type": "verify_failed", "problems": problems,
                    "instruction": "resume with {action: abort}"})
