@@ -108,15 +108,14 @@ export default function Home() {
 
       {hydrated && difficultCount > 0 && (
         <p className="home-secondary-line" data-testid="home-difficult-line">
-          <button type="button" className="text-link-touch home-secondary-link" aria-label={t(uiLang, "home.reviewDifficultAria")} onClick={startDifficult}>{tx(uiLang, "home.reviewDifficult", { count: difficultCount })}</button>{" "}
+          <button type="button" className="text-link-touch home-secondary-link" data-testid="hard-count" aria-label={t(uiLang, "home.reviewDifficultAria")} onClick={startDifficult}>{tx(uiLang, "home.reviewDifficult", { count: difficultCount })}</button>{" "}
           <span className="practice-card-sub">{t(uiLang, "home.difficultHint")}</span>
-          <span hidden data-testid="hard-count">{difficultCount}</span>
         </p>
       )}
 
       {hydrated && sample && !sample.completed && !store.lessons.some((lesson) => !lesson.sample) && (
         <p className="home-secondary-line" aria-label={t(uiLang, "home.sample")} data-testid="sample-lesson">
-          <button type="button" className="btn home-secondary-btn" onClick={startSample} aria-label={t(uiLang, "voice.preview")}>{t(uiLang, "home.sample")} · {t(uiLang, "home.startLearning")}</button>{" "}
+          <button type="button" className="play-fab play-fab-labelled home-secondary-btn" onClick={startSample} aria-label={t(uiLang, "voice.preview")}><span aria-hidden="true">▶</span><span className="play-fab-word" aria-hidden="true">{t(uiLang, "home.startLearning")}</span></button>{" "}
           <span className="muted">{tx(uiLang, "home.sampleSub", { count: sample.pairs.length })}</span>
         </p>
       )}

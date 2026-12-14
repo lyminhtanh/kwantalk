@@ -411,7 +411,7 @@ test("mini-player: labelled loop toggle fits 390px with ≥48px targets and clea
   await expect(mini).toBeVisible();
   const loop = mini.getByTestId("mini-loop-sentence");
   await expect(loop).toBeVisible();
-  await expect(loop).toContainText("Lặp câu này"); // ADR 0115: short visible word, full name in aria-label
+  await expect(loop).toContainText("Tự lặp"); // ADR 0115: short visible word in mini (geometry), full name in aria-label
   await expect(loop).toHaveAttribute("aria-label", "Tự lặp câu này");
   // The ADR 0057 gate: adding the labelled chip must not push any button
   // past the 390px viewport edge or shrink targets below the token floor.

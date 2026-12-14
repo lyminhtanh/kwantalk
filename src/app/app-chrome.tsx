@@ -397,12 +397,7 @@ function PlayerStage() {
           <div className="stage-vi">{pair.vietnamese.trim() ? pair.vietnamese : <small>{t(uiLang, "library.noTranslation")}</small>}</div>
           {isPlaying && playPhase === "reveal" && !gradeHeld && <span className="hold-chip" data-testid="hold-chip">{t(uiLang, "player.holdChip")}</span>}
         </div>
-        {isPlaying && playPhase === "reveal" && (
-          <>
-            <button type="button" className="btn mine-done-btn" data-testid="mine-done" onClick={skipPause}>{t(uiLang, "player.mineDone")}</button>
-            <p className="hold-hint" data-testid="hold-hint">{t(uiLang, finePointer ? "player.holdHintMouse" : "player.holdHint")}</p>
-          </>
-        )}
+        {isPlaying && playPhase === "reveal" && <p className="hold-hint" data-testid="hold-hint">{t(uiLang, finePointer ? "player.holdHintMouse" : "player.holdHint")}</p>}
         <SpeakingFeedback lessonId={lesson.id} index={index} />
         {isPlaying && playPhase === "reveal" ? (
           // ADR 0129: ring stays with the text; transport + grade are pinned below.
@@ -412,6 +407,7 @@ function PlayerStage() {
               <circle className="prg" cx="60" cy="60" r="52" style={{ animationDuration: `${GRADE_WINDOW_MS}ms`, animationPlayState: gradeHeld ? "paused" : "running" }} />
             </svg>
             {gradeHeld && <p className="grade-held" data-testid="grade-held">{t(uiLang, "player.gradeHeld")}</p>}
+            {!gradeHeld && <button type="button" className="btn mine-done-btn" data-testid="mine-done" onClick={skipPause}>{t(uiLang, "player.mineDone")}</button>}
           </>
         ) : null}
         {!isPlaying && stoppedGradeTarget?.lessonId === lesson.id && stoppedGradeTarget.pairIndex === index && (
@@ -595,7 +591,7 @@ function MiniPlayer() {
           ADR 0065: sleep chip beside loop/speed (supersedes ADR 0062's mini
           omission); the mini wraps to another row at 390px instead of
           overflowing — measured in player-mini.spec. */}
-      <button type="button" className="chip loop-btn" data-testid="mini-loop-sentence" aria-label={t(uiLang, "player.loopSentence")} aria-pressed={loopCurrent} onClick={() => setLoopCurrent(!loopCurrent)}><Icon name="loop" size={16} /><span>{t(uiLang, loopCurrent ? "player.loopVisibleOn" : "player.loopVisibleOff")}</span></button>
+      <button type="button" className="chip loop-btn" data-testid="mini-loop-sentence" aria-label={t(uiLang, "player.loopSentence")} aria-pressed={loopCurrent} onClick={() => setLoopCurrent(!loopCurrent)}><Icon name="loop" size={16} /><span>{t(uiLang, loopCurrent ? "player.loopVisibleOn" : "player.loopVisibleOffMini")}</span></button>
       <span className="rate-picker-wrap mini-sleep-picker-wrap">
         <button type="button" className="chip mini-sleep" data-testid="mini-sleep" aria-haspopup="true" aria-expanded={miniSleepPickerOpen} aria-label={tx(uiLang, "player.sleepChip", { state: miniSleepOptions.find((o) => o.value === sleepTimer)?.label ?? "" })} onClick={() => { setMiniSleepPickerOpen((v) => !v); setMiniRatePickerOpen(false); }}><Icon name="moon" size={16} /><span>{tx(uiLang, "player.sleepChip", { state: miniSleepOptions.find((o) => o.value === sleepTimer)?.label ?? "" })}</span></button>
         {miniSleepPickerOpen && (
