@@ -43,7 +43,8 @@ export const RATES = [0.75, 1, 1.25] as const;
 // stop at the first sentence boundary at/after the deadline (never mid-sentence).
 export type SleepTimerOption = "off" | "5" | "10" | "20" | "sentence-end";
 export const SLEEP_TIMER_MS: Record<Exclude<SleepTimerOption, "off" | "sentence-end">, number> = { "5": 5 * 60_000, "10": 10 * 60_000, "20": 20 * 60_000 };
-export const GRADE_WINDOW_MS = 4000;
+// Audit B (2026-12-14): 10s so slower readers can self-grade; UI shows the countdown.
+export const GRADE_WINDOW_MS = 10000;
 const SETTINGS_KEY = "kwankii.settings.v1";
 export type SpeakingMode = "off" | "local" | "network";
 export type SpeakingPrompt = "unset" | "on" | "off";
@@ -81,6 +82,7 @@ type Api = {
   gradeStoppedCurrent: (ok: boolean) => void;
   gradeHeld: boolean;
   gradeCycle: number;
+  gradeWindow: { startedAt: number; deadlineAt: number } | null;
   holdGrade: () => void;
   skipPause: () => void;
   replayCurrent: () => void;
@@ -170,6 +172,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const [gradeHeld, setGradeHeld] = useState(false);
   const [stoppedGradeTarget, setStoppedGradeTarget] = useState<{ lessonId: string; pairIndex: number } | null>(null);
   const [gradeCycle, setGradeCycle] = useState(0);
+  const [gradeWindow, setGradeWindow] = useState<{ startedAt: number; deadlineAt: number } | null>(null);
   // ADR 0054: auto-loop of the current sentence (stage toggle). Loop state is
   // playback-local, never persisted; stopPlayback/goTo turn it off.
   const [loopCurrent, setLoopCurrentState] = useState(false);
@@ -1135,6 +1138,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
           let remaining = GRADE_WINDOW_MS;
           setGradeHeld(false);
           setGradeCycle((value) => value + 1);
+          { const gwStartedAt = Date.now(); setGradeWindow({ startedAt: gwStartedAt, deadlineAt: gwStartedAt + GRADE_WINDOW_MS }); }
           const captureRespeak = async () => {
             if (speakingRef.current === "off" || item.langPair.practice !== "en") return;
             await replayPlayback.current?.catch(() => {});
@@ -1187,6 +1191,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
                 await captureRespeak();
                 setGradeHeld(false);
                 setGradeCycle((value) => value + 1);
+                { const gwStartedAt = Date.now(); setGradeWindow({ startedAt: gwStartedAt, deadlineAt: gwStartedAt + GRADE_WINDOW_MS }); }
                 remaining = GRADE_WINDOW_MS;
                 continue;
               }
@@ -1199,6 +1204,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
                 await captureRespeak();
                 remaining = GRADE_WINDOW_MS;
                 setGradeCycle((value) => value + 1);
+                { const gwStartedAt = Date.now(); setGradeWindow({ startedAt: gwStartedAt, deadlineAt: gwStartedAt + GRADE_WINDOW_MS }); }
                 continue;
               }
               break;
@@ -1218,7 +1224,10 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
             if (!graded) showDifficultHint(item.pair.id);
           } else {
             gradeCounts.current.skipped += 1;
+            // Audit B #2: never silently skip — brief non-blocking notice; playback already advanced.
+            setNotice(tx(uiLangRef.current, "player.gradeTimeout", {}));
           }
+          setGradeWindow(null);
         }
         // ADR 0060: sentence boundary — the only place the sleep timer may
         // stop playback, so a sentence (and its self-grade) always finishes.
@@ -1399,7 +1408,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
 
   const value: Api = {
     store, hydrated, setStore, patchLesson, notice, setNotice, removed, removePair, undoRemove, deleteLesson,
-    playing, revealed, playPhase, playStepKind, speakWindow, playEnded, playSession, gradeCurrent, stoppedGradeTarget, gradeStoppedCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, sleepTimer, sleepEndsAt, setSleepTimer, difficultHintPairId, showDifficultHint, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, speakVi, setSpeakVi, uiLang, setUiLang, rate, setRate, speechSupported, keepAwake, setKeepAwake, originalFirst, setOriginalFirst, speaking, setSpeaking, speakingPrompt, setSpeakingPrompt, micFailure, retryMic, attempt, summary, voices, setVoice, speakText, prefetchVoiceClips,
+    playing, revealed, playPhase, playStepKind, speakWindow, playEnded, playSession, gradeCurrent, stoppedGradeTarget, gradeStoppedCurrent, gradeHeld, gradeCycle, gradeWindow, holdGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, sleepTimer, sleepEndsAt, setSleepTimer, difficultHintPairId, showDifficultHint, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, speakVi, setSpeakVi, uiLang, setUiLang, rate, setRate, speechSupported, keepAwake, setKeepAwake, originalFirst, setOriginalFirst, speaking, setSpeaking, speakingPrompt, setSpeakingPrompt, micFailure, retryMic, attempt, summary, voices, setVoice, speakText, prefetchVoiceClips,
     playLesson, openLesson, stopPlayback, closeActiveLesson, goTo, skip, playOne, playDifficult, playReviewItems, syncStatus, syncNow, syncBackend, syncDirty, eodPending,
   };
   return (

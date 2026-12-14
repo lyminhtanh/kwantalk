@@ -355,6 +355,18 @@ test("self-grade tap button: one tap beside replay enters held self-grade exactl
   await expect(stage.getByRole("heading", { name: "câu 2/4" })).toBeVisible({ timeout: 15_000 });
 });
 
+test("grade window shows countdown and timeout shows visible notice (Audit B #1-2)", async ({ page }) => {
+  await stubSpeech(page);
+  await page.goto("/");
+  await page.getByTestId("sample-lesson").locator("button.play-fab").click();
+  const stage = page.getByRole("dialog");
+  await expect(stage.getByTestId("self-grade")).toBeVisible({ timeout: 30_000 });
+  await expect(stage.getByTestId("grade-countdown")).toBeVisible();
+  await expect(stage.getByTestId("grade-seconds-left")).toContainText("Còn 10 giây");
+  // Let the window expire without grading: playback advances (non-blocking) and the timeout is announced, not silent.
+  await expect(page.getByRole("status").filter({ hasText: "Hết giờ chấm câu này" })).toBeVisible({ timeout: 20_000 });
+});
+
 test("self-grade hold still works after adding the tap button (ADR 0086)", async ({ page }) => {
   await stubSpeech(page);
   await page.goto("/");

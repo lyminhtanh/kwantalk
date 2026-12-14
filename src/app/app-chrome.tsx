@@ -68,6 +68,38 @@ function SpeakingFeedback({ lessonId, index }: { lessonId: string; index: number
 // The tick only writes to the DOM when the displayed second changes; the
 // ring offset is a direct style write. Deadline extensions still arrive as
 // new props and re-render the (memoized) component.
+// Audit B #1: same ref-driven pattern as SpeakCountdown, rendered as a
+// shrinking bar + seconds label on the grade row so the deadline is visible
+// without re-rendering the stage every tick.
+const GradeCountdown = memo(function GradeCountdown({ startedAt, deadlineAt, uiLang }: { startedAt: number; deadlineAt: number; uiLang: UiLang }) {
+  const barRef = useRef<HTMLDivElement | null>(null);
+  const secondsRef = useRef<HTMLSpanElement | null>(null);
+  const shownSeconds = useRef(-1);
+  useEffect(() => {
+    const windowTotal = deadlineAt - startedAt;
+    const paint = () => {
+      const now = Date.now();
+      const remaining = windowTotal <= 0 ? 0 : Math.min(1, Math.max(0, (deadlineAt - now) / windowTotal));
+      if (barRef.current) barRef.current.style.transform = `scaleX(${remaining})`;
+      const seconds = Math.max(0, Math.ceil((deadlineAt - now) / 1000));
+      if (seconds !== shownSeconds.current && secondsRef.current) {
+        shownSeconds.current = seconds;
+        secondsRef.current.textContent = tx(uiLang, "player.secondsLeft", { n: seconds });
+      }
+    };
+    paint();
+    const id = window.setInterval(paint, 200);
+    return () => window.clearInterval(id);
+  }, [startedAt, deadlineAt, uiLang]);
+  const [initialSeconds] = useState(() => Math.max(0, Math.ceil((deadlineAt - Date.now()) / 1000)));
+  return (
+    <div className="grade-countdown" data-testid="grade-countdown">
+      <div className="grade-countdown-track" aria-hidden="true"><div ref={barRef} className="grade-countdown-bar" /></div>
+      <span ref={secondsRef} className="grade-countdown-seconds" data-testid="grade-seconds-left" role="status">{tx(uiLang, "player.secondsLeft", { n: initialSeconds })}</span>
+    </div>
+  );
+});
+
 const SpeakCountdown = memo(function SpeakCountdown({ startedAt, deadlineAt, ringKey, uiLang }: { startedAt: number; deadlineAt: number; ringKey: string; uiLang: UiLang }) {
   const ringRef = useRef<SVGCircleElement | null>(null);
   const secondsRef = useRef<HTMLParagraphElement | null>(null);
@@ -167,7 +199,7 @@ function SleepTimerStatus() {
 const SpeakingSettingsGroup = dynamic(() => import("./speaking-settings-group").then((m) => m.SpeakingSettingsGroup), { ssr: false });
 
 function PlayerStage() {
-  const { store, activeId, playing, playPhase, playStepKind, speakWindow, speaking, playEnded, playSession, gradeCurrent, stoppedGradeTarget, gradeStoppedCurrent, gradeHeld, gradeCycle, holdGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, setSheetOpen, playLesson, playOne, playReviewItems, stopPlayback, goTo, rate, setRate, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, pauseScale, setPauseScale, sleepTimer, setSleepTimer, uiLang, difficultHintPairId } = useLessons();
+  const { store, activeId, playing, playPhase, playStepKind, speakWindow, speaking, speakingPrompt, playEnded, playSession, gradeCurrent, stoppedGradeTarget, gradeStoppedCurrent, gradeHeld, gradeCycle, gradeWindow, holdGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, setSheetOpen, playLesson, playOne, playReviewItems, stopPlayback, goTo, rate, setRate, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, pauseScale, setPauseScale, sleepTimer, setSleepTimer, uiLang, difficultHintPairId } = useLessons();
   const holdTimer = useRef<number | null>(null);
   const [ratePickerOpen, setRatePickerOpen] = useState(false);
   const [sleepPickerOpen, setSleepPickerOpen] = useState(false);
@@ -352,10 +384,10 @@ function PlayerStage() {
   } else if (isPlaying && playPhase === "speak") {
     body = (
       <>
-        {speakWindow && <SpeakCountdown key={`${lesson.id}-${index}`} ringKey={`${lesson.id}-${index}`} startedAt={speakWindow.startedAt} deadlineAt={speakWindow.deadlineAt} uiLang={uiLang} />}
+        {!(speaking === "off" && speakingPrompt === "off") && speakWindow && <SpeakCountdown key={`${lesson.id}-${index}`} ringKey={`${lesson.id}-${index}`} startedAt={speakWindow.startedAt} deadlineAt={speakWindow.deadlineAt} uiLang={uiLang} />}
         {practiceOrder !== "vi-first" && (!promptVisible || promptText !== pair.english) && <div className="stage-en" data-testid="stage-en-speaking"><HighlightedText pair={pair} /></div>}
         {promptVisible && promptText && <p className="stage-prompt" data-testid="prompt-text">{promptText}</p>}
-        <p className="muted speak-phase-label">{speaking !== "off" && <span className="mic-live-dot" data-testid="mic-live-dot" aria-hidden="true" />}{t(uiLang, "player.speakingNow")}</p>
+        {speaking === "off" && speakingPrompt === "off" ? <p className="muted speak-phase-label" data-testid="listen-only-phase">{t(uiLang, "player.listenOnlySpeaking")} · {t(uiLang, "player.micOffNote")}</p> : <p className="muted speak-phase-label">{speaking !== "off" && <span className="mic-live-dot" data-testid="mic-live-dot" aria-hidden="true" />}{t(uiLang, "player.speakingNow")}</p>}
         <button type="button" className="btn" style={{ width: "auto", padding: "10px 24px" }} onClick={skipPause}>{t(uiLang, "player.done")}</button>
       </>
     );
@@ -375,6 +407,7 @@ function PlayerStage() {
             {sleepButton}
           </div>
         </div>
+        {!gradeHeld && gradeWindow && <GradeCountdown key={`${lesson.id}-${index}-${gradeCycle}`} startedAt={gradeWindow.startedAt} deadlineAt={gradeWindow.deadlineAt} uiLang={uiLang} />}
         <div className="card-actions self-grade-row" data-testid="self-grade">
           <button type="button" className="btn" onClick={() => gradeCurrent(false)}>{t(uiLang, "player.notOk")}</button>
           <button type="button" className="btn primary" onClick={() => gradeCurrent(true)}>{t(uiLang, "player.ok")}</button>
