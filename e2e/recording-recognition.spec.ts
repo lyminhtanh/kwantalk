@@ -65,7 +65,7 @@ test("audio file upload with mock recognition creates a sentence", async ({ page
   await page.goto("/import");
   await page.waitForLoadState("networkidle");
   await page.getByRole("tab", { name: "Tải âm thanh" }).click();
-  await acceptConsent(page);
+  // Import-clarity flow: consent appears only after a file is picked.
   // 2s silent wav (16kHz 16-bit mono) so recognition emits before the file ends
   const sampleRate = 16000, seconds = 2, dataSize = sampleRate * seconds * 2;
   const wav = Buffer.alloc(44 + dataSize);
@@ -74,5 +74,7 @@ test("audio file upload with mock recognition creates a sentence", async ({ page
   wav.writeUInt32LE(sampleRate, 24); wav.writeUInt32LE(sampleRate * 2, 28);
   wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write("data", 36); wav.writeUInt32LE(dataSize, 40);
   await page.getByTestId("audio-file").setInputFiles({ name: "lesson.wav", mimeType: "audio/wav", buffer: wav });
+  await acceptConsent(page);
+  await page.getByTestId("audio-file-start").click();
   await expect(page.getByTestId("live-item").first()).toContainText("Hello from mock recognition.", { timeout: 15000 });
 });
