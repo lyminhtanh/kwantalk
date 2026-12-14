@@ -110,6 +110,8 @@ jobs:
         if: github.ref_type == 'tag'
         run: npm pkg set version="${GITHUB_REF_NAME#v}"
       - run: PAGES_STATIC=1 PAGES_BASE_PATH= npm run build
+        env:
+          WEB_MCP_TOKEN: ${{ secrets.WEB_MCP_TOKEN }}
       - uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
