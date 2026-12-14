@@ -22,6 +22,8 @@ export type ExternalSentence = {
   startMs?: number;
   endMs?: number;
   id?: string | number;
+  /** 1-based/external ordering hint (e.g. Facebook Reel `index`); used as id when id absent. Duplicates/gaps warn, never fail. */
+  index?: string | number;
   difficult?: boolean;
   note?: string;
   imageUrl?: string;
@@ -50,7 +52,7 @@ export type CreateLessonFromPairsInput = {
   durationMs?: number;
   level?: string;
   topicTags?: string[];
-  metadata?: LessonMetadata & { level?: string; url?: string; channelName?: string; publishDate?: string; publishedAt?: string; timingMode?: string };
+  metadata?: LessonMetadata & { level?: string; url?: string; channelName?: string; publishDate?: string; publishedAt?: string; timingMode?: string; topic?: string; transcriptCoverageEndMs?: number };
 };
 
 /** Store access injected by the caller, so the core runs without React (ADR 0137). */
@@ -114,11 +116,19 @@ export function createLessonFromPairs(input: CreateLessonFromPairsInput, ports: 
     const tr = sentence.translation ?? sentence.vietnamese;
     if (tr !== undefined && typeof tr !== "string") return fail("translation must be a string");
     if (sentence.id !== undefined && !((typeof sentence.id === "string" && sentence.id !== "") || (typeof sentence.id === "number" && Number.isFinite(sentence.id)))) return fail("sentence id must be a non-empty string or finite number");
+    if (sentence.index !== undefined && !((typeof sentence.index === "string" && sentence.index !== "") || (typeof sentence.index === "number" && Number.isFinite(sentence.index)))) warnings.push(`sentence ${i+1}: ignored invalid index`);
     if (sentence.difficult !== undefined && typeof sentence.difficult !== "boolean") return fail("difficult must be a boolean");
     void i;
   }
   const pairIds = input.sentences.map((s)=>s.id).filter((id): id is string|number => id !== undefined).map(String);
   if (new Set(pairIds).size !== pairIds.length) return fail("duplicate sentence id");
+  // index hint: duplicates/gaps warn once each kind, never fail (dup hint is dropped in favour of a generated id below)
+  {
+    const idxVals = input.sentences.map((s)=>s.index).filter((v): v is string|number => v !== undefined && ((typeof v === "number" && Number.isFinite(v)) || (typeof v === "string" && v !== ""))).map(String);
+    if (new Set(idxVals).size !== idxVals.length) warnings.push("duplicate sentence index: repeated index ignored, generated id used");
+    const nums = idxVals.filter((v)=>/^\d+$/.test(v)).map(Number);
+    if (nums.length) { const seenNums=new Set(nums); const missing:number[]=[]; for(let n=Math.min(...nums); n<=Math.max(...nums); n++) if(!seenNums.has(n)) missing.push(n); if(missing.length) warnings.push(`sentence index gap: missing ${missing.join(", ")}`); }
+  }
 
   let langPair: LangPair | undefined;
   if (input.langPair !== undefined) {
@@ -138,12 +148,16 @@ export function createLessonFromPairs(input: CreateLessonFromPairsInput, ports: 
   const durationMs = (typeof input.durationMs==="number" && Number.isFinite(input.durationMs) && input.durationMs>=0) ? input.durationMs : (typeof (input.metadata as { durationMs?: unknown } | undefined)?.durationMs==="number" ? (input.metadata as { durationMs?: number }).durationMs : undefined);
   if (input.durationMs!==undefined && durationMs===undefined) warnings.push("dropped invalid durationMs");
   const timingModeRaw = (input.metadata as { timingMode?: unknown } | undefined)?.timingMode;
+  const coverageRaw = (input.metadata as { transcriptCoverageEndMs?: unknown } | undefined)?.transcriptCoverageEndMs;
+  const transcriptCoverageEndMs = (typeof coverageRaw==="number" && Number.isFinite(coverageRaw) && coverageRaw>=0) ? coverageRaw : undefined;
+  if (coverageRaw!==undefined && transcriptCoverageEndMs===undefined) warnings.push("dropped invalid metadata.transcriptCoverageEndMs");
   const estimatedTiming = typeof timingModeRaw === "string" && /estimat/i.test(timingModeRaw);
 
   const current = ports.getStore();
   const lessonId = makeId();
   if (current.lessons.some((l)=>l.id===lessonId)) return fail("lesson id already exists");
 
+  const usedIds = new Set<string>();
   const pairs: SentencePair[] = input.sentences.map((sentence, idx) => {
     const text = (sentence.text ?? sentence.english).trim();
     const tr = (sentence.translation ?? sentence.vietnamese ?? "").trim();
@@ -205,8 +219,13 @@ export function createLessonFromPairs(input: CreateLessonFromPairsInput, ports: 
         if(!Object.keys(audio).length) audio=undefined;
       }
     }
+    let resolvedId: string;
+    if (sentence.id !== undefined) resolvedId = String(sentence.id);
+    else if (sentence.index !== undefined && ((typeof sentence.index === "number" && Number.isFinite(sentence.index)) || (typeof sentence.index === "string" && sentence.index !== "")) && !usedIds.has(String(sentence.index))) resolvedId = String(sentence.index);
+    else resolvedId = makeId();
+    usedIds.add(resolvedId);
     return {
-      id: sentence.id !== undefined ? String(sentence.id) : makeId(),
+      id: resolvedId,
       english: text, vietnamese: tr, difficult: sentence.difficult ?? false,
       ...(clip?{clip}:{}),
       ...(typeof sentence.note==="string"?{note:sentence.note.slice(0,MAX_NOTE_CHARS)}:{}),
@@ -219,6 +238,7 @@ export function createLessonFromPairs(input: CreateLessonFromPairsInput, ports: 
     } as SentencePair;
   });
   if (new Set(pairs.map((p)=>p.id)).size !== pairs.length) return fail("duplicate sentence id");
+  if (transcriptCoverageEndMs!==undefined) { const beyond = pairs.filter((p)=>p.clip && p.clip.endMs>transcriptCoverageEndMs).length; if (beyond) warnings.push(`${beyond} sentence clip(s) extend beyond transcriptCoverageEndMs ${transcriptCoverageEndMs}ms — their transcript may not cover that range; check before trusting the clip`); }
   for (let i=0;i<pairs.length;i++) { const c=pairs[i].clip; if (!c) continue; const durMs=c.endMs-c.startMs; if (durMs>30000) warnings.push(estimatedTiming ? `sentence ${i+1} (${pairs[i].id}): estimated clip (${Math.round(durMs/1000)}s, >30s) — timingMode is estimated, not real boundaries` : `sentence ${i+1} (${pairs[i].id}): clip dài bất thường (${Math.round(durMs/1000)}s, >30s)`); if (i+1<pairs.length && pairs[i+1].clip && pairs[i+1].clip!.startMs < c.endMs) warnings.push(`sentence ${i+1} (${pairs[i].id}) clip overlaps sentence ${i+2} (${pairs[i+1].id}) by ${c.endMs-pairs[i+1].clip!.startMs}ms`); }
 
   // Lesson-level rich fields
@@ -234,6 +254,12 @@ export function createLessonFromPairs(input: CreateLessonFromPairsInput, ports: 
     if (ttRaw!==undefined) {
       if (!Array.isArray(ttRaw)) warnings.push("dropped topicTags");
       else { topicTags=ttRaw.filter((x: unknown)=>typeof x==="string"); if(topicTags.length!==ttRaw.length) warnings.push("filtered non-string topicTags"); }
+    }
+    const topicRaw = (m as {topic?:unknown}).topic;
+    if (topicRaw!==undefined) {
+      if (typeof topicRaw!=="string" || !topicRaw.trim()) warnings.push("dropped invalid metadata.topic");
+      else if (!topicTags?.length) topicTags=[topicRaw.trim()];
+      else warnings.push("metadata.topic ignored in favour of metadata.topicTags");
     }
     const thumb = sanitizeSafeUrl(m.thumbnailUrl, "metadata.thumbnailUrl", warnings);
     const rawChannel = (m as {channelOrAuthor?:unknown}).channelOrAuthor;
