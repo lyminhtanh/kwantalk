@@ -8,6 +8,8 @@ import { useOnline } from "@/lib/online";
 import { langLabel, lessonLangPair, neighbourPauseScale, pauseMs as pauseMsForText, PAUSE_PRESETS } from "@/lib/lessons";
 import { t, tx, type TKey, type UiLang } from "@/lib/i18n";
 import { GuideChat } from "./guide-chat";
+import { PlayerTour } from "./player-tour";
+import { requestTourReplay } from "@/lib/guide/flow/player-tour-storage";
 import { PomodoroHost } from "./pomodoro-host";
 import { SegmentedRadio } from "./segmented-radio";
 import { HighlightedText, SpeakingNotes, SentenceVisual } from "./sentence-rich";
@@ -479,6 +481,7 @@ function PlayerStage() {
       ) : ended ? (
         <button type="button" className="btn primary" onClick={exit}>{t(uiLang, "player.backHome")}</button>
       ) : null}
+      <PlayerTour uiLang={uiLang} active={!ended} />
       {!ended && !isPlaying && (
         <div className="playback-settings-wrap">
           <button ref={settingsButtonRef} type="button" className="chip playback-settings-toggle" data-testid="stage-settings" aria-expanded={settingsOpen} onClick={() => (settingsOpen ? closeSettings() : setSettingsOpen(true))}>{settingsOpen ? t(uiLang, "player.settingsCollapse") : t(uiLang, "player.settings")}</button>
@@ -515,6 +518,9 @@ function PlayerStage() {
               </div>
             </div>
             <SpeakingSettingsGroup />
+            <div className="playback-settings-group">
+              <button type="button" className="chip" data-testid="stage-tour-replay" onClick={() => { closeSettings(); requestTourReplay(); }}>{t(uiLang, "player.tourReplay")}</button>
+            </div>
           </div>
           </>
           )}
