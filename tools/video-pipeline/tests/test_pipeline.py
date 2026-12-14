@@ -37,10 +37,10 @@ class TestBriefValidation(unittest.TestCase):
 
     def test_missing_topic_and_bad_aspect(self):
         st = default_state("/tmp/x")
-        st["aspect"] = "16:9"
+        st["aspect"] = "9:16"
         errs = validate_brief(st)
         self.assertTrue(any("topic" in e for e in errs))
-        self.assertTrue(any("batch 1" in e for e in errs))
+        self.assertTrue(any("16:9" in e for e in errs))
 
     def test_bad_aspect_value(self):
         st = default_state("/tmp/x")
@@ -117,6 +117,37 @@ class TestSrtTiming(unittest.TestCase):
     def test_planned_fallback(self):
         srt = build_srt([_scene(planned_duration_sec=4.0)])
         self.assertIn("00:00:04,000", srt)
+
+
+class TestV2SeedAndLayout(unittest.TestCase):
+    def test_seed_fixture_shape(self):
+        from video_pipeline.seed import assert_seed_valid, seed_init_script, seed_settings, seed_store
+        assert_seed_valid()
+        store = seed_store()
+        self.assertGreaterEqual(len(store["lessons"]), 2)
+        mid = [l for l in store["lessons"] if l["currentIndex"] == 1 and len(l["pairs"]) == 4 and not l["completed"]]
+        self.assertTrue(mid)
+        self.assertTrue(any(p["difficult"] and p.get("grades") for l in store["lessons"] for p in l["pairs"]))
+        self.assertEqual(seed_settings()["uiLang"], "vi"); self.assertEqual(seed_settings()["speakingPrompt"], "off")
+        self.assertIn("pimsleur.custom-lessons.v1", seed_init_script())
+    def test_default_scenes_purposeful(self):
+        from video_pipeline.graph import DEFAULT_SCENES
+        self.assertEqual([s["id"] for s in DEFAULT_SCENES], ["s0-title","s1-open","s2-progress","s3-loop","s4-speed","s5-grade"])
+        self.assertTrue(all(s.get("purpose") for s in DEFAULT_SCENES))
+        self.assertNotIn("show_sentence_counter", {s.get("ui_action") for s in DEFAULT_SCENES})
+        self.assertEqual(validate_script(DEFAULT_SCENES), [])
+    def test_render_canvas_169(self):
+        from video_pipeline.render import APP_W, H, W
+        self.assertEqual((W, H), (1920, 1080)); self.assertLess(APP_W, W)
+    def test_remotion_props_carry_highlight(self):
+        import tempfile
+        from video_pipeline.render import build_remotion_props
+        hl = {"x": 10, "y": 20, "width": 30, "height": 40}
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td); clip = root/"c.webm"; clip.write_bytes(b"x")
+            props = build_remotion_props([_scene(id="s1", ui_clip_path=str(clip), highlight=hl, push_in=True, duration_sec=2.0)], root/"stage")
+            self.assertEqual(props["scenes"][0]["highlight"], hl); self.assertTrue(props["scenes"][0]["push_in"])
+            self.assertEqual((props["width"], props["height"]), (1920, 1080))
 
 
 class TestInterruptBeforeSideEffects(unittest.TestCase):

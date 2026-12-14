@@ -1,4 +1,4 @@
-"""FFmpeg render (PO-A3): normalise per-scene clips to 720x1280@30,
+"""FFmpeg render (PO-A3): normalise per-scene clips to 1920x1080@30 (pillarboxed app region, ADR 0166),
 trim/pad each to its measured narration duration, concat, mux narration,
 loudness-normalise, burn-in SRT (sidecar SRT written by captions node)."""
 from __future__ import annotations
@@ -8,7 +8,8 @@ from pathlib import Path
 
 from .state import Scene
 
-W, H, FPS = 720, 1280, 30
+W, H, FPS = 1920, 1080, 30
+APP_W = 499  # pillarbox width: 390/844*1080, contain never cover
 
 
 def _run(cmd: list[str]) -> None:
@@ -37,8 +38,8 @@ def render(scenes: list[Scene], workdir: Path, srt_path: Path, out_mp4: Path) ->
             vf += ",tpad=stop_mode=clone:stop_duration=10"
             # tpad before trim is wrong order; rebuild correctly:
             vf = (
-                f"scale={W}:{H}:force_original_aspect_ratio=increase,"
-                f"crop={W}:{H},fps={FPS},setsar=1,tpad=stop_mode=clone:stop_duration=10,"
+                f"scale={APP_W}:{H}:force_original_aspect_ratio=decrease,pad={APP_W}:{H}:(ow-iw)/2:(oh-ih)/2:x=0,"
+                f"pad={W}:{H}:0:0,fps={FPS},setsar=1,tpad=stop_mode=clone:stop_duration=10,"
                 f"trim=duration={dur:.3f},setpts=PTS-STARTPTS"
             )
             src: list[str] = ["-i", str(clip)]
@@ -85,7 +86,7 @@ def render(scenes: list[Scene], workdir: Path, srt_path: Path, out_mp4: Path) ->
     srt_esc = str(srt_path.resolve()).replace("\\", "/").replace(":", "\\:")
     _run([
         "ffmpeg", "-y", "-i", str(joined),
-        "-vf", f"subtitles='{srt_esc}':force_style='FontSize=22,PrimaryColour=&HFFFFFF,OutlineColour=&H80000000,BorderStyle=1'",
+        "-vf", f"subtitles='{srt_esc}':force_style='FontSize=20,MarginL=540,MarginR=40,MarginV=48,Alignment=2,PrimaryColour=&HFFFFFF,OutlineColour=&H80000000,BorderStyle=1'",
         "-af", "loudnorm=I=-16:TP=-1.5:LRA=11",
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
         "-c:a", "aac", "-b:a", "128k", str(out_mp4),
@@ -146,7 +147,8 @@ def build_remotion_props(scenes: list[Scene], stage: Path) -> dict:
             "from": start,
             "clip": None,
             "audio": None,
-            "highlight": None,
+            "highlight": scene.get("highlight"),
+            "push_in": bool(scene.get("push_in")),
         }
         clip = scene.get("ui_clip_path")
         if clip and Path(clip).exists():
