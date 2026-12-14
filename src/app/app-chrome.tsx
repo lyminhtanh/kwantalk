@@ -199,7 +199,7 @@ function SleepTimerStatus() {
 const SpeakingSettingsGroup = dynamic(() => import("./speaking-settings-group").then((m) => m.SpeakingSettingsGroup), { ssr: false });
 
 function PlayerStage() {
-  const { store, activeId, playing, playPhase, playStepKind, speakWindow, speaking, playEnded, playSession, gradeCurrent, stoppedGradeTarget, gradeStoppedCurrent, gradeHeld, gradeCycle, gradeWindow, holdGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, setSheetOpen, playLesson, playOne, playReviewItems, stopPlayback, goTo, rate, setRate, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, pauseScale, setPauseScale, sleepTimer, setSleepTimer, uiLang, difficultHintPairId } = useLessons();
+  const { store, activeId, playing, playPhase, playStepKind, speakWindow, speaking, speakingPrompt, playEnded, playSession, gradeCurrent, stoppedGradeTarget, gradeStoppedCurrent, gradeHeld, gradeCycle, gradeWindow, holdGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, setSheetOpen, playLesson, playOne, playReviewItems, stopPlayback, goTo, rate, setRate, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, pauseScale, setPauseScale, sleepTimer, setSleepTimer, uiLang, difficultHintPairId } = useLessons();
   const holdTimer = useRef<number | null>(null);
   const [ratePickerOpen, setRatePickerOpen] = useState(false);
   const [sleepPickerOpen, setSleepPickerOpen] = useState(false);
@@ -384,10 +384,10 @@ function PlayerStage() {
   } else if (isPlaying && playPhase === "speak") {
     body = (
       <>
-        {speaking !== "off" && speakWindow && <SpeakCountdown key={`${lesson.id}-${index}`} ringKey={`${lesson.id}-${index}`} startedAt={speakWindow.startedAt} deadlineAt={speakWindow.deadlineAt} uiLang={uiLang} />}
+        {!(speaking === "off" && speakingPrompt === "off") && speakWindow && <SpeakCountdown key={`${lesson.id}-${index}`} ringKey={`${lesson.id}-${index}`} startedAt={speakWindow.startedAt} deadlineAt={speakWindow.deadlineAt} uiLang={uiLang} />}
         {practiceOrder !== "vi-first" && (!promptVisible || promptText !== pair.english) && <div className="stage-en" data-testid="stage-en-speaking"><HighlightedText pair={pair} /></div>}
         {promptVisible && promptText && <p className="stage-prompt" data-testid="prompt-text">{promptText}</p>}
-        {speaking === "off" ? <p className="muted speak-phase-label" data-testid="listen-only-phase">{t(uiLang, "player.listenOnlySpeaking")} · {t(uiLang, "player.micOffNote")}</p> : <p className="muted speak-phase-label"><span className="mic-live-dot" data-testid="mic-live-dot" aria-hidden="true" />{t(uiLang, "player.speakingNow")}</p>}
+        {speaking === "off" && speakingPrompt === "off" ? <p className="muted speak-phase-label" data-testid="listen-only-phase">{t(uiLang, "player.listenOnlySpeaking")} · {t(uiLang, "player.micOffNote")}</p> : <p className="muted speak-phase-label">{speaking !== "off" && <span className="mic-live-dot" data-testid="mic-live-dot" aria-hidden="true" />}{t(uiLang, "player.speakingNow")}</p>}
         <button type="button" className="btn" style={{ width: "auto", padding: "10px 24px" }} onClick={skipPause}>{t(uiLang, "player.done")}</button>
       </>
     );
