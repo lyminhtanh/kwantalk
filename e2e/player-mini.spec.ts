@@ -1,32 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { endNextUtterance, stubFailingSpeech, stubHeldSpeech, stubSpeech } from "./fixtures/speech";
 
-test("stage transport: visible words under glyphs, ≥44px targets (novice PO player labels)", async ({ page }) => {
-  await stubSpeech(page);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
-  await page.getByTestId("sample-lesson").locator("button.play-fab").click();
-  const stage = page.getByRole("dialog");
-  await expect(stage.getByTestId("stage-prev")).toContainText("Trước");
-  await expect(stage.getByTestId("stage-next")).toContainText("Tiếp");
-  await expect(stage.getByTestId("stage-replay-sentence")).toContainText("Nghe lại");
-  await expect(stage.getByRole("button", { name: "Tạm dừng nhanh" })).toContainText("Dừng");
-  // Visible words are aria-hidden decoration; accessible names stay the full labels.
-  await expect(stage.getByRole("button", { name: "Câu trước" })).toBeVisible();
-  await expect(stage.getByRole("button", { name: "Câu sau" })).toBeVisible();
-  await expect(stage.getByRole("button", { name: "Nghe lại câu này" })).toBeVisible();
-  for (const id of ["stage-prev", "stage-next", "stage-replay-sentence"]) {
-    const box = (await stage.getByTestId(id).boundingBox())!;
-    expect(box.height).toBeGreaterThanOrEqual(44);
-    expect(box.width).toBeGreaterThanOrEqual(44);
-  }
-  // Stopped stage (reopened from the mini) swaps pause for the labelled play FAB.
-  await stage.getByRole("button", { name: "Thoát" }).click();
-  await page.getByTestId("mini-player").getByRole("button", { name: /Mở trình phát/ }).click();
-  const stopped = page.getByRole("dialog");
-  await expect(stopped.locator("button.play-fab")).toContainText("Phát");
-});
-
 test("playback failure mid-run: neutral notice, never claims speech is unsupported (ADR 0066)", async ({ page }) => {
   await stubFailingSpeech(page, 2);
   await page.setViewportSize({ width: 390, height: 844 });

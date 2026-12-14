@@ -162,9 +162,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
    then one centred secondary chip row (loop / rate / sleep). No wrap inside
    a row at 390px; every target stays on the token touch floor. */
 .player-transport-row { display: flex; align-items: center; justify-content: center; flex-wrap: nowrap; gap: calc(var(--kt-touch-min) / 4); }
-/* Novice PO: visible word under each transport glyph (prev/play/next/replay/
-   pause) so the first screen reads without guessing icons; ≥44px targets. */
-.transport-label-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--kt-touch-min) / 12); width: auto; height: auto; min-width: var(--kt-touch-min); min-height: var(--kt-touch-min); padding: calc(var(--kt-touch-min) / 6) calc(var(--kt-touch-min) / 4); border-radius: calc(var(--kt-touch-min) / 2); }
 .player-transport-chips { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: var(--kt-space-2, 8px); }
 .player-transport-chips .chip { white-space: nowrap; padding: 0 calc(var(--kt-touch-min) / 4); }
 .player-pause-stepper { display: inline-flex; align-items: center; gap: calc(var(--kt-touch-min) / 6); font-size: var(--kt-font-caption); }
@@ -820,6 +817,14 @@ body:has(.lib-menu) .guide-fab { display: none; }
 
 /* ADR 0130: Playback settings — mobile bottom sheet, desktop popover anchored above the toggle. */
 .playback-settings-wrap { position: relative; display: flex; flex-direction: column; align-items: stretch; width: 100%; }
+/* First-run player tour coachmarks: in-flow card above the stage bottom
+   chrome (never an overlay, so transport stays tappable while it shows). */
+.player-tour-card { width: 100%; background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong); border-radius: var(--kt-radius-card); box-shadow: var(--shadow); padding: calc(var(--kt-touch-min) / 3); margin-top: calc(var(--kt-touch-min) / 4); }
+.player-tour-title { font-size: var(--kt-font-body); font-weight: 700; margin: 0 0 calc(var(--kt-touch-min) / 12) 0; }
+.player-tour-body { font-size: var(--kt-font-body); margin: 0 0 calc(var(--kt-touch-min) / 4) 0; }
+.player-tour-actions { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--kt-touch-min) / 4); }
+.player-tour-nav { display: inline-flex; gap: calc(var(--kt-touch-min) / 4); }
+.tour-target-highlight { outline: calc(var(--kt-touch-min) / 12) solid var(--green); outline-offset: calc(var(--kt-touch-min) / 12); }
 .playback-settings-toggle { width: 100%; }
 .playback-settings-backdrop { position: fixed; inset: 0; z-index: 63; border: 0; background: rgb(0 0 0 / 0.45); }
 .playback-settings-panel { position: fixed; left: 50%; transform: translateX(-50%); bottom: 0; z-index: 64; width: 100%; max-width: 480px; max-height: min(92dvh, 100dvh); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; background: var(--surface); border: 1px solid var(--line); border-radius: var(--kt-radius-card) var(--kt-radius-card) 0 0; box-shadow: var(--shadow); padding: var(--kt-space-3, 12px) var(--kt-space-3, 12px) calc(var(--kt-space-3, 12px) + env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: stretch; text-align: left; }

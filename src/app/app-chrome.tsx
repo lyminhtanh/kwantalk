@@ -8,6 +8,8 @@ import { useOnline } from "@/lib/online";
 import { langLabel, lessonLangPair, neighbourPauseScale, pauseMs as pauseMsForText, PAUSE_PRESETS } from "@/lib/lessons";
 import { t, tx, type TKey, type UiLang } from "@/lib/i18n";
 import { GuideChat } from "./guide-chat";
+import { PlayerTour } from "./player-tour";
+import { requestTourReplay } from "@/lib/guide/flow/player-tour-storage";
 import { PomodoroHost } from "./pomodoro-host";
 import { SegmentedRadio } from "./segmented-radio";
 import { HighlightedText, SpeakingNotes, SentenceVisual } from "./sentence-rich";
@@ -229,10 +231,10 @@ function PlayerStage() {
   const navIndex = inSession && sessionPos >= 0 ? sessionPos : index;
   const navTotal = inSession ? playSession!.items.length : lesson.pairs.length;
   const prevButton = (
-    <button type="button" className="icon-btn transport-label-btn" data-testid="stage-prev" aria-label={t(uiLang, "player.prev")} disabled={!seekable || navIndex <= 0} onClick={() => goTo(navIndex - 1)}><Icon name="prev" /><span className="icon-btn-label" aria-hidden="true">{t(uiLang, "player.visiblePrev")}</span></button>
+    <button type="button" className="icon-btn" data-testid="stage-prev" aria-label={t(uiLang, "player.prev")} disabled={!seekable || navIndex <= 0} onClick={() => goTo(navIndex - 1)}><Icon name="prev" /></button>
   );
   const nextButton = (
-    <button type="button" className="icon-btn transport-label-btn" data-testid="stage-next" aria-label={t(uiLang, "player.next")} disabled={!seekable || navIndex >= navTotal - 1} onClick={() => goTo(navIndex + 1)}><Icon name="next" /><span className="icon-btn-label" aria-hidden="true">{t(uiLang, "player.visibleNext")}</span></button>
+    <button type="button" className="icon-btn" data-testid="stage-next" aria-label={t(uiLang, "player.next")} disabled={!seekable || navIndex >= navTotal - 1} onClick={() => goTo(navIndex + 1)}><Icon name="next" /></button>
   );
   // ADR 0051: speed chip lives on the stage transport beside play (like the
   // mini's mini-rate), always visible; the settings sheet keeps its copy.
@@ -242,7 +244,7 @@ function PlayerStage() {
   // at the current rate/mode without moving the index (replayCurrent); stopped
   // it plays just this pair via playOne. No auto-loop toggle/state.
   const replaySentenceButton = (
-    <button type="button" className="icon-btn transport-label-btn" data-testid="stage-replay-sentence" aria-label={t(uiLang, "player.replaySentence")} onClick={() => (playing ? replayCurrent() : playOne(lesson, index))}><Icon name="replay" /><span className="icon-btn-label" aria-hidden="true">{t(uiLang, "player.visibleReplay")}</span></button>
+    <button type="button" className="icon-btn" data-testid="stage-replay-sentence" aria-label={t(uiLang, "player.replaySentence")} onClick={() => (playing ? replayCurrent() : playOne(lesson, index))}><Icon name="replay" /></button>
   );
   // ADR 0054/0057: auto-loop toggle beside replay, now with a short visible
   // word next to the glyph ("Tự lặp" / "Đang lặp") so it is recognisable at a
@@ -251,7 +253,7 @@ function PlayerStage() {
   // until toggled off, the sentence changes, or the player closes
   // (providers clears loopRef in goTo/stopPlayback). Mechanism unchanged.
   const loopSentenceButton = (
-    <button type="button" className="chip loop-btn" data-testid="stage-loop-sentence" title={t(uiLang, "player.loopSentence")} aria-label={t(uiLang, "player.loopSentence")} aria-pressed={loopCurrent} onClick={() => setLoopCurrent(!loopCurrent)}><Icon name="loop" size={16} /><span>{t(uiLang, loopCurrent ? "player.loopVisibleOn" : "player.loopVisibleOff")}</span></button>
+    <button type="button" className="chip loop-btn" data-testid="stage-loop-sentence" aria-label={t(uiLang, "player.loopSentence")} aria-pressed={loopCurrent} onClick={() => setLoopCurrent(!loopCurrent)}><Icon name="loop" size={16} /><span>{t(uiLang, loopCurrent ? "player.loopVisibleOn" : "player.loopVisibleOff")}</span></button>
   );
   // ADR 0062: sleep preset on the stage transport beside speed/loop (the mini
   // keeps no sleep control per ADR 0038/0059). One compact chip names the
@@ -413,7 +415,7 @@ function PlayerStage() {
           <div className="player-transport" data-testid="player-transport">
             <div className="player-transport-row">
               {prevButton}
-              <button type="button" className="play-fab play-fab-labelled" aria-label={lesson.completed ? t(uiLang, "card.playAgain") : t(uiLang, "player.play")} onClick={() => playLesson(lesson)}><span aria-hidden="true"><Icon name="play" /></span><span className="play-fab-word" aria-hidden="true">{t(uiLang, "player.play")}</span></button>
+              <button type="button" className="play-fab" aria-label={lesson.completed ? t(uiLang, "card.playAgain") : t(uiLang, "player.play")} onClick={() => playLesson(lesson)}><Icon name="play" /></button>
               {nextButton}
               {replaySentenceButton}
             </div>
@@ -445,7 +447,7 @@ function PlayerStage() {
         <div className="player-transport" data-testid="player-transport">
           <div className="player-transport-row">
             {prevButton}
-            <button type="button" className="icon-btn transport-label-btn" aria-label={t(uiLang, "player.quickPause")} onClick={stopPlayback}><Icon name="pause" /><span className="icon-btn-label" aria-hidden="true">{t(uiLang, "player.visiblePause")}</span></button>
+            <button type="button" className="icon-btn" aria-label={t(uiLang, "player.quickPause")} onClick={stopPlayback}><Icon name="pause" /></button>
             {nextButton}
             {replaySentenceButton}
           </div>
@@ -479,6 +481,7 @@ function PlayerStage() {
       ) : ended ? (
         <button type="button" className="btn primary" onClick={exit}>{t(uiLang, "player.backHome")}</button>
       ) : null}
+      <PlayerTour uiLang={uiLang} active={!ended} />
       {!ended && !isPlaying && (
         <div className="playback-settings-wrap">
           <button ref={settingsButtonRef} type="button" className="chip playback-settings-toggle" data-testid="stage-settings" aria-expanded={settingsOpen} onClick={() => (settingsOpen ? closeSettings() : setSettingsOpen(true))}>{settingsOpen ? t(uiLang, "player.settingsCollapse") : t(uiLang, "player.settings")}</button>
@@ -515,6 +518,9 @@ function PlayerStage() {
               </div>
             </div>
             <SpeakingSettingsGroup />
+            <div className="playback-settings-group">
+              <button type="button" className="chip" data-testid="stage-tour-replay" onClick={() => { closeSettings(); requestTourReplay(); }}>{t(uiLang, "player.tourReplay")}</button>
+            </div>
           </div>
           </>
           )}
@@ -580,7 +586,7 @@ function MiniPlayer() {
           ADR 0065: sleep chip beside loop/speed (supersedes ADR 0062's mini
           omission); the mini wraps to another row at 390px instead of
           overflowing — measured in player-mini.spec. */}
-      <button type="button" className="chip loop-btn" data-testid="mini-loop-sentence" title={t(uiLang, "player.loopSentence")} aria-label={t(uiLang, "player.loopSentence")} aria-pressed={loopCurrent} onClick={() => setLoopCurrent(!loopCurrent)}><Icon name="loop" size={16} /><span>{t(uiLang, loopCurrent ? "player.loopVisibleOn" : "player.loopVisibleOff")}</span></button>
+      <button type="button" className="chip loop-btn" data-testid="mini-loop-sentence" aria-label={t(uiLang, "player.loopSentence")} aria-pressed={loopCurrent} onClick={() => setLoopCurrent(!loopCurrent)}><Icon name="loop" size={16} /><span>{t(uiLang, loopCurrent ? "player.loopVisibleOn" : "player.loopVisibleOff")}</span></button>
       <span className="rate-picker-wrap mini-sleep-picker-wrap">
         <button type="button" className="chip mini-sleep" data-testid="mini-sleep" aria-haspopup="true" aria-expanded={miniSleepPickerOpen} aria-label={tx(uiLang, "player.sleepChip", { state: miniSleepOptions.find((o) => o.value === sleepTimer)?.label ?? "" })} onClick={() => { setMiniSleepPickerOpen((v) => !v); setMiniRatePickerOpen(false); }}><Icon name="moon" size={16} /><span>{tx(uiLang, "player.sleepChip", { state: miniSleepOptions.find((o) => o.value === sleepTimer)?.label ?? "" })}</span></button>
         {miniSleepPickerOpen && (

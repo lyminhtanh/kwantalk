@@ -23,6 +23,7 @@ import { INITIAL_DRIVE, type DriveEvent, type DriveState } from "@/lib/guide/dri
 import { SCHEDULE_FLOW_STORAGE_KEY, loadScheduleFlow, saveScheduleFlow } from "@/lib/guide/flow/schedule-storage";
 import { INITIAL_SCHEDULE_FLOW, type ScheduleFlowEvent, type ScheduleFlowState } from "@/lib/guide/flow/schedule-flow";
 import { readSchedulePrefs, writeSchedulePrefs } from "@/lib/review-schedule";
+import { requestTourReplay } from "@/lib/guide/flow/player-tour-storage";
 import { browserCommunityServices, browserSetupServices, readAppKey } from "@/lib/guide/flow/services";
 import { SETUP_STORAGE_KEY, loadSetup, saveSetup } from "@/lib/guide/flow/storage";
 import { INITIAL_SETUP, type SetupEvent, type SetupState, isWorkerAddress } from "@/lib/guide/flow/types";
@@ -822,6 +823,7 @@ export function GuideChat() {
                   <button className="chip action" onClick={() => startCommunity({ type: "START_SEARCH", query: "", level: "" })}>Tìm bài cộng đồng</button>
                   {canPublish && <button className="chip action" onClick={() => startCommunity({ type: "START_PUBLISH" })}>Đăng bài</button>}
                   <button className="chip action" onClick={() => startDrive(true)}>Đồng bộ Drive</button>
+                  <button className="chip action" data-testid="guide-player-tour-replay" onClick={() => { const lesson = store.lessons.find((item) => item.sample && item.pairs.length > 0) ?? store.lessons.find((item) => item.pairs.length > 0); if (lesson) { setOpen(false); openLesson(lesson); requestTourReplay(); } }}>{t(uiLang, "player.tourReplay")}</button>
                 </div>
                 <div className="guide-chips">
                   <button type="button" className="chip" aria-expanded={showMoreActions} onClick={() => setShowMoreActions((value) => !value)}>Việc khác</button>
