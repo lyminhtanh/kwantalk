@@ -6,6 +6,12 @@ Học tiếng Anh bằng cách nghe, nhẩm lại rồi tự chấm — ngay tr�
 
 ![Trang chủ KwanTalk](docs/screenshots/home.png)
 
+## Video giới thiệu
+
+![Video giới thiệu KwanTalk](docs/videos/kwantalk-intro.mp4)
+
+Xem một vòng học thật trong app: nghe một câu, nhẩm lại rồi tự chấm "Ổn" / "Chưa ổn".
+
 ## App này giúp gì?
 
 Bạn nghe một câu tiếng Anh, có thời gian nhẩm lại cách nói, rồi tự chấm “Ổn” hay “Chưa ổn”. Những câu chưa ổn sẽ quay lại ôn vào hôm sau, vài ngày sau nữa — cho đến khi bạn nói chắc. Bài học lưu trên chính thiết bị của bạn, nên mất mạng vẫn học được.
