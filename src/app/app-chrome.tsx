@@ -662,6 +662,21 @@ export function AppChrome({ children }: { children: ReactNode }) {
   const driveCloudState = syncStatus.state === "syncing" ? "syncing" : !online ? "offline" : syncStatus.state === "error" ? "error" : eodPending ? "pending" : syncDirty ? "dirty" : "clean";
   const driveCloudLabel = driveCloudState === "syncing" ? t(uiLang, "sync.cloudSyncing") : driveCloudState === "offline" ? t(uiLang, "sync.cloudOffline") : driveCloudState === "error" ? t(uiLang, "sync.cloudError") : driveCloudState === "pending" ? t(uiLang, "sync.eodPending") : driveCloudState === "dirty" ? t(uiLang, "sync.cloudDirty") : t(uiLang, "sync.cloudClean");
   const driveCloudShort = driveCloudState === "syncing" ? t(uiLang, "sync.cloudShortSyncing") : driveCloudState === "offline" ? t(uiLang, "sync.cloudShortOffline") : driveCloudState === "error" ? t(uiLang, "sync.cloudShortError") : driveCloudState === "pending" || driveCloudState === "dirty" ? t(uiLang, "sync.cloudShortPending") : t(uiLang, "sync.cloudShortClean");
+  // Persistent sync status for every active backend (folder is the Cloudflare
+  // Pages path where Drive OAuth is unavailable); 'off' shows nothing.
+  const syncBackendLabel = syncBackend === "local-folder" ? t(uiLang, "sync.backendFolder") : syncBackend === "cloudflare" ? t(uiLang, "sync.backendCloud") : null;
+  const syncAriaLabel = syncBackend === "local-folder"
+    ? driveCloudState === "syncing" ? t(uiLang, "sync.folderSyncing") : driveCloudState === "offline" ? t(uiLang, "sync.folderOffline") : driveCloudState === "error" ? t(uiLang, "sync.folderError") : driveCloudState === "clean" ? t(uiLang, "sync.folderClean") : t(uiLang, "sync.folderDirty")
+    : syncBackend === "cloudflare"
+      ? driveCloudState === "syncing" ? t(uiLang, "sync.cfSyncing") : driveCloudState === "offline" ? t(uiLang, "sync.cfOffline") : driveCloudState === "error" ? t(uiLang, "sync.cfError") : driveCloudState === "clean" ? t(uiLang, "sync.cfClean") : t(uiLang, "sync.cfDirty")
+      : driveCloudLabel;
+  const syncVisibleLabel = syncBackendLabel ? `${syncBackendLabel} · ${driveCloudShort}` : driveCloudShort;
+  const syncIcon = (
+    <span className="sync-cloud-icon" aria-hidden="true">
+      <Icon name="cloud" size={20} />
+      {driveCloudState === "error" && <span className="sync-error-badge" data-testid="sync-error-badge">✕</span>}
+    </span>
+  );
   // Same mini-open condition the guide FAB lifts on; toasts lift with it too.
   const miniOpen = Boolean(activeId && !sheetOpen && store.lessons.some((lesson) => lesson.id === activeId));
 
@@ -671,9 +686,9 @@ export function AppChrome({ children }: { children: ReactNode }) {
       <main className={onLibrary ? "shell shell-library" : "shell"}>
         <div className="topbar">
           {pathname !== "/import" && <Link className="btn" href="/import">{t(uiLang, "nav.addLesson")}</Link>}
-          {syncBackend === "google-drive" && (driveCloudState === "error"
-            ? <Link className="sync-cloud" href="/settings" aria-label={driveCloudLabel} data-testid="drive-cloud"><span className="sync-cloud-icon" aria-hidden="true"><Icon name="cloud" size={20} /></span><span className={`sync-dot sync-dot-${driveCloudState}`} aria-hidden="true" /><span className="sync-cloud-label">{driveCloudShort}</span></Link>
-            : <button type="button" className={`sync-cloud${driveCloudState === "dirty" || driveCloudState === "pending" ? " sync-cloud-dirty" : ""}`} data-testid="drive-cloud" aria-label={driveCloudLabel} aria-busy={driveCloudState === "syncing"} disabled={driveCloudState === "syncing" || driveCloudState === "offline"} onClick={() => void syncNow("manual")}><span className="sync-cloud-icon" aria-hidden="true"><Icon name="cloud" size={20} /></span><span className={`sync-dot sync-dot-${driveCloudState}`} aria-hidden="true" /><span className="sync-cloud-label">{driveCloudShort}</span></button>)}
+          {syncBackend !== "off" && (driveCloudState === "error"
+            ? <Link className="sync-cloud sync-cloud-error" href="/settings" aria-label={syncAriaLabel} data-testid="drive-cloud" data-backend={syncBackend}>{syncIcon}<span className={`sync-dot sync-dot-${driveCloudState}`} aria-hidden="true" /><span className="sync-cloud-label">{syncVisibleLabel}</span></Link>
+            : <button type="button" className={`sync-cloud${driveCloudState === "dirty" || driveCloudState === "pending" ? " sync-cloud-dirty" : ""}`} data-testid="drive-cloud" data-backend={syncBackend} aria-label={syncAriaLabel} aria-busy={driveCloudState === "syncing"} disabled={driveCloudState === "syncing" || driveCloudState === "offline"} onClick={() => void syncNow("manual")}>{syncIcon}<span className={`sync-dot sync-dot-${driveCloudState}`} aria-hidden="true" /><span className="sync-cloud-label">{syncVisibleLabel}</span></button>)}
         </div>
         {children}
       </main>

@@ -468,7 +468,7 @@ test("sync settings use the configured Worker, expose progress, and keep audio s
 
   await page.getByLabel("Sao chép bản ghi âm và câu giọng đọc trên mạng").check();
   await expect.poll(() => audioReads).toBeGreaterThan(0);
-  await page.getByRole("button", { name: "Đồng bộ ngay" }).click();
+  await page.getByRole("button", { name: "Đồng bộ ngay", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("Đã đồng bộ");
 });
 

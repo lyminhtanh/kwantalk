@@ -423,7 +423,7 @@ test("PO-D7: triggers arriving during a run coalesce into at most one bù run, t
   listDelayMs = 0;
 });
 
-test("PO-D4: the Cloudflare backend keeps its old immediate foreground sync and shows no cloud icon", async ({ page }) => {
+test("PO-D4: the Cloudflare backend keeps its old immediate foreground sync and shows the cloud icon", async ({ page }) => {
   resetFake();
   await stubSpeech(page);
   let workerLists = 0;
@@ -444,7 +444,8 @@ test("PO-D4: the Cloudflare backend keeps its old immediate foreground sync and 
   });
   await page.goto("/");
   await expect.poll(() => workerLists, { timeout: 15_000 }).toBeGreaterThan(0);
-  await expect(page.getByTestId(CLOUD)).toHaveCount(0);
+  await expect(page.getByTestId(CLOUD)).toHaveCount(1);
+  await expect(page.getByTestId(CLOUD)).toHaveAttribute("data-backend", "cloudflare");
   const before = workerLists;
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect.poll(() => workerLists, { timeout: 15_000 }).toBeGreaterThan(before);
