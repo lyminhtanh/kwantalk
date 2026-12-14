@@ -57,7 +57,7 @@ test("PO-T1: a fresh profile sees only the core cards", async ({ page }) => {
   await expect(page.getByRole("radio", { name: "Tối" })).toBeVisible();
   await expect(page.getByTestId("import-file")).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Xóa các câu giọng đọc đã lưu trên máy này" })).toBeVisible();
-  for (const heading of ["Học tập & Âm thanh", "Giao diện & Ứng dụng", "Dữ liệu của bạn", "Phần cần cẩn thận"]) {
+  for (const heading of ["Giọng đọc & phát", "Nhìn cho dễ đọc", "Bài của tôi: đồng bộ & sao lưu", "Nguy hiểm — xoá là mất"]) {
     await expect(page.getByRole("heading", { name: heading })).toBeVisible();
   }
 
@@ -199,9 +199,9 @@ test("settings search filters visible rows, hides empty groups, clearing restore
   await expect(search).toBeVisible();
   await search.fill("giao diện");
   // matching group stays, non-matching group (heading + voice rows) is hidden
-  await expect(page.getByRole("heading", { name: "Giao diện & Ứng dụng" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Nhìn cho dễ đọc" })).toBeVisible();
   await expect(page.getByRole("radio", { name: "Tối" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Học tập & Âm thanh" })).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Giọng đọc & phát" })).toBeHidden();
   await expect(page.getByLabel("Giọng tiếng Anh")).toBeHidden();
   await expect(page.getByTestId("settings-no-match")).toBeHidden();
   // a query matching nothing shows the no-match note and hides every group
@@ -209,7 +209,7 @@ test("settings search filters visible rows, hides empty groups, clearing restore
   // the labeled ≥48px "Hiện lại tất cả" button clears it in one tap (ADR 0071).
   await search.fill("zzz-khong-co-xyz");
   await expect(page.getByTestId("settings-no-match")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Giao diện & Ứng dụng" })).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Nhìn cho dễ đọc" })).toBeHidden();
   const reset = page.getByTestId("settings-reset-search");
   await expect(reset).toBeVisible();
   await expect(reset).toHaveText("Hiện lại tất cả");
@@ -218,7 +218,7 @@ test("settings search filters visible rows, hides empty groups, clearing restore
   await reset.click();
   await expect(search).toHaveValue("");
   await expect(page.getByLabel("Giọng tiếng Anh")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Học tập & Âm thanh" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Giọng đọc & phát" })).toBeVisible();
   await expect(page.getByTestId("settings-no-match")).toBeHidden();
 });
 
