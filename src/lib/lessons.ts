@@ -34,6 +34,8 @@ export type LessonMetadata = {
   topicTags?: string[];
   recordingGuide?: { mode?: "tab-audio"; autoAdvance?: boolean; loopSentence?: boolean };
   channelOrAuthor?: string;
+  publishedAt?: string;
+  timingMode?: string;
 };
 export type SentenceToken = { text: string; startChar: number; endChar: number; startMs?: number; endMs?: number; highlight?: boolean; note?: string };
 export type SentenceAudio = { status?: "pending" | "recorded" | "verified"; durationMs?: number; trimStartMs?: number; trimEndMs?: number; recordedAt?: string };
@@ -205,6 +207,8 @@ function isLesson(value: unknown): value is Lesson {
     (lesson.metadata === undefined || (typeof lesson.metadata === "object" && lesson.metadata !== null && !Array.isArray(lesson.metadata) &&
       (lesson.metadata.thumbnailUrl === undefined || typeof lesson.metadata.thumbnailUrl === "string") &&
       (lesson.metadata.channelOrAuthor === undefined || typeof lesson.metadata.channelOrAuthor === "string") &&
+      (lesson.metadata.publishedAt === undefined || typeof lesson.metadata.publishedAt === "string") &&
+      (lesson.metadata.timingMode === undefined || typeof lesson.metadata.timingMode === "string") &&
       (lesson.metadata.durationMs === undefined || Number.isFinite(lesson.metadata.durationMs)) &&
       (lesson.metadata.level === undefined || lesson.metadata.level === "beginner" || lesson.metadata.level === "intermediate" || lesson.metadata.level === "advanced") &&
       (lesson.metadata.topicTags === undefined || (Array.isArray(lesson.metadata.topicTags) && lesson.metadata.topicTags.every((t) => typeof t === "string"))) &&

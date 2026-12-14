@@ -390,3 +390,32 @@ test("BWF: bare endMs/startMs survive, precedence clip{endMs}>clipEndMs>endMs, o
   assert.equal(l.origin.name,"BWF TV"); assert.equal(l.metadata.channelOrAuthor,"BWF TV");
   assert.equal(isLessonStore(fake.store),true);
 });
+
+test("TED: numeric id, string speakingNotes, metadata.url/channelName/publishDate/timingMode, coverImageUrl, estimated clip warning",()=>{
+  const fake=fakeStore();
+  const res=createLessonFromPairs({
+    title:"TED mini", coverImageUrl:"https://lh3.googleusercontent.com/abc=w1200", sourceType:"youtube", language:"en", targetLanguage:"vi",
+    metadata:{url:"http://www.youtube.com/watch?v=xyz", channelName:"TED", publishDate:"2024-01-15", durationMs:1159000, timingMode:"estimated_sequential"},
+    sentences:[
+      {id:1, text:"Hello world of ideas.", translation:"Xin chào.", clipStartMs:0, endMs:42000, speakingNotes:"Stress HELLO", highlightWords:["world of ideas"]},
+      {id:2, text:"Second sentence here.", translation:"Câu hai.", clipStartMs:42000, endMs:94000, speakingNotes:{focus:"obj form", ipaHint:"IPA"}},
+      {id:10, text:"Last long clip sentence.", translation:"Cuối.", clipStartMs:940000, endMs:1159000, speakingNotes:"final note"},
+    ]}, fake.ports);
+  assert.equal(res.ok,true,JSON.stringify(res));
+  const l=fake.store.lessons[0];
+  assert.equal(l.coverImageUrl,"https://lh3.googleusercontent.com/abc=w1200");
+  assert.equal(l.origin.url,"https://www.youtube.com/watch?v=xyz");
+  assert.equal(l.origin.name,"TED");
+  assert.equal(l.metadata.channelOrAuthor,"TED");
+  assert.equal(l.metadata.publishedAt,"2024-01-15");
+  assert.equal(l.metadata.timingMode,"estimated_sequential");
+  assert.equal(l.metadata.durationMs,1159000);
+  assert.deepEqual(l.pairs.map(p=>p.id),["1","2","10"]);
+  assert.deepEqual(l.pairs[0].speakingNotes,{focus:"Stress HELLO"});
+  assert.deepEqual(l.pairs[1].speakingNotes,{focus:"obj form",ipaHint:"IPA"});
+  assert.deepEqual(l.pairs[2].speakingNotes,{focus:"final note"});
+  assert.deepEqual(l.pairs[2].clip,{startMs:940000,endMs:1159000});
+  assert.ok(res.warnings.some(w=>w.includes("http->https")),JSON.stringify(res.warnings));
+  assert.ok(res.warnings.some(w=>w.includes("estimated clip")&&w.includes("not real boundaries")),JSON.stringify(res.warnings));
+  assert.equal(isLessonStore(fake.store),true);
+});

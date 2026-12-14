@@ -21,14 +21,14 @@ export type ExternalSentence = {
   clipEndMs?: number;
   startMs?: number;
   endMs?: number;
-  id?: string;
+  id?: string | number;
   difficult?: boolean;
   note?: string;
   imageUrl?: string;
   visualRef?: string;
   highlightWords?: string[];
   tokens?: SentenceToken[];
-  speakingNotes?: SentencePair["speakingNotes"];
+  speakingNotes?: string | SentencePair["speakingNotes"];
   audio?: SentenceAudio & { blobUrl?: string };
   english?: string;
   vietnamese?: string;
@@ -50,7 +50,7 @@ export type CreateLessonFromPairsInput = {
   durationMs?: number;
   level?: string;
   topicTags?: string[];
-  metadata?: LessonMetadata & { level?: string };
+  metadata?: LessonMetadata & { level?: string; url?: string; channelName?: string; publishDate?: string; publishedAt?: string; timingMode?: string };
 };
 
 /** Store access injected by the caller, so the core runs without React (ADR 0137). */
@@ -113,11 +113,11 @@ export function createLessonFromPairs(input: CreateLessonFromPairsInput, ports: 
     if (!sentence || typeof text !== "string" || text.trim() === "") return fail("every sentence needs non-empty text");
     const tr = sentence.translation ?? sentence.vietnamese;
     if (tr !== undefined && typeof tr !== "string") return fail("translation must be a string");
-    if (sentence.id !== undefined && (typeof sentence.id !== "string" || sentence.id === "")) return fail("sentence id must be a non-empty string");
+    if (sentence.id !== undefined && !((typeof sentence.id === "string" && sentence.id !== "") || (typeof sentence.id === "number" && Number.isFinite(sentence.id)))) return fail("sentence id must be a non-empty string or finite number");
     if (sentence.difficult !== undefined && typeof sentence.difficult !== "boolean") return fail("difficult must be a boolean");
     void i;
   }
-  const pairIds = input.sentences.map((s)=>s.id).filter((id): id is string => id !== undefined);
+  const pairIds = input.sentences.map((s)=>s.id).filter((id): id is string|number => id !== undefined).map(String);
   if (new Set(pairIds).size !== pairIds.length) return fail("duplicate sentence id");
 
   let langPair: LangPair | undefined;
@@ -137,6 +137,8 @@ export function createLessonFromPairs(input: CreateLessonFromPairsInput, ports: 
   // duration for clamp
   const durationMs = (typeof input.durationMs==="number" && Number.isFinite(input.durationMs) && input.durationMs>=0) ? input.durationMs : (typeof (input.metadata as { durationMs?: unknown } | undefined)?.durationMs==="number" ? (input.metadata as { durationMs?: number }).durationMs : undefined);
   if (input.durationMs!==undefined && durationMs===undefined) warnings.push("dropped invalid durationMs");
+  const timingModeRaw = (input.metadata as { timingMode?: unknown } | undefined)?.timingMode;
+  const estimatedTiming = typeof timingModeRaw === "string" && /estimat/i.test(timingModeRaw);
 
   const current = ports.getStore();
   const lessonId = makeId();
@@ -188,7 +190,8 @@ export function createLessonFromPairs(input: CreateLessonFromPairsInput, ports: 
     let speakingNotes: SentencePair["speakingNotes"];
     if (sentence.speakingNotes!==undefined) {
       const sn = sentence.speakingNotes;
-      if (!sn||typeof sn!=="object") warnings.push(`sentence ${idx+1}: dropped speakingNotes`);
+      if (typeof sn === "string") { if (sn.trim()) speakingNotes={focus:sn}; else warnings.push(`sentence ${idx+1}: dropped empty speakingNotes`); }
+      else if (!sn||typeof sn!=="object") warnings.push(`sentence ${idx+1}: dropped speakingNotes`);
       else speakingNotes={...(typeof sn.focus==="string"?{focus:sn.focus}:{}),...(typeof sn.ipaHint==="string"?{ipaHint:sn.ipaHint}:{}),...(Array.isArray(sn.stressCues)?{stressCues:sn.stressCues.filter((x: unknown)=>typeof x==="string")}:{})};
     }
     let audio: SentenceAudio|undefined;
@@ -203,7 +206,7 @@ export function createLessonFromPairs(input: CreateLessonFromPairsInput, ports: 
       }
     }
     return {
-      id: sentence.id ?? makeId(),
+      id: sentence.id !== undefined ? String(sentence.id) : makeId(),
       english: text, vietnamese: tr, difficult: sentence.difficult ?? false,
       ...(clip?{clip}:{}),
       ...(typeof sentence.note==="string"?{note:sentence.note.slice(0,MAX_NOTE_CHARS)}:{}),
@@ -216,7 +219,7 @@ export function createLessonFromPairs(input: CreateLessonFromPairsInput, ports: 
     } as SentencePair;
   });
   if (new Set(pairs.map((p)=>p.id)).size !== pairs.length) return fail("duplicate sentence id");
-  for (let i=0;i<pairs.length;i++) { const c=pairs[i].clip; if (!c) continue; const durMs=c.endMs-c.startMs; if (durMs>30000) warnings.push(`sentence ${i+1} (${pairs[i].id}): clip dài bất thường (${Math.round(durMs/1000)}s, >30s)`); if (i+1<pairs.length && pairs[i+1].clip && pairs[i+1].clip!.startMs < c.endMs) warnings.push(`sentence ${i+1} (${pairs[i].id}) clip overlaps sentence ${i+2} (${pairs[i+1].id}) by ${c.endMs-pairs[i+1].clip!.startMs}ms`); }
+  for (let i=0;i<pairs.length;i++) { const c=pairs[i].clip; if (!c) continue; const durMs=c.endMs-c.startMs; if (durMs>30000) warnings.push(estimatedTiming ? `sentence ${i+1} (${pairs[i].id}): estimated clip (${Math.round(durMs/1000)}s, >30s) — timingMode is estimated, not real boundaries` : `sentence ${i+1} (${pairs[i].id}): clip dài bất thường (${Math.round(durMs/1000)}s, >30s)`); if (i+1<pairs.length && pairs[i+1].clip && pairs[i+1].clip!.startMs < c.endMs) warnings.push(`sentence ${i+1} (${pairs[i].id}) clip overlaps sentence ${i+2} (${pairs[i+1].id}) by ${c.endMs-pairs[i+1].clip!.startMs}ms`); }
 
   // Lesson-level rich fields
   const coverImageUrl = sanitizeSafeUrl(input.coverImageUrl, "coverImageUrl", warnings);
@@ -234,8 +237,30 @@ export function createLessonFromPairs(input: CreateLessonFromPairsInput, ports: 
     }
     const thumb = sanitizeSafeUrl(m.thumbnailUrl, "metadata.thumbnailUrl", warnings);
     const rawChannel = (m as {channelOrAuthor?:unknown}).channelOrAuthor;
+    const rawChannelName = (m as {channelName?:unknown}).channelName;
     let channelOrAuthor: string|undefined;
     if (rawChannel!==undefined) { if (typeof rawChannel==="string" && rawChannel.trim()) channelOrAuthor=rawChannel.trim(); else warnings.push("dropped invalid metadata.channelOrAuthor"); }
+    if (rawChannelName!==undefined) {
+      if (typeof rawChannelName==="string" && rawChannelName.trim()) {
+        if (!channelOrAuthor) channelOrAuthor=rawChannelName.trim();
+        else if (channelOrAuthor!==rawChannelName.trim()) warnings.push("metadata.channelName ignored in favour of metadata.channelOrAuthor");
+      } else warnings.push("dropped invalid metadata.channelName");
+    }
+    // metadata.url -> origin.url only when no explicit origin/sourceUrl; http upgraded to https with warning (never silent-drop)
+    const rawMetaUrl = (m as {url?:unknown}).url;
+    if (rawMetaUrl!==undefined) {
+      if (typeof rawMetaUrl!=="string" || !rawMetaUrl.trim()) warnings.push("dropped invalid metadata.url");
+      else if (!origin?.url) {
+        let u=rawMetaUrl.trim();
+        if (/^http:\/\//i.test(u)) { u=u.replace(/^http:\/\//i,"https://"); warnings.push("metadata.url upgraded http->https for origin.url"); }
+        origin={...(origin??{}), url:u};
+      } else if (origin.url!==rawMetaUrl.trim()) warnings.push("metadata.url ignored in favour of origin.url/sourceUrl");
+    }
+    const rawPublish = (m as {publishDate?:unknown}).publishDate ?? (m as {publishedAt?:unknown}).publishedAt;
+    let publishedAt: string|undefined;
+    if (rawPublish!==undefined) { if (typeof rawPublish==="string" && rawPublish.trim()) publishedAt=rawPublish.trim(); else warnings.push("dropped invalid metadata.publishDate"); }
+    let timingMode: string|undefined;
+    if (timingModeRaw!==undefined) { if (typeof timingModeRaw==="string" && timingModeRaw.trim()) timingMode=timingModeRaw.trim(); else warnings.push("dropped invalid metadata.timingMode"); }
     // provenance: top-level sourceName wins for origin.name, else channelOrAuthor; never silent-drop either valid value
     const originName = (typeof input.sourceName==="string" && input.sourceName.trim()) ? input.sourceName.trim() : channelOrAuthor;
     if (originName && (!origin || origin.name===undefined)) origin = {...(origin??{}), ...(originName?{name:originName}:{})};
@@ -246,6 +271,8 @@ export function createLessonFromPairs(input: CreateLessonFromPairsInput, ports: 
       ...(level?{level}:{}),
       ...(topicTags?.length?{topicTags}:{}),
       ...(channelOrAuthor?{channelOrAuthor}:{}),
+      ...(publishedAt?{publishedAt}:{}),
+      ...(timingMode?{timingMode}:{}),
       ...(rg&&typeof rg==="object"?{recordingGuide:{...(rg.mode==="tab-audio"?{mode:"tab-audio" as const}:{}),...(typeof rg.autoAdvance==="boolean"?{autoAdvance:rg.autoAdvance}:{}),...(typeof rg.loopSentence==="boolean"?{loopSentence:rg.loopSentence}:{})}}:{}),
     };
     if (metadata.recordingGuide && !Object.keys(metadata.recordingGuide).length) delete metadata.recordingGuide;
