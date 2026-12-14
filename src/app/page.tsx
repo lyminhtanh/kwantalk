@@ -73,6 +73,10 @@ export default function Home() {
       <h1 className="page-title">{t(uiLang, "nav.learn")}</h1>
       <p className="page-sub">{t(uiLang, "home.sub")}</p>
 
+      {hydrated && !resumeLesson && recent.length === 0 && sample && !sample.completed && (
+        <button type="button" className="btn primary home-first-cta home-start-here" onClick={startSample}>{t(uiLang, "home.startHere")}</button>
+      )}
+
       {hydrated && resumeLesson && (
         <article className="card" data-testid="home-continue" aria-label={t(uiLang, "home.continueLearning")}>
           <h3>{resumeLesson.title}</h3>
@@ -90,7 +94,7 @@ export default function Home() {
         <section className="home-today" data-testid="home-today-due" aria-label={t(uiLang, "nav.schedule")}>
           <p className="home-today-line" data-testid="home-today-line" role="status">{tx(uiLang, "home.todayDue", { count: todayDueCount })}</p>
           {overdueCount > 0 && <p className="due-overdue-note" data-testid="home-overdue-note">{t(uiLang, "due.includesOverdue")}</p>}
-          <button type="button" className={resumeLesson ? "btn home-today-btn" : "btn primary home-today-btn"} data-testid="home-today-review-now" onClick={() => playReviewItems(playItems)}>{tx(uiLang, "schedule.reviewNowCount", { n: playCount })}</button>
+          <button type="button" className={resumeLesson || recent.length === 0 ? "btn home-today-btn" : "btn primary home-today-btn"} data-testid="home-today-review-now" onClick={() => playReviewItems(playItems)}>{tx(uiLang, "schedule.reviewNowCount", { n: playCount })}</button>
         </section>
       )}
 
@@ -103,25 +107,18 @@ export default function Home() {
       )}
 
       {hydrated && difficultCount > 0 && (
-        <button type="button" className="card practice-card" aria-label={t(uiLang, "home.reviewDifficultAria")} onClick={startDifficult}>
-          <span className="cover big" aria-hidden="true">↻</span>
-          <span className="card-main">
-            <span className="practice-card-title" data-testid="hard-count">{tx(uiLang, "home.reviewDifficult", { count: difficultCount })}</span>
-            <span className="practice-card-sub">{t(uiLang, "home.difficultHint")}</span>
-          </span>
-        </button>
+        <p className="home-secondary-line" data-testid="home-difficult-line">
+          <button type="button" className="text-link-touch home-secondary-link" aria-label={t(uiLang, "home.reviewDifficultAria")} onClick={startDifficult}>{tx(uiLang, "home.reviewDifficult", { count: difficultCount })}</button>{" "}
+          <span className="practice-card-sub">{t(uiLang, "home.difficultHint")}</span>
+          <span hidden data-testid="hard-count">{difficultCount}</span>
+        </p>
       )}
 
       {hydrated && sample && !sample.completed && !store.lessons.some((lesson) => !lesson.sample) && (
-        <article className="card" aria-label={t(uiLang, "home.sample")} data-testid="sample-lesson">
-          <div className="card-row">
-            <div className="card-main">
-              <h3>{t(uiLang, "home.sample")}</h3>
-              <p>{tx(uiLang, "home.sampleSub", { count: sample.pairs.length })}</p>
-            </div>
-            <button type="button" className="play-fab play-fab-labelled play-fab-wide" onClick={startSample} aria-label={t(uiLang, "voice.preview")}><span aria-hidden="true">▶</span><span className="play-fab-word" aria-hidden="true">{t(uiLang, "home.startLearning")}</span></button>
-          </div>
-        </article>
+        <p className="home-secondary-line" aria-label={t(uiLang, "home.sample")} data-testid="sample-lesson">
+          <button type="button" className="btn home-secondary-btn" onClick={startSample} aria-label={t(uiLang, "voice.preview")}>{t(uiLang, "home.sample")} · {t(uiLang, "home.startLearning")}</button>{" "}
+          <span className="muted">{tx(uiLang, "home.sampleSub", { count: sample.pairs.length })}</span>
+        </p>
       )}
 
       <div className="section-head"><h2>{t(uiLang, "home.yourLessons")}</h2><Link href="/my-lessons" className="muted text-link-touch" data-testid="home-view-all">{t(uiLang, "home.viewAll")}</Link></div>

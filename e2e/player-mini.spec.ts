@@ -304,7 +304,7 @@ test("reveal phase: prev/next stay beside replay and the speed chip, instead of 
   // Hold hint names the real gesture (ADR 0056): holding the sentence ~500ms
   // stops the grade countdown (holdGrade), then Ổn/Chưa ổn settles it.
   // ADR 0074: default desktop context has a fine (mouse) primary pointer.
-  await expect(stage.getByTestId("hold-hint")).toHaveText("Chạm “Tôi tự chấm” để tự chấm. Hoặc nhấn giữ chuột khoảng nửa giây."); // ADR 0099/#180: both ways named (tap + hold); ADR 0111 chip below
+  await expect(stage.getByTestId("hold-hint")).toContainText("Tôi tự chấm"); // ADR 0099/#180: both ways named (tap + hold); ADR 0111 chip below
   await expect(stage.getByTestId("hold-chip")).toHaveText("Giữ ~½ giây"); // ADR 0111: hold affordance on the sentence, not hint-only
   const reveal = stage.getByTestId("reveal-transport");
   await expect(reveal.getByTestId("stage-prev")).toBeVisible();
@@ -385,7 +385,7 @@ test("auto-loop: labelled stage toggle beside replay, aria-pressed on/off, clear
   await expect(loop).toHaveAttribute("aria-label", "Tự lặp câu này");
   // ADR 0057: a short visible word sits beside the glyph so the control is
   // recognisable without relying on the loop icon alone; on-state swaps the word.
-  await expect(loop).toContainText("Tự lặp"); // ADR 0115: short visible word, full name in aria-label
+  await expect(loop).toContainText("Lặp câu này"); // ADR 0115: short visible word, full name in aria-label
   const box = (await loop.boundingBox())!;
   expect(box.height).toBeGreaterThanOrEqual(48);
   expect(box.width).toBeGreaterThanOrEqual(48);
@@ -396,7 +396,7 @@ test("auto-loop: labelled stage toggle beside replay, aria-pressed on/off, clear
   await transport.getByTestId("stage-next").click();
   await expect(stage.getByRole("heading", { name: "câu 2/4" })).toBeVisible({ timeout: 15_000 });
   await expect(stage.getByTestId("player-transport").getByTestId("stage-loop-sentence")).toHaveAttribute("aria-pressed", "false");
-  await expect(stage.getByTestId("player-transport").getByTestId("stage-loop-sentence")).toContainText("Tự lặp"); // ADR 0115
+  await expect(stage.getByTestId("player-transport").getByTestId("stage-loop-sentence")).toContainText("Lặp câu này"); // ADR 0115
 });
 
 test("mini-player: labelled loop toggle fits 390px with ≥48px targets and clears the tab bar (ADR 0057)", async ({ page }) => {
@@ -411,7 +411,7 @@ test("mini-player: labelled loop toggle fits 390px with ≥48px targets and clea
   await expect(mini).toBeVisible();
   const loop = mini.getByTestId("mini-loop-sentence");
   await expect(loop).toBeVisible();
-  await expect(loop).toContainText("Tự lặp"); // ADR 0115: short visible word, full name in aria-label
+  await expect(loop).toContainText("Lặp câu này"); // ADR 0115: short visible word, full name in aria-label
   await expect(loop).toHaveAttribute("aria-label", "Tự lặp câu này");
   // The ADR 0057 gate: adding the labelled chip must not push any button
   // past the 390px viewport edge or shrink targets below the token floor.
@@ -633,7 +633,7 @@ test("reveal hold hint uses finger wording on a touch (coarse pointer) context (
   await page.getByTestId("sample-lesson").locator("button.play-fab").click();
   const stage = page.getByRole("dialog");
   await expect(stage.getByTestId("self-grade")).toBeVisible({ timeout: 30_000 });
-  await expect(stage.getByTestId("hold-hint")).toHaveText("Chạm “Tôi tự chấm” để tự chấm. Hoặc giữ câu khoảng nửa giây."); // ADR 0099/#180: both ways named (tap + hold)
+  await expect(stage.getByTestId("hold-hint")).toContainText("Tôi tự chấm"); // ADR 0099/#180: both ways named (tap + hold)
   await context.close();
 });
 

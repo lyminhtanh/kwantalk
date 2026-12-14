@@ -632,6 +632,12 @@ details.more-ways > summary, details.tips > summary { cursor: pointer; padding: 
 .self-grade-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; }
 .self-grade-tap { min-height: var(--kt-touch-min); }
 .self-grade-row .btn { width: 100%; min-height: var(--kt-touch-primary); font-size: var(--kt-font-body); }
+.self-grade-hint, .loop-active-hint { margin: 2px 0 0; }
+.mine-done-btn { width: 100%; min-height: var(--kt-touch-primary); font-size: var(--kt-font-body); font-weight: 600; }
+.home-start-here { min-height: var(--kt-touch-primary); font-weight: 700; }
+.home-secondary-line { line-height: 1.5; }
+.home-secondary-link { font: inherit; font-weight: 600; cursor: pointer; }
+.home-secondary-btn { min-height: var(--kt-touch-min); }
 .practice-body .card-actions .btn { min-height: var(--kt-touch-primary); font-size: var(--kt-font-body); }
 @media (prefers-reduced-motion: reduce) { .wave i { animation: none; transform: scaleY(0.53); } .countdown-ring .prg { animation: none; stroke-dashoffset: 0; } }
 

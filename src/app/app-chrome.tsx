@@ -253,7 +253,10 @@ function PlayerStage() {
   // until toggled off, the sentence changes, or the player closes
   // (providers clears loopRef in goTo/stopPlayback). Mechanism unchanged.
   const loopSentenceButton = (
-    <button type="button" className="chip loop-btn" data-testid="stage-loop-sentence" aria-label={t(uiLang, "player.loopSentence")} aria-pressed={loopCurrent} onClick={() => setLoopCurrent(!loopCurrent)}><Icon name="loop" size={16} /><span>{t(uiLang, loopCurrent ? "player.loopVisibleOn" : "player.loopVisibleOff")}</span></button>
+    <>
+      <button type="button" className="chip loop-btn" data-testid="stage-loop-sentence" aria-label={t(uiLang, "player.loopSentence")} aria-pressed={loopCurrent} onClick={() => setLoopCurrent(!loopCurrent)}><Icon name="loop" size={16} /><span>{t(uiLang, loopCurrent ? "player.loopVisibleOn" : "player.loopVisibleOff")}</span></button>
+      {loopCurrent && <p className="hint loop-active-hint" data-testid="loop-active-hint">{t(uiLang, "player.loopActiveHint")}</p>}
+    </>
   );
   // ADR 0062: sleep preset on the stage transport beside speed/loop (the mini
   // keeps no sleep control per ADR 0038/0059). One compact chip names the
@@ -376,6 +379,7 @@ function PlayerStage() {
           <button type="button" className="btn" onClick={() => gradeCurrent(false)}>{t(uiLang, "player.notOk")}</button>
           <button type="button" className="btn primary" onClick={() => gradeCurrent(true)}>{t(uiLang, "player.ok")}</button>
         </div>
+        <p className="hint self-grade-hint" data-testid="self-grade-hint">{t(uiLang, "player.gradeHint")}</p>
       </>
     ) : null;
     body = (
@@ -393,7 +397,12 @@ function PlayerStage() {
           <div className="stage-vi">{pair.vietnamese.trim() ? pair.vietnamese : <small>{t(uiLang, "library.noTranslation")}</small>}</div>
           {isPlaying && playPhase === "reveal" && !gradeHeld && <span className="hold-chip" data-testid="hold-chip">{t(uiLang, "player.holdChip")}</span>}
         </div>
-        {isPlaying && playPhase === "reveal" && <p className="hold-hint" data-testid="hold-hint">{t(uiLang, finePointer ? "player.holdHintMouse" : "player.holdHint")}</p>}
+        {isPlaying && playPhase === "reveal" && (
+          <>
+            <button type="button" className="btn mine-done-btn" data-testid="mine-done" onClick={skipPause}>{t(uiLang, "player.mineDone")}</button>
+            <p className="hold-hint" data-testid="hold-hint">{t(uiLang, finePointer ? "player.holdHintMouse" : "player.holdHint")}</p>
+          </>
+        )}
         <SpeakingFeedback lessonId={lesson.id} index={index} />
         {isPlaying && playPhase === "reveal" ? (
           // ADR 0129: ring stays with the text; transport + grade are pinned below.
