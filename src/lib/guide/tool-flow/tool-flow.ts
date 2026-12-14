@@ -62,7 +62,9 @@ export type ToolState = {
   cleanLevel: CleanLevel;
   createInput: "text" | "json";
   createLangPair?: { practice: string; meaning: string };
-  createOrigin?: { url?: string; type?: string };
+  createOrigin?: { url?: string; type?: string; name?: string };
+  createMetadata?: { url?: string; topic?: string; durationMs?: number; transcriptCoverageEndMs?: number; topicTags?: string[]; channelOrAuthor?: string; channelName?: string; publishDate?: string; publishedAt?: string; timingMode?: string; thumbnailUrl?: string; level?: string };
+  warnings?: string[];
 };
 
 export type ToolEvent =
@@ -122,9 +124,12 @@ function validateText(text: string): { sentences: ExternalSentence[]; error: str
 
 
 const JSON_LANGS = new Set(["vi", "en", "ja", "zh", "ko"]);
-export type JsonValidation = { sentences: ExternalSentence[]; title: string; langPair?: { practice: string; meaning: string }; origin?: { url?: string; type?: string }; error: string };
+export type JsonValidation = { sentences: ExternalSentence[]; title: string; langPair?: { practice: string; meaning: string }; origin?: { url?: string; type?: string; name?: string }; metadata?: ToolState["createMetadata"]; warnings: string[]; error: string };
+const TOP_KEYS = ["title","sentences","langPair","origin","sourceType","sourceName","sourceUrl","language","targetLanguage","metadata","durationMs","level","topicTags","tags","coverImageUrl"];
+const SENT_KEYS = ["text","translation","clip","clipStartMs","clipEndMs","startMs","endMs","index","id","visualRef","highlightWords","speakingNotes","difficult","note","imageUrl","english","vietnamese"];
 export function validateCreateJson(raw: string): JsonValidation {
-  const empty: JsonValidation = { sentences: [], title: "", error: "" };
+  const empty: JsonValidation = { sentences: [], title: "", warnings: [], error: "" };
+  const warnings: string[] = [];
   let v: unknown;
   try { v = JSON.parse(raw); } catch (e) {
     const pos = e instanceof Error ? /position (\d+)/i.exec(e.message)?.[1] : undefined;
@@ -132,7 +137,7 @@ export function validateCreateJson(raw: string): JsonValidation {
   }
   if (!v || typeof v !== "object" || Array.isArray(v)) return { ...empty, error: "JSON phải là một đối tượng bắt đầu bằng { và kết thúc bằng }." };
   const o = v as Record<string, unknown>;
-  for (const k of Object.keys(o)) if (!["title", "sentences", "langPair", "origin"].includes(k)) return { ...empty, error: `Trường "${k}" không được hỗ trợ. Chỉ giữ title, sentences, langPair, origin.` };
+  for (const k of Object.keys(o)) if (!TOP_KEYS.includes(k)) return { ...empty, error: `Trường "${k}" không được hỗ trợ. Chỉ giữ title, sentences, langPair/origin hoặc sourceType/sourceName/sourceUrl/language/targetLanguage/metadata.` };
   if (o.title !== undefined && typeof o.title !== "string") return { ...empty, error: "Tên bài (title) phải là chữ." };
   if (!Array.isArray(o.sentences) || o.sentences.length === 0) return { ...empty, error: "Chưa có câu nào trong JSON. Hãy bảo AI tạo lại với danh sách sentences có ít nhất một câu." };
   if (o.sentences.length > MAX_SENTENCES) return { ...empty, error: `Tối đa ${MAX_SENTENCES} câu, hiện có ${o.sentences.length} câu.` };
@@ -142,41 +147,111 @@ export function validateCreateJson(raw: string): JsonValidation {
     if (!lp || typeof lp !== "object" || typeof lp.practice !== "string" || typeof lp.meaning !== "string" || !JSON_LANGS.has(lp.practice) || !JSON_LANGS.has(lp.meaning) || lp.practice === lp.meaning)
       return { ...empty, error: "Cặp ngôn ngữ chưa rõ. Xoá langPair khỏi JSON là được — app sẽ tự lấy ngôn ngữ mặc định." };
     langPair = { practice: lp.practice, meaning: lp.meaning };
+  } else if (o.language !== undefined || o.targetLanguage !== undefined) {
+    if (typeof o.language === "string" && typeof o.targetLanguage === "string" && JSON_LANGS.has(o.language) && JSON_LANGS.has(o.targetLanguage) && o.language !== o.targetLanguage)
+      langPair = { practice: o.language, meaning: o.targetLanguage };
+    else warnings.push("Bỏ qua language/targetLanguage không hợp lệ; dùng ngôn ngữ mặc định.");
   }
-  let origin: { url?: string; type?: string } | undefined;
+  // metadata (e.g. Facebook Reel: url/durationMs/transcriptCoverageEndMs/topic)
+  let metadata: ToolState["createMetadata"];
+  let metaUrl: string | undefined;
+  if (o.metadata !== undefined) {
+    const md = o.metadata as Record<string, unknown> | null;
+    if (!md || typeof md !== "object" || Array.isArray(md)) return { ...empty, error: "Phần metadata trong JSON chưa đúng. Xoá metadata khỏi JSON là được." };
+    metadata = {};
+    const str = (k: string) => { const val = md[k]; if (val === undefined) return undefined; if (typeof val === "string") return val; warnings.push(`Bỏ qua metadata.${k} không phải chữ.`); return undefined; };
+    const num = (k: string) => { const val = md[k]; if (val === undefined) return undefined; if (typeof val === "number" && Number.isFinite(val) && val >= 0) return val; warnings.push(`Bỏ qua metadata.${k} không hợp lệ.`); return undefined; };
+    metaUrl = str("url"); if (metaUrl) metadata.url = metaUrl;
+    const topic = str("topic"); if (topic?.trim()) metadata.topic = topic.trim();
+    const dm = num("durationMs"); if (dm !== undefined) metadata.durationMs = dm;
+    const cov = num("transcriptCoverageEndMs"); if (cov !== undefined) metadata.transcriptCoverageEndMs = cov;
+    if (Array.isArray(md.topicTags)) { metadata.topicTags = md.topicTags.filter((x): x is string => typeof x === "string"); if (metadata.topicTags.length !== md.topicTags.length) warnings.push("Bỏ các topicTags không phải chữ."); }
+    else if (md.topicTags !== undefined) warnings.push("Bỏ qua metadata.topicTags không hợp lệ.");
+    for (const k of ["channelOrAuthor","channelName","publishDate","publishedAt","timingMode","thumbnailUrl","level"] as const) { const val = str(k); if (val !== undefined) (metadata as Record<string, unknown>)[k] = val; }
+  }
+  if (typeof o.durationMs === "number" && Number.isFinite(o.durationMs) && o.durationMs >= 0) metadata = { ...(metadata ?? {}), durationMs: o.durationMs };
+  else if (o.durationMs !== undefined) warnings.push("Bỏ qua durationMs không hợp lệ.");
+  if (typeof o.level === "string") metadata = { ...(metadata ?? {}), level: o.level };
+  if (Array.isArray(o.topicTags)) metadata = { ...(metadata ?? {}), topicTags: o.topicTags.filter((x): x is string => typeof x === "string") };
+  // origin: explicit origin wins; else sourceUrl/sourceType/sourceName/metadata.url (TED #242 / FB-Reel shape)
+  let origin: { url?: string; type?: string; name?: string } | undefined;
   if (o.origin !== undefined) {
     const og = o.origin as Record<string, unknown> | null;
-    if (!og || typeof og !== "object" || (og.url !== undefined && typeof og.url !== "string") || (og.type !== undefined && typeof og.type !== "string"))
+    if (!og || typeof og !== "object" || (og.url !== undefined && typeof og.url !== "string") || (og.type !== undefined && typeof og.type !== "string") || (og.name !== undefined && typeof og.name !== "string"))
       return { ...empty, error: "Phần origin trong JSON chưa đúng. Xoá origin khỏi JSON là được." };
-    origin = { ...(og.url !== undefined ? { url: og.url as string } : {}), ...(og.type !== undefined ? { type: og.type as string } : {}) };
+    origin = { ...(og.url !== undefined ? { url: og.url as string } : {}), ...(og.type !== undefined ? { type: og.type as string } : {}), ...(og.name !== undefined ? { name: og.name as string } : {}) };
+  } else {
+    const url = (typeof o.sourceUrl === "string" && o.sourceUrl) || metaUrl;
+    const type = typeof o.sourceType === "string" && o.sourceType ? o.sourceType : undefined;
+    const name = typeof o.sourceName === "string" && o.sourceName.trim() ? o.sourceName.trim() : undefined;
+    if (url || type || name) origin = { ...(url ? { url } : {}), ...(type ? { type } : {}), ...(name ? { name } : {}) };
   }
   const sentences: ExternalSentence[] = [];
+  const seenIndex = new Set<string>();
+  let dupIndex = false;
   for (let i = 0; i < o.sentences.length; i++) {
     const n = i + 1;
     const c = o.sentences[i] as Record<string, unknown> | null;
     if (!c || typeof c !== "object" || Array.isArray(c)) return { ...empty, error: `Câu ${n} chưa đúng định dạng. Mỗi câu phải là một đối tượng có text.` };
-    for (const k of Object.keys(c)) if (!["text", "translation", "clip"].includes(k)) return { ...empty, error: `Câu ${n}: trường "${k}" không được hỗ trợ. Chỉ giữ text, translation, clip.` };
-    if (typeof c.text !== "string" || !c.text.trim()) return { ...empty, error: `Câu ${n} thiếu phần text. Sửa JSON câu ${n} rồi dán lại.` };
-    if (c.text.length > MAX_CHARS) return { ...empty, error: `Câu ${n} quá dài (tối đa ${MAX_CHARS} ký tự).` };
-    if (c.translation !== undefined && typeof c.translation !== "string") return { ...empty, error: `Câu ${n}: phần dịch (translation) phải là chữ, không để số/null.` };
-    if (typeof c.translation === "string" && c.translation.length > MAX_CHARS) return { ...empty, error: `Bản dịch câu ${n} quá dài (tối đa ${MAX_CHARS} ký tự).` };
+    for (const k of Object.keys(c)) if (!SENT_KEYS.includes(k)) return { ...empty, error: `Câu ${n}: trường "${k}" không được hỗ trợ.` };
+    const textVal = (typeof c.text === "string" ? c.text : typeof c.english === "string" ? c.english : undefined);
+    if (textVal === undefined || !textVal.trim()) return { ...empty, error: `Câu ${n} thiếu phần text. Sửa JSON câu ${n} rồi dán lại.` };
+    if (textVal.length > MAX_CHARS) return { ...empty, error: `Câu ${n} quá dài (tối đa ${MAX_CHARS} ký tự).` };
+    const trVal = typeof c.translation === "string" ? c.translation : typeof c.vietnamese === "string" ? c.vietnamese : undefined;
+    if (c.translation !== undefined && c.vietnamese === undefined && typeof c.translation !== "string") return { ...empty, error: `Câu ${n}: phần dịch (translation) phải là chữ, không để số/null.` };
+    if (trVal !== undefined && trVal.length > MAX_CHARS) return { ...empty, error: `Bản dịch câu ${n} quá dài (tối đa ${MAX_CHARS} ký tự).` };
+    // clip: clip{} or clipStartMs/clipEndMs/startMs/endMs aliases; invalid clip warns+drops clip only, sentence kept
     let clip: { startMs: number; endMs: number } | undefined;
-    if (c.clip !== undefined) {
-      const cl = c.clip as Record<string, unknown> | null;
-      if (!cl || typeof cl !== "object" || !Number.isInteger(cl.startMs) || !Number.isInteger(cl.endMs) || (cl.startMs as number) < 0 || (cl.endMs as number) < (cl.startMs as number))
-        return { ...empty, error: `Câu ${n}: mốc thời gian phải là số mili-giây nguyên, đầu không lớn hơn cuối. Nếu không chắc, bảo AI bỏ hẳn clip của câu này.` };
-      clip = { startMs: cl.startMs as number, endMs: cl.endMs as number };
+    let clipRaw: { startMs?: unknown; endMs?: unknown } | undefined;
+    if (c.clip !== undefined) clipRaw = c.clip as Record<string, unknown>;
+    else if (c.clipStartMs !== undefined || c.clipEndMs !== undefined || c.startMs !== undefined || c.endMs !== undefined)
+      clipRaw = { startMs: c.clipStartMs ?? c.startMs, endMs: c.clipEndMs ?? c.endMs };
+    if (clipRaw !== undefined) {
+      const st = clipRaw.startMs, en = clipRaw.endMs;
+      if (typeof st === "number" && typeof en === "number" && Number.isFinite(st) && Number.isFinite(en) && st >= 0 && en >= st) clip = { startMs: st, endMs: en };
+      else warnings.push(`Câu ${n}: bỏ mốc thời gian không hợp lệ (đầu phải ≤ cuối), giữ lại câu.`);
     }
-    sentences.push({ text: c.text.trim(), ...(typeof c.translation === "string" && c.translation.trim() ? { translation: c.translation.trim() } : {}), ...(clip ? { clip } : {}) });
+    let index: string | number | undefined;
+    if (c.index !== undefined) {
+      if ((typeof c.index === "number" && Number.isFinite(c.index)) || (typeof c.index === "string" && c.index !== "")) {
+        index = c.index;
+        if (seenIndex.has(String(index))) dupIndex = true; else seenIndex.add(String(index));
+      } else warnings.push(`Câu ${n}: bỏ qua index không hợp lệ.`);
+    }
+    let visualRef: string | undefined;
+    if (c.visualRef !== undefined) { if (typeof c.visualRef === "string" && c.visualRef.trim()) visualRef = c.visualRef.trim(); else warnings.push(`Câu ${n}: bỏ qua visualRef không hợp lệ.`); }
+    let highlightWords: string[] | undefined;
+    if (c.highlightWords !== undefined) {
+      if (Array.isArray(c.highlightWords)) { highlightWords = c.highlightWords.filter((x): x is string => typeof x === "string"); if (highlightWords.length !== c.highlightWords.length) warnings.push(`Câu ${n}: bỏ các highlightWords không phải chữ.`); if (!highlightWords.length) highlightWords = undefined; }
+      else warnings.push(`Câu ${n}: bỏ qua highlightWords không hợp lệ.`);
+    }
+    let speakingNotes: string | undefined;
+    if (typeof c.speakingNotes === "string" && c.speakingNotes.trim()) speakingNotes = c.speakingNotes;
+    sentences.push({
+      text: textVal.trim(),
+      ...(trVal?.trim() ? { translation: trVal.trim() } : {}),
+      ...(clip ? { clip } : {}),
+      ...(index !== undefined ? { index } : {}),
+      ...(c.id !== undefined && (typeof c.id === "string" || typeof c.id === "number") ? { id: c.id } : {}),
+      ...(visualRef ? { visualRef } : {}),
+      ...(highlightWords ? { highlightWords } : {}),
+      ...(speakingNotes ? { speakingNotes } : (c.speakingNotes && typeof c.speakingNotes === "object" ? { speakingNotes: c.speakingNotes as ExternalSentence["speakingNotes"] } : {})),
+      ...(typeof c.difficult === "boolean" ? { difficult: c.difficult } : {}),
+      ...(typeof c.note === "string" ? { note: c.note } : {}),
+      ...(typeof c.imageUrl === "string" ? { imageUrl: c.imageUrl } : {}),
+    });
   }
-  return { sentences, title: typeof o.title === "string" ? o.title.trim() : "", langPair, origin, error: "" };
+  if (dupIndex) warnings.push("index bị trùng: index trùng sẽ được thay bằng mã tự sinh khi ghi bài.");
+  const cov = metadata?.transcriptCoverageEndMs;
+  if (cov !== undefined) { const beyond = sentences.filter((x) => x.clip && x.clip.endMs > cov).length; if (beyond) warnings.push(`${beyond} câu có mốc thời gian vượt transcriptCoverageEndMs (${cov}ms) — transcript có thể không phủ tới đó; hãy kiểm tra trước khi tin mốc này.`); }
+  return { sentences, title: typeof o.title === "string" ? o.title.trim() : "", langPair, origin, metadata, warnings, error: "" };
 }
 
 function execute(state: ToolState, services: ToolServices): ToolState {
   const working: ToolState = { ...state, step: "working", error: "" };
   try {
     if (state.mode === "create") {
-      const r = createLessonFromPairs({ ...(state.title.trim() ? { title: state.title.trim() } : {}), sentences: state.sentences, ...(state.createLangPair ? { langPair: state.createLangPair as never } : {}), ...(state.createOrigin ? { origin: state.createOrigin } : {}) }, services.ports);
+      const r = createLessonFromPairs({ ...(state.title.trim() ? { title: state.title.trim() } : {}), sentences: state.sentences, ...(state.createLangPair ? { langPair: state.createLangPair as never } : {}), ...(state.createOrigin ? { origin: state.createOrigin } : {}), ...(state.createMetadata ? { metadata: state.createMetadata as never } : {}) }, services.ports);
       if (!r.ok) return { ...working, step: "failed", error: r.error };
       return { ...working, step: "done", resultLessonId: r.lessonId, resultTitle: r.title, resultCount: r.sentenceCount };
     }
@@ -312,7 +387,7 @@ export async function runToolFlow(state: ToolState, event: ToolEvent, services: 
       if (state.step !== "collect" || state.mode !== "create") return state;
       const v = validateCreateJson(event.json);
       if (v.error) return { ...state, createInput: "json", draftText: event.json, error: v.error };
-      return { ...state, step: "confirm", createInput: "json", title: v.title, draftText: event.json, sentences: v.sentences, createLangPair: v.langPair, createOrigin: v.origin, error: "" };
+      return { ...state, step: "confirm", createInput: "json", title: v.title, draftText: event.json, sentences: v.sentences, createLangPair: v.langPair, createOrigin: v.origin, createMetadata: v.metadata, warnings: v.warnings, error: "" };
     }
     case "SELECT_LESSON": {
       if (state.step !== "collect" || (state.mode !== "resegment" && state.mode !== "enrich" && state.mode !== "clean")) return state;

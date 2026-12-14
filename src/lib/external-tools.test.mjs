@@ -419,3 +419,38 @@ test("TED: numeric id, string speakingNotes, metadata.url/channelName/publishDat
   assert.ok(res.warnings.some(w=>w.includes("estimated clip")&&w.includes("not real boundaries")),JSON.stringify(res.warnings));
   assert.equal(isLessonStore(fake.store),true);
 });
+
+test("FB-Reel: facebook_reel type, metadata.url/topic/coverage, index ids, visualRef tag, end<start clip dropped sentence kept",()=>{
+  const fake=fakeStore();
+  const res=createLessonFromPairs({
+    title:"Friends 16", sourceType:"facebook_reel", sourceName:"Phan Phuc Thien Phuoc", language:"en", targetLanguage:"vi",
+    metadata:{url:"https://www.facebook.com/reel/1170301862413801", durationMs:356000, transcriptCoverageEndMs:51000, topic:"Everyday English from Friends"},
+    sentences:[
+      {index:1, text:"All right, I gotta go.", translation:"Được rồi.", clipStartMs:0, endMs:7000, visualRef:"image_agent_tag_4746910208708073273", highlightWords:["All right","gotta go"], speakingNotes:"Stress right."},
+      {index:2, text:"I'm taking Ben to the park.", translation:"Mình đưa Ben.", clipStartMs:7000, endMs:14000, visualRef:"image_agent_tag_4746910208708075356"},
+      {index:30, text:"Typo clip sentence.", translation:"Câu typo.", clipStartMs:203000, endMs:21000},
+      {index:50, text:"Last one.", translation:"Cuối.", clipStartMs:343000, endMs:350000},
+      {index:50, text:"Dup index.", translation:"Trùng.", clipStartMs:350000, endMs:356000},
+    ]}, fake.ports);
+  assert.equal(res.ok,true,JSON.stringify(res));
+  const l=fake.store.lessons[0];
+  assert.deepEqual(l.origin,{type:"facebook_reel",url:"https://www.facebook.com/reel/1170301862413801",name:"Phan Phuc Thien Phuoc"});
+  assert.deepEqual(l.metadata.topicTags,["Everyday English from Friends"]);
+  assert.equal(l.metadata.durationMs,356000);
+  assert.equal(l.pairs[0].id,"1"); assert.equal(l.pairs[1].id,"2");
+  assert.equal(l.pairs[0].visualRef,"image_agent_tag_4746910208708073273");
+  assert.deepEqual(l.pairs[0].highlightWords,["All right","gotta go"]);
+  assert.equal(l.pairs[0].speakingNotes.focus,"Stress right.");
+  assert.deepEqual(l.pairs[0].clip,{startMs:0,endMs:7000});
+  // typo: sentence kept, clip dropped
+  assert.equal(l.pairs[2].english,"Typo clip sentence."); assert.equal(l.pairs[2].clip,undefined);
+  assert.ok(res.warnings.some(w=>w.includes("dropped out-of-range clip")),JSON.stringify(res.warnings));
+  // duplicate index: generated id, warned, gap warned
+  assert.notEqual(l.pairs[4].id,"50");
+  assert.ok(res.warnings.some(w=>w.includes("duplicate sentence index")),JSON.stringify(res.warnings));
+  assert.ok(res.warnings.some(w=>w.includes("index gap")),JSON.stringify(res.warnings));
+  // exactly ONE coverage warning naming count beyond 51000 (s50 + dup = 2 clips; typo clip already dropped)
+  const cov=res.warnings.filter(w=>w.includes("transcriptCoverageEndMs"));
+  assert.equal(cov.length,1,JSON.stringify(res.warnings)); assert.match(cov[0],/2 sentence clip/);
+  assert.equal(isLessonStore(fake.store),true);
+});

@@ -1,0 +1,19 @@
+{
+  "title": "Học tiếng Anh với Friends 16 - OUT THERE có bao nhiêu nghĩa ?",
+  "sourceType": "facebook_reel",
+  "sourceName": "Phan Phuc Thien Phuoc",
+  "language": "en",
+  "targetLanguage": "vi",
+  "metadata": {
+    "url": "https://www.facebook.com/reel/1170301862413801",
+    "durationMs": 356000,
+    "transcriptCoverageEndMs": 51000,
+    "topic": "Everyday English from Friends and multiple meanings of out there"
+  },
+  "sentences": [
+    { "index": 1, "text": "All right, I gotta go.", "translation": "Được rồi, mình phải đi đây.", "clipStartMs": 0, "endMs": 7000, "visualRef": "image_agent_tag_4746910208708073273", "highlightWords": ["All right", "gotta go"], "speakingNotes": "Stress 'right' and 'go'; 'gotta' is casual spoken English for 'got to' (/ˈɡɑːɾə ˈɡoʊ/)." },
+    { "index": 2, "text": "I'm taking Ben to the park.", "translation": "Mình đang đưa Ben ra công viên.", "clipStartMs": 7000, "endMs": 14000, "visualRef": "image_agent_tag_4746910208708075356", "highlightWords": ["taking Ben", "park"], "speakingNotes": "Keep 'to the' quick and unstressed (/tə ðə/), placing strong stress on 'Ben' and 'park'." },
+    { "index": 30, "text": "Adding 'so' before 'sorry' makes your apology sound more sincere.", "translation": "Thêm 'so' trước 'sorry' giúp lời xin lỗi của bạn nghe chân thành hơn.", "clipStartMs": 203000, "endMs": 21000, "highlightWords": ["so sorry", "apology", "sincere"], "speakingNotes": "Stretch 'so' slightly for emphasis before 'sorry', and stress 'sincere' (/sɪnˈsɪr/)." },
+    { "index": 50, "text": "Keep practicing these phrases until they feel effortless when you speak.", "translation": "Hãy tiếp tục luyện các cụm này cho đến khi bạn nói ra một cách tự nhiên, nhẹ nhàng.", "clipStartMs": 343000, "endMs": 350000, "highlightWords": ["practicing", "effortless", "speak"], "speakingNotes": "Stress 'practicing', 'effortless' (/ˈef.ɚt.ləs/), and 'speak'." }
+  ]
+}

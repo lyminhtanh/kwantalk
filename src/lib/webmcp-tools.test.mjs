@@ -121,7 +121,8 @@ test("WebMCP schema advertises BWF alias/provenance fields", () => {
   const tools = buildWebMcpTools(fake.ports, async () => true, fakeDraftStore());
   const schema = tool(tools, "import_lesson_from_external_source").inputSchema;
   const sentProps = schema.properties.sentences.items.properties;
-  for (const k of ["endMs","startMs","clipStartMs","clipEndMs","id","highlightWords","speakingNotes"]) assert.ok(sentProps[k], k);
+  for (const k of ["endMs","startMs","clipStartMs","clipEndMs","id","highlightWords","speakingNotes","index","visualRef"]) assert.ok(sentProps[k], k);
+  assert.ok(schema.properties.metadata.properties.topic); assert.ok(schema.properties.metadata.properties.transcriptCoverageEndMs);
   for (const k of ["sourceName","sourceUrl","sourceType","language","targetLanguage","metadata","durationMs"]) assert.ok(schema.properties[k], k);
   assert.ok(schema.properties.metadata.properties.channelOrAuthor);
   assert.ok(schema.properties.metadata.properties.recordingGuide);

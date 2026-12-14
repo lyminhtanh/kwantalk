@@ -334,7 +334,39 @@ test("create JSON errors (ADR 0162): first Vietnamese error, right sentence, not
   assert.match(validateCreateJson('{"sentences":[]}').error, /Chưa có câu nào/);
   assert.match(validateCreateJson('{"sentences":[{"text":"Ok"},{"translation":"x"}]}').error, /Câu 2 thiếu phần text/);
   assert.match(validateCreateJson('{"sentences":[{"text":"Ok","translation":5}]}').error, /Câu 1: phần dịch/);
-  assert.match(validateCreateJson('{"sentences":[{"text":"Ok","clip":{"startMs":9,"endMs":1}}]}').error, /Câu 1: mốc thời gian/);
+  { const v = validateCreateJson('{"sentences":[{"text":"Ok","clip":{"startMs":9,"endMs":1}}]}'); assert.equal(v.error, ""); assert.equal(v.sentences[0].clip, undefined); assert.ok(v.warnings.some((w) => w.includes("Câu 1"))); }
   assert.match(validateCreateJson('{"sentences":[{"text":"Ok"}],"langPair":{"practice":"en","meaning":"en"}}').error, /Cặp ngôn ngữ/);
-  assert.match(validateCreateJson('{"sentences":[{"text":"Ok","id":"x"}]}').error, /Câu 1: trường "id"/);
+  assert.match(validateCreateJson('{"sentences":[{"text":"Ok","bogus":1}]}').error, /Câu 1: trường "bogus"/);
+});
+
+test("create JSON FB-Reel (assistant paste): sourceType/metadata/index/visualRef/coverage -> confirm -> saved, typo clip dropped", async () => {
+  const services = fakeServices();
+  const payload = JSON.stringify({
+    title: "Friends 16", sourceType: "facebook_reel", sourceName: "Phan", language: "en", targetLanguage: "vi",
+    metadata: { url: "https://www.facebook.com/reel/1170301862413801", durationMs: 356000, transcriptCoverageEndMs: 51000, topic: "Friends English" },
+    sentences: [
+      { index: 1, text: "All right, I gotta go.", translation: "Được rồi.", clipStartMs: 0, endMs: 7000, visualRef: "image_agent_tag_1", highlightWords: ["All right"], speakingNotes: "Stress right." },
+      { index: 30, text: "Typo here.", translation: "Typo.", clipStartMs: 203000, endMs: 21000 },
+      { index: 50, text: "Far beyond coverage.", translation: "Xa.", clipStartMs: 343000, endMs: 350000 },
+    ],
+  });
+  let state = await runToolFlow(INITIAL_TOOL, { type: "START_CREATE", source: "json" }, services);
+  state = await runToolFlow(state, { type: "SUBMIT_CREATE_JSON", json: payload }, services);
+  assert.equal(state.step, "confirm", state.error);
+  assert.ok(state.warnings.some((w) => w.includes("Câu 2")), JSON.stringify(state.warnings));
+  assert.ok(state.warnings.some((w) => w.includes("transcriptCoverageEndMs")), JSON.stringify(state.warnings));
+  assert.equal(services.getStore().lessons.length, 0, "confirm-before-write");
+  state = await runToolFlow(state, { type: "CONFIRM" }, services);
+  assert.equal(state.step, "done", state.error);
+  const l = services.getStore().lessons[0];
+  assert.equal(l.origin.type, "facebook_reel");
+  assert.equal(l.origin.url, "https://www.facebook.com/reel/1170301862413801");
+  assert.equal(l.origin.name, "Phan");
+  assert.deepEqual(l.langPair, { practice: "en", meaning: "vi" });
+  assert.deepEqual(l.metadata.topicTags, ["Friends English"]);
+  assert.equal(l.pairs[0].id, "1");
+  assert.equal(l.pairs[0].visualRef, "image_agent_tag_1");
+  assert.deepEqual(l.pairs[0].clip, { startMs: 0, endMs: 7000 });
+  assert.equal(l.pairs[1].english, "Typo here."); assert.equal(l.pairs[1].clip, undefined);
+  assert.deepEqual(l.pairs[2].clip, { startMs: 343000, endMs: 350000 });
 });

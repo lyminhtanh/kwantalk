@@ -236,6 +236,7 @@ export function ToolCard({ state, host }: { state: ToolState; host: ToolCardHost
               ? `Sẽ tạo bài mới “${state.title.trim() || state.sentences[0]?.text?.slice(0, 48) || ""}” gồm ${state.sentences.length} câu. Chưa có gì được ghi cho tới khi bạn xác nhận.`
               : `Sẽ thay ${state.oldCount} câu cũ của “${state.lessonTitle}” bằng ${state.sentences.length} câu mới. Bản cũ được giữ làm backup một mức để hoàn tác. Chưa có gì được ghi cho tới khi bạn xác nhận.`}
           </p>
+          {state.warnings?.map((w, i) => <p key={i} role="status">Lưu ý: {w}</p>)}
           {state.error && <p role="alert">{state.error}</p>}
           <div className="card-actions">
             <button type="button" className="btn primary" disabled={busy} onClick={() => onEvent({ type: "CONFIRM" })}>Xác nhận ghi</button>
