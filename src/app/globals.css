@@ -27,6 +27,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .page-sub { margin: -10px 0 18px; color: var(--muted); font-size: var(--kt-font-body); }
 .section-head { display: flex; align-items: baseline; justify-content: space-between; margin: 26px 0 4px; }
 .section-head h2 { margin: 0; font-size: 20px; font-weight: 500; }
+.section-group-sub { margin: 2px 0 0; font-size: 16px; line-height: 1.4; color: var(--muted); }
+.danger-head .section-group-sub { color: var(--danger); }
 /* Audit B issue 1 (ADR 0117): text-style links must still meet the 48px
    touch token; the glyphs keep their size, only the hit area grows. */
 .text-link-touch { display: inline-flex; align-items: center; min-height: var(--kt-touch-min); }
@@ -659,6 +661,7 @@ details.more-ways > summary, details.tips > summary { cursor: pointer; padding: 
 @media (prefers-reduced-motion: no-preference) { .switch-input { transition: background 0.15s ease; } .switch-input::after { transition: transform 0.15s ease; } }
 .danger-head h2 { color: var(--danger); }
 .danger-card { border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); }
+.danger-head { margin-top: 40px; padding-top: 20px; border-top: 2px solid var(--danger); }
 .cf-features { padding: 10px 0 0; }
 .cf-features .section-sub { margin: 0 0 6px; }
 .modal-backdrop { position: fixed; inset: 0; z-index: 70; background: rgb(0 0 0 / 0.55); display: grid; place-items: center; padding: 16px; }

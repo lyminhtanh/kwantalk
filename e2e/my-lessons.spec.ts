@@ -1223,7 +1223,7 @@ test("voice store: saves spoken sentences, prefetches a lesson, stops at the quo
 
   // the voice store goes into a zip and back
   await gotoTab(page, "Cài đặt");
-  await page.getByLabel("Kèm cả câu giọng đọc trên mạng đã lưu").check();
+  await page.getByLabel("Kèm cả âm thanh giọng đọc đã tải về máy (để nghe không cần mạng)").check();
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Tải một bản sao bài học xuống máy (gồm bài và tiến độ)" }).click()]);
   const zipPath = testInfo.outputPath("voice.zip");
   await download.saveAs(zipPath);
@@ -1654,7 +1654,7 @@ test("a phone without a Worker plays stored voice from a zip, even offline, with
   await expect(page.getByText(/Đã tải 2 câu/)).toBeVisible();
   expect(desktopCalls).toEqual(["luna", "luna"]);
   await gotoTab(page, "Cài đặt");
-  await page.getByLabel("Kèm cả câu giọng đọc trên mạng đã lưu").check();
+  await page.getByLabel("Kèm cả âm thanh giọng đọc đã tải về máy (để nghe không cần mạng)").check();
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Tải một bản sao bài học xuống máy (gồm bài và tiến độ)" }).click()]);
   const zipPath = testInfo.outputPath("trip.zip");
   await download.saveAs(zipPath);

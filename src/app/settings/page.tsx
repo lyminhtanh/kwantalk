@@ -310,6 +310,7 @@ function CloudflareSettings({ config, features, onChange }: { config: CloudConfi
             <label htmlFor="cloud-url">{t(uiLang, "cf.workerUrl")}</label>
             <input id="cloud-url" className="input" inputMode="url" autoComplete="off" placeholder="https://kwankii-cloud-voice.<tên>.workers.dev" value={config.url} onChange={(event) => update({ ...config, url: event.target.value })} />
           </div>
+          <p className="section-sub">{t(uiLang, "cf.workerUrlGloss")}</p>
           <div className="setting-row">
             <label htmlFor="cloud-key">{t(uiLang, "cf.appKey")}</label>
             <input id="cloud-key" className="input" type="password" autoComplete="off" value={config.key} onChange={(event) => update({ ...config, key: event.target.value })} />
@@ -889,7 +890,7 @@ export default function SettingsPage() {
         <button type="button" data-testid="settings-reset-search" className="btn" onClick={() => setSearchQuery("")}>{t(uiLang, "settings.resetSearch")}</button>
       </div>
 
-      <div className="section-head"><h2>{t(uiLang, "settings.tierLearning")}</h2></div>
+      <div className="section-head"><div><h2>{t(uiLang, "settings.tierLearning")}</h2><p className="section-group-sub">{t(uiLang, "settings.groupVoiceSub")}</p></div></div>
       <div className="settings-card">
         {VOICE_LANGS.map((item) => <VoicePicker key={item.lang} {...item} cloudOn={cloudConfig.enabled} />)}
         <p className="section-sub">{t(uiLang, "settings.voiceSub")}</p>
@@ -913,7 +914,7 @@ export default function SettingsPage() {
         {practiceOpen && <PracticeSession onClose={() => setPracticeOpen(false)} />}
       </div>
 
-      <div className="section-head"><h2>{t(uiLang, "settings.tierAppearance")}</h2></div>
+      <div className="section-head"><div><h2>{t(uiLang, "settings.tierAppearance")}</h2><p className="section-group-sub">{t(uiLang, "settings.groupLookSub")}</p></div></div>
       <div className="settings-card">
         <div className="setting-row">
           <span className="row-title">{t(uiLang, "settings.themeLabel")}</span>
@@ -956,7 +957,7 @@ export default function SettingsPage() {
         </div>
       )}
 
-      <div className="section-head"><h2>{t(uiLang, "settings.tierData")}</h2></div>
+      <div className="section-head"><div><h2>{t(uiLang, "settings.tierData")}</h2><p className="section-group-sub">{t(uiLang, "settings.groupDataSub")}</p></div></div>
       <div className="settings-card">
         <FeedSettings />
 
@@ -972,7 +973,7 @@ export default function SettingsPage() {
 
       <CloudflareSettings config={cloudConfig} features={cloudFeatures} onChange={(config, features) => { setCloudConfig(config); setCloudFeatures(features); }} />
 
-      <div className="section-head danger-head"><h2>{t(uiLang, "settings.dangerTitle")}</h2></div>
+      <div className="section-head danger-head"><div><h2>{t(uiLang, "settings.dangerTitle")}</h2><p className="section-group-sub">{t(uiLang, "settings.groupDangerSub")}</p></div></div>
       <div className="settings-card danger-card">
         <ClearVoiceCacheDanger />
         <RestoreSnapshotSetting />
