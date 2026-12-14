@@ -162,6 +162,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
    then one centred secondary chip row (loop / rate / sleep). No wrap inside
    a row at 390px; every target stays on the token touch floor. */
 .player-transport-row { display: flex; align-items: center; justify-content: center; flex-wrap: nowrap; gap: calc(var(--kt-touch-min) / 4); }
+/* Novice PO: visible word under each transport glyph (prev/play/next/replay/
+   pause) so the first screen reads without guessing icons; ≥44px targets. */
+.transport-label-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--kt-touch-min) / 12); width: auto; height: auto; min-width: var(--kt-touch-min); min-height: var(--kt-touch-min); padding: calc(var(--kt-touch-min) / 6) calc(var(--kt-touch-min) / 4); border-radius: calc(var(--kt-touch-min) / 2); }
 .player-transport-chips { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: var(--kt-space-2, 8px); }
 .player-transport-chips .chip { white-space: nowrap; padding: 0 calc(var(--kt-touch-min) / 4); }
 .player-pause-stepper { display: inline-flex; align-items: center; gap: calc(var(--kt-touch-min) / 6); font-size: var(--kt-font-caption); }
