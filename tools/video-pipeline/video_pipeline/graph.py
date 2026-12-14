@@ -1,8 +1,10 @@
-"""LangGraph pipeline (PO §2):
-validate_brief -> generate_script -> human_review INTERRUPT ->
-validate_script -> plan_capture -> capture_ui (retry<=2/scene) ->
-tts_and_captions (retry<=2/scene) -> assemble/render (retry<=1) ->
-verify_output -> END. Exhaustion escalates to interrupt, never loops.
+"""LangGraph pipeline (PO §2, ADR 0167):
+validate_brief -> generate_script -> agent_review (bounded <=3-round
+self-check gate, ADR 0167: the one controlled exception to "never loops")
+-> human_review INTERRUPT -> validate_script -> plan_capture ->
+capture_ui (retry<=2/scene) -> tts_and_captions (retry<=2/scene) ->
+assemble/render (retry<=1) -> verify_output -> END.
+Exhaustion elsewhere escalates to interrupt.
 """
 from __future__ import annotations
 
@@ -22,15 +24,20 @@ from .state import (
     validate_brief,
     validate_script,
 )
+from .review_gate import AgentReviewer, HeuristicReviewer, evaluate_review_gate
 from .tts import audio_filename, select_adapter
 
+# ABCD script (user review 2026-12-14): hook (pain) -> anchored beats ->
+# single CTA. Every beat narration names the exact UI element highlighted
+# in that scene; callout fills the right panel per beat.
 DEFAULT_SCENES: list[Scene] = [
-    {"id": "s0-title", "kind": "title", "narration_vi": "Chào mừng bạn đến với KwanTalk — luyện nghe nói tiếng Anh mỗi ngày.", "ui_action": None, "overlay_text": "KwanTalk — Luyện nghe nói mỗi ngày", "planned_duration_sec": 5.0, "status": "pending", "purpose": "Brand opening, set topic", "highlight": None, "push_in": False},
-    {"id": "s1-open", "kind": "ui_capture", "narration_vi": "Mở một bài luyện tập trong thư viện của bạn.", "ui_action": "open_practice", "overlay_text": None, "planned_duration_sec": 5.0, "status": "pending", "purpose": "Show seeded library, tap Play on non-sample lesson", "highlight": None, "push_in": False},
-    {"id": "s2-progress", "kind": "ui_capture", "narration_vi": "Bạn đang ở câu 2 trong tổng số 4 câu — học tới đâu lưu tới đó.", "ui_action": "show_progress", "overlay_text": None, "planned_duration_sec": 5.0, "status": "pending", "purpose": "Demonstrate seeded mid-lesson state via counter", "highlight": None, "push_in": True},
-    {"id": "s3-loop", "kind": "ui_capture", "narration_vi": "Bấm «Tự lặp» để câu hiện tại tự phát lại cho đến khi thuộc.", "ui_action": "toggle_loop_sentence", "overlay_text": None, "planned_duration_sec": 5.0, "status": "pending", "purpose": "Toggle self-loop affordance, active state visible", "highlight": None, "push_in": False},
-    {"id": "s4-speed", "kind": "ui_capture", "narration_vi": "Giảm tốc độ xuống 0,75× để nghe chậm và bắt chước dễ hơn.", "ui_action": "set_speed_075", "overlay_text": None, "planned_duration_sec": 5.0, "status": "pending", "purpose": "Slow playback to 0.75x via rate picker", "highlight": None, "push_in": False},
-    {"id": "s5-grade", "kind": "ui_capture", "narration_vi": "Nghe xong, tự chấm «Ổn» nếu nói đúng — hoặc «Chưa ổn» để ôn lại.", "ui_action": "tap_grade_ok", "overlay_text": None, "planned_duration_sec": 5.0, "status": "pending", "purpose": "Close loop: self-grade with grade row visible", "highlight": None, "push_in": False},
+    {"id": "s0-hook", "kind": "title", "narration_vi": "KwanTalk. Nghe nhanh quá nên bỏ lỡ? Ngại mở miệng nói?", "ui_action": None, "overlay_text": "KwanTalk", "planned_duration_sec": 5.0, "status": "pending", "purpose": "ATTENTION hook: brand spoken first, pain question in first 3s; brand name small layer", "highlight": None, "push_in": False, "callout": {"kicker": "NGHE KHÔNG KỊP", "title": "Tiếng Anh trôi qua quá nhanh?", "body": "Nghe 1× khó theo kịp — luyện chậm lại từng câu một."}},
+    {"id": "s1-open", "kind": "ui_capture", "narration_vi": "Bấm nút «Phát» để mở bài «Du lịch ở Hà Nội».", "ui_action": "open_practice", "overlay_text": None, "planned_duration_sec": 5.0, "status": "pending", "purpose": "Anchor: Phát button; tap opens seeded lesson", "highlight": None, "push_in": False, "callout": {"kicker": "BƯỚC 1 · MỞ BÀI", "title": "Bấm nút «Phát» ở cuối bài", "body": "Bài «Du lịch ở Hà Nội» đã chờ sẵn trong thư viện của bạn."}},
+    {"id": "s2-progress", "kind": "ui_capture", "narration_vi": "Hay quên câu vừa học? Nhìn thanh tiến độ ở trên cùng.", "ui_action": "show_progress", "overlay_text": None, "planned_duration_sec": 5.0, "status": "pending", "purpose": "Anchor: progress bar/counter at top (pain: mau quên)", "highlight": None, "push_in": False, "callout": {"kicker": "ĐỪNG SỢ QUÊN", "title": "Thanh tiến độ trên cùng", "body": "Học tới đâu lưu tới đó — quay lại đúng câu còn dở dang."}},
+    {"id": "s3-loop", "kind": "ui_capture", "narration_vi": "Ngại nói? Bấm «Tự lặp» để nghe lại câu này.", "ui_action": "toggle_loop_sentence", "overlay_text": None, "planned_duration_sec": 5.0, "status": "pending", "purpose": "Anchor: Tự lặp button, pressed live (pain: ngại nói)", "highlight": None, "push_in": False, "callout": {"kicker": "LUYỆN NÓI", "title": "Nút «Tự lặp» góc dưới trái", "body": "Câu hiện tại tự phát lại cho tới khi bạn nói thuộc."}},
+    {"id": "s4-speed", "kind": "ui_capture", "narration_vi": "Bấm «Tốc độ» rồi chọn 0,75× — giờ nghe chậm rãi.", "ui_action": "set_speed_075", "overlay_text": None, "planned_duration_sec": 5.0, "status": "pending", "purpose": "Anchor: Tốc độ chip; 0,75x state live before caption names it (pain: nghe không kịp 1x)", "highlight": None, "push_in": False, "callout": {"kicker": "NGHE CHẬM LẠI", "title": "0,75× — tốc độ chậm", "body": "Giảm tốc độ để bắt chước từng âm thật rõ ràng."}},
+    {"id": "s5-grade", "kind": "ui_capture", "narration_vi": "Nghe xong, bấm «Tôi tự chấm» rồi chọn «Ổn».", "ui_action": "tap_grade_ok", "overlay_text": None, "planned_duration_sec": 5.0, "status": "pending", "purpose": "Anchor: Ổn button at reveal (starts on «Tôi tự chấm»)", "highlight": None, "push_in": False, "callout": {"kicker": "TỰ CHẤM", "title": "«Tôi tự chấm» → «Ổn»", "body": "Nói đúng thì chọn Ổn; chưa đúng, câu sẽ quay lại để ôn."}},
+    {"id": "s6-cta", "kind": "title", "narration_vi": "Mở KwanTalk và luyện câu đầu tiên ngay bây giờ.", "ui_action": None, "overlay_text": "Mở KwanTalk và luyện câu đầu tiên ngay bây giờ", "planned_duration_sec": 5.0, "status": "pending", "purpose": "CTA: single call to action, voice + on-screen text in final seconds", "highlight": None, "push_in": False, "cta_text": "Mở KwanTalk và luyện câu đầu tiên ngay bây giờ", "callout": {"kicker": "BẮT ĐẦU NGAY", "title": "Mở KwanTalk và luyện câu đầu tiên ngay bây giờ", "body": "Một câu đầu tiên thôi — bắt đầu ngay bây giờ."}},
 ]
 
 
@@ -47,6 +54,55 @@ def generate_script_node(state: VideoPipelineState) -> dict[str, Any]:
     # Batch 1: no LLM call — the bundled sample script (seeded lesson only).
     scenes = [dict(s) for s in DEFAULT_SCENES]
     return {"scenes": scenes, "review_status": "pending"}
+
+
+
+def agent_review_node(state: VideoPipelineState, reviewer: AgentReviewer | None = None) -> dict[str, Any]:
+    """Score (brief, scenes) C1-C10. pass -> human_review; fail -> regenerate
+    script (bounded); exhausted -> interrupt agent_review_exhausted.
+    Never sets review_status=approved (PO-R7); machine criteria veto (PO-R4).
+    """
+    import json as _json
+
+    reviewer = reviewer or HeuristicReviewer()
+    rnd = int(state.get("review_gate_round") or 0) + 1
+    max_rounds = int(state.get("review_gate_max_rounds") or 3)
+    gate = evaluate_review_gate(state, reviewer)
+    if gate["incomplete"]:
+        gate2 = evaluate_review_gate(state, reviewer)  # PO-R6: re-ask once for citations
+        gate = gate2
+    workdir = _workdir(state)
+    workdir.mkdir(parents=True, exist_ok=True)
+    payload = {"round": rnd, **gate}
+    (workdir / f"review-gate-round-{rnd}.json").write_text(
+        _json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    out: dict[str, Any] = {"review_gate_round": rnd, "review_gate": gate}
+    if gate["verdict"] == "pass":
+        (workdir / "review-gate-report.json").write_text(
+            _json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        out["review_gate_passing_hash"] = gate["scenes_hash"]
+        return out
+    if rnd >= max_rounds:
+        (workdir / "review-gate-report.json").write_text(
+            _json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    return out
+
+
+def agent_review_escalate_node(state: VideoPipelineState) -> dict[str, Any]:
+    # Separate node so round-3 state is checkpointed before this interrupt.
+    interrupt({"type": "agent_review_exhausted", "round": state.get("review_gate_round"),
+               "review_gate": state.get("review_gate"),
+               "instruction": "resume with {action: abort|edit, scenes?: [...]}"})
+    return {"error": "agent_review_exhausted: gate failed after max rounds"}
+
+
+def _route_after_agent_review(state: VideoPipelineState) -> str:
+    gate = state.get("review_gate") or {}
+    if gate.get("verdict") == "pass":
+        return "human_review"
+    if int(state.get("review_gate_round") or 0) >= int(state.get("review_gate_max_rounds") or 3):
+        return "agent_review_escalate"
+    return "generate_script"
 
 
 def human_review_node(state: VideoPipelineState) -> dict[str, Any]:
@@ -101,12 +157,13 @@ def capture_node(state: VideoPipelineState) -> dict[str, Any]:
             continue
         while True:
             try:
-                clip, highlight = capture_scene(
+                clip, highlight, action_at = capture_scene(
                     str(scene.get("ui_action")),
                     workdir / "raw" / scene["id"],
                     base_url,
                 )
                 scene["highlight"] = highlight
+                scene["action_at_sec"] = action_at
                 scene["ui_clip_path"] = str(clip)
                 scene["status"] = "captured"
                 scene["error"] = None
@@ -139,7 +196,13 @@ def tts_node(state: VideoPipelineState) -> dict[str, Any]:
                 out_wav = workdir / "audio" / audio_filename(str(scene["id"]), adapter)
                 dur = adapter.synthesize(text, out_wav)
                 scene["audio_path"] = str(out_wav)
-                scene["duration_sec"] = dur  # measured overwrites planned
+                scene["voice_sec"] = dur
+                # LOCAL RENDER PATCH (uncommitted): hold each UI scene
+                # >=1.5x the voice so viewers can follow the tap; SRT and
+                # verify use this display duration (voice ends inside it).
+                from .render import scene_display_sec
+
+                scene["duration_sec"] = scene_display_sec(scene, dur)
                 scene["error"] = None
                 break
             except Exception as exc:  # noqa: BLE001
@@ -209,10 +272,12 @@ def verify_node(state: VideoPipelineState) -> dict[str, Any]:
     return {}
 
 
-def build_graph():
+def build_graph(agent_reviewer: AgentReviewer | None = None):
     g = StateGraph(VideoPipelineState)
     g.add_node("validate_brief", validate_brief_node)
     g.add_node("generate_script", generate_script_node)
+    g.add_node("agent_review", lambda s: agent_review_node(s, agent_reviewer))
+    g.add_node("agent_review_escalate", agent_review_escalate_node)
     g.add_node("human_review", human_review_node)
     g.add_node("validate_script", validate_script_node)
     g.add_node("plan_capture", plan_capture_node)
@@ -222,7 +287,9 @@ def build_graph():
     g.add_node("verify_output", verify_node)
     g.add_edge(START, "validate_brief")
     g.add_edge("validate_brief", "generate_script")
-    g.add_edge("generate_script", "human_review")
+    g.add_edge("generate_script", "agent_review")
+    g.add_conditional_edges("agent_review", _route_after_agent_review, ["human_review", "generate_script", "agent_review_escalate"])
+    g.add_edge("agent_review_escalate", END)
     g.add_edge("human_review", "validate_script")
     g.add_edge("validate_script", "plan_capture")
     g.add_edge("plan_capture", "capture_ui")

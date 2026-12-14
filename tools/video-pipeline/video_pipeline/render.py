@@ -119,6 +119,28 @@ def probe_streams(path: Path) -> dict:
 
 
 # --- Remotion render (ADR 0165 reopened) -------------------------------------
+
+# LOCAL RENDER PATCH (uncommitted): anchored timing. clip_start sits 0.9s
+# before the recorded tap; the highlight appears at the tap moment with a
+# press pulse; the scene is held >=1.5x the voice (and >=2.2s after the
+# tap) so the result stays readable.
+PRE_TAP_SEC = 2.0
+POST_TAP_HOLD_SEC = 2.2
+
+
+def scene_display_sec(scene: dict, voice_sec: float) -> float:
+    action_at = scene.get("action_at_sec")
+    if scene.get("kind") == "ui_capture" and action_at is not None:
+        shown = float(action_at) - max(0.0, float(action_at) - PRE_TAP_SEC) + POST_TAP_HOLD_SEC
+        return max(float(voice_sec) * 1.5, shown)
+    return float(voice_sec) * 1.5
+
+
+def clip_start_sec(scene: dict) -> float:
+    action_at = scene.get("action_at_sec")
+    if action_at is None:
+        return 0.0
+    return max(0.0, float(action_at) - PRE_TAP_SEC)
 # FFmpeg render above remains as fallback (engine="ffmpeg"). Primary path:
 # stage clips/audio into remotion/public/stage (gitignored), write props,
 # run Remotion CLI, then FFmpeg loudnorm-only pass to the final mp4.
@@ -138,6 +160,19 @@ def build_remotion_props(scenes: list[Scene], stage: Path) -> dict:
             continue
         dur = float(scene.get("duration_sec") or scene.get("planned_duration_sec") or 3.0)
         frames = max(1, round(dur * FPS))
+        start_frame = int(round(clip_start_sec(scene) * FPS))
+        # Highlight shows from just before the tap through the press pulse,
+        # then hides (the screen changes under it). Progress scene: no tap.
+        if scene.get("action_at_sec") is not None and scene.get("ui_action") != "show_progress":
+            press_frame = max(0, int(round(float(scene["action_at_sec"]) * FPS)) - start_frame)
+            hl_at = max(0, press_frame - 45)
+            hl_until = press_frame + 18
+        elif scene.get("action_at_sec") is not None:
+            press_frame = hl_at = 0
+            hl_until = -1
+        else:
+            press_frame = hl_at = 0
+            hl_until = -1
         entry: dict = {
             "id": scene.get("id"),
             "kind": scene.get("kind"),
@@ -148,6 +183,12 @@ def build_remotion_props(scenes: list[Scene], stage: Path) -> dict:
             "clip": None,
             "audio": None,
             "highlight": scene.get("highlight"),
+            "callout": scene.get("callout"),
+            "cta_text": scene.get("cta_text"),
+            "clip_from_frame": start_frame,
+            "highlight_at_frame": hl_at,
+            "highlight_until_frame": hl_until,
+            "press_at_frame": press_frame,
             "push_in": bool(scene.get("push_in")),
         }
         clip = scene.get("ui_clip_path")
