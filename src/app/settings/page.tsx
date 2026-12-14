@@ -624,7 +624,7 @@ function DeleteRemoteSyncDanger({ config, onDeleted }: { config: CloudConfig; on
   return (
     <div className="setting-row">
       <span className="row-title">{t(uiLang, "sync.deleteRemote")}</span>
-      <button className="btn danger" disabled={!canSync || busy} onClick={() => void deleteCloudCopy()}>{t(uiLang, "danger.deleteButton")}</button>
+      <button className="btn danger" disabled={!canSync || busy} onClick={() => void deleteCloudCopy()}>{t(uiLang, "danger.deleteButtonCloud")}</button>
     </div>
   );
 }
@@ -653,7 +653,7 @@ function DeleteDriveSyncDanger({ prefs, onDeleted }: { prefs: SyncPreferences; o
   return (
     <div className="setting-row">
       <span className="row-title">{t(uiLang, "sync.driveDelete")}</span>
-      <button className="btn danger" disabled={busy} onClick={() => void deleteDriveCopy()}>{t(uiLang, "danger.deleteButton")}</button>
+      <button className="btn danger" disabled={busy} onClick={() => void deleteDriveCopy()}>{t(uiLang, "danger.deleteButtonDrive")}</button>
     </div>
   );
 }
@@ -673,6 +673,19 @@ function BackupSettings() {
   const [withRecordings, setWithRecordings] = useState(false);
   const [withVoice, setWithVoice] = useState(false);
   const [exporting, setExporting] = useState(false);
+
+  async function exportAllBackup() {
+    setExporting(true);
+    try {
+      const { blob, filename } = await buildBackup(store, { recordings: true, voice: false, voices });
+      downloadBlob(blob, filename);
+    } catch (error) {
+      console.error("Could not build the backup", error);
+      setNotice(t(uiLang, "backup.exportFail"));
+    } finally {
+      setExporting(false);
+    }
+  }
 
   async function exportBackup() {
     setExporting(true);
@@ -714,11 +727,13 @@ function BackupSettings() {
       <div className="card-actions">
         <button type="button" className="btn" onClick={() => importRef.current?.click()}>{t(uiLang, "backup.import")}</button>
         <button type="button" className="btn" disabled={!store.lessons.length || exporting} onClick={() => void exportBackup()}>{t(uiLang, "backup.export")}</button>
+        <button type="button" className="btn primary" data-testid="backup-export-all" disabled={!store.lessons.length || exporting} onClick={() => void exportAllBackup()}>{t(uiLang, "backup.exportAll")}</button>
         <input ref={importRef} data-testid="import-file" className="visually-hidden" type="file" accept="application/json,.json,application/zip,.zip" onChange={importBackup} />
       </div>
       <div className="backup-options">
         <label><input type="checkbox" checked={withRecordings} onChange={(event) => setWithRecordings(event.target.checked)} /> {t(uiLang, "backup.withRecordings")}</label>
         <label><input type="checkbox" checked={withVoice} onChange={(event) => setWithVoice(event.target.checked)} /> {t(uiLang, "backup.withVoice")}</label>
+        <p className="hint">{t(uiLang, "backup.exportAllHint")}</p>
         <p className="hint">{withRecordings || withVoice ? t(uiLang, "backup.hintZip") : t(uiLang, "backup.hintJson")} {t(uiLang, "backup.hintBoth")}</p>
       </div>
     </>
