@@ -27,7 +27,7 @@ export interface FolderDirHandleLike {
 
 export class FolderPermissionError extends Error {
   constructor() {
-    super("Quyền truy cập thư mục chưa có — Chrome đã hết quyền khi đóng tab. Hãy bấm nút ‘Cấp lại quyền thư mục’ trong Cài đặt để cấp lại.");
+    super("Quyền truy cập thư mục chưa có — Chrome đã hết quyền khi đóng tab. Hãy bấm biểu tượng đám mây lỗi ở thanh trên cùng, hoặc nút ‘Cấp lại quyền thư mục’, để cấp lại.");
     this.name = "FolderPermissionError";
   }
 }

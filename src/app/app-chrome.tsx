@@ -686,7 +686,9 @@ export function AppChrome({ children }: { children: ReactNode }) {
       <main className={onLibrary ? "shell shell-library" : "shell"}>
         <div className="topbar">
           {pathname !== "/import" && <Link className="btn" href="/import">{t(uiLang, "nav.addLesson")}</Link>}
-          {syncBackend !== "off" && (driveCloudState === "error"
+          {syncBackend !== "off" && (driveCloudState === "error" && syncBackend === "local-folder"
+            ? <button type="button" className="sync-cloud sync-cloud-error" aria-label={syncAriaLabel} data-testid="drive-cloud" data-backend={syncBackend} onClick={() => void syncNow("grant")}>{syncIcon}<span className="sync-dot sync-dot-error" aria-hidden="true" /><span className="sync-cloud-label">{syncVisibleLabel}</span></button>
+            : driveCloudState === "error"
             ? <Link className="sync-cloud sync-cloud-error" href="/settings" aria-label={syncAriaLabel} data-testid="drive-cloud" data-backend={syncBackend}>{syncIcon}<span className={`sync-dot sync-dot-${driveCloudState}`} aria-hidden="true" /><span className="sync-cloud-label">{syncVisibleLabel}</span></Link>
             : <button type="button" className={`sync-cloud${driveCloudState === "dirty" || driveCloudState === "pending" ? " sync-cloud-dirty" : ""}`} data-testid="drive-cloud" data-backend={syncBackend} aria-label={syncAriaLabel} aria-busy={driveCloudState === "syncing"} disabled={driveCloudState === "syncing" || driveCloudState === "offline"} onClick={() => void syncNow("manual")}>{syncIcon}<span className={`sync-dot sync-dot-${driveCloudState}`} aria-hidden="true" /><span className="sync-cloud-label">{syncVisibleLabel}</span></button>)}
         </div>
