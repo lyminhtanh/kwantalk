@@ -397,12 +397,7 @@ function PlayerStage() {
           <div className="stage-vi">{pair.vietnamese.trim() ? pair.vietnamese : <small>{t(uiLang, "library.noTranslation")}</small>}</div>
           {isPlaying && playPhase === "reveal" && !gradeHeld && <span className="hold-chip" data-testid="hold-chip">{t(uiLang, "player.holdChip")}</span>}
         </div>
-        {isPlaying && playPhase === "reveal" && (
-          <>
-            <button type="button" className="btn mine-done-btn" data-testid="mine-done" onClick={skipPause}>{t(uiLang, "player.mineDone")}</button>
-            <p className="hold-hint" data-testid="hold-hint">{t(uiLang, finePointer ? "player.holdHintMouse" : "player.holdHint")}</p>
-          </>
-        )}
+        {isPlaying && playPhase === "reveal" && <p className="hold-hint" data-testid="hold-hint">{t(uiLang, finePointer ? "player.holdHintMouse" : "player.holdHint")}</p>}
         <SpeakingFeedback lessonId={lesson.id} index={index} />
         {isPlaying && playPhase === "reveal" ? (
           // ADR 0129: ring stays with the text; transport + grade are pinned below.
@@ -412,6 +407,7 @@ function PlayerStage() {
               <circle className="prg" cx="60" cy="60" r="52" style={{ animationDuration: `${GRADE_WINDOW_MS}ms`, animationPlayState: gradeHeld ? "paused" : "running" }} />
             </svg>
             {gradeHeld && <p className="grade-held" data-testid="grade-held">{t(uiLang, "player.gradeHeld")}</p>}
+            {!gradeHeld && <button type="button" className="btn mine-done-btn" data-testid="mine-done" onClick={skipPause}>{t(uiLang, "player.mineDone")}</button>}
           </>
         ) : null}
         {!isPlaying && stoppedGradeTarget?.lessonId === lesson.id && stoppedGradeTarget.pairIndex === index && (
