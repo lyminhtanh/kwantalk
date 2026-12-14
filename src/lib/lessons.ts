@@ -389,6 +389,14 @@ export function withAttempt(pair: SentencePair, score: number): SentencePair {
   return { ...pair, attempts, stats: { attempts: before.attempts + 1, best: Math.max(before.best, score), last: score } };
 }
 
+/** Per-sentence LATEST non-silent result for the lesson tally: loop/replay re-speaks replace, never add. */
+export function applyLatestTally(byPair: Map<string, boolean>, key: string, correct: boolean): { correct: number; total: number } {
+  byPair.set(key, correct);
+  let c = 0;
+  for (const v of byPair.values()) if (v) c += 1;
+  return { correct: c, total: byPair.size };
+}
+
 export function withGrade(pair: SentencePair, ok: boolean, now: number, id: string = crypto.randomUUID()): SentencePair {
   if (pair.grades?.some((grade) => grade.id === id)) return pair;
   return {
