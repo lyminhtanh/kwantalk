@@ -33,6 +33,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="vi" suppressHydrationWarning>
       <head>
+        {process.env.WEB_MCP_TOKEN ? <meta httpEquiv="origin-trial" content={process.env.WEB_MCP_TOKEN} /> : null}
         <script dangerouslySetInnerHTML={{ __html: themeInit }} />
       </head>
       <body className={inter.variable}>
