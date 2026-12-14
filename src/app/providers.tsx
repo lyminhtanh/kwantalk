@@ -178,7 +178,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const [gradeWindow, setGradeWindow] = useState<{ startedAt: number; deadlineAt: number } | null>(null);
   // ADR 0054: auto-loop of the current sentence (stage toggle). Loop state is
   // playback-local, never persisted; stopPlayback/goTo turn it off.
-  // ADR 0167: active repeat scope (null = off, never persisted). The last
+  // ADR 0168: active repeat scope (null = off, never persisted). The last
   // chosen scope IS persisted (settings blob) and only decides the menu
   // default/highlight; it never starts a loop by itself.
   const [loopScopeState, setLoopScopeState] = useState<"sentence" | "list" | null>(null);
@@ -1260,7 +1260,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
           return;
         }
       }
-      // ADR 0167 D2: list-scope wraps to the first item of this pass list and
+      // ADR 0168 D2: list-scope wraps to the first item of this pass list and
       // repeats until toggled off / navigated / stopped / sleep-expired (all
       // clear loopScopeRef or trip the gates above). Self-grade counts restart
       // per pass so the exit summary reflects the final pass (latest attempt

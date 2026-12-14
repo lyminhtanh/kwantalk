@@ -198,7 +198,7 @@ function SleepTimerStatus() {
 
 const SpeakingSettingsGroup = dynamic(() => import("./speaking-settings-group").then((m) => m.SpeakingSettingsGroup), { ssr: false });
 
-// ADR 0167: the Repeat (loop) chip opens a scope popover instead of toggling
+// ADR 0168: the Repeat (loop) chip opens a scope popover instead of toggling
 // directly — [repeat this sentence] / [repeat whole lesson|session] (+ stop
 // when on). Reuses the sleep/rate picker pattern (>=48px token options);
 // Esc/outside tap closes unchanged. Stage and mini share this control.

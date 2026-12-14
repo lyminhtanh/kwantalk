@@ -1,7 +1,7 @@
 import { expect, Page, test } from "@playwright/test";
 import { stubSpeech } from "./fixtures/speech";
 
-// ADR 0167: the Repeat chip opens a scope popover — repeat this sentence or
+// ADR 0168: the Repeat chip opens a scope popover — repeat this sentence or
 // repeat the whole lesson/session list; the last scope persists (on/off never).
 
 async function playSample(page: Page) {
@@ -17,7 +17,7 @@ async function gradeCurrent(stage: ReturnType<Page["getByRole"]>) {
   await ok.click();
 }
 
-test("repeat scope: chip opens popover with two choices; sentence scope loops the current sentence (ADR 0167 D1/D5)", async ({ page }) => {
+test("repeat scope: chip opens popover with two choices; sentence scope loops the current sentence (ADR 0168 D1/D5)", async ({ page }) => {
   await stubSpeech(page);
   const stage = await playSample(page);
   const chip = stage.getByTestId("stage-loop-sentence");
@@ -51,7 +51,7 @@ test("repeat scope: chip opens popover with two choices; sentence scope loops th
   await expect(chip).toHaveAttribute("aria-pressed", "false");
 });
 
-test("repeat scope: whole-lesson wraps to the first sentence after the last; stop turns it off (ADR 0167 D2)", async ({ page }) => {
+test("repeat scope: whole-lesson wraps to the first sentence after the last; stop turns it off (ADR 0168 D2)", async ({ page }) => {
   test.setTimeout(180_000);
   await stubSpeech(page);
   const stage = await playSample(page);
@@ -79,7 +79,7 @@ test("repeat scope: whole-lesson wraps to the first sentence after the last; sto
   await expect(stage.getByTestId("stage-loop-sentence")).toHaveAttribute("aria-pressed", "false");
 });
 
-test("repeat scope: subset (review) session labels the list option as this session (ADR 0167 D3)", async ({ page }) => {
+test("repeat scope: subset (review) session labels the list option as this session (ADR 0168 D3)", async ({ page }) => {
   await stubSpeech(page);
   await page.addInitScript(() => {
     const now = Date.now();
@@ -99,13 +99,13 @@ test("repeat scope: subset (review) session labels the list option as this sessi
   await page.goto("/schedule");
   await page.getByTestId("schedule-review-now-hero").click();
   const stage = page.getByRole("dialog");
-  await expect(stage.getByText("câu 1/2")).toBeVisible({ timeout: 20_000 });
+  await expect(stage.getByRole("heading", { name: "câu 1/2" })).toBeVisible({ timeout: 20_000 }); // heading counter only (the status line also contains the text)
   await stage.getByTestId("stage-loop-sentence").click();
   await expect(stage.getByTestId("stage-repeat-scope-list")).toContainText("Lặp cả phiên này");
   await page.keyboard.press("Escape").catch(() => {});
 });
 
-test("repeat scope: mini-player parity — popover, list scope, persisted last scope (ADR 0167)", async ({ page }) => {
+test("repeat scope: mini-player parity — popover, list scope, persisted last scope (ADR 0168)", async ({ page }) => {
   await stubSpeech(page);
   await page.setViewportSize({ width: 390, height: 844 });
   // Pre-seed the persisted last scope: it must only highlight, never auto-start.

@@ -1,13 +1,12 @@
-# 0167 — Repeat CTA gains a scope: this sentence or the whole lesson
+# 0168 — Repeat CTA gains a scope: this sentence or the whole lesson
 
 Status: proposed (2026-12-14, PO/grill session, ADR only — no feature code)
 
-> **Numbering collision risk:** this base tops out at ADR 0166
-> (`0166-video-v2-youtube-169-subtitle-outside-app.md`), so this ADR takes
-> 0167 = max+1 on `feat/po-repeat-scope`. Other parallel sessions have
-> reported taking 0166/0167 on their branches; if 0167 is already claimed
-> at merge time, renumber this file (title and cross-references) to the
-> next free number — the content is independent of the number.
+> **Numbering collision (resolved 2026-12-14):** this ADR was originally
+> numbered 0167, but 0167 was claimed on main by
+> `0167-video-agent-review-gate.md` (PR #251), so this file was renumbered
+> to 0168 (title and cross-references) when the implementation branch
+> rebased onto main — the content is independent of the number.
 >
 > **Sequencing dependency (explicit):** branch `fix/repeat-respeak-grade`
 > (not merged) fixes repeat re-speak grading in `providers.tsx`
