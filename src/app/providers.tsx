@@ -88,6 +88,9 @@ type Api = {
   replayCurrent: () => void;
   loopCurrent: boolean;
   setLoopCurrent: (on: boolean) => void;
+  loopScope: "sentence" | "list" | null;
+  lastLoopScope: "sentence" | "list";
+  setLoopScope: (scope: "sentence" | "list" | null) => void;
   sleepTimer: SleepTimerOption;
   sleepEndsAt: number | null;
   setSleepTimer: (option: SleepTimerOption) => void;
@@ -175,9 +178,20 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const [gradeWindow, setGradeWindow] = useState<{ startedAt: number; deadlineAt: number } | null>(null);
   // ADR 0054: auto-loop of the current sentence (stage toggle). Loop state is
   // playback-local, never persisted; stopPlayback/goTo turn it off.
-  const [loopCurrent, setLoopCurrentState] = useState(false);
-  const loopRef = useRef(false);
-  const setLoopCurrent = useCallback((on: boolean) => { loopRef.current = on; setLoopCurrentState(on); }, []);
+  // ADR 0168: active repeat scope (null = off, never persisted). The last
+  // chosen scope IS persisted (settings blob) and only decides the menu
+  // default/highlight; it never starts a loop by itself.
+  const [loopScopeState, setLoopScopeState] = useState<"sentence" | "list" | null>(null);
+  const loopScopeRef = useRef<"sentence" | "list" | null>(null);
+  const [lastLoopScope, setLastLoopScopeState] = useState<"sentence" | "list">("sentence");
+  const lastLoopScopeRef = useRef<"sentence" | "list">("sentence");
+  const setLoopScope = useCallback((scope: "sentence" | "list" | null) => {
+    loopScopeRef.current = scope;
+    setLoopScopeState(scope);
+    if (scope) { lastLoopScopeRef.current = scope; setLastLoopScopeState(scope); }
+  }, []);
+  const loopCurrent = loopScopeState !== null;
+  const setLoopCurrent = useCallback((on: boolean) => { setLoopScope(on ? lastLoopScopeRef.current : null); }, [setLoopScope]);
   // ADR 0060: sleep timer is playback-local, never persisted; stopPlayback and
   // natural end clear it. The ref mirror lets playPairs check the deadline at
   // sentence boundaries without re-subscribing the playback loop.
@@ -308,7 +322,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     setVoices(readVoicePrefs());
     (async () => {
       try {
-        const settings = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null") as { pauseScale?: number; rate?: number; speaking?: SpeakingMode; speakingPrompt?: SpeakingPrompt; keepAwake?: boolean; originalFirst?: boolean; practiceOrder?: PracticeOrder; practiceOrderExplicit?: boolean; speakVi?: boolean; uiLang?: UiLang; sampleSeeded?: boolean; showPromptText?: boolean } | null;
+        const settings = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null") as { pauseScale?: number; rate?: number; speaking?: SpeakingMode; speakingPrompt?: SpeakingPrompt; keepAwake?: boolean; originalFirst?: boolean; practiceOrder?: PracticeOrder; practiceOrderExplicit?: boolean; speakVi?: boolean; uiLang?: UiLang; sampleSeeded?: boolean; showPromptText?: boolean; loopScope?: "sentence" | "list" } | null;
         const lang = settings?.uiLang === "en" ? "en" : "vi";
         // Reads IndexedDB first; a legacy localStorage copy is migrated there once (ADR 0021).
         const loaded = await loadLessonStore();
@@ -317,6 +331,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         if (loaded.invalid) setNotice(tx(lang, "notice.dataBad", {}));
         if (loaded.migrationFailed) setNotice(tx(lang, "notice.storageFull", {}));
         const hasSample = store0.lessons.some((lesson) => lesson.id === SAMPLE_LESSON_ID);
+        if (settings?.loopScope === "list" || settings?.loopScope === "sentence") { lastLoopScopeRef.current = settings.loopScope; setLastLoopScopeState(settings.loopScope); }
         if (!settings?.sampleSeeded && !hasSample) store0 = { ...store0, lessons: [buildSampleLesson(), ...store0.lessons] };
         setSampleSeeded(true);
         setStoreState(store0);
@@ -389,11 +404,11 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!hydrated) return;
     try {
-      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ pauseScale, rate, speaking, speakingPrompt, keepAwake, originalFirst, practiceOrder, practiceOrderExplicit, speakVi, uiLang, sampleSeeded, showPromptText }));
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ pauseScale, rate, speaking, speakingPrompt, keepAwake, originalFirst, practiceOrder, practiceOrderExplicit, speakVi, uiLang, sampleSeeded, showPromptText, loopScope: lastLoopScope }));
     } catch (error) {
       console.error("Could not save settings", error);
     }
-  }, [pauseScale, rate, speaking, speakingPrompt, keepAwake, originalFirst, practiceOrder, practiceOrderExplicit, speakVi, uiLang, sampleSeeded, showPromptText, hydrated]);
+  }, [pauseScale, rate, speaking, speakingPrompt, keepAwake, originalFirst, practiceOrder, practiceOrderExplicit, speakVi, uiLang, sampleSeeded, showPromptText, lastLoopScope, hydrated]);
 
   useEffect(() => {
     if (!notice) return;
@@ -892,8 +907,8 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     const paused = playingRef.current;
     if (paused) setStoppedGradeTarget({ lessonId: paused.lessonId, pairIndex: paused.pairIndex });
     runId.current += 1;
-    loopRef.current = false;
-    setLoopCurrentState(false);
+    loopScopeRef.current = null;
+    setLoopScopeState(null);
     sleepTimerRef.current = "off";
     setSleepTimerState("off");
     sleepEndsAtRef.current = null;
@@ -1021,6 +1036,8 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     try {
       await ensureEnabledFeatures();
       if (runId.current !== myRun) return;
+      let isFirstPass = true;
+      for (;;) {
       for (const item of items) {
         if (runId.current !== myRun) return;
         currentItem.current = item;
@@ -1029,7 +1046,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         setMicFailure(null);
         setPlaying({ kind, lessonId: item.lessonId, pairIndex: item.index });
         if (kind !== "lesson") setActiveId(item.lessonId);
-        const firstOfRun = item === items[0];
+        const firstOfRun = isFirstPass && item === items[0];
         if (kind === "lesson") patchLesson(item.lessonId, (lesson) => ({ ...lesson, currentIndex: item.index, completed: false, lastListenedAt: new Date().toISOString(), playPhase: firstOfRun && resumePhase ? resumePhase : "listen" }));
         setRevealed(false);
         setPlayPhase("listen");
@@ -1130,7 +1147,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
           }
           if (runId.current !== myRun) return;
         }
-        if (loopRef.current && !sleepExpired()) { setPlayPhase("listen"); setRevealed(false); continue; }
+        if (loopScopeRef.current === "sentence" && !sleepExpired()) { setPlayPhase("listen"); setRevealed(false); continue; }
         break;
         }
         if ((sheetOpenRef.current || micFailedForItem || speakingRef.current === "off") && runId.current === myRun) {
@@ -1243,6 +1260,19 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
           return;
         }
       }
+      // ADR 0168 D2: list-scope wraps to the first item of this pass list and
+      // repeats until toggled off / navigated / stopped / sleep-expired (all
+      // clear loopScopeRef or trip the gates above). Self-grade counts restart
+      // per pass so the exit summary reflects the final pass (latest attempt
+      // wins per sentence); the auto-score tally already keeps only the
+      // latest attempt per pair via applyLatestTally across passes.
+      if (loopScopeRef.current === "list" && !sleepExpired() && items.length > 0) {
+        isFirstPass = false;
+        gradeCounts.current = { ok: 0, no: 0, skipped: 0, notOkRefs: [] };
+        continue;
+      }
+      break;
+      }
       if (kind === "lesson") {
         patchLesson(lessonId, (lesson) => ({ ...lesson, currentIndex: 0, completed: true, lastListenedAt: new Date().toISOString(), playPhase: undefined }));
         if (tally.current.total > 0) {
@@ -1294,8 +1324,8 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   }, [downloadRecording]);
 
   const goTo = useCallback((index: number) => {
-    loopRef.current = false;
-    setLoopCurrentState(false);
+    loopScopeRef.current = null;
+    setLoopScopeState(null);
     // ADR 0160: non-lesson sessions (due/difficult) navigate by SESSION position, not lesson pair index.
     const session = playSessionRef.current;
     if (session && session.kind !== "lesson" && session.items.length) {
@@ -1408,7 +1438,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
 
   const value: Api = {
     store, hydrated, setStore, patchLesson, notice, setNotice, removed, removePair, undoRemove, deleteLesson,
-    playing, revealed, playPhase, playStepKind, speakWindow, playEnded, playSession, gradeCurrent, stoppedGradeTarget, gradeStoppedCurrent, gradeHeld, gradeCycle, gradeWindow, holdGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, sleepTimer, sleepEndsAt, setSleepTimer, difficultHintPairId, showDifficultHint, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, speakVi, setSpeakVi, uiLang, setUiLang, rate, setRate, speechSupported, keepAwake, setKeepAwake, originalFirst, setOriginalFirst, speaking, setSpeaking, speakingPrompt, setSpeakingPrompt, micFailure, retryMic, attempt, summary, voices, setVoice, speakText, prefetchVoiceClips,
+    playing, revealed, playPhase, playStepKind, speakWindow, playEnded, playSession, gradeCurrent, stoppedGradeTarget, gradeStoppedCurrent, gradeHeld, gradeCycle, gradeWindow, holdGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, loopScope: loopScopeState, lastLoopScope, setLoopScope, sleepTimer, sleepEndsAt, setSleepTimer, difficultHintPairId, showDifficultHint, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, speakVi, setSpeakVi, uiLang, setUiLang, rate, setRate, speechSupported, keepAwake, setKeepAwake, originalFirst, setOriginalFirst, speaking, setSpeaking, speakingPrompt, setSpeakingPrompt, micFailure, retryMic, attempt, summary, voices, setVoice, speakText, prefetchVoiceClips,
     playLesson, openLesson, stopPlayback, closeActiveLesson, goTo, skip, playOne, playDifficult, playReviewItems, syncStatus, syncNow, syncBackend, syncDirty, eodPending,
   };
   return (
