@@ -8,7 +8,7 @@ Học tiếng Anh bằng cách nghe, nhẩm lại rồi tự chấm — ngay tr�
 
 ## Video giới thiệu
 
-![Video giới thiệu KwanTalk](docs/videos/kwantalk-intro.mp4)
+<video src="docs/videos/kwantalk-intro.mp4" controls width="640" poster="docs/screenshots/home.png"></video>
 
 Xem một vòng học thật trong app: nghe một câu, nhẩm lại rồi tự chấm "Ổn" / "Chưa ổn".
 
