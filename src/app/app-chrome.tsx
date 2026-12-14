@@ -199,7 +199,7 @@ function SleepTimerStatus() {
 const SpeakingSettingsGroup = dynamic(() => import("./speaking-settings-group").then((m) => m.SpeakingSettingsGroup), { ssr: false });
 
 function PlayerStage() {
-  const { store, activeId, playing, playPhase, playStepKind, speakWindow, speaking, speakingPrompt, playEnded, playSession, gradeCurrent, stoppedGradeTarget, gradeStoppedCurrent, gradeHeld, gradeCycle, gradeWindow, holdGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, setSheetOpen, playLesson, playOne, playReviewItems, stopPlayback, goTo, rate, setRate, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, pauseScale, setPauseScale, sleepTimer, setSleepTimer, uiLang, difficultHintPairId } = useLessons();
+  const { store, activeId, playing, playPhase, playStepKind, speakWindow, speaking, speakingPrompt, playEnded, playSession, gradeCurrent, stoppedGradeTarget, gradeStoppedCurrent, gradeHeld, gradeCycle, gradeWindow, holdGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, setSheetOpen, playLesson, playOne, playReviewItems, stopPlayback, goTo, rate, setRate, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, pauseScale, setPauseScale, sleepTimer, setSleepTimer, uiLang, difficultHintPairId, notice } = useLessons();
   const holdTimer = useRef<number | null>(null);
   const [ratePickerOpen, setRatePickerOpen] = useState(false);
   const [sleepPickerOpen, setSleepPickerOpen] = useState(false);
@@ -475,6 +475,7 @@ function PlayerStage() {
         <h2>{ended ? lesson.title : <>{playing?.kind === "difficult" && <span className="source-badge" data-testid="difficult-session-badge">{tx(uiLang, "player.difficultBadge", { n: store.lessons.reduce((s, l) => s + l.pairs.filter((p) => p.difficult).length, 0) })}</span>}{pair?.difficult && <span className="source-badge" data-testid="difficult-pair-badge">{t(uiLang, "library.difficult")}</span>}{tx(uiLang, "player.sentenceOf", { n: inSession && sessionPos >= 0 ? sessionPos + 1 : index + 1, total: inSession ? playSession!.items.length : lesson.pairs.length })}</>}</h2>
         <span style={{ width: 40 }} aria-hidden="true" />
       </div>
+      {notice && <div className="toast stage-notice" role="status" data-testid="stage-notice">{notice}</div>}
       <SleepTimerStatus />
       {!ended && (inSession ? playSession!.items.length > 1 : lesson.pairs.length > 1) && (
         <SentenceSeek index={inSession && sessionPos >= 0 ? sessionPos : index} total={inSession ? playSession!.items.length : lesson.pairs.length} disabled={!seekable} onSeek={goTo} testId="stage-seek" />
@@ -519,7 +520,7 @@ function PlayerStage() {
       ) : ended ? (
         <button type="button" className="btn primary" onClick={exit}>{t(uiLang, "player.backHome")}</button>
       ) : null}
-      <PlayerTour uiLang={uiLang} active={!ended} />
+      <PlayerTour uiLang={uiLang} active={!ended && !settingsOpen} />
       {!ended && !isPlaying && (
         <div className="playback-settings-wrap">
           <button ref={settingsButtonRef} type="button" className="chip playback-settings-toggle" data-testid="stage-settings" aria-expanded={settingsOpen} onClick={() => (settingsOpen ? closeSettings() : setSettingsOpen(true))}>{settingsOpen ? t(uiLang, "player.settingsCollapse") : t(uiLang, "player.settings")}</button>
@@ -770,7 +771,7 @@ export function AppChrome({ children }: { children: ReactNode }) {
       </nav>
       {sheetOpen && activeId && <PlayerStage />}
       {removed && <div className={`toast second${miniOpen ? " above-mini" : ""}`} role="status">{t(uiLang, "toast.pairRemoved")} <button className="toast-undo" onClick={undoRemove}>{t(uiLang, "toast.undo")}</button></div>}
-      {notice && <div className={`toast${miniOpen ? " above-mini" : ""}`} role="status">{notice}</div>}
+      {notice && !sheetOpen && <div className={`toast${miniOpen ? " above-mini" : ""}`} role="status">{notice}</div>}
     </PomodoroHost>
   );
 }

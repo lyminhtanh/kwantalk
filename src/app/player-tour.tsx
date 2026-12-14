@@ -38,9 +38,19 @@ export function PlayerTour({ uiLang, active }: { uiLang: UiLang; active: boolean
   }, []);
 
   // First run (no seen flag) or a pending replay request → start at step 1.
+  // Auto-start only once per mount: `active` also flips false while the
+  // Cài đặt phát sheet is open (one overlay at a time, audit C issue 3), and
+  // returning must resume the current step, not restart the tour.
+  const startedRef = useRef(false);
   useEffect(() => {
     if (!active) return;
-    if (!tourSeen() || consumeTourReplay()) void send({ type: "START" });
+    // A replay requested while this card was hidden (settings closing) or
+    // before mount is consumed here; the live event listener below covers
+    // the already-visible case.
+    if (consumeTourReplay()) { startedRef.current = true; void send({ type: "REPLAY" }); return; }
+    if (startedRef.current) return;
+    startedRef.current = true;
+    if (!tourSeen()) void send({ type: "START" });
   }, [active, send]);
 
   // Replay tapped while the stage is already open (settings panel / chatbot).
@@ -62,7 +72,7 @@ export function PlayerTour({ uiLang, active }: { uiLang: UiLang; active: boolean
     return () => el?.classList.remove(TOUR_CLASS);
   }, [copy, step]);
 
-  if (!copy) return null;
+  if (!active || !copy) return null;
   const isLast = step === "settings";
 
   return (
