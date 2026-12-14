@@ -157,6 +157,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .play-fab-labelled { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--kt-touch-min) / 12); flex: none; }
 .play-fab-labelled > span:first-child { line-height: 1; }
 .play-fab-word { font-size: var(--kt-font-meta); font-weight: 600; line-height: 1.2; white-space: nowrap; }
+.play-fab-wide { width: auto; min-width: var(--kt-size-fab); padding-inline: calc(var(--kt-touch-min) / 3); border-radius: var(--kt-radius-pill); }
 .player-transport { display: flex; flex-direction: column; align-items: center; justify-content: center; flex-wrap: nowrap; gap: calc(var(--kt-touch-min) / 4); padding-top: calc(var(--kt-touch-min) / 4); }
 /* ADR 0115: one standard transport row (prev / play-pause / next / replay),
    then one centred secondary chip row (loop / rate / sleep). No wrap inside

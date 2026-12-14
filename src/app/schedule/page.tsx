@@ -187,6 +187,8 @@ export default function SchedulePage() {
         {/* ADR 0108: in the expanded Upcoming tab the sched-sum below is the one count + Ôn ngay; hero repeats both. */}
         {!(showAll && tab === "up") && (<>
         <p className="sched-hero-line" data-testid="schedule-due-today" role="status">{queue.length ? tx(uiLang, "schedule.todayRemaining", { count: queue.length }) : t(uiLang, "schedule.todayRemainingNone")}</p>
+        {todayHistory.length > 0 && <p className="muted" data-testid="schedule-today-reviewed">{tx(uiLang, "schedule.todayReviewed", { count: todayHistory.length })}</p>}
+        {items.length === 0 && <p className="muted" data-testid="schedule-empty-explain">{t(uiLang, "schedule.emptyExplain")}</p>}
         {overdueCount > 0 && <p className="due-overdue-note" data-testid="schedule-overdue-note">{t(uiLang, "due.includesOverdue")}</p>}
         {queue.length > 0 && (
           <button type="button" className="btn primary sched-hero-btn" data-testid="schedule-review-now-hero" onClick={() => playReviewItems(playItems)}>{tx(uiLang, "schedule.reviewNowCount", { n: playCount })}</button>
@@ -241,7 +243,7 @@ export default function SchedulePage() {
           </div>
 
 
-          {filtered.length === 0 && <p className="muted">{t(uiLang, "schedule.emptyDay")}</p>}
+          {filtered.length === 0 && <p className="muted">{items.length === 0 ? t(uiLang, "schedule.emptyExplain") : t(uiLang, "schedule.emptyDay")}</p>}
           <div className="tl">
             {visibleGroups.map((groupItems, group) => groupItems.length > 0 && (
               <div key={group}>
@@ -263,7 +265,7 @@ export default function SchedulePage() {
             </div>
           </div>
           <div className="tl">
-            {history.length === 0 && <p className="muted">{t(uiLang, "schedule.emptyDay")}</p>}
+            {history.length === 0 && <p className="muted">{t(uiLang, "schedule.emptyExplain")}</p>}
             {history.slice(0, historyLimit).map((event, index) => {
               const label = dayLabel(event.atMs, uiLang);
               const previous = history[index - 1];
