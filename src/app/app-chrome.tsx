@@ -198,11 +198,40 @@ function SleepTimerStatus() {
 
 const SpeakingSettingsGroup = dynamic(() => import("./speaking-settings-group").then((m) => m.SpeakingSettingsGroup), { ssr: false });
 
+// ADR 0167: the Repeat (loop) chip opens a scope popover instead of toggling
+// directly — [repeat this sentence] / [repeat whole lesson|session] (+ stop
+// when on). Reuses the sleep/rate picker pattern (>=48px token options);
+// Esc/outside tap closes unchanged. Stage and mini share this control.
+function RepeatScopeButton({ testIdPrefix, open, onToggleOpen }: { testIdPrefix: "stage" | "mini"; open: boolean; onToggleOpen: () => void }) {
+  const { loopCurrent, loopScope, lastLoopScope, setLoopScope, playSession, uiLang } = useLessons();
+  const isSubset = Boolean(playSession && playSession.kind !== "lesson");
+  const onLabelKey = loopScope === "list" ? (isSubset ? "player.loopVisibleOnSession" : "player.loopVisibleOnList") : "player.loopVisibleOn";
+  const visible = loopCurrent ? t(uiLang, onLabelKey) : t(uiLang, "player.repeatOff");
+  const choose = (scope: "sentence" | "list" | null) => { setLoopScope(scope); onToggleOpen(); };
+  return (
+    <span className="rate-picker-wrap">
+      <button type="button" className="chip loop-btn" data-testid={`${testIdPrefix}-loop-sentence`} aria-label={t(uiLang, "player.loopSentence")} aria-haspopup="menu" aria-expanded={open} aria-pressed={loopCurrent} onClick={onToggleOpen}><Icon name="loop" size={16} /><span>{visible}</span></button>
+      {open && (
+        <>
+          <button type="button" className="rate-picker-backdrop" data-testid={`${testIdPrefix}-repeat-scope-backdrop`} aria-label={t(uiLang, "player.rateClose")} onClick={onToggleOpen} />
+          <div className={`rate-picker repeat-scope-picker${testIdPrefix === "mini" ? " mini-repeat-scope-picker" : ""}`} data-testid={`${testIdPrefix}-repeat-scope-picker`} role="menu" aria-label={t(uiLang, "player.repeatScopePick")}>
+            <button type="button" className="chip rate-picker-option" data-testid={`${testIdPrefix}-repeat-scope-sentence`} role="menuitemradio" aria-checked={loopScope === "sentence"} aria-pressed={loopScope === "sentence"} onClick={() => choose("sentence")}><Icon name="loop" size={16} /><span>{t(uiLang, "player.repeatSentence")}</span></button>
+            <button type="button" className="chip rate-picker-option" data-testid={`${testIdPrefix}-repeat-scope-list`} role="menuitemradio" aria-checked={loopScope === "list"} aria-pressed={loopScope === "list"} onClick={() => choose("list")}><Icon name="library" size={16} /><span>{t(uiLang, isSubset ? "player.repeatWholeSession" : "player.repeatWholeLesson")}</span></button>
+            {loopCurrent && <button type="button" className="chip rate-picker-option" data-testid={`${testIdPrefix}-repeat-scope-stop`} role="menuitem" onClick={() => choose(null)}><Icon name="close" size={16} /><span>{t(uiLang, "player.repeatStop")}</span></button>}
+          </div>
+        </>
+      )}
+      <span hidden data-last-scope={lastLoopScope} />
+    </span>
+  );
+}
+
 function PlayerStage() {
-  const { store, activeId, playing, playPhase, playStepKind, speakWindow, speaking, speakingPrompt, playEnded, playSession, gradeCurrent, stoppedGradeTarget, gradeStoppedCurrent, gradeHeld, gradeCycle, gradeWindow, holdGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, setSheetOpen, playLesson, playOne, playReviewItems, stopPlayback, goTo, rate, setRate, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, pauseScale, setPauseScale, sleepTimer, setSleepTimer, uiLang, difficultHintPairId, notice } = useLessons();
+  const { store, activeId, playing, playPhase, playStepKind, speakWindow, speaking, speakingPrompt, playEnded, playSession, gradeCurrent, stoppedGradeTarget, gradeStoppedCurrent, gradeHeld, gradeCycle, gradeWindow, holdGrade, skipPause, replayCurrent, loopCurrent, setSheetOpen, playLesson, playOne, playReviewItems, stopPlayback, goTo, rate, setRate, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, pauseScale, setPauseScale, sleepTimer, setSleepTimer, uiLang, difficultHintPairId, notice } = useLessons();
   const holdTimer = useRef<number | null>(null);
   const [ratePickerOpen, setRatePickerOpen] = useState(false);
   const [sleepPickerOpen, setSleepPickerOpen] = useState(false);
+  const [repeatPickerOpen, setRepeatPickerOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const settingsButtonRef = useRef<HTMLButtonElement | null>(null);
   const dragStartY = useRef<number | null>(null);
@@ -219,11 +248,11 @@ function PlayerStage() {
     return () => query.removeEventListener("change", sync);
   }, []);
   useEffect(() => {
-    if (!ratePickerOpen && !sleepPickerOpen && !settingsOpen) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setRatePickerOpen(false); setSleepPickerOpen(false); if (settingsOpen) closeSettings(); } };
+    if (!ratePickerOpen && !sleepPickerOpen && !repeatPickerOpen && !settingsOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setRatePickerOpen(false); setSleepPickerOpen(false); setRepeatPickerOpen(false); if (settingsOpen) closeSettings(); } };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [ratePickerOpen, sleepPickerOpen, settingsOpen]);
+  }, [ratePickerOpen, sleepPickerOpen, repeatPickerOpen, settingsOpen]);
   const lesson = store.lessons.find((item) => item.id === activeId);
   const dialogRef = useDialogFocus(Boolean(lesson), () => { stopPlayback(); setSheetOpen(false); });
   if (!lesson) return null;
@@ -286,7 +315,7 @@ function PlayerStage() {
   // (providers clears loopRef in goTo/stopPlayback). Mechanism unchanged.
   const loopSentenceButton = (
     <>
-      <button type="button" className="chip loop-btn" data-testid="stage-loop-sentence" aria-label={t(uiLang, "player.loopSentence")} aria-pressed={loopCurrent} onClick={() => setLoopCurrent(!loopCurrent)}><Icon name="loop" size={16} /><span>{t(uiLang, loopCurrent ? "player.loopVisibleOn" : "player.loopVisibleOff")}</span></button>
+      <RepeatScopeButton testIdPrefix="stage" open={repeatPickerOpen} onToggleOpen={() => { setRepeatPickerOpen((v) => !v); setRatePickerOpen(false); setSleepPickerOpen(false); }} />
       {loopCurrent && <p className="hint loop-active-hint" data-testid="loop-active-hint">{t(uiLang, "player.loopActiveHint")}</p>}
     </>
   );
@@ -304,7 +333,7 @@ function PlayerStage() {
   ];
   const sleepButton = (
     <span className="rate-picker-wrap">
-      <button type="button" className="chip sleep-chip" data-testid="stage-sleep" aria-haspopup="true" aria-expanded={sleepPickerOpen} aria-label={tx(uiLang, "player.sleepChip", { state: sleepOptions.find((o) => o.value === sleepTimer)?.label ?? "" })} onClick={() => { setSleepPickerOpen((v) => !v); setRatePickerOpen(false); }}><Icon name="moon" size={16} /><span>{tx(uiLang, "player.sleepChip", { state: sleepOptions.find((o) => o.value === sleepTimer)?.label ?? "" })}</span></button>
+      <button type="button" className="chip sleep-chip" data-testid="stage-sleep" aria-haspopup="true" aria-expanded={sleepPickerOpen} aria-label={tx(uiLang, "player.sleepChip", { state: sleepOptions.find((o) => o.value === sleepTimer)?.label ?? "" })} onClick={() => { setSleepPickerOpen((v) => !v); setRatePickerOpen(false); setRepeatPickerOpen(false); }}><Icon name="moon" size={16} /><span>{tx(uiLang, "player.sleepChip", { state: sleepOptions.find((o) => o.value === sleepTimer)?.label ?? "" })}</span></button>
       {sleepPickerOpen && (
         <>
           <button type="button" className="rate-picker-backdrop" data-testid="stage-sleep-backdrop" aria-label={t(uiLang, "player.rateClose")} onClick={() => setSleepPickerOpen(false)} />
@@ -321,7 +350,7 @@ function PlayerStage() {
     <span className="rate-picker-wrap">
       <button type="button" className="chip stage-rate" data-testid="stage-rate" aria-haspopup="true" aria-expanded={ratePickerOpen} aria-label={tx(uiLang, "player.rateLabel", { rate })}
         onContextMenu={(e) => e.preventDefault()}
-        onClick={() => { setRatePickerOpen((v) => !v); setSleepPickerOpen(false); }}>{rateLabel(uiLang, rate)}</button>
+        onClick={() => { setRatePickerOpen((v) => !v); setSleepPickerOpen(false); setRepeatPickerOpen(false); }}>{rateLabel(uiLang, rate)}</button>
       {ratePickerOpen && (
         <>
           <button type="button" className="rate-picker-backdrop" data-testid="stage-rate-backdrop" aria-label={t(uiLang, "player.rateClose")} onClick={() => setRatePickerOpen(false)} />
@@ -570,13 +599,14 @@ function PlayerStage() {
 }
 
 function MiniPlayer() {
-  const { store, activeId, playing, sheetOpen, setSheetOpen, playLesson, playOne, replayCurrent, loopCurrent, setLoopCurrent, stopPlayback, closeActiveLesson, goTo, rate, setRate, sleepTimer, setSleepTimer, uiLang } = useLessons();
+  const { store, activeId, playing, sheetOpen, setSheetOpen, playLesson, playOne, replayCurrent, stopPlayback, closeActiveLesson, goTo, rate, setRate, sleepTimer, setSleepTimer, uiLang } = useLessons();
   // ADR 0070: tap only opens the direct picker on mini too; no hold gesture.
   const [miniRatePickerOpen, setMiniRatePickerOpen] = useState(false);
   // ADR 0065: sleep chip on the mini beside speed/loop — same presets as the
   // stage (ADR 0062); a tap opens the picker, a choice applies immediately,
   // Esc or an outside tap closes. Mechanism (sentence-boundary stop) unchanged.
   const [miniSleepPickerOpen, setMiniSleepPickerOpen] = useState(false);
+  const [miniRepeatPickerOpen, setMiniRepeatPickerOpen] = useState(false);
   const miniSleepOptions: { value: SleepTimerOption; label: string }[] = [
     { value: "off", label: t(uiLang, "player.sleepOff") },
     { value: "5", label: tx(uiLang, "player.sleepMinutes", { n: 5 }) },
@@ -588,18 +618,18 @@ function MiniPlayer() {
   // hidden for good once the picker has opened once this session (no storage).
   const [miniRateHintSeen, setMiniRateHintSeen] = useState(false);
   useEffect(() => {
-    if (!miniRatePickerOpen && !miniSleepPickerOpen) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setMiniRatePickerOpen(false); setMiniSleepPickerOpen(false); } };
+    if (!miniRatePickerOpen && !miniSleepPickerOpen && !miniRepeatPickerOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setMiniRatePickerOpen(false); setMiniSleepPickerOpen(false); setMiniRepeatPickerOpen(false); } };
     window.addEventListener("keydown", onKey, true);
     // ADR 0063: the picker opens upward from the mini chip, into the guide
     // FAB's zone — lift the FAB by the picker height while it is open
     // (globals.css `.mini-rate-picker-open .guide-fab`, PR73-style offset).
     // ADR 0065: the sleep picker is taller (5 presets), so it uses its own
     // taller FAB lift and the two pickers never open together.
-    if (miniRatePickerOpen) document.body.classList.add("mini-rate-picker-open");
+    if (miniRatePickerOpen || miniRepeatPickerOpen) document.body.classList.add("mini-rate-picker-open");
     if (miniSleepPickerOpen) document.body.classList.add("mini-sleep-picker-open");
     return () => { window.removeEventListener("keydown", onKey, true); document.body.classList.remove("mini-rate-picker-open", "mini-sleep-picker-open"); };
-  }, [miniRatePickerOpen, miniSleepPickerOpen]);
+  }, [miniRatePickerOpen, miniSleepPickerOpen, miniRepeatPickerOpen]);
   const lesson = store.lessons.find((item) => item.id === activeId);
   if (!lesson || sheetOpen) return null;
   const isPlaying = playing?.kind === "lesson" && playing.lessonId === lesson.id;
@@ -625,9 +655,9 @@ function MiniPlayer() {
           ADR 0065: sleep chip beside loop/speed (supersedes ADR 0062's mini
           omission); the mini wraps to another row at 390px instead of
           overflowing — measured in player-mini.spec. */}
-      <button type="button" className="chip loop-btn" data-testid="mini-loop-sentence" aria-label={t(uiLang, "player.loopSentence")} aria-pressed={loopCurrent} onClick={() => setLoopCurrent(!loopCurrent)}><Icon name="loop" size={16} /><span>{t(uiLang, loopCurrent ? "player.loopVisibleOn" : "player.loopVisibleOffMini")}</span></button>
+      <RepeatScopeButton testIdPrefix="mini" open={miniRepeatPickerOpen} onToggleOpen={() => { setMiniRepeatPickerOpen((v) => !v); setMiniRatePickerOpen(false); setMiniSleepPickerOpen(false); }} />
       <span className="rate-picker-wrap mini-sleep-picker-wrap">
-        <button type="button" className="chip mini-sleep" data-testid="mini-sleep" aria-haspopup="true" aria-expanded={miniSleepPickerOpen} aria-label={tx(uiLang, "player.sleepChip", { state: miniSleepOptions.find((o) => o.value === sleepTimer)?.label ?? "" })} onClick={() => { setMiniSleepPickerOpen((v) => !v); setMiniRatePickerOpen(false); }}><Icon name="moon" size={16} /><span>{tx(uiLang, "player.sleepChip", { state: miniSleepOptions.find((o) => o.value === sleepTimer)?.label ?? "" })}</span></button>
+        <button type="button" className="chip mini-sleep" data-testid="mini-sleep" aria-haspopup="true" aria-expanded={miniSleepPickerOpen} aria-label={tx(uiLang, "player.sleepChip", { state: miniSleepOptions.find((o) => o.value === sleepTimer)?.label ?? "" })} onClick={() => { setMiniSleepPickerOpen((v) => !v); setMiniRatePickerOpen(false); setMiniRepeatPickerOpen(false); }}><Icon name="moon" size={16} /><span>{tx(uiLang, "player.sleepChip", { state: miniSleepOptions.find((o) => o.value === sleepTimer)?.label ?? "" })}</span></button>
         {miniSleepPickerOpen && (
           <>
             <button type="button" className="rate-picker-backdrop" data-testid="mini-sleep-backdrop" aria-label={t(uiLang, "player.rateClose")} onClick={() => setMiniSleepPickerOpen(false)} />
@@ -643,7 +673,7 @@ function MiniPlayer() {
       <span className="rate-picker-wrap mini-rate-picker-wrap">
         <button type="button" className="chip mini-rate" data-testid="mini-rate" aria-haspopup="true" aria-expanded={miniRatePickerOpen} aria-label={tx(uiLang, "player.rateLabel", { rate })} title={tx(uiLang, "player.rateLabel", { rate })}
           onContextMenu={(e) => e.preventDefault()}
-          onClick={() => { setMiniRateHintSeen(true); setMiniRatePickerOpen((v) => !v); setMiniSleepPickerOpen(false); }}>{tx(uiLang, "player.rateSpeedWord", { word: t(uiLang, RATE_WORDS[rate] ?? "player.rateNormal") })}</button>
+          onClick={() => { setMiniRateHintSeen(true); setMiniRatePickerOpen((v) => !v); setMiniSleepPickerOpen(false); setMiniRepeatPickerOpen(false); }}>{tx(uiLang, "player.rateSpeedWord", { word: t(uiLang, RATE_WORDS[rate] ?? "player.rateNormal") })}</button>
         {miniRatePickerOpen && (
           <>
             <button type="button" className="rate-picker-backdrop" data-testid="mini-rate-backdrop" aria-label={t(uiLang, "player.rateClose")} onClick={() => setMiniRatePickerOpen(false)} />

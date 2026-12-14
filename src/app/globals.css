@@ -197,6 +197,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
    overflows the 390px viewport; it opens upward like the stage picker and
    stays below the guide FAB, which clears the wrapped mini by ~320px. */
 .mini-rate-picker { left: 0; right: auto; transform: none; }
+/* ADR 0167: repeat-scope menu (stage + mini share .rate-picker); mini anchors left like rate. */
+.repeat-scope-picker .rate-picker-option { display: inline-flex; align-items: center; gap: var(--kt-space-2, 8px); }
+.mini-repeat-scope-picker { left: 0; right: auto; transform: none; }
 /* ADR 0064: caption-token hint beside the mini speed chip (flex-wrap keeps
    the 390px mini inside the viewport); gone once the picker opened. */
 .mini-rate-hint { flex: 0 0 auto; color: var(--muted); font-size: var(--kt-font-caption); white-space: nowrap; }

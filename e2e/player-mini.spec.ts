@@ -397,18 +397,22 @@ test("auto-loop: labelled stage toggle beside replay, aria-pressed on/off, clear
   await expect(loop).toHaveAttribute("aria-label", "Tự lặp câu này");
   // ADR 0057: a short visible word sits beside the glyph so the control is
   // recognisable without relying on the loop icon alone; on-state swaps the word.
-  await expect(loop).toContainText("Lặp câu này"); // ADR 0115: short visible word, full name in aria-label
+  await expect(loop).toContainText("Lặp lại"); // ADR 0167: chip opens the scope menu
   const box = (await loop.boundingBox())!;
   expect(box.height).toBeGreaterThanOrEqual(48);
   expect(box.width).toBeGreaterThanOrEqual(48);
   await loop.click();
+  await expect(stage.getByTestId("stage-repeat-scope-picker")).toBeVisible();
+  await expect(stage.getByTestId("stage-repeat-scope-sentence")).toBeVisible();
+  await expect(stage.getByTestId("stage-repeat-scope-list")).toContainText("Lặp cả bài");
+  await stage.getByTestId("stage-repeat-scope-sentence").click();
   await expect(loop).toHaveAttribute("aria-pressed", "true");
   await expect(loop).toContainText("Đang lặp"); // ADR 0115
   // Changing sentence turns the loop off (ADR 0054 stop condition).
   await transport.getByTestId("stage-next").click();
   await expect(stage.getByRole("heading", { name: "câu 2/4" })).toBeVisible({ timeout: 15_000 });
   await expect(stage.getByTestId("player-transport").getByTestId("stage-loop-sentence")).toHaveAttribute("aria-pressed", "false");
-  await expect(stage.getByTestId("player-transport").getByTestId("stage-loop-sentence")).toContainText("Lặp câu này"); // ADR 0115
+  await expect(stage.getByTestId("player-transport").getByTestId("stage-loop-sentence")).toContainText("Lặp lại"); // ADR 0167
 });
 
 test("mini-player: labelled loop toggle fits 390px with ≥48px targets and clears the tab bar (ADR 0057)", async ({ page }) => {
@@ -423,7 +427,7 @@ test("mini-player: labelled loop toggle fits 390px with ≥48px targets and clea
   await expect(mini).toBeVisible();
   const loop = mini.getByTestId("mini-loop-sentence");
   await expect(loop).toBeVisible();
-  await expect(loop).toContainText("Tự lặp"); // ADR 0115: short visible word in mini (geometry), full name in aria-label
+  await expect(loop).toContainText("Lặp lại"); // ADR 0167: chip opens the scope menu (mini parity)
   await expect(loop).toHaveAttribute("aria-label", "Tự lặp câu này");
   // The ADR 0057 gate: adding the labelled chip must not push any button
   // past the 390px viewport edge or shrink targets below the token floor.
@@ -439,6 +443,8 @@ test("mini-player: labelled loop toggle fits 390px with ≥48px targets and clea
   expect(miniBox!.x + miniBox!.width).toBeLessThanOrEqual(390);
   expect(miniBox!.y + miniBox!.height).toBeLessThanOrEqual(tabBox!.y + 1);
   await loop.click();
+  await expect(page.getByTestId("mini-repeat-scope-picker")).toBeVisible();
+  await page.getByTestId("mini-repeat-scope-sentence").click();
   await expect(loop).toHaveAttribute("aria-pressed", "true");
   await expect(loop).toContainText("Đang lặp"); // ADR 0115
 });
