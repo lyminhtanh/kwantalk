@@ -115,7 +115,7 @@ export default function Home() {
 
       {hydrated && sample && !sample.completed && !store.lessons.some((lesson) => !lesson.sample) && (
         <p className="home-secondary-line" aria-label={t(uiLang, "home.sample")} data-testid="sample-lesson">
-          <button type="button" className="play-fab play-fab-labelled home-secondary-btn" onClick={startSample} aria-label={t(uiLang, "voice.preview")}><span aria-hidden="true">▶</span><span className="play-fab-word" aria-hidden="true">{t(uiLang, "home.startLearning")}</span></button>{" "}
+          <button type="button" className="play-fab play-fab-wide home-secondary-btn home-sample-play" onClick={startSample} aria-label={t(uiLang, "voice.preview")}><span aria-hidden="true">▶</span><span className="play-fab-word" aria-hidden="true">{t(uiLang, "home.startLearning")}</span></button>{" "}
           <span className="muted">{tx(uiLang, "home.sampleSub", { count: sample.pairs.length })}</span>
         </p>
       )}
