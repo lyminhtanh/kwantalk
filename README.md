@@ -2,7 +2,7 @@
 
 **Dùng ngay:** [https://kwantalk.pages.dev](https://kwantalk.pages.dev)
 
-Học tiếng Anh bằng cách nghe, nhẩm lại rồi tự chấm — ngay trên điện thoại, không cần tài khoản.
+Học tiếng Anh theo kiểu Việt → Anh: nghe câu tiếng Việt, tự nói lại bằng tiếng Anh rồi tự chấm — ngay trên điện thoại, không cần tài khoản.
 
 ![Trang chủ KwanTalk](docs/screenshots/home.png)
 
@@ -10,22 +10,22 @@ Học tiếng Anh bằng cách nghe, nhẩm lại rồi tự chấm — ngay tr�
 
 ![Video giới thiệu KwanTalk](docs/videos/kwantalk-intro.mp4)
 
-Xem một vòng học thật trong app: nghe một câu, nhẩm lại rồi tự chấm "Ổn" / "Chưa ổn".
+Xem một vòng học thật trong app: nghe câu tiếng Việt, tự nói tiếng Anh rồi tự chấm "Ổn" / "Chưa ổn".
 
 ## App này giúp gì?
 
-Bạn nghe một câu tiếng Anh, có thời gian nhẩm lại cách nói, rồi tự chấm “Ổn” hay “Chưa ổn”. Những câu chưa ổn sẽ quay lại ôn vào hôm sau, vài ngày sau nữa — cho đến khi bạn nói chắc. Bài học lưu trên chính thiết bị của bạn, nên mất mạng vẫn học được.
+Bạn nghe một câu tiếng Việt, tự nói lại bằng tiếng Anh trong lúc đếm ngược (chưa nhìn đáp án), hết giờ app mới hiện câu tiếng Anh kèm giọng mẫu để bạn tự chấm “Ổn” hay “Chưa ổn”. Những câu chưa ổn sẽ quay lại ôn vào hôm sau, vài ngày sau nữa — cho đến khi bạn nói chắc. Bài học lưu trên chính thiết bị của bạn, nên mất mạng vẫn học được. Bạn đổi được thứ tự Anh → Việt trong Cài đặt nếu muốn.
 
 ## Cách học — 3 bước mỗi câu
 
-1. **Nghe** — nghe câu mẫu bằng giọng đọc tự nhiên, chỉnh được tốc độ chậm / vừa / nhanh.
-2. **Nhẩm** — chờ một nhịp để tự nói thầm đáp án trước khi nghe lại.
-3. **Tự chấm** — bấm “Ổn” nếu nói được, “Chưa ổn” nếu chưa. Câu chưa ổn được nhắc ôn lại đúng lúc.
+1. **Nghe** — nghe câu tiếng Việt (câu gợi ý) bằng giọng đọc tự nhiên, chỉnh được tốc độ chậm / vừa / nhanh. Màn hình chưa hiện câu tiếng Anh.
+2. **Nói** — trong lúc đếm ngược, tự nói lại câu đó bằng tiếng Anh.
+3. **Hiện đáp án + tự chấm** — hết nhịp đếm, app hiện câu tiếng Anh kèm giọng mẫu; bấm “Ổn” nếu nói được, “Chưa ổn” nếu chưa. Câu chưa ổn được nhắc ôn lại đúng lúc.
 
 ## Các màn hình chính
 
 ![Nghe và lặp lại](docs/screenshots/player.png)
-Nghe một câu, nhẩm đáp án, tự chấm.
+Nghe câu tiếng Việt, tự nói tiếng Anh, xem đáp án rồi tự chấm.
 
 ![Thư viện bài học](docs/screenshots/library.png)
 Mọi bài của bạn ở một chỗ.
@@ -48,7 +48,7 @@ Trên máy tính:
 - Tạo bài từ văn bản dán vào, phụ đề, file tải lên, hoặc ghi âm tiếng của chính bạn.
 - Nghe giọng gốc của bài ghi âm trước khi nghe giọng máy đọc.
 - Hẹn giờ dừng khi ngủ, nghe tiếp khi chuyển màn hình.
-- Học không mạng; tự sao lưu vào Google Drive nếu bạn muốn (không bắt buộc).
+- Học không mạng; đồng bộ bài và tiến độ qua Google Drive nếu bạn muốn (không bắt buộc).
 - Trợ lý hướng dẫn trong app trả lời các bước cài đặt và lỗi thường gặp.
 - Hẹn giờ tập trung khi học.
 
