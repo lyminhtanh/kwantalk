@@ -142,6 +142,28 @@ export function parseLines(input: string, makeId: () => string = () => crypto.ra
   return { pairs, errors };
 }
 
+/**
+ * Extracts a lesson-JSON payload from pasted text (bare, leading whitespace, or a
+ * ```json fenced block). Returns the JSON substring, or null when the text is not a
+ * JSON object with a non-empty `sentences` array. Cheap gate first: only texts whose
+ * first non-space char is `{` (or a code fence) are parsed, so plain line pastes cost
+ * nothing. Used by the assistant chat and the /import text tab so a JSON paste is
+ * never line-split into garbage (`{` as sentence 1).
+ */
+export function detectLessonJson(input: string): string | null {
+  let text = input.trim();
+  const fence = /^```(?:json)?\s*\n?([\s\S]*?)\n?```\s*$/.exec(text);
+  if (fence) text = fence[1].trim();
+  if (!text.startsWith("{")) return null;
+  try {
+    const v: unknown = JSON.parse(text);
+    if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+    const sentences = (v as Record<string, unknown>).sentences;
+    if (!Array.isArray(sentences) || sentences.length === 0) return null;
+    return text;
+  } catch { return null; }
+}
+
 /** Returns the title unchanged, or with " (n)" appended so it is unique. */
 export function uniqueTitle(title: string, existing: string[]): string {
   const taken = new Set(existing.map((item) => item.trim().toLocaleLowerCase()));

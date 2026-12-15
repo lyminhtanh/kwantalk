@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { applyLatestTally, buildHighlightSpans, buildSampleLesson, byLastListenedDesc, editPairText, isLessonStore, lessonLangPair, parseLines, pauseMs, promptTextForPair, SAMPLE_LESSON_ID, snapPauseScale, stepIsPracticeSentence, stepsForPair } from "./lessons.ts";
+import { applyLatestTally, buildHighlightSpans, buildSampleLesson, byLastListenedDesc, detectLessonJson, editPairText, isLessonStore, lessonLangPair, parseLines, pauseMs, promptTextForPair, SAMPLE_LESSON_ID, snapPauseScale, stepIsPracticeSentence, stepsForPair } from "./lessons.ts";
 import { vaultPairsOf } from "./vaults.ts";
 
 const ids = () => {
@@ -298,4 +298,15 @@ test("applyLatestTally: re-speak replaces first attempt, counts sentence once (l
   assert.deepEqual(applyLatestTally(m, "l:p1", true), { correct: 1, total: 1 });
   assert.deepEqual(applyLatestTally(m, "l:p2", false), { correct: 1, total: 2 });
   assert.deepEqual(applyLatestTally(m, "l:p2", true), { correct: 2, total: 2 });
+});
+
+test("detectLessonJson: bare, whitespace and fenced lesson JSON detected; plain lines and non-lesson JSON are not", () => {
+  const payload = JSON.stringify({ title: "Friends 16", sentences: [{ text: "Hi.", translation: "Chào." }] });
+  assert.equal(detectLessonJson(payload), payload);
+  assert.equal(detectLessonJson("  \n" + payload), payload);
+  assert.equal(detectLessonJson("```json\n" + payload + "\n```"), payload);
+  assert.equal(detectLessonJson("Hello world.\nGoodbye. | Tạm biệt."), null);
+  assert.equal(detectLessonJson('{"foo":1}'), null);
+  assert.equal(detectLessonJson('{"sentences":[]}'), null);
+  assert.equal(detectLessonJson("{not json"), null);
 });
