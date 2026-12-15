@@ -574,14 +574,14 @@ test("cloud voice speaks English through the worker, caches audio, and falls bac
   // quota error: new sentence falls back to the browser voice and tells the learner
   // another speaker: the sentence stored under the first speaker plays instead of a new request (ADR 0010)
   quota = true;
-  await page.getByLabel("Giọng tiếng Anh").selectOption({ label: "Luna (đám mây) (en-US)" });
+  await page.getByLabel("Giọng tiếng Anh").selectOption({ label: "Luna (Giọng trên mạng) (en-US)" });
   await page.getByRole("button", { name: "Nghe thử", exact: true }).first().click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { __played: number }).__played)).toBe(3);
   expect(calls).toBe(1);
 
   // quota error on a sentence that is not stored: falls back to the browser voice and tells the learner
-  page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Xóa các câu giọng đọc đã lưu trên máy này" }).click();
+  await page.getByTestId("confirm-dialog-yes").click();
   await expect(page.getByTestId("voice-store")).toContainText("Đã lưu 0 câu", { timeout: 10_000 });
   const before = (await spoken(page)).length;
   await page.getByRole("button", { name: "Nghe thử", exact: true }).first().click();
@@ -1193,8 +1193,8 @@ test("voice store: saves spoken sentences, prefetches a lesson, stops at the quo
   await openAdvanced(page);
   await expect(page.getByTestId("voice-store")).toContainText(/Đã lưu \d+ câu/, { timeout: 10_000 });
   if (!(await page.getByTestId("voice-store").innerText()).includes("Đã lưu 0 câu")) {
-    page.once("dialog", (dialog) => dialog.accept());
     await page.getByRole("button", { name: "Xóa các câu giọng đọc đã lưu trên máy này" }).click();
+    await page.getByTestId("confirm-dialog-yes").click();
     await expect(page.getByTestId("voice-store")).toContainText("Đã lưu 0 câu", { timeout: 10_000 });
   }
   requested.length = 0;
@@ -1230,11 +1230,11 @@ test("voice store: saves spoken sentences, prefetches a lesson, stops at the quo
   expect(readFileSync(zipPath).includes(Buffer.from("audio/voice/00001.mp3"))).toBe(true);
 
   await openAdvanced(page);
-  page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Xóa các câu giọng đọc đã lưu trên máy này" }).click();
+  await page.getByTestId("confirm-dialog-yes").click();
   await expect(page.getByTestId("voice-store")).toContainText("Đã lưu 0 câu", { timeout: 10_000 });
   await page.getByTestId("import-file").setInputFiles(zipPath);
-  await expect(page.getByRole("status").filter({ hasText: /câu giọng đọc trên mạng/ })).toBeVisible();
+  await expect(page.getByTestId("app-toast").filter({ hasText: /câu giọng đọc trên mạng/ })).toBeVisible();
   await expect(page.getByTestId("voice-store")).toContainText(/Đã lưu [1-9]\d* câu/, { timeout: 10_000 });
 });
 
@@ -1633,7 +1633,7 @@ test("a phone without a Worker plays stored voice from a zip, even offline, with
   await page.getByLabel("Địa chỉ chỗ lưu trên mạng (Worker)").fill("https://voice.test");
   await page.getByLabel("Mã của app (app key — mã riêng của bạn, đừng chia sẻ)").fill("secret-key");
   await page.getByLabel("Bật giọng đọc trên mạng").check();
-  await page.getByLabel("Giọng tiếng Anh").selectOption({ label: "Luna (đám mây) (en-US)" });
+  await page.getByLabel("Giọng tiếng Anh").selectOption({ label: "Luna (Giọng trên mạng) (en-US)" });
   await setPauseScale(page, "0.1");
   await createLesson(page, "Trip", "Good morning. | Chào buổi sáng.\nSee you soon. | Hẹn gặp lại.");
   await save(page).click();
@@ -1643,8 +1643,8 @@ test("a phone without a Worker plays stored voice from a zip, even offline, with
   await openAdvanced(page);
   await expect(page.getByTestId("voice-store")).toContainText(/Đã lưu \d+ câu/, { timeout: 10_000 });
   if (!(await page.getByTestId("voice-store").innerText()).includes("Đã lưu 0 câu")) {
-    page.once("dialog", (dialog) => dialog.accept());
     await page.getByRole("button", { name: "Xóa các câu giọng đọc đã lưu trên máy này" }).click();
+    await page.getByTestId("confirm-dialog-yes").click();
     await expect(page.getByTestId("voice-store")).toContainText("Đã lưu 0 câu", { timeout: 10_000 });
   }
   desktopCalls.length = 0;
@@ -1718,16 +1718,16 @@ test("the Worker moves to a phone through a QR link, after asking, and the secre
   const mobile = await phone.newPage();
   await stubBrowser(mobile);
 
-  mobile.once("dialog", (dialog) => dialog.dismiss());
   await mobile.goto(`/settings#cloud=${fragment}`);
   await expect.poll(() => mobile.evaluate(() => window.location.hash)).toBe("");
+  await mobile.getByTestId("confirm-dialog").getByRole("button", { name: /huỷ|cancel/i }).click();
   // refused: nothing was saved, so the Cloudflare form stays empty/not-connected (ADR 0170)
   await expect(mobile.getByTestId("cf-toggle")).toBeVisible();
   await expect(mobile.getByLabel("Địa chỉ chỗ lưu trên mạng (Worker)")).toHaveValue("");
 
-  mobile.once("dialog", (dialog) => dialog.accept());
   await mobile.goto("/");
   await mobile.goto(`/settings#cloud=${fragment}`);
+  await mobile.getByTestId("confirm-dialog-yes").click();
   await expect(mobile.getByLabel("Địa chỉ chỗ lưu trên mạng (Worker)")).toHaveValue("https://voice.test");
   await expect(mobile.getByLabel("Mã của app (app key — mã riêng của bạn, đừng chia sẻ)")).toHaveValue("secret-key");
   await expect(mobile.getByLabel("Bật giọng đọc trên mạng")).toBeChecked();
@@ -2031,14 +2031,14 @@ test("feed: add a source from a link, import lessons by choice, never twice, and
 
   // the link carries address and token in the fragment: refused first, nothing saved, fragment erased
   const fragment = Buffer.from(JSON.stringify({ u: "https://feed.test", t: "feed-token" })).toString("base64url");
-  page.once("dialog", (dialog) => dialog.dismiss());
   await page.goto(`/settings#feed=${fragment}`);
   await expect.poll(() => page.evaluate(() => window.location.hash)).toBe("");
+  await page.getByTestId("confirm-dialog").getByRole("button", { name: /huỷ|cancel/i }).click();
   await expect(page.getByTestId("feed-setting")).toHaveCount(0);
 
   await page.goto("/");
-  page.once("dialog", (dialog) => dialog.accept());
   await page.goto(`/settings#feed=${fragment}`);
+  await page.getByTestId("confirm-dialog-yes").click();
   await expect(page.getByTestId("feed-setting")).toContainText("feed.test");
   expect(await page.evaluate(() => window.location.href)).not.toContain("feed-token");
 
@@ -2108,8 +2108,8 @@ test("feed: imported lessons keep their source in a backup, so a restore does no
   const state: FeedState = { etag: '"v1"', status: 200, requests: [], items: [feedItem("job-9", "Backup me", [{ en: "Hello again.", vi: "Chào lại." }])] };
   await fakeFeed(page, state);
   const fragment = Buffer.from(JSON.stringify({ u: "https://feed.test", t: "feed-token" })).toString("base64url");
-  page.once("dialog", (dialog) => dialog.accept());
   await page.goto(`/settings#feed=${fragment}`);
+  await page.getByTestId("confirm-dialog-yes").click();
   await gotoTab(page, "Nhập");
   await openImportAdvanced(page);
   await page.getByTestId("feed-item-job-9").getByRole("button", { name: "Thêm vào thư viện" }).click();

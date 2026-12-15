@@ -6,12 +6,20 @@ import { useDialogFocus } from "./use-dialog-focus";
 
 type ConfirmRequest = { detail: string; danger: boolean; resolve: (ok: boolean) => void };
 
+/** The host chunk lazy-loads, so a confirm requested on first mount (e.g. a
+ * #cloud=/#feed= link effect) can fire before the host exists. Requests queue
+ * in module state and drain when the host registers. */
+let hostHandler: ((request: ConfirmRequest) => void) | null = null;
+const queued: ConfirmRequest[] = [];
+
 /** In-app replacement for window.confirm (audit C-interactions #2).
- * Dispatch a request; <ConfirmHost/> (mounted in Settings) renders an
- * alertdialog with safe initial focus on Cancel and resolves the promise. */
+ * Resolves via <ConfirmHost/> (mounted in Settings): an alertdialog with safe
+ * initial focus on Cancel. Queues until the lazy host chunk registers. */
 export function confirmInApp(detail: string, danger = false): Promise<boolean> {
   return new Promise((resolve) => {
-    window.dispatchEvent(new CustomEvent<ConfirmRequest>("kwankii:confirm", { detail: { detail, danger, resolve } }));
+    const request: ConfirmRequest = { detail, danger, resolve };
+    if (hostHandler) hostHandler(request);
+    else queued.push(request);
   });
 }
 
@@ -21,13 +29,14 @@ export function ConfirmHost({ uiLang }: { uiLang: UiLang }) {
   const dialogRef = useDialogFocus(Boolean(request), () => answer(false));
 
   useEffect(() => {
-    const onConfirm = (event: Event) => {
+    const onConfirm = (req: ConfirmRequest) => {
       if (request) request.resolve(false);
       settled.current = false;
-      setRequest((event as CustomEvent<ConfirmRequest>).detail);
+      setRequest(req);
     };
-    window.addEventListener("kwankii:confirm", onConfirm);
-    return () => window.removeEventListener("kwankii:confirm", onConfirm);
+    hostHandler = onConfirm;
+    while (queued.length) onConfirm(queued.shift() as ConfirmRequest);
+    return () => { if (hostHandler === onConfirm) hostHandler = null; };
   }, [request]);
 
   function answer(ok: boolean) {

@@ -364,7 +364,7 @@ test("grade window shows countdown and timeout shows visible notice (Audit B #1-
   await expect(stage.getByTestId("grade-countdown")).toBeVisible();
   await expect(stage.getByTestId("grade-seconds-left")).toContainText("Còn 10 giây");
   // Let the window expire without grading: playback advances (non-blocking) and the timeout is announced, not silent.
-  await expect(page.getByRole("status").filter({ hasText: "Hết giờ chấm câu này" })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId("stage-notice").filter({ hasText: "Hết giờ chấm câu này" })).toBeVisible({ timeout: 20_000 });
 });
 
 test("self-grade hold still works after adding the tap button (ADR 0086)", async ({ page }) => {

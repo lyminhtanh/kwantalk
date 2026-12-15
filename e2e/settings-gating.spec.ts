@@ -151,9 +151,9 @@ test("PO-T4: backend cloudflare without a saved Worker still shows the broken Wo
 test("PO-T2: a #cloud= link still lands when the Cloudflare form starts empty", async ({ page }) => {
   await stubSpeech(page);
   const fragment = Buffer.from(JSON.stringify({ u: "https://worker.test", k: "link-key" })).toString("base64url");
-  page.once("dialog", (dialog) => dialog.accept());
   await page.goto(`/settings#cloud=${fragment}`);
   await expect.poll(() => page.evaluate(() => window.location.hash)).toBe("");
+  await page.getByTestId("confirm-dialog-yes").click();
 
   await expect(cfToggle(page)).toBeVisible();
   await expect(page.getByLabel("Địa chỉ chỗ lưu trên mạng (Worker)")).toHaveValue("https://worker.test");
@@ -165,9 +165,9 @@ test("PO-T2: a #cloud= link still lands when the Cloudflare form starts empty", 
 test("PO-T8: a #feed= link still lands while the feed block is hidden", async ({ page }) => {
   await stubSpeech(page);
   const fragment = Buffer.from(JSON.stringify({ u: "https://feed.test", t: "feed-token" })).toString("base64url");
-  page.once("dialog", (dialog) => dialog.accept());
   await page.goto(`/settings#feed=${fragment}`);
   await expect.poll(() => page.evaluate(() => window.location.hash)).toBe("");
+  await page.getByTestId("confirm-dialog-yes").click();
   await expect(page.getByTestId("feed-setting")).toContainText("feed.test");
 });
 
