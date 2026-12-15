@@ -491,7 +491,7 @@ export function GuideChat() {
       sayUserOnly();
       return void sendSetup({ type: "SET_URL", url: text });
     }
-    const { matchBackupIntent, matchCommunityIntent, matchCreateLessonIntent, matchDriveSyncIntent, matchCleanIntent, matchEnrichIntent, matchResegmentIntent, matchScheduleIntent, matchVaultIntent, wantsScriptSetup, wantsStepByStepSetup } = await import("@/lib/guide/flow/intents");
+    const { matchBackupIntent, matchCommunityIntent, matchCreateLessonIntent, matchDeviceTransferIntent, matchDriveSyncIntent, matchCleanIntent, matchEnrichIntent, matchResegmentIntent, matchScheduleIntent, matchVaultIntent, wantsScriptSetup, wantsStepByStepSetup } = await import("@/lib/guide/flow/intents");
     if (wantsScriptSetup(text)) {
       sayUserOnly();
       return startSetupScript();
@@ -541,6 +541,20 @@ export function GuideChat() {
     if (matchScheduleIntent(text)) {
       sayUserOnly();
       return startScheduleFlow();
+    }
+    if (matchDeviceTransferIntent(text)) {
+      // R3 HIGH: a device-transfer question gets the backup guide page only — no flow, no other-page retrieval.
+      // AI passages still come from that page's own text (answerPassages ranks it first), so the grounded summary stays.
+      sayUserOnly();
+      const backupPage = await guidePageByTitle("Sao lưu và chuyển bài sang máy khác");
+      if (backupPage) {
+        const passages = aiGuideAvailable() ? (await answerPassages(text)).filter((passage) => passage.pageId === backupPage.id) : [];
+        const guideId = nextId.current + (userAlreadySaid ? 0 : 1);
+        sayGuide({ from: "guide", text: "Chuyển bài sang máy khác đây — làm theo các bước trong hướng dẫn này:", pages: [backupPage], ai: passages.length ? { state: "pending" } : undefined });
+        playChime();
+        if (passages.length) void writeAiAnswer(guideId, text, passages);
+      } else sayGuide({ from: "guide", text: "Mình chưa có hướng dẫn cho câu này. Bạn thử chọn một chủ đề ở trên, hoặc hỏi bằng từ khác." });
+      return;
     }
     const driveIntent = matchDriveSyncIntent(text);
     if (driveIntent && !DRIVE_CONFIGURED) {
@@ -814,12 +828,18 @@ export function GuideChat() {
     box.style.height = `${box.scrollHeight}px`;
   }, [input, open]);
 
-  // VĐ-9 (r2-A): show the scroll fade whenever the conversation overflows and isn't at the bottom.
+  // VĐ-9/R3: fade while more content sits below. A sentinel at the list end is observed
+  // directly, so the cue tracks even the smooth scroll landing on the newest answer
+  // (the previous measure-before-scroll ran at the pre-scroll position and hid the fade).
   useEffect(() => {
     const el = listRef.current;
     if (!el || !open) return;
-    setListScrollable(el.scrollHeight > el.clientHeight + 4 && el.scrollTop + el.clientHeight < el.scrollHeight - 4);
     setListScrolledTop(el.scrollTop > 4);
+    const sentinel = el.querySelector<HTMLElement>("[data-guide-list-end]");
+    if (!sentinel) { setListScrollable(el.scrollHeight > el.clientHeight + 4 && el.scrollTop + el.clientHeight < el.scrollHeight - 4); return; }
+    const observer = new IntersectionObserver(([entry]) => setListScrollable(!entry.isIntersecting), { root: el });
+    observer.observe(sentinel);
+    return () => observer.disconnect();
   }, [messages, open, setup, community, vault, drive, scheduleFlow, toolFlow]);
 
   useEffect(() => {
@@ -850,7 +870,7 @@ export function GuideChat() {
       const keyboard = vv.height < window.innerHeight - 4;
       // r2-B N3: only when a keyboard shrinks the visual viewport, clamp the sheet to it
       // (never above the viewport top); otherwise leave the CSS height cap in charge.
-      if (keyboard) {
+if (keyboard) {
         panel.style.top = `${Math.max(0, vv.offsetTop)}px`;
         panel.style.bottom = "auto";
         panel.style.maxHeight = `calc(${vv.height}px - var(--kt-space-3, 12px) * 2)`;
@@ -924,14 +944,17 @@ export function GuideChat() {
           <div className="guide-scrim" data-testid="guide-scrim" aria-hidden="true" onClick={() => setOpen(false)} />
           <section ref={guideDialogRef} className={fresh ? "guide-panel guide-panel--fresh" : "guide-panel"} role="dialog" aria-modal="true" aria-label="Trợ lý hướng dẫn">
           <div className="guide-head">
-            <strong>Trợ lý hướng dẫn</strong>
-            {contextLabel && !fresh && <span className="guide-note guide-context" data-testid="guide-context">Hội thoại từ {contextLabel}</span>}
+            <div className="guide-head-text">
+              <strong>Trợ lý hướng dẫn</strong>
+              {contextLabel && !fresh && <span className="guide-note guide-context" data-testid="guide-context">Hội thoại từ {contextLabel}</span>}
+            </div>
             <span className="guide-head-actions">
               <button type="button" className="guide-sound" title="Âm thanh trả lời" aria-label={soundOn ? "Tắt âm thanh trả lời" : "Bật âm thanh trả lời"} aria-pressed={soundOn} onClick={toggleSound}>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor" stroke="none" />
                   {soundOn ? <><path d="M15.5 8.5a5 5 0 0 1 0 7" /><path d="M18.4 5.6a9 9 0 0 1 0 12.8" /></> : <><path d="m16 9 5 6" /><path d="m21 9-5 6" /></>}
                 </svg>
+                <span className="guide-sound-label">Âm thanh</span>
               </button>
               <button type="button" className="guide-close" aria-label="Đóng trợ lý" onClick={() => setOpen(false)}><Icon name="close" /></button>
             </span>
@@ -963,6 +986,7 @@ export function GuideChat() {
                   {DRIVE_CONFIGURED && <button className="chip action" onClick={() => startDrive(true)}>Đồng bộ Drive</button>}
                   <button className="chip action" data-testid="guide-player-tour-replay" onClick={() => { const lesson = store.lessons.find((item) => item.sample && item.pairs.length > 0) ?? store.lessons.find((item) => item.pairs.length > 0); if (lesson) { setOpen(false); openLesson(lesson); requestTourReplay(); } }}>{t(uiLang, "player.tourReplay")}</button>
                 </div>
+                {needsSetup && <p className="guide-note guide-cloud-note">Giọng đám mây miễn phí trong tài khoản Cloudflare của chính bạn (gói miễn phí khoảng 7.000 ký tự mỗi ngày) — không tốn phí với KwanTalk.</p>}
                 <div className="guide-chips">
                   <button type="button" className="chip" aria-expanded={showMoreActions} onClick={() => setShowMoreActions((value) => !value)}>Việc khác</button>
                 </div>
@@ -1086,6 +1110,7 @@ export function GuideChat() {
                 <ToolCard state={toolFlow} host={{ busy, onEvent: (event) => void sendToolFlow(event), onForceCancel: forceCancelToolFlow, lessons: store.lessons, onOpenLesson: (lessonId) => { const lesson = storeRef.current.lessons.find((item) => item.id === lessonId); if (lesson) { setOpen(false); openLesson(lesson); } } }} />
               </div>
             )}
+            <div data-guide-list-end aria-hidden="true" />
           </div>
           {!fresh && !anyFlow && (
             <div className="guide-chips guide-suggestions-bar" data-testid="guide-suggestions-bar">

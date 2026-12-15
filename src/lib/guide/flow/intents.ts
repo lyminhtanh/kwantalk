@@ -29,6 +29,15 @@ export function matchDriveSyncIntent(text: string): DriveSyncIntent | null {
   return null;
 }
 
+/** True for a device-transfer question ("chuyển bài sang thiết bị khác/máy khác", "move lessons to another device"): it must land on the backup guide page, never a flow or a generic search (R3 HIGH). */
+export function matchDeviceTransferIntent(text: string): boolean {
+  const words = new Set(tokenize(text));
+  const move = words.has("chuyen") || words.has("move") || words.has("transfer");
+  const aboutLesson = words.has("bai") || words.has("lesson") || words.has("lessons");
+  const device = words.has("may") || words.has("thiet") || words.has("device") || words.has("phone") || words.has("dien") || words.has("thoai") || words.has("khac");
+  return move && aboutLesson && device;
+}
+
 /** True for a message about turning language-pair vaults (Ngăn bài) on or off, such as "bật ngăn bài" or "nhiều ngôn ngữ". */
 export function matchVaultIntent(text: string): boolean {
   const words = new Set(tokenize(text));
