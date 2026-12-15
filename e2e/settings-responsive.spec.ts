@@ -53,13 +53,20 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 360, height: 740 }
       const r = el.getBoundingClientRect();
       return { text: el.textContent?.trim(), x: r.x, y: r.y, width: r.width, height: r.height, right: r.right, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth };
     }));
+    // Audit B #3: at ≤480px the 4-option segmented control wraps to two rows
+    // so no segment is squeezed below the touch floor; each chip stays visible,
+    // fully inside the group/viewport, with its label on one line.
+    const chipRows = [...new Set(chipBoxes.map((chip) => Math.round(chip.y)))];
+    expect(chipRows.length, "theme segmented wraps to at most two rows").toBeLessThanOrEqual(2);
     for (const chip of chipBoxes) {
       expect(chip.text, chip.text).toBeTruthy();
       expect(chip.x, `${chip.text} left inside group`).toBeGreaterThanOrEqual(groupBox!.x - 1);
       expect(chip.right, `${chip.text} right inside group`).toBeLessThanOrEqual(groupBox!.x + groupBox!.width + 1);
+      expect(chip.right, `${chip.text} right inside viewport`).toBeLessThanOrEqual(viewport.width + 1);
       expect(chip.scrollWidth, `${chip.text} label fits on one line`).toBeLessThanOrEqual(chip.clientWidth);
-      expect(chip.height, `${chip.text} single line height`).toBeLessThan(50);
-      expect(chip.y, `${chip.text} on the segmented row`).toBeCloseTo(chipBoxes[0].y, 0);
+      expect(chip.height, `${chip.text} meets the 44px touch floor`).toBeGreaterThanOrEqual(44);
+      expect(chip.height, `${chip.text} single line height`).toBeLessThan(56);
+      expect(chip.width, `${chip.text} meets the 44px touch floor width`).toBeGreaterThanOrEqual(44);
     }
 
     const qr = await page.getByRole("button", { name: "Chuyển sang điện thoại bằng mã QR" }).evaluate((btn) => {
