@@ -579,8 +579,9 @@ export function GuideChat() {
       // r2-C V1/N3: without a Directory the community feature cannot run — don't invite
       // the learner into a dead-end card. Offer the real next action (install step-by-step).
       if (!directoryUrl()) {
-        sayGuide({ from: "guide", text: "Bài cộng đồng cần một Worker có Directory do chính bạn cài. Cài từng bước cùng mình thì xong sẽ tìm/đăng được ngay:", offerSetup: true });
-        return;
+        // r4-C V1b: skip the offer card — the typed community intent starts the install flow directly, with one line saying why. Configured users still search for real below.
+        sayGuide({ from: "guide", text: "Chưa có Worker/Directory cộng đồng nào được cấu hình nên chưa tìm bài cộng đồng được — mình bắt đầu cài từng bước cùng bạn ngay đây:" });
+        return startSetup();
       }
       if (intent === "publish") return startCommunity({ type: "START_PUBLISH" });
       if (intent === "unpublish") return startCommunity({ type: "START_UNPUBLISH" });
