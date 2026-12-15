@@ -58,6 +58,7 @@
   --kt-space-3: 12px;
   --kt-space-6: 24px;
   --kt-space-8: 32px;
+  --kt-space-14: 56px;
 }
 
 :root[data-theme="dark"] {

@@ -117,6 +117,7 @@ export const BRAND_SPACE = {
   3: "12px",
   6: "24px",
   8: "32px",
+  14: "56px",
 } as const;
 
 export const BRAND_SIZE = {
