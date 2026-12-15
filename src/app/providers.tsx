@@ -415,7 +415,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     if (!notice) return;
     // A microphone-failure notice stays while the learner is still on the failed sentence, so it can be acted on.
     if (micFailure) return;
-    const timer = window.setTimeout(() => setNotice(""), 6000);
+    const timer = window.setTimeout(() => setNotice(""), 5000);
     return () => window.clearTimeout(timer);
   }, [notice, micFailure]);
 

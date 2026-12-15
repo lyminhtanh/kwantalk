@@ -348,7 +348,7 @@ body:has(.lib-editing) .guide-fab { display: none; }
 .setting-row input[type="number"] { min-height: var(--kt-touch-min); font-size: var(--kt-font-input); width: 72px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); padding: 8px; }
 
 /* ---------- toasts ---------- */
-.toast { position: fixed; left: 16px; right: 16px; bottom: calc(150px + env(safe-area-inset-bottom)); z-index: 60; max-width: 520px; margin: 0 auto; padding: 12px 16px; border-radius: 14px; background: var(--ink); color: var(--bg); font-size: 14px; box-shadow: var(--shadow); }
+.toast { position: fixed; left: 16px; right: 16px; bottom: calc(var(--kt-touch-min) + env(safe-area-inset-bottom)); z-index: 60; max-width: 520px; margin: 0 auto; padding: 12px 16px; border-radius: 14px; background: var(--ink); color: var(--bg); font-size: 14px; box-shadow: var(--shadow); }
 .toast.second { bottom: calc(200px + env(safe-area-inset-bottom)); }
 /* Same mini-clearance the guide FAB uses (.guide-above-mini): a toast raised
    above the mini instead of sitting on its controls. */
@@ -708,8 +708,8 @@ details.more-ways > summary, details.tips > summary { cursor: pointer; padding: 
   .setting-row.stack-row .label-group { flex-basis: 100%; }
   .setting-row.stack-row > .btn { flex: 1 1 100%; }
 }
-.switch-input { appearance: none; -webkit-appearance: none; flex: none; width: var(--kt-size-switch-track-width); height: var(--kt-touch-min); min-height: var(--kt-touch-min); margin: 0; border-radius: 999px; border: 1px solid var(--line); background: var(--chip); position: relative; cursor: pointer; }
-.switch-input::after { content: ""; position: absolute; top: 10px; left: 10px; width: var(--kt-size-switch-thumb); height: var(--kt-size-switch-thumb); border-radius: 50%; background: var(--surface); box-shadow: 0 1px 3px rgb(0 0 0 / 0.25); }
+.switch-input { appearance: none; -webkit-appearance: none; flex: none; width: var(--kt-size-switch-track-width); height: var(--kt-touch-min); min-height: var(--kt-touch-min); margin: 0; border-radius: 999px; border: 2px solid var(--line-strong); background: color-mix(in srgb, var(--muted) 45%, var(--surface)); position: relative; cursor: pointer; }
+.switch-input::after { content: ""; position: absolute; top: 10px; left: 10px; width: var(--kt-size-switch-thumb); height: var(--kt-size-switch-thumb); border-radius: 50%; background: var(--surface); border: 2px solid var(--line-strong); box-shadow: 0 1px 3px rgb(0 0 0 / 0.25); }
 .switch-input:checked { background: var(--green); }
 .switch-input:checked::after { transform: translateX(18px); }
 .switch-input:disabled { opacity: 0.45; cursor: not-allowed; }
@@ -941,3 +941,8 @@ body:has(.lib-menu) .guide-fab { display: none; }
 .speaking-prompt-actions { display: flex; flex-wrap: wrap; gap: var(--kt-space-2, 8px); }
 .speaking-prompt-actions .btn { min-height: var(--kt-touch-min); }
 .playback-settings-speaking .consent { display: flex; gap: var(--kt-space-2, 8px); align-items: flex-start; margin: var(--kt-space-2, 8px) 0; }
+
+.toast-close { flex: none; min-width: var(--kt-touch-min); min-height: var(--kt-touch-min); border: 0; background: transparent; color: inherit; font-size: var(--kt-font-body); cursor: pointer; }
+.toast-text { pointer-events: none; }
+.modal-head-row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--kt-space-2, 8px); }
+.modal-close-x { flex: none; min-width: var(--kt-touch-min); min-height: var(--kt-touch-min); padding: 0; font-size: var(--kt-font-body); line-height: 1; }

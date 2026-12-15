@@ -707,7 +707,7 @@ function normalizeRoutePath(pathname: string | null): string {
 export function AppChrome({ children }: { children: ReactNode }) {
   const pathname = normalizeRoutePath(usePathname());
   const onLibrary = pathname === "/my-lessons";
-  const { notice, removed, undoRemove, sheetOpen, activeId, store, uiLang, syncStatus, syncNow, syncBackend, syncDirty, eodPending } = useLessons();
+  const { notice, setNotice, removed, undoRemove, sheetOpen, activeId, store, uiLang, syncStatus, syncNow, syncBackend, syncDirty, eodPending } = useLessons();
   const online = useOnline();
 
   useEffect(() => {
@@ -801,7 +801,7 @@ export function AppChrome({ children }: { children: ReactNode }) {
       </nav>
       {sheetOpen && activeId && <PlayerStage />}
       {removed && <div className={`toast second${miniOpen ? " above-mini" : ""}`} role="status">{t(uiLang, "toast.pairRemoved")} <button className="toast-undo" onClick={undoRemove}>{t(uiLang, "toast.undo")}</button></div>}
-      {notice && !sheetOpen && <div className={`toast${miniOpen ? " above-mini" : ""}`} role="status">{notice}</div>}
+      {notice && !sheetOpen && <div className={`toast${miniOpen ? " above-mini" : ""}`} aria-live="polite" data-testid="app-toast"><span className="toast-text">{notice}</span><button type="button" className="toast-close" aria-label={t(uiLang, "settings.closeModal")} onClick={() => setNotice("")}>×</button></div>}
     </PomodoroHost>
   );
 }
