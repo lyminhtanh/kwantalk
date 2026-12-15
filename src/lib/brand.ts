@@ -139,6 +139,9 @@ export const BRAND_SIZE = {
   // Desktop audit A 2026-12-15 (VĐ-3/VĐ-4): width of the centred content
   // column (.shell) the assistant pill and panel anchor to on wide screens.
   contentColumn: "720px",
+  // R5: player stage content column widens past 720px on wide screens
+  // (readable lines kept: text blocks cap below this in globals.css).
+  playerStageColumn: "960px",
   contentWide: "1180px",
   // Settings r5: closed assistant pill minimum width on wide screens; the
   // outside-column anchor offset derives from it (globals.css ≥720px block).
