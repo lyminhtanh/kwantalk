@@ -14,7 +14,8 @@ import { isEodDue } from "@/lib/sync-core";
 import { decideTrigger, initialTriggerState, type TriggerState } from "@/lib/sync-trigger";
 import { isStoreDirtyForBackend, readSyncMeta, readSyncPreferences, SYNC_PREFS_EVENT, syncBackendActive, syncLessonStore, SyncPreferences, SyncQuotaError, SyncSummary } from "@/lib/sync";
 import { flushDirectoryPending } from "@/lib/community-api";
-import { hasSourceAudio, playClipAwaitable, stopSourceAudio } from "@/lib/source-audio";
+import { hasSourceAudio, playBlobFullAwaitable, playClipAwaitable, stopSourceAudio } from "@/lib/source-audio";
+import { getSystemClip, prefetchLessonSystemAudio, type SystemAudioRef } from "@/lib/system-audio";
 import { CLOUD_CONFIG_EVENT, ENGINES, normalizeWorkerUrl, PrefetchResult, readCloudConfig, readVoicePrefs, registerEngine, speakWithFallback, unregisterEngine, voiceKey, VoicePrefs, voiceOffered, writeVoicePrefs } from "@/lib/speech";
 import { chunksForSpeech } from "@/lib/sentences";
 import { loadLessonStore, saveLessonStore, stashPendingStore } from "@/lib/lessons-store";
@@ -128,7 +129,7 @@ type Api = {
   summary: Summary | null;
   voices: VoicePrefs;
   setVoice: (lang: string, voiceId: string | undefined) => void;
-  speakText: (text: string, lang: string) => Promise<void>;
+  speakText: (text: string, lang: string, systemRef?: SystemAudioRef) => Promise<void>;
   prefetchVoiceClips: (sentences: string[], speakerId: string | undefined, onProgress: (done: number, total: number) => void, signal?: AbortSignal) => Promise<PrefetchResult>;
   playLesson: (lesson: Lesson, from?: number) => void;
   openLesson: (lesson: Lesson) => void;
@@ -555,12 +556,38 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  // ADR 0169 playback order for a sentence with a system key: stored voice-cache
+  // clip, then the system mp3 (cached by content key after download), then the
+  // engine chain (learner cloud voice for en, device voice last). Silent on failure.
+  const tryPlayCachedOrSystem = useCallback(
+    async (text: string, lang: string, systemRef: SystemAudioRef | undefined, stillRunning: () => boolean): Promise<boolean> => {
+      try {
+        if (hasVoiceStorage() && (await hasAnyClip())) {
+          const speakers = await storedSpeakers().catch(() => [] as string[]);
+          const cached = speakers.length ? await findClip(text, speakers).catch(() => undefined) : undefined;
+          if (cached) {
+            if (!stillRunning()) return true;
+            await playBlobFullAwaitable(cached, rateRef.current).catch(() => undefined);
+            return true;
+          }
+        }
+      } catch { /* fall through to the system clip / engines */ }
+      if (!systemRef?.audioKey) return false;
+      const blob = await getSystemClip(systemRef).catch(() => undefined);
+      if (!blob || !stillRunning()) return false;
+      await playBlobFullAwaitable(blob, rateRef.current).catch(() => undefined);
+      return true;
+    },
+    [],
+  );
+
   const speakText = useCallback(
-    async (text: string, lang: string) => {
+    async (text: string, lang: string, systemRef?: SystemAudioRef) => {
       await ensureEnabledFeatures();
+      if (await tryPlayCachedOrSystem(text, lang, systemRef, () => true)) return;
       return speakWithFallback(ENGINES, text, { lang, rate: rateRef.current, voiceId: voicesRef.current[voiceKey(lang)] }, () => true, notifyFallback);
     },
-    [ensureEnabledFeatures, notifyFallback],
+    [ensureEnabledFeatures, notifyFallback, tryPlayCachedOrSystem],
   );
 
   const setStore = useCallback((updater: (current: LessonStore) => LessonStore) => setStoreState(updater), []);
@@ -888,6 +915,14 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     }
   }, [notifyClipFallbackOnce]);
 
+  const systemRefFor = useCallback((item: PlayItem, lang: string): SystemAudioRef | undefined => {
+    const base = lang.split("-")[0].toLowerCase();
+    const audioKey = base === "vi" ? item.pair.viAudioKey : base === "en" ? item.pair.enAudioKey : undefined;
+    if (!audioKey) return undefined;
+    const lesson = storeRef.current.lessons.find((entry) => entry.id === item.lessonId);
+    return { audioKey, feedId: lesson?.source?.feed };
+  }, []);
+
   const replayCurrent = useCallback(() => {
     const item = currentItem.current;
     if (!item) return;
@@ -899,9 +934,11 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     replayPlayback.current = (async () => {
       if (await tryPlayClip(item)) return;
       if (runId.current !== run) return;
+      if (await tryPlayCachedOrSystem(item.pair.english, lang, systemRefFor(item, lang), () => runId.current === run)) return;
+      if (runId.current !== run) return;
       for (const c of chunksForSpeech(item.pair.english)) { if (runId.current !== run) return; await speakWithFallback(ENGINES, c, { lang, rate: rateRef.current, voiceId: voicesRef.current[voiceKey(lang)] }, () => runId.current === run, notifyFallback); await sleep(300); }
     })().catch(() => {});
-  }, [notifyFallback, tryPlayClip]);
+  }, [notifyFallback, tryPlayClip, tryPlayCachedOrSystem, systemRefFor]);
 
   const stopPlayback = useCallback(() => {
     const paused = playingRef.current;
@@ -1082,7 +1119,9 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
             // same step; a TTS failure still surfaces to the outer catch (ADR 0066 notice).
             const playedClip = originalFirstRef.current && stepIsPracticeSentence(step, item.pair, item.langPair) ? await tryPlayClip(item) : false;
             if (runId.current !== myRun) return;
-            if (!playedClip) {
+            const playedSystem = !playedClip && step.text ? await tryPlayCachedOrSystem(step.text, step.lang, systemRefFor(item, step.lang), () => runId.current === myRun) : false;
+            if (runId.current !== myRun) return;
+            if (!playedClip && !playedSystem) {
               const chunks = chunksForSpeech(step.text);
               for (const [ci, chunk] of chunks.entries()) {
                 if (runId.current !== myRun) return;
@@ -1298,9 +1337,10 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         setPlayPhase(null);
       }
     }
-  }, [patchLesson, notifyFallback, waitPause, ensureEnabledFeatures, showDifficultHint, sleepExpired, tryPlayClip, askSpeakingPromptOnFirstListen, ensureMicPermissionOnFirstListen]);
+  }, [patchLesson, notifyFallback, waitPause, ensureEnabledFeatures, showDifficultHint, sleepExpired, tryPlayClip, tryPlayCachedOrSystem, systemRefFor, askSpeakingPromptOnFirstListen, ensureMicPermissionOnFirstListen]);
 
   const playLesson = useCallback((lesson: Lesson, from?: number) => {
+    void prefetchLessonSystemAudio(lesson).catch(() => undefined);
     downloadRecording(lesson.id);
     const langPair = lessonLangPair(lesson);
     const items = lesson.pairs.map((pair, index) => ({ pair, index, lessonId: lesson.id, langPair }));
@@ -1315,6 +1355,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   }, [downloadRecording, playPairs]);
 
   const openLesson = useCallback((lesson: Lesson) => {
+    void prefetchLessonSystemAudio(lesson).catch(() => undefined);
     downloadRecording(lesson.id);
     setActiveId(lesson.id);
     setPlayEnded(null);

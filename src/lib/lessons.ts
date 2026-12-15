@@ -24,6 +24,9 @@ export type SentencePair = {
   tokens?: SentenceToken[];
   speakingNotes?: { focus?: string; ipaHint?: string; stressCues?: string[] };
   audio?: SentenceAudio;
+  /** System-feed pre-generated mp3 keys (ADR 0169): `tts:<lang>:<sha256>` of this sentence, absent on older/imported lessons. */
+  enAudioKey?: string;
+  viAudioKey?: string;
 };
 
 export type LessonLevel = "beginner" | "intermediate" | "advanced";
@@ -168,6 +171,8 @@ function isPair(value: unknown): value is SentencePair {
       typeof grade.id === "string" && grade.id !== "" && typeof grade.at === "string" && Number.isFinite(Date.parse(grade.at)) && typeof grade.ok === "boolean"))) &&
     (pair.review === undefined || (typeof pair.review === "object" && pair.review !== null && Number.isInteger(pair.review.step) && Number.isFinite(pair.review.due))) &&
     (pair.note === undefined || (typeof pair.note === "string" && pair.note.length < 241)) &&
+    (pair.enAudioKey === undefined || (typeof pair.enAudioKey === "string" && /^tts:en:[0-9a-f]{64}$/.test(pair.enAudioKey))) &&
+    (pair.viAudioKey === undefined || (typeof pair.viAudioKey === "string" && /^tts:vi:[0-9a-f]{64}$/.test(pair.viAudioKey))) &&
     (pair.imageUrl === undefined || (typeof pair.imageUrl === "string" && pair.imageUrl !== "")) &&
     (pair.visualRef === undefined || typeof pair.visualRef === "string") &&
     (pair.highlightWords === undefined || (Array.isArray(pair.highlightWords) && pair.highlightWords.every((w) => typeof w === "string"))) &&
@@ -363,6 +368,9 @@ export function editPairText(pair: SentencePair, field: "english" | "vietnamese"
   delete edited.review;
   delete edited.attempts;
   if (field === "english") delete edited.clip;
+  // The system key is a hash of the sentence text (ADR 0169): editing the text orphans it.
+  if (field === "english") delete edited.enAudioKey;
+  else delete edited.viAudioKey;
   return edited;
 }
 
@@ -419,6 +427,8 @@ export function duplicateLesson(lesson: Lesson, existingTitles: string[], makeId
       vietnamese: pair.vietnamese,
       difficult: false,
       ...(pair.clip ? { clip: { ...pair.clip } } : {}),
+      ...(pair.enAudioKey ? { enAudioKey: pair.enAudioKey } : {}),
+      ...(pair.viAudioKey ? { viAudioKey: pair.viAudioKey } : {}),
     })),
     currentIndex: 0,
     completed: false,

@@ -86,7 +86,8 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
         console.error("Could not play the recorded clip", error);
       }
     }
-    await speakText(pair.english, lang);
+    const srcLesson = storeRef.current.lessons.find((entry) => entry.id === lessonId);
+    await speakText(pair.english, lang, pair.enAudioKey ? { audioKey: pair.enAudioKey, feedId: srcLesson?.source?.feed } : undefined);
   }
 
   function record(item: Item, change: (pair: SentencePair) => SentencePair) {
@@ -128,7 +129,7 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
 
     void (async () => {
       try {
-        await speakText(found.pair.vietnamese, ttsLang(langPair.meaning));
+        await speakText(found.pair.vietnamese, ttsLang(langPair.meaning), found.pair.viAudioKey ? { audioKey: found.pair.viAudioKey, feedId: found.lesson.source?.feed } : undefined);
       } catch (error) {
         console.error("Could not speak the prompt", error);
       }
