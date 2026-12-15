@@ -206,7 +206,7 @@ function ClearVoiceCacheDanger() {
     <div className="setting-row stack-row">
       <div className="label-group">
         <span className="row-title">{t(uiLang, "danger.clearTitle")}</span>
-        <span className="row-desc">{t(uiLang, "danger.clearDesc")}{stats && !stats.count ? ` ${t(uiLang, "settings.voiceEmpty")}` : ""}</span>
+        <span className="row-desc">{t(uiLang, "danger.clearDesc")}{stats && !stats.count ? ` ${tx(uiLang, "store.status", { count: 0, mb: megabytes(0) })}` : ""}</span>
       </div>
       <button className="btn danger" disabled={!stats?.count} onClick={() => void clear()}>{t(uiLang, "store.clear")}</button>
     </div>
@@ -349,8 +349,7 @@ function SyncSettings({ config, features, prefs, onPrefsChange }: { config: Clou
   if (!canSync && prefs.backend !== "cloudflare") {
     return (
       <div className="setting-row">
-        <div className="label-group"><span className="row-title">{t(uiLang, "sync.toggle")}</span><span className="row-desc">{t(uiLang, "settings.syncNotConnectedDesc")}</span></div>
-        <span className="voice-badge">{t(uiLang, "cf.notConnected")}</span>
+        <div className="label-group"><span className="row-title">{t(uiLang, "sync.toggle")}</span><span className="row-desc">{t(uiLang, "sync.sub")}</span></div>
         <input id="sync-enabled" className="switch-input" type="checkbox" role="switch" aria-checked={false} checked={false} disabled aria-label={t(uiLang, "sync.toggle")} />
       </div>
     );
@@ -742,7 +741,7 @@ function BackupSettings() {
         <label><input type="checkbox" checked={withRecordings} onChange={(event) => setWithRecordings(event.target.checked)} /> {t(uiLang, "backup.withRecordings")}</label>
         <label><input type="checkbox" checked={withVoice} onChange={(event) => setWithVoice(event.target.checked)} /> {t(uiLang, "backup.withVoice")}</label>
         <p className="hint">{t(uiLang, "backup.exportAllHint")}</p>
-        {!store.lessons.length && <p className="hint">{t(uiLang, "settings.noLessonsExport")}</p>}
+        {!store.lessons.length && <p className="hint">{t(uiLang, "library.empty")}</p>}
         <p className="hint">{withRecordings || withVoice ? t(uiLang, "backup.hintZip") : t(uiLang, "backup.hintJson")} {t(uiLang, "backup.hintBoth")}</p>
       </div>
     </>
@@ -908,8 +907,7 @@ export default function SettingsPage() {
       <h1 className="page-title">{t(uiLang, "settings.title")}</h1>
       <label className="visually-hidden" htmlFor="settings-search">{t(uiLang, "settings.searchLabel")}</label>
       <input id="settings-search" data-testid="settings-search" className="settings-search input" type="search" autoComplete="off" placeholder={t(uiLang, "settings.searchPlaceholder")} value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} />
-      <nav className="settings-toc" aria-label={t(uiLang, "settings.onThisPage")}>
-        <span className="settings-toc-label">{t(uiLang, "settings.onThisPage")}</span>
+      <nav className="settings-toc" aria-label={t(uiLang, "settings.title")}>
         <a href="#settings-learning">{t(uiLang, "settings.tierLearning")}</a>
         <a href="#settings-appearance">{t(uiLang, "settings.tierAppearance")}</a>
         <a href="#settings-data">{t(uiLang, "settings.tierData")}</a>
@@ -974,14 +972,14 @@ export default function SettingsPage() {
             <span className="row-title">{t(uiLang, "about.title")}</span>
             <span className="row-desc">{t(uiLang, "about.settingsDesc")}</span>
           </div>
-          <span className="btn">{t(uiLang, "settings.aboutView")}<span aria-hidden="true">›</span></span>
+          <span className="btn">{t(uiLang, "about.title")}<span aria-hidden="true">›</span></span>
         </Link>
         <Link className="setting-row setting-row-link" href="/terms">
           <div className="label-group">
             <span className="row-title">{t(uiLang, "terms.title")}</span>
             <span className="row-desc">{t(uiLang, "terms.settingsDesc")}</span>
           </div>
-          <span className="btn">{t(uiLang, "settings.termsView")}<span aria-hidden="true">›</span></span>
+          <span className="btn">{t(uiLang, "terms.title")}<span aria-hidden="true">›</span></span>
         </Link>
       </div>
       {pwaOpen && (
