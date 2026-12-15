@@ -595,8 +595,8 @@ test("mini-player: tap opens the direct picker, holding 600ms does not auto-open
   // ADR 0067: tap on the mini speed chip opens the picker directly (no blind
   // cycle); the session hint now says tap-to-pick and hides after first open.
   const hint = mini.getByTestId("mini-rate-hint");
-  await expect(hint).toBeVisible();
-  await expect(hint).toHaveText("chạm để chọn tốc độ");
+  // r7 B-mobile #5: at <=480px the redundant hint row is hidden (mini is 2 rows).
+  await expect(hint).toBeHidden();
   await rate.click();
   await expect(mini.getByTestId("mini-rate-picker")).toBeVisible();
   // ADR 0078: the hint dismisses on this first tap-open itself (not on pick).

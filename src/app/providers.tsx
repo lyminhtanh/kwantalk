@@ -1054,7 +1054,14 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     const { TRANSCRIBERS } = await import("@/lib/transcribe").catch(() => ({ TRANSCRIBERS: [] as never[] }));
     if (TRANSCRIBERS.length === 0) return;
     const transcriber = TRANSCRIBERS[0];
-    if (!transcriber.supported()) return;
+    if (!transcriber.supported()) {
+      // r7 C-edge #5: no SpeechRecognition at all — never enter the speak
+      // phase pretending to listen. Route to self-grading now with a plain
+      // notice; the speak-step label repeats the same guidance in place.
+      setSpeaking("off"); speakingRef.current = "off";
+      setNotice(tx(uiLangRef.current, "notice.noSpeechRecognition", {}));
+      return;
+    }
     const availability = await transcriber.availability("en-US").catch(() => "unavailable" as Availability);
     if (speakingPromptRef.current !== "unset") return;
     const on = await new Promise<boolean>((resolve) => {
@@ -1336,6 +1343,9 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
               // ADR 0171: no tap by expiry — auto-grade from the last
               // non-silent attempt (>= 0.90 Ổn, else Chưa ổn; silent/none false).
               graded = autoGradeForLastAttempt(lastAttemptRef.current);
+              // r7 C-edge #6: auto-grading must leave a visible trace naming
+              // the result (non-blocking; advance continues immediately).
+              setNotice(tx(uiLangRef.current, graded ? "notice.autoGradedOk" : (lastAttemptRef.current ? "notice.autoGradedNo" : "notice.autoGradedNoSilent"), {}));
               break;
             }
             graded = outcome;

@@ -137,6 +137,11 @@ const SpeakCountdown = memo(function SpeakCountdown({ startedAt, deadlineAt, rin
 function SentenceSeek({ index, total, disabled, onSeek, testId }: { index: number; total: number; disabled?: boolean; onSeek: (index: number) => void; testId?: string }) {
   const { uiLang } = useLessons();
   const [preview, setPreview] = useState<number | null>(null);
+  // r7 A-desktop #2: pointer release fires before `change`; committing on
+  // pointer-up makes the target sentence land in the same frame instead of
+  // waiting for the change event (which the preview-clear used to swallow).
+  const committedRef = useRef<{ value: number; at: number } | null>(null);
+  const commit = (value: number) => { committedRef.current = { value, at: Date.now() }; setPreview(null); onSeek(value - 1); };
   if (total <= 0) return null;
   const shown = preview ?? index;
   return (
@@ -153,8 +158,8 @@ function SentenceSeek({ index, total, disabled, onSeek, testId }: { index: numbe
         value={shown + 1}
         disabled={disabled}
         onInput={(event) => setPreview(Number(event.currentTarget.value) - 1)}
-        onChange={(event) => { const next = Number(event.currentTarget.value) - 1; setPreview(null); onSeek(next); }}
-        onPointerUp={(event) => setPreview(null)}
+        onPointerUp={(event) => commit(Number(event.currentTarget.value))}
+        onChange={(event) => { const v = Number(event.currentTarget.value); const c = committedRef.current; if (c && c.value === v && Date.now() - c.at < 500) return; commit(v); }}
       />
     </div>
   );
@@ -276,6 +281,7 @@ function PlayerStage() {
   const hardLeft = store.lessons.reduce((total, item) => total + item.pairs.filter((itemPair) => itemPair.difficult).length, 0);
   const langPair = lessonLangPair(lesson);
   const seekable = !playing || playing.kind === "lesson" || sessionActive;
+  const noSpeechRecognition = typeof window !== "undefined" && !(window as unknown as Record<string, unknown>).SpeechRecognition && !(window as unknown as Record<string, unknown>).webkitSpeechRecognition;
   // Nearest unfinished lesson (newest first) other than this one — the single
   // primary action on the end screen. No streak/XP is shown: no real streak
   // data exists, so nothing is invented (ADR 0049).
@@ -423,6 +429,7 @@ function PlayerStage() {
         {!(speaking === "off" && speakingPrompt === "off") && speakWindow && <SpeakCountdown key={`${lesson.id}-${index}`} ringKey={`${lesson.id}-${index}`} startedAt={speakWindow.startedAt} deadlineAt={speakWindow.deadlineAt} uiLang={uiLang} />}
         {practiceOrder !== "vi-first" && (!promptVisible || promptText !== pair.english) && <div className="stage-en" data-testid="stage-en-speaking"><HighlightedText pair={pair} /></div>}
         {promptVisible && promptText && <p className="stage-prompt" data-testid="prompt-text">{promptText}</p>}
+        {speaking === "off" && noSpeechRecognition && <p className="muted" data-testid="no-speech-recognition-note">{t(uiLang, "player.noSpeechSelfGrade")}</p>}
         {speaking === "off" && speakingPrompt === "off" ? <p className="muted speak-phase-label" data-testid="listen-only-phase">{t(uiLang, "player.listenOnlySpeaking")} · {t(uiLang, "player.micOffNote")}</p> : <p className="muted speak-phase-label">{speaking !== "off" && <span className="mic-live-dot" data-testid="mic-live-dot" aria-hidden="true" />}{t(uiLang, "player.speakingNow")}</p>}
         <button type="button" className="btn" style={{ width: "auto", padding: "10px 24px" }} onClick={skipPause}>{t(uiLang, "player.done")}</button>
       </>
@@ -431,11 +438,13 @@ function PlayerStage() {
     revealControls = isPlaying && playPhase === "reveal" ? (
       <>
         <div className="player-transport" data-testid="reveal-transport">
-          <div className="player-transport-row">
+          <div className="player-transport-row reveal-transport-row">
             {prevButton}
             {replaySentenceButton}
-            <button type="button" className="btn self-grade-tap" data-testid="grade-pause-toggle" aria-label={gradeHeld ? t(uiLang, "player.gradeResume") : t(uiLang, "player.quickPause")} onClick={gradeHeld ? resumeGrade : holdGrade}>{gradeHeld ? t(uiLang, "player.gradeResume") : t(uiLang, "player.quickPause")}</button>
             {nextButton}
+          </div>
+          <div className="reveal-pause-row">
+            <button type="button" className="btn self-grade-tap" data-testid="grade-pause-toggle" aria-label={gradeHeld ? t(uiLang, "player.gradeResume") : t(uiLang, "player.quickPause")} onClick={gradeHeld ? resumeGrade : holdGrade}>{gradeHeld ? t(uiLang, "player.gradeResume") : t(uiLang, "player.quickPause")}</button>
           </div>
         </div>
         {gradeHeld && gradeFrozen && (
@@ -487,16 +496,16 @@ function PlayerStage() {
         )}
         {!(isPlaying && playPhase === "reveal") && (
           <div className="player-transport" data-testid="player-transport">
+            <div className="player-transport-chips">
+              {loopSentenceButton}
+              {rateButton}
+              {sleepButton}
+            </div>
             <div className="player-transport-row">
               {prevButton}
               <button type="button" className="play-fab" aria-label={lesson.completed ? t(uiLang, "card.playAgain") : t(uiLang, "player.play")} onClick={() => playLesson(lesson)}><Icon name="play" /></button>
               {nextButton}
               {replaySentenceButton}
-            </div>
-            <div className="player-transport-chips">
-              {loopSentenceButton}
-              {rateButton}
-              {sleepButton}
             </div>
           </div>
         )}
@@ -520,16 +529,16 @@ function PlayerStage() {
       {revealControls && <div className="reveal-controls">{revealControls}</div>}
       {isPlaying && !ended && pair && playPhase !== "reveal" && (
         <div className="player-transport" data-testid="player-transport">
+          <div className="player-transport-chips">
+            {loopSentenceButton}
+            {rateButton}
+            {sleepButton}
+          </div>
           <div className="player-transport-row">
             {prevButton}
             <button type="button" className="icon-btn transport-nav-btn" aria-label={t(uiLang, "player.quickPause")} onClick={stopPlayback}><Icon name="pause" /><span className="transport-nav-label">{t(uiLang, "player.pauseBtn")}</span></button>
             {nextButton}
             {replaySentenceButton}
-          </div>
-          <div className="player-transport-chips">
-            {loopSentenceButton}
-            {rateButton}
-            {sleepButton}
           </div>
         </div>
       )}
@@ -556,7 +565,7 @@ function PlayerStage() {
       ) : ended ? (
         <button type="button" className="btn primary" onClick={exit}>{t(uiLang, "player.backHome")}</button>
       ) : null}
-      <PlayerTour uiLang={uiLang} active={!ended && !settingsOpen} />
+      <PlayerTour uiLang={uiLang} active={!ended && !settingsOpen && !gradeWindow && !gradeHeld} />
       {!ended && !isPlaying && (
         <div className="playback-settings-wrap">
           <button ref={settingsButtonRef} type="button" className="chip playback-settings-toggle" data-testid="stage-settings" aria-expanded={settingsOpen} onClick={() => (settingsOpen ? closeSettings() : setSettingsOpen(true))}>{settingsOpen ? t(uiLang, "player.settingsCollapse") : t(uiLang, "player.settings")}</button>

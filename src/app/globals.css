@@ -5,6 +5,21 @@
 html, body { background: var(--bg); }
 html { min-height: 100%; scroll-padding-bottom: calc(var(--kt-nav-height) + var(--kt-nav-fab-gap) + var(--kt-touch-primary) + calc(var(--kt-touch-min) / 2) + env(safe-area-inset-bottom)); }
 html:has(.guide-above-mini) { scroll-padding-bottom: calc(156px + (var(--kt-touch-min) * 3) + var(--kt-touch-primary) + calc(var(--kt-touch-min) / 4) + env(safe-area-inset-bottom)); }
+@media (max-width: 480px) {
+  /* r7 B-mobile #5: at 360-390px the mini was 4 wrapped rows with the title
+     crushed to "Bà…". Now: seek rides the top edge (progress-bar style, out
+     of flow), row 1 = close + title(flex, valid ellipsis) + prev/next/play/
+     replay, row 2 = loop/sleep/rate chips; the rate hint row is gone. */
+  .mini { gap: calc(var(--kt-touch-min) / 8); padding: calc(var(--kt-touch-min) / 4) calc(var(--kt-touch-min) / 6); }
+  .mini .sentence-seek { position: absolute; left: calc(var(--kt-touch-min) / 4); right: calc(var(--kt-touch-min) / 4); top: calc(var(--kt-touch-min) / -6); flex: none; min-height: 0; height: calc(var(--kt-touch-min) / 4); }
+  .mini .sentence-seek-input { min-height: var(--kt-touch-min); height: calc(var(--kt-touch-min) / 4); }
+  .mini-rate-hint { display: none; }
+  .mini-open { min-width: 0; }
+  .mini .cover { display: none; }
+  .mini-close { order: -2; }
+  .mini .chip { padding: 0 calc(var(--kt-touch-min) / 6); }
+  .mini-sleep, .mini .loop-btn { font-size: var(--kt-font-caption); }
+}
 @media (max-width: 559px) {
   html:has(.guide-above-mini) { scroll-padding-bottom: calc(320px + var(--kt-touch-min) + var(--kt-touch-primary) + calc(var(--kt-touch-min) / 4) + env(safe-area-inset-bottom)); }
 }
@@ -190,13 +205,15 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
    mini keeps tap-cycle only (its 390px row is already full, see ADR). */
 .rate-picker-wrap { position: relative; display: inline-flex; }
 .rate-picker-backdrop { position: fixed; inset: 0; z-index: 61; border: 0; background: transparent; }
-.rate-picker { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(100% + var(--kt-space-2, 8px)); z-index: 62; display: flex; flex-direction: column; gap: var(--kt-space-1, 4px); background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: var(--kt-space-2, 8px); box-shadow: var(--shadow); min-width: calc(var(--kt-touch-min) * 3); }
+.rate-picker { position: absolute; left: auto; right: 0; transform: none; bottom: calc(100% + var(--kt-space-2, 8px)); z-index: 62; display: flex; flex-direction: column; gap: var(--kt-space-1, 4px); background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: var(--kt-space-2, 8px); box-shadow: var(--shadow); min-width: calc(var(--kt-touch-min) * 3); box-sizing: border-box; max-width: calc(100vw - (var(--kt-touch-min) * 2)); }
+/* r7 A-desktop #5: tour "Bỏ qua" must meet text contrast, not read as faded. */
+.player-tour-actions [data-testid="player-tour-skip"] { color: var(--ink); font-weight: 700; border: 1px solid var(--line-strong); }
 .rate-picker-option { min-width: var(--kt-touch-min); min-height: var(--kt-touch-min); width: 100%; white-space: nowrap; }
 /* ADR 0063: the mini picker anchors to the wrap's right edge (the close
    button sits just right of the chip) so its 3×touch-min width never
    overflows the 390px viewport; it opens upward like the stage picker and
    stays below the guide FAB, which clears the wrapped mini by ~320px. */
-.mini-rate-picker { left: 0; right: auto; transform: none; }
+.mini-rate-picker { left: auto; right: 0; transform: none; } /* r7 B: rate chip now ends row 2 at <=480px; right-anchor keeps picker in viewport */
 /* ADR 0168: repeat-scope menu (stage + mini share .rate-picker); mini anchors left like rate. */
 .repeat-scope-picker .rate-picker-option { display: inline-flex; align-items: center; gap: var(--kt-space-2, 8px); }
 .mini-repeat-scope-picker { left: 0; right: auto; transform: none; }
@@ -213,6 +230,21 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .mini-sleep { display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--kt-touch-min) / 6); min-width: var(--kt-touch-min); min-height: var(--kt-touch-min); font-size: var(--kt-font-body); font-weight: 600; white-space: nowrap; flex: 0 0 auto; }
 .mini-sleep-picker { left: auto; right: 0; transform: none; }
 .mini-sleep-picker-open .guide-fab { bottom: calc(156px + (var(--kt-touch-min) * 3) + 308px + env(safe-area-inset-bottom)); }
+@media (max-width: 480px) {
+  /* r7 B-mobile #5: at 360-390px the mini was 4 wrapped rows with the title
+     crushed to "Bà…". Now: seek rides the top edge (progress-bar style, out
+     of flow), row 1 = close + title(flex, valid ellipsis) + prev/next/play/
+     replay, row 2 = loop/sleep/rate chips; the rate hint row is gone. */
+  .mini { gap: calc(var(--kt-touch-min) / 8); padding: calc(var(--kt-touch-min) / 4) calc(var(--kt-touch-min) / 6); }
+  .mini .sentence-seek { position: absolute; left: calc(var(--kt-touch-min) / 4); right: calc(var(--kt-touch-min) / 4); top: calc(var(--kt-touch-min) / -6); flex: none; min-height: 0; height: calc(var(--kt-touch-min) / 4); }
+  .mini .sentence-seek-input { min-height: var(--kt-touch-min); height: calc(var(--kt-touch-min) / 4); }
+  .mini-rate-hint { display: none; }
+  .mini-open { min-width: 0; }
+  .mini .cover { display: none; }
+  .mini-close { order: -2; }
+  .mini .chip { padding: 0 calc(var(--kt-touch-min) / 6); }
+  .mini-sleep, .mini .loop-btn { font-size: var(--kt-font-caption); }
+}
 @media (max-width: 559px) {
   .mini-rate-picker-open .guide-above-mini .guide-fab { bottom: calc(320px + var(--kt-touch-min) + 196px + env(safe-area-inset-bottom)); }
   .mini-sleep-picker-open .guide-above-mini .guide-fab { bottom: calc(320px + var(--kt-touch-min) + 308px + env(safe-area-inset-bottom)); }
@@ -259,6 +291,21 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .rec-tip { background: var(--chip); border-radius: 12px; padding: 10px 12px; color: var(--ink); font-size: var(--kt-font-caption); }
 .rec-tip p { margin: 4px 0 0; color: var(--muted); }
 .rec-limit-note { display: inline-flex; align-items: center; font-size: var(--kt-font-meta); color: var(--muted); }
+@media (max-width: 480px) {
+  /* r7 B-mobile #5: at 360-390px the mini was 4 wrapped rows with the title
+     crushed to "Bà…". Now: seek rides the top edge (progress-bar style, out
+     of flow), row 1 = close + title(flex, valid ellipsis) + prev/next/play/
+     replay, row 2 = loop/sleep/rate chips; the rate hint row is gone. */
+  .mini { gap: calc(var(--kt-touch-min) / 8); padding: calc(var(--kt-touch-min) / 4) calc(var(--kt-touch-min) / 6); }
+  .mini .sentence-seek { position: absolute; left: calc(var(--kt-touch-min) / 4); right: calc(var(--kt-touch-min) / 4); top: calc(var(--kt-touch-min) / -6); flex: none; min-height: 0; height: calc(var(--kt-touch-min) / 4); }
+  .mini .sentence-seek-input { min-height: var(--kt-touch-min); height: calc(var(--kt-touch-min) / 4); }
+  .mini-rate-hint { display: none; }
+  .mini-open { min-width: 0; }
+  .mini .cover { display: none; }
+  .mini-close { order: -2; }
+  .mini .chip { padding: 0 calc(var(--kt-touch-min) / 6); }
+  .mini-sleep, .mini .loop-btn { font-size: var(--kt-font-caption); }
+}
 @media (max-width: 559px) { .rec-tips { grid-template-columns: 1fr; } .rec-tip[data-testid="rec-tip-tab"], .rec-tab-btn { display: none; } .rec-mic-btn { flex: 1 1 100%; min-height: var(--kt-touch-primary); background: var(--green); border-color: var(--green); color: var(--on-green); } }
 .import-subtitle-details { margin: 0 0 10px; }
 .import-subtitle-details summary { cursor: pointer; min-height: var(--kt-touch-min); display: inline-flex; align-items: center; font-size: var(--kt-font-caption); font-weight: 600; color: var(--muted); }
@@ -276,6 +323,21 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .lib-editing { padding-bottom: calc(var(--kt-touch-min) / 2); }
 .lib-editing .pair-row { scroll-margin-bottom: calc(var(--kt-touch-min) * 3); align-items: start; }
 body:has(.lib-editing) .guide-fab { display: none; }
+@media (max-width: 480px) {
+  /* r7 B-mobile #5: at 360-390px the mini was 4 wrapped rows with the title
+     crushed to "Bà…". Now: seek rides the top edge (progress-bar style, out
+     of flow), row 1 = close + title(flex, valid ellipsis) + prev/next/play/
+     replay, row 2 = loop/sleep/rate chips; the rate hint row is gone. */
+  .mini { gap: calc(var(--kt-touch-min) / 8); padding: calc(var(--kt-touch-min) / 4) calc(var(--kt-touch-min) / 6); }
+  .mini .sentence-seek { position: absolute; left: calc(var(--kt-touch-min) / 4); right: calc(var(--kt-touch-min) / 4); top: calc(var(--kt-touch-min) / -6); flex: none; min-height: 0; height: calc(var(--kt-touch-min) / 4); }
+  .mini .sentence-seek-input { min-height: var(--kt-touch-min); height: calc(var(--kt-touch-min) / 4); }
+  .mini-rate-hint { display: none; }
+  .mini-open { min-width: 0; }
+  .mini .cover { display: none; }
+  .mini-close { order: -2; }
+  .mini .chip { padding: 0 calc(var(--kt-touch-min) / 6); }
+  .mini-sleep, .mini .loop-btn { font-size: var(--kt-font-caption); }
+}
 @media (max-width: 559px) {
   .lib-editing .pair-row { grid-template-columns: calc(var(--kt-touch-min) / 2) 1fr; }
   .lib-editing .pair-tools { grid-column: 2; display: flex; gap: calc(var(--kt-touch-min) / 6); padding-top: calc(var(--kt-touch-min) / 6); }
@@ -350,6 +412,11 @@ body:has(.lib-editing) .guide-fab { display: none; }
 /* ---------- toasts ---------- */
 .toast { position: fixed; left: 50%; transform: translateX(-50%); width: max-content; max-width: min(calc(var(--kt-size-assistant-panel-width) - var(--kt-touch-min)), calc(100vw - (var(--kt-touch-min) * 2))); bottom: calc(var(--kt-nav-height) + var(--kt-nav-fab-gap) + env(safe-area-inset-bottom)); z-index: 60; margin: 0 auto; padding: var(--kt-space-3) calc(var(--kt-touch-min) / 2); border-radius: 999px; background: var(--ink); color: var(--bg); font-size: var(--kt-font-body); text-align: center; justify-content: center; box-shadow: var(--shadow); }
 .toast-text { text-align: center; }
+/* r7 C-edge #4: a long notice must wrap inside the viewport at 390/360px —
+   the flex text item needs min-width:0 + overflow-wrap or it forces the
+   pill wider than the screen and clips both edges. */
+.toast { box-sizing: border-box; overflow-wrap: var(--kt-overflow-wrap); }
+.toast-text { min-width: 0; overflow-wrap: var(--kt-overflow-wrap); }
 @media (min-width: 720px) { .toast { bottom: calc(var(--kt-nav-fab-gap) + env(safe-area-inset-bottom)); } }
 .toast.second { bottom: calc(200px + env(safe-area-inset-bottom)); }
 /* Same mini-clearance the guide FAB uses (.guide-above-mini): a toast raised
@@ -401,6 +468,21 @@ body:has(.guide-above-mini) .shell { padding-bottom: calc(156px + (var(--kt-touc
    ~260px tall with the close button, ADR 0053; its progress rail sits 10px
    above it), so the FAB must clear that wrapped height or the mini covers
    it. Single-row minis stay at 156px. */
+@media (max-width: 480px) {
+  /* r7 B-mobile #5: at 360-390px the mini was 4 wrapped rows with the title
+     crushed to "Bà…". Now: seek rides the top edge (progress-bar style, out
+     of flow), row 1 = close + title(flex, valid ellipsis) + prev/next/play/
+     replay, row 2 = loop/sleep/rate chips; the rate hint row is gone. */
+  .mini { gap: calc(var(--kt-touch-min) / 8); padding: calc(var(--kt-touch-min) / 4) calc(var(--kt-touch-min) / 6); }
+  .mini .sentence-seek { position: absolute; left: calc(var(--kt-touch-min) / 4); right: calc(var(--kt-touch-min) / 4); top: calc(var(--kt-touch-min) / -6); flex: none; min-height: 0; height: calc(var(--kt-touch-min) / 4); }
+  .mini .sentence-seek-input { min-height: var(--kt-touch-min); height: calc(var(--kt-touch-min) / 4); }
+  .mini-rate-hint { display: none; }
+  .mini-open { min-width: 0; }
+  .mini .cover { display: none; }
+  .mini-close { order: -2; }
+  .mini .chip { padding: 0 calc(var(--kt-touch-min) / 6); }
+  .mini-sleep, .mini .loop-btn { font-size: var(--kt-font-caption); }
+}
 @media (max-width: 559px) {
   .guide-above-mini .guide-fab { bottom: calc(320px + var(--kt-touch-min) + env(safe-area-inset-bottom)); }
   /* Wrapped mini (~320px tall): save-bar (above-mini) and toast must clear
@@ -598,7 +680,7 @@ label.btn { display: inline-grid; align-items: center; cursor: pointer; }
 .topbar { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-bottom: 4px; }
 details.more-ways { margin-top: 14px; }
 details.more-ways > summary, details.tips > summary { cursor: pointer; padding: 8px 2px; font-size: 14px; }
-.toast.stage-notice { position: static; left: auto; right: auto; bottom: auto; z-index: auto; flex: none; width: 100%; max-width: 520px; margin: 0 auto calc(var(--kt-touch-min) / 4); padding: calc(var(--kt-touch-min) / 4) calc(var(--kt-touch-min) / 3); border-radius: var(--kt-radius-card); background: var(--ink); color: var(--bg); font-size: var(--kt-font-caption); text-align: center; overflow-wrap: var(--kt-overflow-wrap); }
+.toast.stage-notice { position: static; transform: none; left: auto; right: auto; bottom: auto; z-index: auto; flex: none; width: 100%; max-width: 520px; box-sizing: border-box; margin: 0 auto calc(var(--kt-touch-min) / 4); padding: calc(var(--kt-touch-min) / 4) calc(var(--kt-touch-min) / 3); border-radius: var(--kt-radius-card); background: var(--ink); color: var(--bg); font-size: var(--kt-font-caption); text-align: center; overflow-wrap: var(--kt-overflow-wrap); }
 /* R4: player fills the viewport (no library leaking at the sides on desktop);
    inner content keeps the readable column, close button sits at the edge. */
 .player-stage { position: fixed; inset: 0; z-index: 66; background: var(--bg); color: var(--ink); display: flex; flex-direction: column; width: 100%; max-width: none; margin: 0; padding: calc(env(safe-area-inset-top) + 10px) 18px calc(env(safe-area-inset-bottom) + 18px); }
@@ -611,8 +693,17 @@ details.more-ways > summary, details.tips > summary { cursor: pointer; padding: 
   .player-stage .stage-en, .player-stage .stage-vi, .player-stage .hold-hint { max-width: 42rem; margin-inline: auto; }
 }
 .transport-nav-btn { width: auto; padding: 0 calc(var(--kt-touch-min) / 3); gap: var(--kt-space-1, 4px); border-radius: var(--kt-radius-pill, 999px); }
+/* r7 C-edge #1/#2: first/last-sentence prev/next must LOOK disabled (logic
+   already was) — muted + not-allowed, size/aria unchanged. */
+.icon-btn:disabled, .chip:disabled { opacity: 0.45; color: var(--muted); cursor: not-allowed; }
+.transport-nav-btn:disabled .transport-nav-label { color: var(--muted); }
 .transport-nav-label { font-size: var(--kt-font-caption); font-weight: 600; white-space: nowrap; }
 .transport-replay-btn { display: inline-flex; align-items: center; gap: var(--kt-space-1, 4px); white-space: nowrap; flex: none; }
+/* r7 B-mobile #4: grade-window transport never wraps asymmetrically —
+   prev/replay/next share one nowrap row; the pause toggle gets its own
+   centered row below. */
+.reveal-transport-row { flex-wrap: nowrap; justify-content: space-between; width: 100%; }
+.reveal-pause-row { display: flex; justify-content: center; width: 100%; }
 .player-transport-row { flex-wrap: wrap; }
 .player-transport-row .btn, .player-transport-row .chip { white-space: nowrap; flex: none; min-height: var(--kt-touch-min); }
 @media (max-width: 719px) {
@@ -642,14 +733,14 @@ body:has(> #root .player-stage) .tabbar, body:has(.player-stage) .tabbar { displ
 .grade-countdown { display: grid; gap: var(--kt-gap-xs, 4px); margin: var(--kt-gap-xs, 4px) var(--kt-gap-sm, 8px) 0; }
 .grade-countdown-track { height: var(--kt-gap-xs, 6px); border-radius: var(--kt-radius-pill, 999px); background: var(--line); overflow: hidden; }
 .grade-countdown-bar { height: 100%; background: var(--green); transform-origin: left center; }
-.grade-countdown-seconds { font-size: var(--kt-font-body); font-weight: 700; color: var(--muted); text-align: center; }
+.grade-countdown-seconds { font-size: var(--kt-font-body); font-weight: 700; color: var(--muted); text-align: center; flex: none; white-space: nowrap; }
 .practice-countdown-seconds { margin: 0; font-size: var(--kt-font-countdown); font-weight: 700; line-height: 1.15; text-align: center; }
 .grade-ring { width: 64px; height: 64px; flex: none; }
 .holdable { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: pan-y; }
 .hold-hint { font-size: var(--kt-font-body); line-height: 1.4; margin: 0; max-width: 20rem; overflow-wrap: var(--kt-overflow-wrap); }
 .holdable-reveal { outline: 2px dashed var(--line-strong); outline-offset: var(--kt-space-2, 8px); border-radius: var(--kt-radius-card); }
 .hold-chip { display: inline-flex; align-items: center; min-height: var(--kt-touch-min); margin-top: var(--kt-space-2, 8px); padding: 0 calc(var(--kt-touch-min) / 3); border-radius: 999px; background: var(--chip); color: var(--ink); font-size: var(--kt-font-caption); font-weight: 600; }
-.grade-held { margin: 0; font-size: var(--kt-font-body); font-weight: 600; overflow-wrap: var(--kt-overflow-wrap); }
+.grade-held { margin: 0; font-size: var(--kt-font-body); font-weight: 600; flex: none; white-space: nowrap; }
 .loop-cta { margin-top: 10px; }
 .countdown-ring .trk { fill: none; stroke: var(--line); stroke-width: 7; }
 .countdown-ring .prg { fill: none; stroke: var(--green); stroke-width: 7; stroke-linecap: round; stroke-dasharray: 327; stroke-dashoffset: 327; transform: rotate(-90deg); transform-box: fill-box; transform-origin: center; animation: ringfill linear forwards; }
