@@ -16,7 +16,7 @@ import { isStoreDirtyForBackend, readSyncMeta, readSyncPreferences, SYNC_PREFS_E
 import { flushDirectoryPending } from "@/lib/community-api";
 import { hasSourceAudio, playBlobFullAwaitable, playClipAwaitable, stopSourceAudio } from "@/lib/source-audio";
 import { getSystemClip, prefetchLessonSystemAudio, type SystemAudioRef } from "@/lib/system-audio";
-import { CLOUD_CONFIG_EVENT, ENGINES, normalizeWorkerUrl, PrefetchResult, readCloudConfig, readVoicePrefs, registerEngine, speakWithFallback, unregisterEngine, voiceKey, VoicePrefs, voiceOffered, writeVoicePrefs } from "@/lib/speech";
+import { CLOUD_CONFIG_EVENT, ENGINES, normalizeWorkerUrl, PrefetchResult, readCloudConfig, readVoicePrefs, registerEngine, speakChunksPinned, speakWithFallback, loadVoices, unregisterEngine, voiceKey, VoicePrefs, voiceOffered, writeVoicePrefs } from "@/lib/speech";
 import { chunksForSpeech } from "@/lib/sentences";
 import { loadLessonStore, saveLessonStore, stashPendingStore } from "@/lib/lessons-store";
 import { createDebouncedSaver, type DebouncedSaver } from "@/lib/debounced-store-save";
@@ -936,7 +936,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
       if (runId.current !== run) return;
       if (await tryPlayCachedOrSystem(item.pair.english, lang, systemRefFor(item, lang), () => runId.current === run)) return;
       if (runId.current !== run) return;
-      for (const c of chunksForSpeech(item.pair.english)) { if (runId.current !== run) return; await speakWithFallback(ENGINES, c, { lang, rate: rateRef.current, voiceId: voicesRef.current[voiceKey(lang)] }, () => runId.current === run, notifyFallback); await sleep(300); }
+      await speakChunksPinned(ENGINES, chunksForSpeech(item.pair.english), { lang, rate: rateRef.current, voiceId: voicesRef.current[voiceKey(lang)] }, () => runId.current === run, notifyFallback);
     })().catch(() => {});
   }, [notifyFallback, tryPlayClip, tryPlayCachedOrSystem, systemRefFor]);
 
@@ -1073,6 +1073,11 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     try {
       await ensureEnabledFeatures();
       if (runId.current !== myRun) return;
+      // Warm voices before the first utterance (cold-start fix): the first
+      // library tap otherwise raced voiceschanged and spoke the VN prompt
+      // voiceless/silent while later sentences were fine.
+      try { if ("speechSynthesis" in window) await loadVoices(window.speechSynthesis); } catch { /* best-effort */ }
+      if (runId.current !== myRun) return;
       let isFirstPass = true;
       for (;;) {
       for (const item of items) {
@@ -1122,13 +1127,11 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
             const playedSystem = !playedClip && step.text ? await tryPlayCachedOrSystem(step.text, step.lang, systemRefFor(item, step.lang), () => runId.current === myRun) : false;
             if (runId.current !== myRun) return;
             if (!playedClip && !playedSystem) {
-              const chunks = chunksForSpeech(step.text);
-              for (const [ci, chunk] of chunks.entries()) {
-                if (runId.current !== myRun) return;
-                await speakWithFallback(ENGINES, chunk, { lang: step.lang, rate: rateRef.current, voiceId: voicesRef.current[voiceKey(step.lang)] }, () => runId.current === myRun, notifyFallback);
-                if (runId.current !== myRun) return;
-                if (ci < chunks.length - 1) await sleep(300);
-              }
+              // One pinned engine/voice for the whole step (cold-start fix):
+              // re-resolving per chunk switched voices mid-sentence on first
+              // play when a package registered late; the flat 300ms gap also
+              // broke comma-less word chunks into audible pieces.
+              await speakChunksPinned(ENGINES, chunksForSpeech(step.text), { lang: step.lang, rate: rateRef.current, voiceId: voicesRef.current[voiceKey(step.lang)] }, () => runId.current === myRun, notifyFallback);
             }
           }
           if (runId.current !== myRun) return;

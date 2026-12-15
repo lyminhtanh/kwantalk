@@ -66,3 +66,43 @@ export async function speakWithFallback(
   }
   throw lastError;
 }
+
+/**
+ * Speak all chunks of ONE step with one pinned engine (cold-start fix): the
+ * engine list is snapshotted and the engine that succeeds on the first chunk
+ * stays pinned for the rest, so a package registering mid-step (first play
+ * after library tap) cannot switch voice mid-sentence. If the pinned engine
+ * fails mid-step, the next engine takes over from the failed chunk and is
+ * pinned for the remainder.
+ */
+export async function speakChunksPinned(
+  engines: readonly SpeechEngine[],
+  chunks: readonly string[],
+  options: SpeakOptions,
+  shouldContinue: () => boolean = () => true,
+  onFallback?: (failed: SpeechEngine, next: SpeechEngine, error: unknown) => void,
+): Promise<void> {
+  const usable = engines.filter((engine) => {
+    try { return engine.supports(options.lang); } catch { return false; }
+  });
+  let pinned = 0;
+  for (let ci = 0; ci < chunks.length; ci += 1) {
+    let lastError: unknown = new Error(`No speech engine supports ${options.lang}`);
+    let spoken = false;
+    for (let ei = pinned; ei < usable.length; ei += 1) {
+      try {
+        await usable[ei].speak(chunks[ci], options);
+        pinned = ei;
+        spoken = true;
+        break;
+      } catch (error) {
+        lastError = error;
+        if (!shouldContinue()) throw error;
+        if (ei + 1 < usable.length) {
+          try { onFallback?.(usable[ei], usable[ei + 1], error); } catch { /* see speakWithFallback */ }
+        }
+      }
+    }
+    if (!spoken) throw lastError;
+  }
+}
