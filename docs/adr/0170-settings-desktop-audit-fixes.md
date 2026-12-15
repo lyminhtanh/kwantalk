@@ -1,4 +1,4 @@
-# ADR 0169 — Settings desktop audit fixes (2026-12-15)
+# ADR 0170 — Settings desktop audit fixes (2026-12-15)
 
 Audit `A-desktop` (11 findings) against `/settings` at desktop width.
 
