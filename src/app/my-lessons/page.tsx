@@ -515,8 +515,13 @@ export default function LibraryPage() {
     [store.lessons, searching, vaultOn, vaultKeySel, sourceFilter, audioIds, completedOnly, downloadedOnly, downloadedIds],
   );
 
-  const [difficultExplainSeen] = useState<boolean | null>(() =>
-    typeof window === "undefined" ? null : window.localStorage.getItem("kwankii.difficultHintSeen") === "1");
+  // localStorage is client-only: read it after mount so the first client
+  // render matches SSR (null) instead of flashing/mismatching the hint.
+  const [difficultExplainSeen, setDifficultExplainSeen] = useState<boolean | null>(null);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage is only known on the client
+    setDifficultExplainSeen(window.localStorage.getItem("kwankii.difficultHintSeen") === "1");
+  }, []);
   useEffect(() => {
     if (difficult.length > 0 && difficultExplainSeen === false) {
       try { window.localStorage.setItem("kwankii.difficultHintSeen", "1"); } catch { /* the line simply shows again next time */ }

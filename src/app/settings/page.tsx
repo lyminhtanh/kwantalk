@@ -462,8 +462,15 @@ function LocalFolderSyncSettings({ prefs, onPrefsChange }: { prefs: SyncPreferen
   const [busy, setBusy] = useState(false);
   const [folderName, setFolderName] = useState("");
   const active = prefs.backend === "local-folder";
-  const supported = typeof window !== "undefined" && "showDirectoryPicker" in window;
-  const [intermediary] = useState(() => typeof window !== "undefined" && isIntermediaryDeployHost(window.location.hostname));
+  // Hostname/API support are client-only: reading them during the first render
+  // made SSR (no window) differ from the client on intermediary hosts (#418).
+  const [supported, setSupported] = useState(false);
+  const [intermediary, setIntermediary] = useState(false);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- client-only capability/host, known after mount
+    setSupported("showDirectoryPicker" in window);
+    setIntermediary(isIntermediaryDeployHost(window.location.hostname));
+  }, []);
   const counts = syncStatus.summary ? ` \u00b7 ${tx(uiLang, "sync.counts", { up: syncStatus.summary.uploaded, down: syncStatus.summary.downloaded })}` : "";
 
   useEffect(() => {

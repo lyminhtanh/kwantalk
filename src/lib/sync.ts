@@ -1,6 +1,6 @@
-import { isLessonStore, Lesson, LessonStore } from "./lessons";
+import { Lesson, LessonStore } from "./lessons";
 import { readCloudConfig, normalizeWorkerUrl } from "./speech/cloud";
-import { AppliedFingerprint, compareRevisions, fingerprint, LessonRevision, lessonContent, localDayKey, mergeLessonRevisions, previousFingerprint, progressValues, ProgressField, stableJson, storeIsDirty } from "./sync-core";
+import { AppliedFingerprint, compareRevisions, fingerprint, isRevision, LessonRevision, lessonContent, localDayKey, mergeLessonRevisions, previousFingerprint, progressValues, ProgressField, stableJson, storeIsDirty } from "./sync-core";
 import { getDriveToken } from "./drive/auth";
 import { deleteDriveFolderFiles, downloadDriveFile, ensureDriveFolders, listDriveFiles, resetDriveFoldersCache, revisionFileName, revisionKeyFromFileName, uploadDriveFile } from "./drive/drive";
 
@@ -133,48 +133,6 @@ function base64Url(value: string): string {
 
 const revisionKey = (deviceId: string, lessonId: string, kind: LessonRevision["kind"]) => `${deviceId}:${kind}:${base64Url(lessonId)}`;
 
-function isRevision(value: unknown): value is LessonRevision {
-  if (!value || typeof value !== "object") return false;
-  const item = value as Partial<LessonRevision>;
-  if (item.formatVersion !== 1 || typeof item.deviceId !== "string" || typeof item.entityId !== "string"
-    || typeof item.changedAt !== "string" || !Number.isFinite(Date.parse(item.changedAt)) || typeof item.revisionId !== "string") return false;
-  if (item.kind === "tombstone") return true;
-  if (item.kind === "lesson") return isLessonStore({ version: 1, lessons: [(item as Extract<LessonRevision, { kind: "lesson" }>).lesson] });
-  if (item.kind !== "progress" || !item.fields || typeof item.fields !== "object" || Array.isArray(item.fields)) return false;
-  return Object.entries(item.fields).every(([key, raw]) => {
-    if (!/^(lesson:(currentIndex|completed)|pair:.{1,200}:(difficult|stats|review)|pair:.{1,200}:attempt:.{1,200}|pair:.{1,200}:grade:.{1,200})$/.test(key) || !raw || typeof raw !== "object") return false;
-    const field = raw as Partial<ProgressField>;
-    if (typeof field.changedAt !== "string" || !Number.isFinite(Date.parse(field.changedAt))
-      || typeof field.deviceId !== "string" || typeof field.revisionId !== "string") return false;
-    if (key === "lesson:currentIndex") return Number.isInteger(field.value) && Number(field.value) >= 0;
-    if (key === "lesson:completed" || key.endsWith(":difficult")) return typeof field.value === "boolean";
-    if (key.endsWith(":stats")) {
-      const stats = field.value as { attempts?: unknown; best?: unknown; last?: unknown } | null;
-      return stats === null || Boolean(stats && Number.isInteger(stats.attempts) && Number(stats.attempts) >= 0
-        && Number.isFinite(stats.best) && Number(stats.best) >= 0 && Number(stats.best) <= 1
-        && Number.isFinite(stats.last) && Number(stats.last) >= 0 && Number(stats.last) <= 1);
-    }
-    if (key.endsWith(":review")) {
-      const review = field.value as { step?: unknown; due?: unknown } | null;
-      return review === null || Boolean(review && Number.isInteger(review.step) && Number(review.step) >= 0 && Number.isFinite(review.due));
-    }
-    if (key.includes(":grade:")) {
-      const grade = field.value as { id?: unknown; at?: unknown; ok?: unknown } | null;
-      if (grade === null) return true;
-      return Boolean(grade && typeof grade.id === "string" && grade.id !== "" && typeof grade.at === "string" && Number.isFinite(Date.parse(grade.at)) && typeof grade.ok === "boolean");
-    }
-    if (key.includes(":attempt:")) {
-      const attempt = field.value as { id?: unknown; at?: unknown; score?: unknown; count?: unknown; best?: unknown } | null;
-      if (attempt === null) return true;
-      return Boolean(attempt && typeof attempt.id === "string" && typeof attempt.at === "string"
-        && Number.isFinite(Date.parse(attempt.at)) && Number.isFinite(attempt.score)
-        && Number(attempt.score) >= 0 && Number(attempt.score) <= 1
-        && (attempt.count === undefined || (Number.isInteger(attempt.count) && Number(attempt.count) > 0))
-        && (attempt.best === undefined || (Number.isFinite(attempt.best) && Number(attempt.best) >= 0 && Number(attempt.best) <= 1)));
-    }
-    return false;
-  });
-}
 
 function makeRevision(deviceId: string, lesson: Lesson, now: number): LessonRevision {
   return {

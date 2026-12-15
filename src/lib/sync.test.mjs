@@ -213,3 +213,36 @@ test("ADR 0066: lastListenedAt syncs as a progress field, absent on legacy lesso
   const bad = { ...remote, fields: { "lesson:lastListenedAt": field("phone", "2026-12-09T08:00:00.000Z", "r", "bogus") } };
   assert.equal(mergeLessonRevisions({ version: 1, lessons: [lesson("lesson", "Study")] }, [bad], Date.now()).lessons[0].lastListenedAt, undefined);
 });
+
+import { isRevision } from "./sync-core.ts";
+
+test("isRevision accepts a Worker progress record carrying lesson:lastListenedAt (the live sync shape)", () => {
+  const field = (value) => ({ changedAt: "2026-12-09T08:00:00.000Z", deviceId: "phone", revisionId: "r1", value });
+  const record = {
+    formatVersion: 1, deviceId: "phone", entityId: "lesson-x",
+    changedAt: "2026-12-09T08:00:00.000Z", revisionId: "r1", kind: "progress",
+    fields: {
+      "lesson:currentIndex": field(2),
+      "lesson:completed": field(false),
+      "lesson:lastListenedAt": field("2026-12-09T08:00:00.000Z"),
+      "pair:p1:difficult": field(true),
+    },
+  };
+  assert.equal(isRevision(record), true);
+  // Corrupt variants still rejected.
+  assert.equal(isRevision({ ...record, fields: { ...record.fields, "lesson:lastListenedAt": field("bogus") } }), false);
+  assert.equal(isRevision({ ...record, fields: { ...record.fields, "lesson:lastListenedAt": field(123) } }), false);
+  assert.equal(isRevision({ ...record, fields: { "lesson:unknown": field(1) } }), false);
+  // Older shape without lastListenedAt stays valid.
+  const legacy = { ...record, fields: { "lesson:currentIndex": field(0) } };
+  assert.equal(isRevision(legacy), true);
+});
+
+test("every key progressValues emits passes isRevision (writer/validator round-trip)", () => {
+  const listened = { ...lesson("lesson", "Study"), lastListenedAt: "2026-12-09T08:00:00.000Z", currentIndex: 1, completed: true };
+  listened.pairs[0] = { ...listened.pairs[0], difficult: true, stats: { attempts: 2, best: 0.8, last: 0.5 }, review: { step: 1, due: 1234 }, attempts: [{ id: "a1", at: "2026-12-09T08:00:00.000Z", score: 0.5 }], grades: [{ id: "g1", at: "2026-12-09T08:00:00.000Z", ok: true }] };
+  const values = progressValues(listened, "dev1");
+  const field = (value) => ({ changedAt: "2026-12-09T08:00:00.000Z", deviceId: "dev1", revisionId: "r", value });
+  const record = { formatVersion: 1, deviceId: "dev1", entityId: "lesson", changedAt: "2026-12-09T08:00:00.000Z", revisionId: "r", kind: "progress", fields: Object.fromEntries(Object.entries(values).map(([k, v]) => [k, field(v)])) };
+  assert.equal(isRevision(record), true, Object.keys(values).join(","));
+});
