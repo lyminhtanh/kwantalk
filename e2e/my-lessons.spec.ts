@@ -289,7 +289,7 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
   await gradeOk(page, 2);
   await expect(sheet(page).getByText("Xong bài!")).toBeVisible({ timeout: 15_000 });
   const log = await spoken(page);
-  expect(log.slice(0, 3)).toEqual(["en-US:Hello there.", "en-US:Hello there.", "vi-VN:Cảm ơn."]);
+  expect(log.slice(0, 3)).toEqual(["en-US@en-a:Hello there.", "en-US@en-a:Hello there.", "vi-VN@vi-a:Cảm ơn."]);
   expect(log).toHaveLength(5);
   await sheet(page).getByRole("button", { name: "Thoát" }).click();
   await expect(first.getByRole("button", { name: /Phát lại/ })).toBeVisible();
@@ -1815,7 +1815,7 @@ test("practice with speaking mode: retries, model answer, schedule, and the queu
 
   // the model answer was spoken after each sentence
   const english = (await spoken(page)).filter((line) => line.startsWith("en-US"));
-  expect(english).toEqual(["en-US:Good morning.", "en-US:See you soon."]);
+  expect(english).toEqual(["en-US@en-a:Good morning.", "en-US@en-a:See you soon."]);
   // ADR 0097: the override click can land before the debounced save flushes the
   // third attempt record — poll the persisted store instead of reading it once.
   await expect.poll(async () => (await storedPairs(page))[1].stats?.attempts, { timeout: 10_000 }).toBe(3);
@@ -1870,7 +1870,7 @@ test("practice without speaking mode: reveal, hear the model, and grade yourself
   await expect(session.getByText("Good night.")).toHaveCount(0);
   await session.getByRole("button", { name: "Xem đáp án" }).click();
   await expect(session.getByText("Good night.")).toBeVisible();
-  await expect.poll(async () => (await spoken(page)).includes("en-US:Good night.")).toBe(true);
+  await expect.poll(async () => (await spoken(page)).includes("en-US@en-a:Good night.")).toBe(true);
   await expect(session.getByTestId("practice-grade-hint")).toHaveText("Ổn: hẹn ôn xa hơn lần trước · Chưa ổn: lùi hai bậc, gặp lại sớm hơn"); // ADR 0084: not permanent, intervals from review.ts
   await session.getByRole("button", { name: "Ổn", exact: true }).click();
 
@@ -3273,7 +3273,7 @@ test("ended screen: practice-not-ok button appears only with not-OK grades and r
   await ok.click();
   await ok.click();
   await expect.poll(async () => (await spoken(page)).some((line) => line.includes("Bravo two."))).toBe(true);
-  const replayed = (await spoken(page)).filter((line) => line.startsWith("en-US:")).map((line) => line.slice("en-US:".length));
+  const replayed = (await spoken(page)).filter((line) => line.startsWith("en-US")).map((line) => line.slice(line.indexOf(":") + 1));
   const deduped = replayed.filter((line, i) => line !== replayed[i - 1]);
   expect(deduped).toEqual(["Alpha one.", "Bravo two."]);
   await sheet(page).getByRole("button", { name: "Thoát" }).click();

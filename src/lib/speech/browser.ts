@@ -17,9 +17,11 @@ export function pickBrowserVoice<T extends { voiceURI: string; name: string; lan
   voiceId: string | undefined,
   lang: string,
 ): T | undefined {
-  if (!voiceId?.startsWith(PREFIX)) return undefined;
-  const exact = voices.find((voice) => voice.voiceURI === voiceId.slice(PREFIX.length));
+  const exact = voiceId?.startsWith(PREFIX) ? voices.find((voice) => voice.voiceURI === voiceId.slice(PREFIX.length)) : undefined;
   if (exact) return exact;
+  // No (usable) stored choice: still return a same-language voice. A lang-only
+  // utterance with no voice assigned is silently dropped or mis-voiced by
+  // cold-start Chrome (first play from Library) -- the first-prompt-mute defect.
   return (
     voices.find((voice) => voice.lang.toLowerCase() === lang.toLowerCase()) ??
     voices.find((voice) => langBase(voice.lang) === langBase(lang))
@@ -139,6 +141,11 @@ export const browserEngine: SpeechEngine = {
       utterance.onerror = (event) => settle(() => reject(new Error(event?.error ? `speech failed: ${event.error}` : "speech failed")));
       // A synchronous throw here (broken headless backend, ADR 0157) becomes a
       // normal engine failure the fallback chain downgrades from.
+      try {
+        // Chrome can leave synthesis paused after cancel()/a long idle queue;
+        // speaking while paused queues silently (first play from Library = mute).
+        synth.resume?.();
+      } catch { /* resume is best-effort */ }
       try {
         synth.speak(utterance);
       } catch (error) {

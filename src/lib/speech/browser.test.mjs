@@ -4,7 +4,7 @@ import { test } from "node:test";
 // Minimal speechSynthesis mock: voices arrive asynchronously, like Chrome Android (ADR 0085).
 function installMock({ hang = false } = {}) {
   const listeners = new Set();
-  const state = { voices: [], spoken: [], cancelled: 0, waits: 0 };
+  const state = { voices: [], spoken: [], cancelled: 0, waits: 0, resumed: 0 };
   const synth = {
     getVoices: () => state.voices,
     addEventListener: (_event, fn) => { state.waits += 1; listeners.add(fn); },
@@ -17,6 +17,7 @@ function installMock({ hang = false } = {}) {
     cancel() {
       state.cancelled += 1;
     },
+    resume() { state.resumed += 1; },
   };
   globalThis.window = globalThis;
   globalThis.speechSynthesis = synth;
@@ -45,8 +46,10 @@ test("pickBrowserVoice: a stored voiceURI that no longer exists remaps to the sa
   assert.equal(pickBrowserVoice(voices, "browser:stale-uri", "en-US")?.voiceURI, "greet-en");
   assert.equal(pickBrowserVoice(voices, "browser:stale-uri", "en-GB")?.voiceURI, "greet-en-gb");
   assert.equal(pickBrowserVoice(voices, "browser:greet-vi", "vi-VN")?.voiceURI, "greet-vi");
-  // No stored choice: leave the browser default (by lang) untouched, as before.
-  assert.equal(pickBrowserVoice(voices, undefined, "en"), undefined);
+  // No stored choice: still assign a same-language voice explicitly -- a
+  // lang-only utterance is silently dropped/mis-voiced on cold Chrome Android.
+  assert.equal(pickBrowserVoice(voices, undefined, "en")?.voiceURI, "greet-en");
+  assert.equal(pickBrowserVoice(voices, undefined, "vi-VN")?.voiceURI, "greet-vi");
   assert.equal(pickBrowserVoice(voices, undefined, "fr-FR"), undefined);
 });
 
@@ -153,4 +156,13 @@ test("ADR 0157: listVoices on a throwing backend resolves empty", async () => {
     cancel() { throw new Error("headless boom"); },
   };
   assert.deepEqual(await browserEngine.listVoices("en-US"), []);
+});
+
+test("browser speak resumes a paused synthesis before speaking (cold-start silent drop)", async () => {
+  const mock = installMock();
+  mock.state.voices = voices;
+  const { browserEngine } = await import("./browser.ts");
+  await browserEngine.speak("Xin chao ban", { lang: "vi-VN", rate: 1 });
+  assert.ok(mock.state.resumed >= 1);
+  assert.equal(mock.state.spoken[0].voice?.voiceURI, "greet-vi");
 });

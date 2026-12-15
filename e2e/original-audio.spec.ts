@@ -95,7 +95,7 @@ test("a sentence without a clip falls back to TTS in-step, notices once, and the
   await okButton.click({ timeout: 20_000 });
   await expect(page.getByRole("dialog").getByText("Xong bài!")).toBeVisible({ timeout: 20_000 });
   expect((await audioLog(page)).map((e) => e.currentTime)).toEqual([1, 1]);
-  expect(await spoken(page)).toContain("en-US:See you soon.");
+  expect((await spoken(page)).some((line) => line.endsWith(":See you soon."))).toBe(true);
 });
 
 test("turning 'Nghe giọng ghi âm trước' off makes the whole flow TTS", async ({ page }) => {
