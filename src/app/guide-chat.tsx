@@ -31,6 +31,7 @@ import { parseSearchQuery } from "@/lib/community";
 import { directoryUrl, publishReadiness } from "@/lib/community-api";
 import { readCloudConfig } from "@/lib/speech/cloud";
 import { appendTranscript, voiceErrorNotice } from "@/lib/guide/voice-input";
+import { OWN_QUESTIONS_KEY, isGraduated, nextOwnQuestionCount, parseOwnQuestionCount } from "@/lib/guide/graduation";
 import { CommunityCard } from "./guide-community-card";
 /** Vault/Schedule cards load with their flow chunks, not in the initial guide-chat chunk. */
 const VaultCard = dynamic(() => import("./guide-vault-card").then((m) => m.VaultCard), { ssr: false });
@@ -109,6 +110,8 @@ export function GuideChat() {
   const [toolFlow, setToolFlow] = useState<ToolState>(INITIAL_TOOL);
   const [canPublish, setCanPublish] = useState(false);
   const [showMoreActions, setShowMoreActions] = useState(false);
+  const [showBeginnerHelp, setShowBeginnerHelp] = useState(false);
+  const [ownQuestions, setOwnQuestions] = useState(0);
   const [showAllTopics, setShowAllTopics] = useState(false);
   const [flowHidden, setFlowHidden] = useState(false);
   const [soundOn, setSoundOn] = useState(true);
@@ -137,6 +140,7 @@ export function GuideChat() {
   const storeRef = useRef(store);
   const soundRef = useRef(true);
   const thinkingRef = useRef(false);
+  const ownQuestionsRef = useRef(0);
   const lastScrolledRef = useRef(0);
   const lastFlowRef = useRef("");
   const audioRef = useRef<AudioContext | null>(null);
@@ -446,9 +450,15 @@ export function GuideChat() {
   }
 
   /** Every sent question first shows the thinking face for at least THINKING_MIN_MS (ADR 0026), whatever path answers it: guide, flow, or no match. The user's own bubble lands at once; the answer follows. The hold applies even with reduced motion: the bubble itself is static then (dots and entrances are already off via CSS), and seeing that the message landed is feedback, not decoration. */
-  function ask(question: string) {
+  function ask(question: string, own = false) {
     const text = question.trim();
     if (!text || thinkingRef.current) return;
+    if (own) {
+      const next = nextOwnQuestionCount(ownQuestionsRef.current);
+      ownQuestionsRef.current = next;
+      setOwnQuestions(next);
+      try { window.localStorage.setItem(OWN_QUESTIONS_KEY, String(next)); } catch { /* private mode */ }
+    }
     setInput("");
     setFlowHidden(false);
     setContextLabel(guideScreenLabel(pathnameRef.current));
@@ -698,6 +708,8 @@ export function GuideChat() {
       const savedToolFlow = loadTool(window.localStorage.getItem(TOOL_STORAGE_KEY));
       toolFlowRef.current = savedToolFlow.state;
       setToolFlow(savedToolFlow.state);
+      setOwnQuestions(parseOwnQuestionCount(window.localStorage.getItem(OWN_QUESTIONS_KEY)));
+      ownQuestionsRef.current = parseOwnQuestionCount(window.localStorage.getItem(OWN_QUESTIONS_KEY));
       const sound = window.localStorage.getItem(SOUND_STORAGE_KEY) !== "0";
       soundRef.current = sound;
       setSoundOn(sound);
@@ -912,7 +924,7 @@ if (keyboard) {
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    ask(input);
+    ask(input, true);
   }
 
   const fresh = messages.length === 0 && setup.step === "idle" && community.step === "idle" && vault.step === "idle" && drive.step === "idle" && scheduleFlow.step === "idle" && toolFlow.step === "idle";
@@ -934,6 +946,7 @@ if (keyboard) {
   const dedupedBarChips = barCandidates.filter((page, index) => !visibleButtonNames.has(page.title) && barCandidates.findIndex((other) => other.title === page.title) === index);
   const sampleBarChips = ["Làm sao chuyển bài sang máy khác?", "Ôn câu khó là gì?"].map((title) => ({ title })).filter((page) => !visibleButtonNames.has(page.title));
   const barChips = dedupedBarChips.length ? dedupedBarChips : sampleBarChips.length ? sampleBarChips : [{ title: "Làm sao chuyển bài sang máy khác?" }];
+  const graduated = isGraduated(ownQuestions) && !showBeginnerHelp;
 
   return (
     <>
@@ -961,7 +974,8 @@ if (keyboard) {
             </span>
           </div>
           <div className={`guide-list${listScrollable ? " guide-list--fade" : ""}${listScrolledTop ? " guide-list--fade-top" : ""}`} ref={listRef} onScroll={(event) => { const el = event.currentTarget; setListScrollable(el.scrollHeight > el.clientHeight + 4 && el.scrollTop + el.clientHeight < el.scrollHeight - 4); setListScrolledTop(el.scrollTop > 4); }} onWheel={() => { const el = listRef.current; if (el) setListScrollable(el.scrollHeight > el.clientHeight + 4); }}>
-            <p className="guide-bubble">{GREETING}</p>
+            {!graduated && <p className="guide-bubble">{GREETING}</p>}
+            {graduated && <button type="button" className="link-btn guide-beginner-link" data-testid="guide-beginner-link" onClick={() => setShowBeginnerHelp(true)}>{t(uiLang, "guide.beginnerLink")}</button>}
             {(fresh || flowHidden) && (
               <>
                 {flowHidden && anyFlow && (
@@ -973,6 +987,7 @@ if (keyboard) {
                     </div>
                   </div>
                 )}
+                {!graduated && <>
                 <p className="guide-note">Hỏi mẫu (xem hướng dẫn):</p>
                 <div className="guide-chips">
                   {["Làm sao chuyển bài sang máy khác?", "Ôn câu khó là gì?"].map((question) => (
@@ -981,7 +996,7 @@ if (keyboard) {
                 </div>
                 <p className="guide-note">Làm ngay:</p>
                 <div className="guide-chips">
-                  {needsSetup && <button className="chip action" onClick={startSetup}>Cài giọng đám mây</button>}
+                  {needsSetup && <button className="chip action" onClick={startSetup}>Cài giọng đám mây (miễn phí)</button>}
                   {directoryUrl() && <button className="chip action" onClick={() => startCommunity({ type: "START_SEARCH", query: "", level: "" })}>Tìm bài cộng đồng</button>}
                   {canPublish && <button className="chip action" onClick={() => startCommunity({ type: "START_PUBLISH" })}>Đăng bài</button>}
                   {DRIVE_CONFIGURED && <button className="chip action" onClick={() => startDrive(true)}>Đồng bộ Drive</button>}
@@ -1011,6 +1026,7 @@ if (keyboard) {
                     )}
                   </div>
                 </details>
+                </>}
               </>
             )}
             {messages.map((message) => (
@@ -1113,7 +1129,15 @@ if (keyboard) {
             )}
             <div data-guide-list-end aria-hidden="true" />
           </div>
-          {!fresh && !anyFlow && (
+          {!fresh && !anyFlow && !graduated && (
+            <div className="guide-chips guide-suggestions-bar" data-testid="guide-suggestions-bar">
+              <span className="guide-note guide-suggestions-label">Hỏi tiếp:</span>
+              {barChips.map((page) => (
+                <button key={page.title} type="button" className="chip" onClick={() => ask(page.title)}>{page.title}</button>
+              ))}
+            </div>
+          )}
+          {graduated && lastSuggestions && !anyFlow && (
             <div className="guide-chips guide-suggestions-bar" data-testid="guide-suggestions-bar">
               <span className="guide-note guide-suggestions-label">Hỏi tiếp:</span>
               {barChips.map((page) => (
@@ -1134,19 +1158,19 @@ if (keyboard) {
               onKeyDown={(event) => {
                 if (event.key === "Enter" && !event.shiftKey) {
                   event.preventDefault();
-                  ask(inputRef.current?.value ?? input);
+                  ask(inputRef.current?.value ?? input, true);
                 }
               }}
               placeholder="Hỏi trợ lý…"
             />
             {micSupported && (
-              <button type="button" className="guide-mic" aria-label={listening ? "Dừng nghe" : "Nhập câu hỏi bằng giọng nói"} aria-pressed={listening} onClick={() => void toggleVoice()}>
+              <button type="button" className="guide-mic" aria-label={listening ? "Dừng nghe" : t(uiLang, "guide.micAria")} title={t(uiLang, "guide.micAria")} aria-pressed={listening} onClick={() => void toggleVoice()}>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0" /><path d="M12 18v3" />
                 </svg>
               </button>
             )}
-            <button className="guide-send" type="submit" aria-label="Hỏi" disabled={!input.trim()}><span aria-hidden="true">↑</span><span className="guide-send-label">{t(uiLang, "guide.sendLabel")}</span></button>
+            <button className="guide-send" type="submit" aria-label={t(uiLang, "guide.sendAria")} title={t(uiLang, "guide.sendAria")} disabled={!input.trim()}><span aria-hidden="true">↑</span><span className="guide-send-label">{t(uiLang, "guide.sendLabel")}</span></button>
           </form>
           <p className="guide-note guide-key-hint">Enter để gửi · Shift+Enter xuống dòng</p>
           </section>

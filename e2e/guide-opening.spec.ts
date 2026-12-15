@@ -61,7 +61,7 @@ test("mobile sheet at 360px: scrim blocks tap-through and closes, chips wrap ins
   }
 
   // Send: disabled while empty, primary-token enabled once text is typed.
-  const send = panel.getByRole("button", { name: "Hỏi", exact: true });
+  const send = panel.getByRole("button", { name: "Gửi câu hỏi", exact: true });
   await expect(send).toBeDisabled();
   const disabledBg = await send.evaluate((el) => getComputedStyle(el).backgroundColor);
   await panel.getByLabel("Câu hỏi cho trợ lý").fill("cách đồng bộ Drive");

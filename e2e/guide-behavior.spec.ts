@@ -64,6 +64,20 @@ test("V5: a typed backup command lands on the backup guide, not on 'no guide'", 
   await expect(panel).not.toContainText("chưa có hướng dẫn cho câu này");
 });
 
+test("graduated learner (ADR 0174): no onboarding greeting/samples by default, quiet way back", async ({ page }) => {
+  await page.addInitScript(() => window.localStorage.setItem("kwankii.guide-own-questions.v1", "2"));
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: "Mở trợ lý hướng dẫn" }).click();
+  const panel = page.getByRole("dialog", { name: "Trợ lý hướng dẫn" });
+  await expect(panel).not.toContainText("Chào bạn");
+  await expect(panel).not.toContainText("Làm ngay:");
+  await panel.getByTestId("guide-beginner-link").click();
+  await expect(panel).toContainText("Làm ngay:");
+  // Send vs mic are unmistakable.
+  await expect(panel.getByRole("button", { name: "Gửi câu hỏi" })).toBeVisible();
+});
+
 test("V2: reopening with a flow mid-flight shows the greeting plus a Tiếp tục… card, not the flow alone", async ({ page }) => {
   await page.goto("/");
   await page.waitForLoadState("networkidle");

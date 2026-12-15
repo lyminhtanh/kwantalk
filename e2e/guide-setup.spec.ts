@@ -44,13 +44,13 @@ const card = (page: Page) => page.getByTestId("setup-card");
 const press = (page: Page, name: string) => card(page).getByRole("button", { name }).click();
 const say = async (page: Page, text: string) => {
   await page.getByLabel("Câu hỏi cho trợ lý").fill(text);
-  await page.getByRole("button", { name: "Hỏi", exact: true }).click();
+  await page.getByRole("button", { name: "Gửi câu hỏi", exact: true }).click();
 };
 const cloudConfig = (page: Page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? "null") as { enabled: boolean; url: string; key: string } | null, CLOUD_KEY);
 
 /** Walks from the first card to the address step with all three features. */
 async function toAddressStep(page: Page, features: string[] = ["Giọng đám mây", "AI kiểm tra câu", "Đăng bài cho người khác"]) {
-  await page.getByRole("button", { name: "Cài giọng đám mây", exact: true }).click();
+  await page.getByRole("button", { name: "Cài giọng đám mây (miễn phí)", exact: true }).click();
   await expect(card(page)).toHaveAttribute("data-step", "method");
   await press(page, "Cài tay trên Cloudflare");
   await expect(card(page)).toHaveAttribute("data-step", "features");
@@ -79,7 +79,7 @@ test("the Cloudflare flow makes a key on this device, checks the Worker and save
   expect(flowChunks).toEqual([]);
   expect(await cloudConfig(page)).toBeNull();
 
-  await page.getByRole("button", { name: "Cài giọng đám mây", exact: true }).click();
+  await page.getByRole("button", { name: "Cài giọng đám mây (miễn phí)", exact: true }).click();
   await expect(card(page)).toHaveAttribute("data-step", "method");
   await press(page, "Cài tay trên Cloudflare");
   await expect(card(page)).toHaveAttribute("data-step", "features");
@@ -271,5 +271,5 @@ test("the script path shows the WSL command first, a refused key can be fixed in
 test("the setup chip is gone once a Worker is saved", async ({ page }) => {
   await page.addInitScript((storageKey) => localStorage.setItem(storageKey, JSON.stringify({ enabled: true, url: "https://done.workers.dev", key: "k".repeat(40), storeClips: true })), CLOUD_KEY);
   await openChat(page);
-  await expect(page.getByRole("button", { name: "Cài giọng đám mây", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Cài giọng đám mây (miễn phí)", exact: true })).toHaveCount(0);
 });

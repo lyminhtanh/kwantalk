@@ -29,7 +29,7 @@ async function stubSpeech(page: Page) {
 async function enableSchedule(page: Page) {
   await page.getByRole("button", { name: "Mở trợ lý hướng dẫn" }).click();
   await page.getByLabel("Câu hỏi cho trợ lý").fill("lịch ôn");
-  await page.getByRole("button", { name: "Hỏi", exact: true }).click();
+  await page.getByRole("button", { name: "Gửi câu hỏi", exact: true }).click();
   const card = page.getByTestId("schedule-card");
   await card.getByRole("button", { name: "Bật Lịch ôn" }).click();
   await expect(card.getByText(/Đã bật Lịch ôn/)).toBeVisible();
