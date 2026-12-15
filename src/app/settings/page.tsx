@@ -26,6 +26,7 @@ import { deleteActiveSyncData, deleteRemoteSyncData, readFirstSyncSnapshot, read
 import { disconnectGoogle, isIntermediaryDeployHost, signInWithGoogle } from "@/lib/drive/auth";
 import { SegmentedRadio } from "../segmented-radio";
 import { useDialogFocus } from "../use-dialog-focus";
+import { ConfirmHost, confirmInApp } from "../confirm-dialog";
 
 const OPTIONS: { value: ThemePref; labelKey: TKey }[] = [
   { value: "light", labelKey: "theme.light" },
@@ -35,7 +36,7 @@ const OPTIONS: { value: ThemePref; labelKey: TKey }[] = [
 ];
 
 function VoicePicker({ lang, label, sample, cloudOn }: { lang: string; label: string; sample: string; cloudOn: boolean }) {
-  const { voices, setVoice, speakText, uiLang } = useLessons();
+  const { voices, setVoice, speakText, uiLang, setNotice } = useLessons();
   const [groups, setGroups] = useState<{ engineId: string; voices: VoiceInfo[] }[]>([]);
   const [enginesTick, setEnginesTick] = useState(0);
   const key = lang.split("-")[0];
@@ -66,11 +67,11 @@ function VoicePicker({ lang, label, sample, cloudOn }: { lang: string; label: st
     <div className="setting-row voice-row">
       <label htmlFor={id}>{label}</label>
       <span className="voice-badge">{badge}</span>
-      <select id={id} value={value} onChange={(event) => setVoice(lang, event.target.value || undefined)}>
+      <select id={id} value={value} onChange={(event) => { setVoice(lang, event.target.value || undefined); setNotice(t(uiLang, "settings.saved")); }}>
         <option value="">{t(uiLang, "voice.defaultBrowser")}</option>
         {groups.map((group) => (
           <optgroup key={group.engineId} label={t(uiLang, group.engineId === "cloud" ? "voice.cloudGroup" : "voice.browserGroup")}>
-            {group.voices.map((voice) => <option key={voice.id} value={voice.id}>{voice.name} ({voice.lang})</option>)}
+            {group.voices.map((voice) => <option key={voice.id} value={voice.id}>{voice.id.startsWith("cloud:") ? `${voice.name.replace(/\s*\((?:đám mây|cloud)\)$/i, "")} (${t(uiLang, "voice.sourceCloud")})` : voice.name} ({voice.lang})</option>)}
           </optgroup>
         ))}
       </select>
@@ -82,7 +83,7 @@ function VoicePicker({ lang, label, sample, cloudOn }: { lang: string; label: st
 const megabytes = (bytes: number) => (bytes / (1024 * 1024)).toFixed(1);
 
 function KeepAwakeSetting() {
-  const { keepAwake, setKeepAwake, uiLang } = useLessons();
+  const { keepAwake, setKeepAwake, uiLang, setNotice } = useLessons();
   const [supported, setSupported] = useState(true);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- browser capability is only known on the client
@@ -92,7 +93,7 @@ function KeepAwakeSetting() {
     <>
       <div className="setting-row">
         <label htmlFor="keep-awake">{t(uiLang, "awake.label")}</label>
-        <input id="keep-awake" className="switch-input" type="checkbox" role="switch" aria-checked={keepAwake} checked={keepAwake} disabled={!supported} onChange={(event) => setKeepAwake(event.target.checked)} />
+        <input id="keep-awake" className="switch-input" type="checkbox" role="switch" aria-checked={keepAwake} checked={keepAwake} disabled={!supported} onChange={(event) => { setKeepAwake(event.target.checked); setNotice(t(uiLang, "settings.saved")); }} />
       </div>
       <p className="section-sub">{supported ? t(uiLang, "awake.subOn") : t(uiLang, "awake.subOff")}</p>
     </>
@@ -100,12 +101,12 @@ function KeepAwakeSetting() {
 }
 
 function OriginalFirstSetting() {
-  const { originalFirst, setOriginalFirst, uiLang } = useLessons();
+  const { originalFirst, setOriginalFirst, uiLang, setNotice } = useLessons();
   return (
     <>
       <div className="setting-row">
         <label htmlFor="original-first">{t(uiLang, "originalFirst.label")}</label>
-        <input id="original-first" className="switch-input" type="checkbox" role="switch" aria-checked={originalFirst} checked={originalFirst} onChange={(event) => setOriginalFirst(event.target.checked)} />
+        <input id="original-first" className="switch-input" type="checkbox" role="switch" aria-checked={originalFirst} checked={originalFirst} onChange={(event) => { setOriginalFirst(event.target.checked); setNotice(t(uiLang, "settings.saved")); }} />
       </div>
       <p className="section-sub">{t(uiLang, "originalFirst.sub")}</p>
     </>
@@ -117,17 +118,22 @@ function FeedSettings() {
   const { setNotice, uiLang } = useLessons();
 
   useEffect(() => {
-    let current = readSources();
+    const current = readSources();
     // A link from the feed owner carries the address and token in the fragment. Ask, save, then erase it.
     if (window.location.hash.startsWith("#feed=")) {
       const link = readFeedLink(window.location.hash);
       window.history.replaceState(null, "", window.location.pathname);
-      if (link && window.confirm(tx(uiLang, "feed.confirmAdd", { host: new URL(link.url).host }))) {
-        const id = sourceIdFor(link.url);
-        current = [...current.filter((source) => source.id !== id), { id, name: "JP Tutor", url: link.url, token: link.token, items: [] }];
-        writeSources(current);
-        setNotice(t(uiLang, "feed.added"));
-      } else if (!link) {
+      if (link) {
+        const asked = link;
+        void confirmInApp(tx(uiLang, "feed.confirmAdd", { host: new URL(asked.url).host })).then((ok) => {
+          if (!ok) return;
+          const id = sourceIdFor(asked.url);
+          const next = [...readSources().filter((source) => source.id !== id), { id, name: "JP Tutor", url: asked.url, token: asked.token, items: [] }];
+          writeSources(next);
+          setSources(next);
+          setNotice(t(uiLang, "feed.added"));
+        });
+      } else {
         setNotice(t(uiLang, "feed.badLink"));
       }
     }
@@ -144,8 +150,8 @@ function FeedSettings() {
       {sources.map((source) => (
         <div className="setting-row" key={source.id} data-testid="feed-setting">
           <span>{source.name} · {new URL(source.url).host}</span>
-          <button className="btn danger" onClick={() => {
-            if (!window.confirm(t(uiLang, "feed.removeConfirm"))) return;
+          <button className="btn danger" onClick={async () => {
+            if (!(await confirmInApp(t(uiLang, "feed.removeConfirm"), true))) return;
             const next = sources.filter((value) => value.id !== source.id);
             writeSources(next);
             setSources(next);
@@ -191,7 +197,7 @@ function ClearVoiceCacheDanger() {
   const { setNotice, uiLang } = useLessons();
 
   async function clear() {
-    if (!window.confirm(t(uiLang, "store.clearConfirm"))) return;
+    if (!(await confirmInApp(t(uiLang, "store.clearConfirm"), true))) return;
     try {
       await clearVoice();
       setStats({ count: 0, bytes: 0 });
@@ -214,22 +220,27 @@ function ClearVoiceCacheDanger() {
 }
 
 function CloudflareSettings({ config, features, onChange }: { config: CloudConfig; features: string[] | null; onChange: (config: CloudConfig, features: string[] | null) => void }) {
-  const { uiLang } = useLessons();
+  const { uiLang, setNotice } = useLessons();
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const [expanded, setExpanded] = useState(true);
 
   useEffect(() => {
     let alive = true;
-    let saved = readCloudConfig();
+    const saved = readCloudConfig();
     // A link from another device's QR code carries the Worker in the fragment. Ask, save, then erase it.
     // This effect runs even while the card below renders nothing, so a first link still lands.
     const link = readCloudLink(window.location.hash);
     if (window.location.hash.startsWith("#cloud=")) {
       window.history.replaceState(null, "", window.location.pathname);
-      if (link && window.confirm(tx(uiLang, "cf.qrConfirm", { url: link.url }))) {
-        saved = { ...saved, enabled: true, url: link.url, key: link.key };
-        writeCloudConfig(saved);
+      if (link) {
+        const asked = link;
+        void confirmInApp(tx(uiLang, "cf.qrConfirm", { url: asked.url })).then((ok) => {
+          if (!ok) return;
+          const nextSaved = { ...readCloudConfig(), enabled: true, url: asked.url, key: asked.key };
+          writeCloudConfig(nextSaved);
+          onChange(nextSaved, readCloudHealth()?.features ?? null);
+        });
       }
     }
     const known = readCloudHealth();
@@ -260,6 +271,7 @@ function CloudflareSettings({ config, features, onChange }: { config: CloudConfi
     const urlChanged = normalizeWorkerUrl(next.url) !== normalizeWorkerUrl(config.url);
     writeCloudConfig(next);
     onChange(next, urlChanged ? null : features);
+    setNotice(t(uiLang, "settings.saved"));
   }
 
   async function test() {
@@ -592,7 +604,7 @@ function RestoreSnapshotSetting() {
       setNotice(t(uiLang, "sync.snapshotGone"));
       return;
     }
-    if (!window.confirm(t(uiLang, "sync.restoreConfirm"))) return;
+    if (!(await confirmInApp(t(uiLang, "sync.restoreConfirm")))) return;
     setStore((current) => mergeImport(current, snapshot));
     setNotice(t(uiLang, "sync.restored"));
   }
@@ -612,7 +624,7 @@ function DeleteRemoteSyncDanger({ config, onDeleted }: { config: CloudConfig; on
   const canSync = Boolean(normalizeWorkerUrl(config.url) && config.key);
 
   async function deleteCloudCopy() {
-    if (!window.confirm(t(uiLang, "sync.deleteConfirm"))) return;
+    if (!(await confirmInApp(t(uiLang, "sync.deleteConfirm"), true))) return;
     setBusy(true);
     try {
       await deleteRemoteSyncData();
@@ -642,7 +654,7 @@ function DeleteDriveSyncDanger({ prefs, onDeleted }: { prefs: SyncPreferences; o
   if (prefs.backend !== "google-drive") return null;
 
   async function deleteDriveCopy() {
-    if (!window.confirm(t(uiLang, "sync.driveDeleteConfirm"))) return;
+    if (!(await confirmInApp(t(uiLang, "sync.driveDeleteConfirm"), true))) return;
     setBusy(true);
     try {
       await deleteActiveSyncData();
@@ -750,7 +762,7 @@ function BackupSettings() {
 
 
 function PomodoroSettings() {
-  const { uiLang } = useLessons();
+  const { uiLang, setNotice } = useLessons();
   const [on, setOn] = useState(false);
   const controller = usePomodoroController();
   const [Panel, setPanel] = useState<ComponentType<{ lang: "vi" | "en"; controller?: PomodoroController }> | null>(null);
@@ -781,7 +793,7 @@ function PomodoroSettings() {
           <label htmlFor="pomodoro-enabled">{uiLang === "vi" ? "Pomodoro (hẹn giờ học)" : "Pomodoro (study timer)"}</label>
           <span className="row-desc">{uiLang === "vi" ? "Mặc định tắt; chưa bật thì chưa tải phần này về máy." : "Off by default; nothing downloads until you turn it on."}</span>
         </div>
-        <input id="pomodoro-enabled" className="switch-input" type="checkbox" role="switch" aria-checked={on} checked={on} onChange={(e) => { const next = e.target.checked; setOn(next); writePomodoroEnabled(next); }} />
+        <input id="pomodoro-enabled" className="switch-input" type="checkbox" role="switch" aria-checked={on} checked={on} onChange={(e) => { const next = e.target.checked; setOn(next); writePomodoroEnabled(next); setNotice(t(uiLang, "settings.saved")); }} />
       </div>
       {on && Panel && controller && <Panel lang={uiLang} controller={controller} />}
     </>
@@ -794,7 +806,7 @@ function normalizeSearch(text: string) {
 }
 
 export default function SettingsPage() {
-  const { speechSupported, stopPlayback, uiLang, setUiLang } = useLessons();
+  const { speechSupported, stopPlayback, uiLang, setUiLang, setNotice } = useLessons();
   const [practiceOpen, setPracticeOpen] = useState(false);
   const [sessionSize, setSessionSize] = useState<SessionSize>(10);
   const [cloudConfig, setCloudConfig] = useState<CloudConfig>({ enabled: false, url: "", key: "", storeClips: true });
@@ -895,15 +907,23 @@ export default function SettingsPage() {
   function choose(value: ThemePref) {
     setPref(value);
     applyTheme(value);
+    setNotice(t(uiLang, "settings.saved"));
+  }
+
+  function changeLanguage(next: "vi" | "en") {
+    setUiLang(next);
+    setNotice(t(next, "settings.saved"));
   }
 
   function updateSyncPrefs(next: SyncPreferences) {
     setSyncPrefs(next);
     writeSyncPreferences(next);
+    setNotice(t(uiLang, "settings.saved"));
   }
 
   return (
     <>
+      <ConfirmHost uiLang={uiLang} />
       <h1 className="page-title">{t(uiLang, "settings.title")}</h1>
       <label className="visually-hidden" htmlFor="settings-search">{t(uiLang, "settings.searchLabel")}</label>
       <input id="settings-search" data-testid="settings-search" className="settings-search input" type="search" autoComplete="off" placeholder={t(uiLang, "settings.searchPlaceholder")} value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} />
@@ -938,7 +958,7 @@ export default function SettingsPage() {
         </div>
         <div className="setting-row">
           <span className="row-title">{t(uiLang, "practice.sessionSizeLabel")}</span>
-          <SegmentedRadio className="chips segmented" label={t(uiLang, "practice.sessionSizeLabel")} value={String(sessionSize)} onChange={(value) => { const next = SESSION_SIZES.find((size) => String(size) === value); if (!next) return; setSessionSize(next); try { writePracticePrefs({ sessionSize: next }); } catch { /* choice stays for this visit */ } }} options={SESSION_SIZES.map((size) => ({ value: String(size), label: tx(uiLang, "practice.sessionSizeOption", { n: size }) }))} />
+          <SegmentedRadio className="chips segmented" label={t(uiLang, "practice.sessionSizeLabel")} value={String(sessionSize)} onChange={(value) => { const next = SESSION_SIZES.find((size) => String(size) === value); if (!next) return; setSessionSize(next); try { writePracticePrefs({ sessionSize: next }); setNotice(t(uiLang, "settings.saved")); } catch { /* choice stays for this visit */ } }} options={SESSION_SIZES.map((size) => ({ value: String(size), label: tx(uiLang, "practice.sessionSizeOption", { n: size }) }))} />
         </div>
         {practiceOpen && <PracticeSession onClose={() => setPracticeOpen(false)} />}
         <div className="limits-note" data-testid="limits-note">
@@ -958,7 +978,7 @@ export default function SettingsPage() {
         </div>
         <div className="setting-row">
           <span className="row-title">{t(uiLang, "settings.languageLabel")}</span>
-          <SegmentedRadio className="chips segmented" label={t(uiLang, "settings.languageLabel")} value={uiLang} onChange={setUiLang} options={[{ value: "vi", label: "Tiếng Việt" }, { value: "en", label: "English" }]} />
+          <SegmentedRadio className="chips segmented" label={t(uiLang, "settings.languageLabel")} value={uiLang} onChange={changeLanguage} options={[{ value: "vi", label: "Tiếng Việt" }, { value: "en", label: "English" }]} />
         </div>
         <div className="setting-row">
           <div className="label-group">
@@ -985,7 +1005,10 @@ export default function SettingsPage() {
       {pwaOpen && (
         <div className="modal-backdrop" data-testid="pwa-modal" onClick={() => setPwaOpen(false)}>
           <div ref={(el) => { pwaDialogRef.current = el; }} className="modal" role="dialog" aria-modal="true" aria-label={t(uiLang, "settings.pwaTitle")} onClick={(event) => event.stopPropagation()}>
-            <h3>{t(uiLang, "settings.pwaTitle")}</h3>
+            <div className="modal-head-row">
+              <h3>{t(uiLang, "settings.pwaTitle")}</h3>
+              <button type="button" className="btn modal-close-x" aria-label={t(uiLang, "settings.closeModal")} onClick={() => setPwaOpen(false)}>×</button>
+            </div>
             <p>{t(uiLang, "settings.pwaAndroid")}</p>
             <p>{t(uiLang, "settings.pwaIos")}</p>
             <button type="button" className="btn primary" onClick={() => setPwaOpen(false)}>{t(uiLang, "settings.closeModal")}</button>
