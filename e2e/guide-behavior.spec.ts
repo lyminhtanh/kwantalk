@@ -43,3 +43,41 @@ test("assistant modal: labelled pill with status dot, scrim click and Escape fro
   await page.getByTestId("guide-scrim").click({ position: { x: 5, y: 5 } });
   await expect(panel).toHaveCount(0);
 });
+
+test("V1: the community chip is not offered when this build has no Directory address", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: "Mở trợ lý hướng dẫn" }).click();
+  const panel = page.getByRole("dialog", { name: "Trợ lý hướng dẫn" });
+  await expect(panel.getByRole("button", { name: "Tìm bài cộng đồng" })).toHaveCount(0);
+});
+
+test("V5: a typed backup command lands on the backup guide, not on 'no guide'", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: "Mở trợ lý hướng dẫn" }).click();
+  const panel = page.getByRole("dialog", { name: "Trợ lý hướng dẫn" });
+  const box = panel.getByLabel("Câu hỏi cho trợ lý");
+  await box.fill("Sao lưu tất cả bài ngay bây giờ");
+  await box.press("Enter");
+  await expect(page.getByTestId("guide-backup")).toBeVisible();
+  await expect(panel).not.toContainText("chưa có hướng dẫn cho câu này");
+});
+
+test("V2: reopening with a flow mid-flight shows the greeting plus a Tiếp tục… card, not the flow alone", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: "Mở trợ lý hướng dẫn" }).click();
+  const panel = page.getByRole("dialog", { name: "Trợ lý hướng dẫn" });
+  await panel.getByLabel("Câu hỏi cho trợ lý").fill("cài cloudflare từng bước");
+  await panel.getByLabel("Câu hỏi cho trợ lý").press("Enter");
+  await expect(panel.getByTestId("setup-card")).toBeVisible();
+  await panel.getByRole("button", { name: "Đóng trợ lý" }).click();
+  await page.waitForTimeout(300);
+  await page.getByRole("button", { name: "Mở trợ lý hướng dẫn" }).click();
+  await expect(panel.getByTestId("guide-resume")).toBeVisible();
+  await expect(panel.getByTestId("guide-resume")).toContainText("Tiếp tục");
+  await expect(panel).toContainText("Chào bạn");
+  await panel.getByTestId("guide-resume").getByRole("button", { name: /Tiếp tục/ }).click();
+  await expect(panel.getByTestId("guide-resume")).toBeHidden();
+});

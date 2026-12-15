@@ -36,6 +36,14 @@ export function matchVaultIntent(text: string): boolean {
     || (words.has("nhieu") && words.has("ngon") && words.has("ngu"));
 }
 
+/** True for a typed backup command such as "sao lưu tất cả bài ngay bây giờ" or "backup now" (V5). Definition questions ("sao lưu là gì?") stay on the guide search. */
+export function matchBackupIntent(text: string): boolean {
+  const words = new Set(tokenize(text));
+  const aboutBackup = words.has("backup") || ((words.has("luu") || words.has("save")) && (words.has("bai") || words.has("tat") || words.has("ngay") || words.has("now") || words.has("export") || words.has("xuat") || words.has("backup")));
+  const action = words.has("ngay") || words.has("now") || words.has("tat") || words.has("export") || words.has("xuat") || words.has("backup") || (words.has("luu") && words.has("bai"));
+  return aboutBackup && action && !isDefinitionQuestion(text, words);
+}
+
 /** True for a message that asks to turn pasted text into a new lesson, such as "tạo bài từ văn bản". */
 export function matchCreateLessonIntent(text: string): boolean {
   const words = new Set(tokenize(text));
