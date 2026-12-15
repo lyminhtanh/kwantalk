@@ -16,10 +16,15 @@ function fakeKv() {
     async get(key, type) {
       const value = data.get(key);
       if (value === undefined) return null;
-      return type === "json" ? JSON.parse(value) : value;
+      if (type === "json") return JSON.parse(value);
+      if (type === "arrayBuffer") return value instanceof ArrayBuffer ? value : new TextEncoder().encode(String(value)).buffer;
+      return value;
     },
     async put(key, value) { data.set(key, value); },
     async delete(key) { data.delete(key); },
+    async list({ prefix = "" } = {}) {
+      return { keys: [...data.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })), complete: true };
+    },
   };
 }
 
@@ -129,4 +134,29 @@ test("invalid records and items are rejected", async () => {
   assert.equal((await homeLab(`/items/${OWNER}`, "PUT", { item: item("x", "2026-01-01", { _kwankii: { sentences: [] } }) })).status, 400);
   const big = item("big", "2026-01-01", { _kwankii: { sentences: Array.from({ length: 3000 }, () => ({ en: "a".repeat(30), vi: "b".repeat(30) })) } });
   assert.ok([400, 413].includes((await homeLab(`/items/${OWNER}`, "PUT", { item: big })).status));
+});
+
+test("audio blobs: publish-key PUT, learner-token GET, GC on eviction", async () => {
+  const { env, FEED, homeLab, browser } = setup();
+  await homeLab("/tokens", "PUT", { token_hash: hash(TOKEN), owner: OWNER });
+  const viKey = `tts:vi:${hash("Xin chào.")}`;
+  const put = await worker.fetch(new Request(`https://w.test/tts/vi/${hash("Xin chào.")}`, { method: "PUT", headers: { Authorization: `Bearer ${PUBLISH}` }, body: new Uint8Array([1, 2, 3]) }), env);
+  assert.equal(put.status, 200);
+  const got = await worker.fetch(new Request(`https://w.test/tts/vi/${hash("Xin chào.")}`, { headers: { Origin: ORIGIN, Authorization: `Bearer ${TOKEN}` } }), env);
+  assert.equal(got.status, 200);
+  assert.match(got.headers.get("Content-Type"), /audio\/mpeg/);
+  assert.deepEqual([...new Uint8Array(await got.arrayBuffer())], [1, 2, 3]);
+  const denied = await worker.fetch(new Request(`https://w.test/tts/vi/${hash("Xin chào.")}`, { headers: { Origin: ORIGIN, Authorization: "wrong" } }), env);
+  assert.equal(denied.status, 401);
+  const badPut = await worker.fetch(new Request(`https://w.test/tts/vi/${hash("Xin chào.")}`, { method: "PUT", headers: { Authorization: "wrong" }, body: new Uint8Array([1]) }), env);
+  assert.equal(badPut.status, 401);
+
+  const withAudio = item("au", "2026-12-01T00:00:00Z");
+  withAudio._kwankii.sentences[0].vi_audio_key = viKey;
+  await homeLab(`/items/${OWNER}`, "PUT", { item: withAudio });
+  assert.ok(FEED.data.has(viKey));
+  // Replace it with an item that no longer references the blob -> GC deletes it.
+  await homeLab(`/items/${OWNER}`, "PUT", { item: item("au", "2026-12-01T00:00:00Z") });
+  assert.ok(!FEED.data.has(viKey));
+  assert.equal((await browser()).status, 200);
 });
