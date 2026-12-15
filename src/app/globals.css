@@ -718,7 +718,7 @@ details.more-ways > summary, details.tips > summary { cursor: pointer; padding: 
 .backup-check { min-height: var(--kt-touch-min); font-size: var(--kt-font-body); cursor: pointer; }
 .backup-options input[type="checkbox"] { width: var(--kt-icon-lg); height: var(--kt-icon-lg); flex: none; accent-color: var(--green); }
 .btn.danger-strong { color: var(--danger); border-color: var(--danger); border-width: 2px; font-weight: 700; background: var(--surface); }
-body:has(.settings-card) .guide-fab { display: none; }
+@media (max-width: 719px) { body:has(.settings-card) .guide-fab { display: none; } }
 .limits-note { font-size: var(--kt-font-body); line-height: 1.6; }
 .limits-note p { margin-bottom: var(--kt-space-3); }
 @media (max-width: 480px) {
