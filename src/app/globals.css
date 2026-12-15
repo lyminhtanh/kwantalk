@@ -121,7 +121,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   .mini { bottom: calc(var(--kt-touch-min) / 2); }
   .guide-fab { bottom: calc(var(--kt-touch-min) / 2); }
   .guide-above-mini .guide-fab { bottom: calc(var(--kt-touch-min) * 3); }
-  .guide-panel { bottom: calc((var(--kt-touch-min) / 2) + env(safe-area-inset-bottom)); }
+  .guide-panel { bottom: calc((var(--kt-touch-min) / 2) + env(safe-area-inset-bottom) + var(--kt-vv-inset, 0px)); }
 }
 
 .mini { flex-wrap: wrap; position: fixed; left: 12px; right: 12px; bottom: calc(var(--kt-nav-height) + var(--kt-nav-fab-gap) + env(safe-area-inset-bottom)); z-index: 25; max-width: 696px; margin: 0 auto; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 18px; background: var(--surface); box-shadow: var(--shadow); border: 1px solid var(--line); }
@@ -389,6 +389,7 @@ body:has(.lib-editing) .guide-fab { display: none; }
 .steps code, .card code { word-break: break-all; }
 .guide-fab { position: fixed; right: 16px; bottom: calc(var(--kt-nav-height) + var(--kt-nav-fab-gap) + env(safe-area-inset-bottom)); z-index: 24; flex: none; min-width: var(--kt-touch-primary); min-height: var(--kt-touch-primary); padding: 0 calc(var(--kt-touch-min) / 3); border-radius: 999px; border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow); display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--kt-touch-min) / 6); cursor: pointer; }
 .guide-fab-label { font-size: var(--kt-font-caption); font-weight: 600; line-height: 1.2; white-space: nowrap; }
+.guide-fab::after { content: ""; position: absolute; top: var(--kt-space-1); right: var(--kt-space-1); width: var(--kt-space-2); height: var(--kt-space-2); border-radius: 50%; background: var(--green); border: 1px solid var(--surface); pointer-events: none; }
 .guide-above-mini .guide-fab { bottom: calc(156px + (var(--kt-touch-min) * 3) + env(safe-area-inset-bottom)); }
 body:has(.guide-above-mini) .shell { padding-bottom: calc(156px + (var(--kt-touch-min) * 3) + var(--kt-touch-primary) + calc(var(--kt-touch-min) / 4) + env(safe-area-inset-bottom)); }
 /* Narrow widths wrap the mini controls onto further rows (mini grows to
@@ -414,7 +415,7 @@ body:has(.guide-above-mini) .shell { padding-bottom: calc(156px + (var(--kt-touc
 .practice-close { width: auto; height: auto; padding: calc(var(--kt-touch-min) / 6) calc(var(--kt-touch-min) / 3); display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
 .icon-btn-label { font-size: var(--kt-font-caption); font-weight: 600; line-height: 1.2; white-space: nowrap; }
 .guide-scrim { position: fixed; inset: 0; z-index: 44; border: 0; padding: 0; background: color-mix(in srgb, var(--ink) 45%, transparent); cursor: pointer; }
-.guide-panel { position: fixed; left: 8px; right: 8px; bottom: calc(var(--kt-nav-height) + var(--kt-nav-fab-gap) + env(safe-area-inset-bottom)); z-index: 45; max-width: 696px; height: min(82dvh, 760px); margin: 0 auto; display: flex; flex-direction: column; border-radius: 20px; background: var(--bg); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--shadow); padding-bottom: env(safe-area-inset-bottom); overscroll-behavior: contain; }
+.guide-panel { position: fixed; left: 8px; right: 8px; bottom: calc(var(--kt-nav-height) + var(--kt-nav-fab-gap) + env(safe-area-inset-bottom) + var(--kt-vv-inset, 0px)); z-index: 45; max-width: 696px; height: min(calc(82dvh - var(--kt-vv-inset, 0px)), 760px); margin: 0 auto; display: flex; flex-direction: column; border-radius: 20px; background: var(--bg); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--shadow); padding-bottom: env(safe-area-inset-bottom); overscroll-behavior: contain; }
 .guide-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px 0 16px; }
 .guide-list { flex: 1; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 8px 14px; display: grid; gap: 10px; align-content: start; }
 .guide-bubble { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; font-size: 14px; }
@@ -498,6 +499,7 @@ label.btn { display: inline-grid; align-items: center; cursor: pointer; }
 .guide-panel .guide-input::placeholder { color: var(--muted); opacity: 1; }
 .guide-suggestions-bar { padding: 0 12px 8px; align-items: center; }
 .guide-suggestions-bar .guide-note { margin: 0; }
+@media (min-width: 640px) { .guide-panel { max-width: var(--kt-size-assistant-panel-width); height: min(calc(72dvh - var(--kt-vv-inset, 0px)), var(--kt-size-assistant-panel-height)); } }
 @media (min-width: 640px) { .guide-panel { max-width: var(--kt-size-assistant-panel-width); } }
 /* Desktop audit A 2026-12-15 (VĐ-3/VĐ-4/VĐ-5/VĐ-8): on wide screens the pill
    and the panel anchor to the right edge of the centred content column
@@ -509,7 +511,7 @@ label.btn { display: inline-grid; align-items: center; cursor: pointer; }
 @media (min-width: 720px) {
   .guide-fab { right: max(var(--kt-nav-fab-gap), calc((100vw - var(--kt-content-column)) / 2 + var(--kt-nav-fab-gap))); }
   .guide-fab--open { z-index: 46; }
-  .guide-panel { left: auto; right: max(var(--kt-nav-fab-gap), calc((100vw - var(--kt-content-column)) / 2 + var(--kt-nav-fab-gap))); margin: 0; height: auto; max-height: min(var(--kt-size-assistant-panel-height), calc(100dvh - var(--kt-nav-height) - var(--kt-nav-fab-gap) - var(--kt-touch-primary) - var(--kt-nav-fab-gap) - var(--kt-nav-fab-gap) - env(safe-area-inset-bottom))); bottom: calc(var(--kt-nav-height) + var(--kt-nav-fab-gap) + var(--kt-touch-primary) + var(--kt-nav-fab-gap) + env(safe-area-inset-bottom)); }
+  .guide-panel { left: auto; right: max(var(--kt-nav-fab-gap), calc((100vw - var(--kt-content-column)) / 2 + var(--kt-nav-fab-gap))); margin: 0; height: auto; max-height: min(var(--kt-size-assistant-panel-height), calc(100dvh - var(--kt-nav-height) - var(--kt-nav-fab-gap) - var(--kt-touch-primary) - var(--kt-nav-fab-gap) - var(--kt-nav-fab-gap) - env(safe-area-inset-bottom) - var(--kt-vv-inset, 0px))); bottom: calc(var(--kt-nav-height) + var(--kt-nav-fab-gap) + var(--kt-touch-primary) + var(--kt-nav-fab-gap) + env(safe-area-inset-bottom) + var(--kt-vv-inset, 0px)); }
   .guide-panel .guide-list { min-height: 0; }
 }
 .guide-error { margin: 6px 0; font-weight: 600; color: var(--danger); }

@@ -7,7 +7,6 @@ import { ReactNode, memo, useEffect, useRef, useState } from "react";
 import { useOnline } from "@/lib/online";
 import { langLabel, lessonLangPair, neighbourPauseScale, pauseMs as pauseMsForText, PAUSE_PRESETS } from "@/lib/lessons";
 import { t, tx, type TKey, type UiLang } from "@/lib/i18n";
-import { GuideChat } from "./guide-chat";
 import { PlayerTour } from "./player-tour";
 import { requestTourReplay } from "@/lib/guide/flow/player-tour-storage";
 import { PomodoroHost } from "./pomodoro-host";
@@ -197,6 +196,8 @@ function SleepTimerStatus() {
 
 
 const SpeakingSettingsGroup = dynamic(() => import("./speaking-settings-group").then((m) => m.SpeakingSettingsGroup), { ssr: false });
+// Lazy: the assistant chunk loads after first paint so home stays under the perf gate (audit B-mobile, budget 283776 B).
+const GuideChat = dynamic(() => import("./guide-chat").then((m) => m.GuideChat), { ssr: false });
 
 // ADR 0168: the Repeat (loop) chip opens a scope popover instead of toggling
 // directly — [repeat this sentence] / [repeat whole lesson|session] (+ stop

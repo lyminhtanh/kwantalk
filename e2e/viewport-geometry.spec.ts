@@ -42,6 +42,9 @@ test("library fits viewport with a long-titled lesson; tabbar pinned (ADR 0125)"
   });
   await page.goto("/my-lessons");
   await expect(page.locator(".lib-card").first()).toBeVisible();
+  // GuideChat lazy-loads (next/dynamic, perf gate): wait for the FAB to mount
+  // before measuring, otherwise its box reads null while the chunk loads.
+  await expect(page.locator(".guide-fab")).toBeVisible();
   const m = await page.evaluate(() => ({
     inner: window.innerWidth,
     scroll: document.documentElement.scrollWidth,
