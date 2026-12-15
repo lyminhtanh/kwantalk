@@ -38,7 +38,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .limits-note p { margin: 0 0 6px; }
 .limits-note p:last-child { margin-bottom: 0; }
 .app-version-footer { text-align: center; margin: 8px 0 0; }
-.app-version-line { border: 0; background: none; padding: 0; color: var(--muted); font-size: var(--kt-font-meta); font-family: inherit; cursor: pointer; }
+.app-version-line { border: 0; background: none; padding: 0; min-height: var(--kt-touch-min); display: inline-flex; align-items: center; color: var(--muted); font-size: var(--kt-font-meta); font-family: inherit; cursor: pointer; }
 .app-version-diag { margin-top: 6px; color: var(--muted); font-size: var(--kt-font-caption); line-height: 1.5; }
 .app-version-diag p { margin: 0 0 4px; }
 .app-version-reload { border: 0; background: none; padding: 0; color: var(--muted); font-size: var(--kt-font-caption); font-family: inherit; text-decoration: underline; cursor: pointer; }
@@ -704,6 +704,28 @@ details.more-ways > summary, details.tips > summary { cursor: pointer; padding: 
 .danger-head h2 { color: var(--danger); }
 .danger-card { border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); }
 .danger-head { margin-top: 40px; padding-top: 20px; border-top: 2px solid var(--danger); }
+/* Settings mobile audit B (2026-12-15): tap targets, checkbox, segmented, FAB, rows, notes. All via brand tokens. */
+.settings-card .setting-row { min-height: var(--kt-touch-min); }
+.settings-card .setting-row > label, .settings-card .label-group > label { display: flex; align-items: center; min-height: var(--kt-touch-min); flex: 1; cursor: pointer; }
+.settings-card .setting-row:has(> .switch-input) > label:has(+ .switch-input:disabled) { cursor: not-allowed; }
+.settings-card select, .settings-card .input { min-height: var(--kt-touch-min); }
+.chips.segmented .chip { min-height: var(--kt-touch-min); min-width: var(--kt-touch-min); }
+.settings-link-row { text-decoration: none; color: inherit; cursor: pointer; }
+.settings-link-action { display: inline-flex; align-items: center; gap: var(--kt-space-1); min-height: var(--kt-touch-min); font-weight: 600; color: var(--primary-ink); white-space: nowrap; }
+.backup-actions { display: grid; gap: var(--kt-space-2); }
+.backup-actions .btn { width: 100%; min-height: var(--kt-touch-primary); background: var(--chip); color: var(--ink); border-color: var(--line-strong); font-weight: 600; }
+.backup-actions .btn.primary { background: var(--green); color: var(--on-green); border-color: var(--green); }
+.backup-check { min-height: var(--kt-touch-min); font-size: var(--kt-font-body); cursor: pointer; }
+.backup-options input[type="checkbox"] { width: var(--kt-icon-lg); height: var(--kt-icon-lg); flex: none; accent-color: var(--green); }
+.btn.danger-strong { color: var(--danger); border-color: var(--danger); border-width: 2px; font-weight: 700; background: var(--surface); }
+body:has(.settings-card) .guide-fab { display: none; }
+.limits-note { font-size: var(--kt-font-body); line-height: 1.6; }
+.limits-note p { margin-bottom: var(--kt-space-3); }
+@media (max-width: 480px) {
+  .chips.segmented.theme-segmented { flex-wrap: wrap; }
+  .chips.segmented.theme-segmented .chip { flex: 1 1 calc(50% - var(--kt-space-1)); min-width: 0; min-height: var(--kt-touch-min); padding-inline: var(--kt-space-2); }
+  .settings-link-action { white-space: normal; text-align: right; }
+}
 .cf-features { padding: 10px 0 0; }
 .cf-features .section-sub { margin: 0 0 6px; }
 .modal-backdrop { position: fixed; inset: 0; z-index: 70; background: rgb(0 0 0 / 0.55); display: grid; place-items: center; padding: 16px; }

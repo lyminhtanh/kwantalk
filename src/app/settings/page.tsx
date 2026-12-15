@@ -208,7 +208,7 @@ function ClearVoiceCacheDanger() {
         <span className="row-title">{t(uiLang, "danger.clearTitle")}</span>
         <span className="row-desc">{t(uiLang, "danger.clearDesc")}{stats && !stats.count ? ` ${tx(uiLang, "store.status", { count: 0, mb: megabytes(0) })}` : ""}</span>
       </div>
-      <button className="btn danger" disabled={!stats?.count} onClick={() => void clear()}>{t(uiLang, "store.clear")}</button>
+      <button className="btn danger danger-strong" disabled={!stats?.count} onClick={() => void clear()}>{t(uiLang, "store.clear")}</button>
     </div>
   );
 }
@@ -731,15 +731,15 @@ function BackupSettings() {
       <div className="setting-row">
         <div className="label-group"><span className="row-title">{t(uiLang, "backup.heading")}</span></div>
       </div>
-      <div className="card-actions">
+      <div className="card-actions backup-actions">
         <button type="button" className="btn" onClick={() => importRef.current?.click()}>{t(uiLang, "backup.import")}</button>
         <button type="button" className="btn" disabled={!store.lessons.length || exporting} onClick={() => void exportBackup()}>{t(uiLang, "backup.export")}</button>
         <button type="button" className="btn primary" data-testid="backup-export-all" disabled={!store.lessons.length || exporting} onClick={() => void exportAllBackup()}>{t(uiLang, "backup.exportAll")}</button>
         <input ref={importRef} data-testid="import-file" className="visually-hidden" type="file" accept="application/json,.json,application/zip,.zip" onChange={importBackup} />
       </div>
       <div className="backup-options">
-        <label><input type="checkbox" checked={withRecordings} onChange={(event) => setWithRecordings(event.target.checked)} /> {t(uiLang, "backup.withRecordings")}</label>
-        <label><input type="checkbox" checked={withVoice} onChange={(event) => setWithVoice(event.target.checked)} /> {t(uiLang, "backup.withVoice")}</label>
+        <label className="backup-check"><input type="checkbox" checked={withRecordings} onChange={(event) => setWithRecordings(event.target.checked)} /> {t(uiLang, "backup.withRecordings")}</label>
+        <label className="backup-check"><input type="checkbox" checked={withVoice} onChange={(event) => setWithVoice(event.target.checked)} /> {t(uiLang, "backup.withVoice")}</label>
         <p className="hint">{t(uiLang, "backup.exportAllHint")}</p>
         {!store.lessons.length && <p className="hint">{t(uiLang, "library.empty")}</p>}
         <p className="hint">{withRecordings || withVoice ? t(uiLang, "backup.hintZip") : t(uiLang, "backup.hintJson")} {t(uiLang, "backup.hintBoth")}</p>
@@ -967,19 +967,19 @@ export default function SettingsPage() {
           </div>
           <button type="button" className="btn" onClick={() => setPwaOpen(true)}>{t(uiLang, "settings.pwaGuide")}</button>
         </div>
-        <Link className="setting-row setting-row-link" href="/about">
+        <Link className="setting-row setting-row-link settings-link-row" href="/about" aria-label={t(uiLang, "about.view")}>
           <div className="label-group">
             <span className="row-title">{t(uiLang, "about.title")}</span>
             <span className="row-desc">{t(uiLang, "about.settingsDesc")}</span>
           </div>
-          <span className="btn">{t(uiLang, "about.title")}<span aria-hidden="true">›</span></span>
+          <span className="settings-link-action">{t(uiLang, "about.view")}<span aria-hidden="true">›</span></span>
         </Link>
-        <Link className="setting-row setting-row-link" href="/terms">
+        <Link className="setting-row setting-row-link settings-link-row" href="/terms" aria-label={t(uiLang, "terms.view")}>
           <div className="label-group">
             <span className="row-title">{t(uiLang, "terms.title")}</span>
             <span className="row-desc">{t(uiLang, "terms.settingsDesc")}</span>
           </div>
-          <span className="btn">{t(uiLang, "terms.title")}<span aria-hidden="true">›</span></span>
+          <span className="settings-link-action">{t(uiLang, "terms.view")}<span aria-hidden="true">›</span></span>
         </Link>
       </div>
       {pwaOpen && (
