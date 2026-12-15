@@ -539,11 +539,17 @@ export function GuideChat() {
       return startScheduleFlow();
     }
     if (matchDeviceTransferIntent(text)) {
-      // R3 HIGH: a device-transfer question gets the backup guide page only — no flow, no AI passages from other pages.
+      // R3 HIGH: a device-transfer question gets the backup guide page only — no flow, no other-page retrieval.
+      // AI passages still come from that page's own text (answerPassages ranks it first), so the grounded summary stays.
       sayUserOnly();
       const backupPage = await guidePageByTitle("Sao lưu và chuyển bài sang máy khác");
-      if (backupPage) { sayGuide({ from: "guide", text: "Chuyển bài sang máy khác đây — làm theo các bước trong hướng dẫn này:", pages: [backupPage] }); playChime(); }
-      else sayGuide({ from: "guide", text: "Mình chưa có hướng dẫn cho câu này. Bạn thử chọn một chủ đề ở trên, hoặc hỏi bằng từ khác." });
+      if (backupPage) {
+        const passages = aiGuideAvailable() ? (await answerPassages(text)).filter((passage) => passage.pageId === backupPage.id) : [];
+        const guideId = nextId.current + (userAlreadySaid ? 0 : 1);
+        sayGuide({ from: "guide", text: "Chuyển bài sang máy khác đây — làm theo các bước trong hướng dẫn này:", pages: [backupPage], ai: passages.length ? { state: "pending" } : undefined });
+        playChime();
+        if (passages.length) void writeAiAnswer(guideId, text, passages);
+      } else sayGuide({ from: "guide", text: "Mình chưa có hướng dẫn cho câu này. Bạn thử chọn một chủ đề ở trên, hoặc hỏi bằng từ khác." });
       return;
     }
     const driveIntent = matchDriveSyncIntent(text);
@@ -806,9 +812,7 @@ export function GuideChat() {
     if (!flowCard) lastFlowRef.current = "";
     if (!newest || newest.id === lastScrolledRef.current) return;
     lastScrolledRef.current = newest.id;
-    // R3 HIGH: land on the user's own bubble when the newest message answers it, so the pair reads question-first.
-    const anchor = newest.from === "guide" && messages[messages.length - 2]?.from === "user" ? messages[messages.length - 2] : newest;
-    const el = list.querySelector<HTMLElement>(`[data-message-id="${anchor.id}"]`);
+    const el = list.querySelector<HTMLElement>(`[data-message-id="${newest.id}"]`);
     if (el) scrollToEl(el);
   }, [messages, open, setup, community, vault, drive, scheduleFlow, toolFlow]);
 
@@ -949,13 +953,13 @@ export function GuideChat() {
                   </div>
                 )}
                 <p className="guide-note">Hỏi mẫu (xem hướng dẫn):</p>
-                <div className="guide-chips guide-chips--wrap">
+                <div className="guide-chips">
                   {["Làm sao chuyển bài sang máy khác?", "Ôn câu khó là gì?"].map((question) => (
                     <button key={question} type="button" className="chip" onClick={() => ask(question)}>{question}</button>
                   ))}
                 </div>
                 <p className="guide-note">Làm ngay:</p>
-                <div className="guide-chips guide-chips--wrap">
+                <div className="guide-chips">
                   {needsSetup && <button className="chip action" onClick={startSetup}>Cài giọng đám mây</button>}
                   {directoryUrl() && <button className="chip action" onClick={() => startCommunity({ type: "START_SEARCH", query: "", level: "" })}>Tìm bài cộng đồng</button>}
                   {canPublish && <button className="chip action" onClick={() => startCommunity({ type: "START_PUBLISH" })}>Đăng bài</button>}
@@ -967,7 +971,7 @@ export function GuideChat() {
                   <button type="button" className="chip" aria-expanded={showMoreActions} onClick={() => setShowMoreActions((value) => !value)}>Việc khác</button>
                 </div>
                 {showMoreActions && (
-                <div className="guide-chips guide-chips--wrap">
+                <div className="guide-chips">
                   {store.lessons.some((lesson) => lesson.published) && <button className="chip action" onClick={() => startCommunity({ type: "START_UNPUBLISH" })}>Gỡ bài đã đăng</button>}
                   <button className="chip action" onClick={startVault}>Ngăn bài theo ngôn ngữ</button>
                   <button className="chip action" onClick={startScheduleFlow}>Lịch ôn</button>

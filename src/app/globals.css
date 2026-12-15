@@ -511,7 +511,6 @@ label.btn { display: inline-grid; align-items: center; cursor: pointer; }
 .guide-panel .chip, .guide-panel .guide-bubble, .guide-panel .guide-topics summary, .guide-panel .guide-thinking { font-size: var(--kt-font-assistant); }
 .guide-panel .guide-input::placeholder { color: var(--muted); opacity: 1; }
 .guide-suggestions-bar { flex: none; padding: 0 12px 8px; align-items: center; }
-.guide-chips--wrap { flex-wrap: wrap; overflow: visible; mask-image: none; -webkit-mask-image: none; }
 .guide-cloud-note { margin: 0; }
 @media (pointer: coarse) { .guide-key-hint { display: none; } }
 @media (max-width: 719px) { .guide-key-hint { display: none; } }
