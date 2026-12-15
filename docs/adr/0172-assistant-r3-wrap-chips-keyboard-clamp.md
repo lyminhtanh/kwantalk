@@ -12,6 +12,8 @@ Pill shrink on scroll (Settings R3-A R3-1): the floating pill covered switch/con
 
 Routing fix (R3-C N2): the create-lesson intent branch now forwards a `video`/`language-reactor` source when the typed text names video/audio/subtitles/Language Reactor, so those topics open the card titled for their source instead of the generic text card (the exact-title branch was unreachable behind the intent match). R3-C V1b is unchanged by design: typed "tìm bài cộng đồng" without a Directory still answers with the setup offer, and its "Cài từng bước cùng mình" button really runs the Cloudflare setup flow (`startSetup`), so the card has a working action, not a dead end.
 
+R4 addendum (2026-12-15): the bottom fade of `.guide-list` deepens from `--kt-space-3` to `--kt-space-6` so the half-cut text line no longer bleeds toward the input row (R4-A N3-1); the top fade keeps `--kt-space-3`. The typed community intent without a configured Worker/Directory now starts the setup flow directly (`startSetup`) behind one line naming the reason, instead of stopping at the offer card (R4-C V1b); with a Directory configured the intent still searches for real, and the titled community page path is unchanged.
+
 Button names are unchanged: the pill keeps `aria-label="Thu gọn trợ lý hướng dẫn"` when open and the in-panel close keeps "Đóng trợ lý" (lesson #273).
 
 Verification: lint, typecheck, unit (317/317), e2e guide-opening/guide-behavior/guide-chips/bottom-nav/viewport-geometry, plus screenshots on a bounded dev server (desktop long conversation, mobile 360px chips, keyboard-simulated clamp).
