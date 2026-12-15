@@ -1005,8 +1005,8 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     return true;
   }, []);
 
-  // ADR 0133: on the first listen with speaking mode on, ask for the
-  // microphone up front (still inside the play tap) instead of letting the
+  // ADR 0133/R4: ask for the microphone only when the speak step starts,
+  // never before first play, instead of letting the
   // first speak step fail. Already-granted permissions are left alone; a
   // denial falls through to the existing mic-failure flow in the speak step.
   const micPermissionAskedRef = useRef(false);
@@ -1023,8 +1023,9 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  // First-listen speaking prompt (ADR 0143): shown inside the play tap, before
-  // any audio, only while speakingPrompt is unset and recognition is supported.
+  // First-speak speaking prompt (ADR 0143/R4): shown when the speaking
+  // exercise starts, only while speakingPrompt is unset and recognition is supported.
+  // Denial falls back to self-grading via the existing micFail/speaking-off path.
   const askSpeakingPromptOnFirstListen = useCallback(async () => {
     if (speakingPromptRef.current !== "unset") return;
     // Best-effort only: the lazy transcribe chunk may be unavailable offline
@@ -1069,10 +1070,9 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     }
     runId.current += 1;
     const myRun = runId.current;
-    await askSpeakingPromptOnFirstListen();
-    if (runId.current !== myRun) return;
-    await ensureMicPermissionOnFirstListen();
-    if (runId.current !== myRun) return;
+    // R4: never block first play on mic consent. Audio starts immediately;
+    // the speaking prompt / mic permission are asked only when the first
+    // speak step actually starts (see the step.listen branch below).
     clipFallbackNotifiedRef.current = false;
     { const session = { kind, items: items.map((item) => ({ lessonId: item.lessonId, pairId: item.pair.id, index: item.index })) }; playSessionRef.current = session; setPlaySession(session); }
     stopSourceAudio();
@@ -1152,6 +1152,12 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
           if (step.listen) {
             setPlayPhase("speak");
             if (kind === "lesson") patchLesson(item.lessonId, (l) => ({ ...l, playPhase: "speak" }));
+          }
+          if (step.listen && item.langPair.practice === "en" && (speakingPromptRef.current === "unset" || speakingRef.current !== "off")) {
+            await askSpeakingPromptOnFirstListen();
+            if (runId.current !== myRun) return;
+            await ensureMicPermissionOnFirstListen();
+            if (runId.current !== myRun) return;
           }
           if (step.listen && speakingRef.current !== "off" && item.langPair.practice === "en") {
             // The pause is when the learner answers, so listen through it instead of waiting.

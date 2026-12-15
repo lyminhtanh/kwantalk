@@ -584,7 +584,19 @@ label.btn { display: inline-grid; align-items: center; cursor: pointer; }
 details.more-ways { margin-top: 14px; }
 details.more-ways > summary, details.tips > summary { cursor: pointer; padding: 8px 2px; font-size: 14px; }
 .toast.stage-notice { position: static; left: auto; right: auto; bottom: auto; z-index: auto; flex: none; width: 100%; max-width: 520px; margin: 0 auto calc(var(--kt-touch-min) / 4); padding: calc(var(--kt-touch-min) / 4) calc(var(--kt-touch-min) / 3); border-radius: var(--kt-radius-card); background: var(--ink); color: var(--bg); font-size: var(--kt-font-caption); text-align: center; overflow-wrap: var(--kt-overflow-wrap); }
-.player-stage { position: fixed; inset: 0; z-index: 60; background: var(--bg); color: var(--ink); display: flex; flex-direction: column; max-width: 720px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 10px) 18px calc(env(safe-area-inset-bottom) + 18px); }
+/* R4: player fills the viewport (no library leaking at the sides on desktop);
+   inner content keeps the readable column, close button sits at the edge. */
+.player-stage { position: fixed; inset: 0; z-index: 60; background: var(--bg); color: var(--ink); display: flex; flex-direction: column; width: 100%; max-width: none; margin: 0; padding: calc(env(safe-area-inset-top) + 10px) 18px calc(env(safe-area-inset-bottom) + 18px); }
+.player-stage > * { width: 100%; max-width: 720px; margin-inline: auto; box-sizing: border-box; }
+.player-stage .player-head { max-width: 720px; }
+.transport-nav-btn { width: auto; padding: 0 calc(var(--kt-touch-min) / 3); gap: var(--kt-space-1, 4px); border-radius: var(--kt-radius-pill, 999px); }
+.transport-nav-label { font-size: var(--kt-font-caption); font-weight: 600; white-space: nowrap; }
+.transport-replay-btn { display: inline-flex; align-items: center; gap: var(--kt-space-1, 4px); }
+@media (max-width: 719px) {
+  /* R4 mobile: sentence+transport anchored just above the settings toggle
+     instead of a dead empty lower half between them. */
+  .player-body { justify-content: flex-end; }
+}
 .player-head { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .player-head h2 { flex: 1; min-width: 0; margin: 0; font-size: var(--kt-font-body); text-align: center; overflow-wrap: var(--kt-overflow-wrap); }
 .player-body { flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 18px; text-align: center; min-height: 0; min-width: 0; width: 100%; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; overflow-wrap: var(--kt-overflow-wrap); }
