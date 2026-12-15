@@ -498,7 +498,20 @@ label.btn { display: inline-grid; align-items: center; cursor: pointer; }
 .guide-panel .guide-input::placeholder { color: var(--muted); opacity: 1; }
 .guide-suggestions-bar { padding: 0 12px 8px; align-items: center; }
 .guide-suggestions-bar .guide-note { margin: 0; }
-@media (min-width: 640px) { .guide-panel { max-width: var(--kt-size-assistant-panel-width); height: min(72dvh, var(--kt-size-assistant-panel-height)); } }
+@media (min-width: 640px) { .guide-panel { max-width: var(--kt-size-assistant-panel-width); } }
+/* Desktop audit A 2026-12-15 (VĐ-3/VĐ-4/VĐ-5/VĐ-8): on wide screens the pill
+   and the panel anchor to the right edge of the centred content column
+   (.shell, --kt-content-column) instead of the viewport edge / centre, the
+   panel sits directly above the pill (its visible anchor while open) and
+   shrink-wraps its content up to the height cap instead of always filling it.
+   The panel bottom offset stacks pill height + gap above the pill's own
+   bottom, so the pill stays visible as the panel's close/anchor control. */
+@media (min-width: 720px) {
+  .guide-fab { right: max(var(--kt-nav-fab-gap), calc((100vw - var(--kt-content-column)) / 2 + var(--kt-nav-fab-gap))); }
+  .guide-fab--open { z-index: 46; }
+  .guide-panel { left: auto; right: max(var(--kt-nav-fab-gap), calc((100vw - var(--kt-content-column)) / 2 + var(--kt-nav-fab-gap))); margin: 0; height: auto; max-height: min(var(--kt-size-assistant-panel-height), calc(100dvh - var(--kt-nav-height) - var(--kt-nav-fab-gap) - var(--kt-touch-primary) - var(--kt-nav-fab-gap) - var(--kt-nav-fab-gap) - env(safe-area-inset-bottom))); bottom: calc(var(--kt-nav-height) + var(--kt-nav-fab-gap) + var(--kt-touch-primary) + var(--kt-nav-fab-gap) + env(safe-area-inset-bottom)); }
+  .guide-panel .guide-list { min-height: 0; }
+}
 .guide-error { margin: 6px 0; font-weight: 600; color: var(--danger); }
 .guide-card code { word-break: break-all; }
 .guide-card .card-actions > .btn.primary { flex: 1 1 100%; }
