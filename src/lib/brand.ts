@@ -47,7 +47,7 @@ export const BRAND_PALETTES: Record<"light" | "dark" | "contrast", BrandPalette>
     surface: "#FFFFFF",
     chip: "#EFEFED",
     ink: "#0B0B0B",
-    muted: "rgba(11, 11, 11, 0.62)",
+    muted: "rgba(11, 11, 11, 0.74)",
     line: "rgba(11, 11, 11, 0.08)",
     lineStrong: "#767676",
     primary: "#0F766E",
@@ -67,7 +67,7 @@ export const BRAND_PALETTES: Record<"light" | "dark" | "contrast", BrandPalette>
     surface: "#191C1B",
     chip: "#222624",
     ink: "#F4F5F4",
-    muted: "rgba(244, 245, 244, 0.68)",
+    muted: "rgba(244, 245, 244, 0.76)",
     line: "rgba(244, 245, 244, 0.12)",
     lineStrong: "#8E9793",
     primary: "#6EE7CF",
@@ -134,6 +134,8 @@ export const BRAND_SIZE = {
   iconLg: "24px",
   // ADR 0152: assistant sheet is narrower/shorter on desktop, still near-full-height.
   assistantPanelWidth: "560px",
+  contentWide: "960px",
+  voiceSelectWidth: "260px",
   assistantPanelHeight: "640px",
 } as const;
 

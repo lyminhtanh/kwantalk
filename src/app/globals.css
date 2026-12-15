@@ -651,6 +651,26 @@ details.more-ways > summary, details.tips > summary { cursor: pointer; padding: 
 @media (prefers-reduced-motion: reduce) { .wave i { animation: none; transform: scaleY(0.53); } .countdown-ring .prg { animation: none; stroke-dashoffset: 0; } }
 
 /* ---------- settings tiers ---------- */
+/* Settings desktop audit 2026-12-15: wider column, sticky section TOC,
+   consistent voice select column, 48px backup checkbox rows, readable
+   disabled labels inside settings cards (reason text sits next to them). */
+@media (min-width: 1024px) {
+  .shell:has(.settings-search) { max-width: var(--kt-content-wide); }
+}
+.settings-toc { display: flex; flex-wrap: wrap; gap: calc(var(--kt-touch-min) / 6); align-items: center; margin: 0 0 6px; }
+.settings-toc-label { font-weight: 600; color: var(--muted); font-size: var(--kt-font-caption); }
+.settings-toc a { display: inline-flex; align-items: center; min-height: var(--kt-touch-min); padding: 0 calc(var(--kt-touch-min) / 4); border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); text-decoration: none; font-size: var(--kt-font-caption); font-weight: 600; }
+@media (min-width: 1200px) {
+  .settings-toc { position: sticky; top: calc(var(--kt-nav-height) + var(--kt-touch-min) / 2); z-index: 20; background: var(--bg); padding: calc(var(--kt-touch-min) / 6) 0; }
+}
+.section-head[id] { scroll-margin-top: calc(var(--kt-nav-height) + var(--kt-touch-min)); }
+.setting-group-icon { display: inline-block; width: var(--kt-icon-lg); margin-right: calc(var(--kt-touch-min) / 6); color: var(--muted); text-align: center; }
+.voice-row select { flex: 0 1 var(--kt-voice-select-width); max-width: var(--kt-voice-select-width); }
+.backup-options label { min-height: var(--kt-touch-min); cursor: pointer; }
+.backup-options input[type="checkbox"] { width: var(--kt-icon-md); height: var(--kt-icon-md); flex: none; accent-color: var(--primary-ink); }
+.settings-card .btn:disabled { opacity: 1; }
+.setting-row-link { text-decoration: none; color: inherit; }
+.setting-row-link .btn { pointer-events: none; }
 .settings-search { width: 100%; min-height: var(--kt-touch-min); font-size: var(--kt-font-input); padding: 0 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); margin: 0 0 6px; }
 .settings-no-match .btn { margin-bottom: 8px; }
 .settings-card { border: 1px solid var(--line); background: var(--surface); border-radius: 18px; padding: 0 16px; margin-bottom: 14px; }
