@@ -134,6 +134,9 @@ export const BRAND_SIZE = {
   iconLg: "24px",
   // ADR 0152: assistant sheet is narrower/shorter on desktop, still near-full-height.
   assistantPanelWidth: "560px",
+  // Desktop audit A 2026-12-15 (VĐ-3/VĐ-4): width of the centred content
+  // column (.shell) the assistant pill and panel anchor to on wide screens.
+  contentColumn: "720px",
   contentWide: "960px",
   voiceSelectWidth: "260px",
   assistantPanelHeight: "640px",

@@ -58,6 +58,7 @@ const rendered = [
     `--kt-icon-md: ${BRAND_SIZE.iconMd};`,
     `--kt-icon-lg: ${BRAND_SIZE.iconLg};`,
     `--kt-size-assistant-panel-width: ${BRAND_SIZE.assistantPanelWidth};`,
+    `--kt-content-column: ${BRAND_SIZE.contentColumn};`,
     `--kt-size-assistant-panel-height: ${BRAND_SIZE.assistantPanelHeight};`,
     `--kt-font-body: ${BRAND_FONT.body};`,
     `--kt-font-caption: ${BRAND_FONT.caption};`,
