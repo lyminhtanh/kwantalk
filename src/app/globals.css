@@ -707,9 +707,13 @@ details.more-ways > summary, details.tips > summary { cursor: pointer; padding: 
 .self-grade-hint, .loop-active-hint { margin: 2px 0 0; }
 .mine-done-btn { width: 100%; min-height: var(--kt-touch-primary); font-size: var(--kt-font-body); font-weight: 600; }
 .home-start-here { min-height: var(--kt-touch-primary); font-weight: 700; }
-.home-secondary-line { line-height: 1.5; }
+.home-secondary-line { line-height: 1.5; display: flex; align-items: center; flex-wrap: wrap; gap: var(--kt-space-2, 8px); margin-top: var(--kt-space-3, 12px); }
 .home-secondary-link { font: inherit; font-weight: 600; cursor: pointer; }
 .home-secondary-btn { min-height: var(--kt-touch-min); }
+/* R5: the sample entry under the teal primary CTA is a demoted horizontal
+   pill (not the labelled circle fab, whose fixed square clipped its word
+   and spilled over the CTA above it) — one clear primary, secondary below. */
+.home-sample-play { width: auto; height: auto; min-height: var(--kt-touch-primary); padding-inline: calc(var(--kt-touch-min) / 3); border-radius: var(--kt-radius-pill); display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--kt-touch-min) / 6); }
 .practice-body .card-actions .btn { min-height: var(--kt-touch-primary); font-size: var(--kt-font-body); }
 @media (prefers-reduced-motion: reduce) { .wave i { animation: none; transform: scaleY(0.53); } .countdown-ring .prg { animation: none; stroke-dashoffset: 0; } }
 
@@ -863,7 +867,7 @@ body:has(.shell-library) { background: var(--bg); }
 .lib-sort-chevron { display: flex; color: var(--muted); pointer-events: none; }
 @media (min-width: 1024px) {
   .shell-library { max-width: calc(var(--kt-touch-min) * 24); }
-  .lib-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lib-list { grid-template-columns: repeat(auto-fill, minmax(min(calc(var(--kt-touch-min) * 7), 100%), 1fr)); }
   .lib-list > .lib-empty, .lib-list > .lib-show-more { grid-column: 1 / -1; }
   .lib-skeletons { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; gap: inherit; }
   .lib-filter-row { flex-wrap: wrap; overflow-x: visible; }
@@ -915,8 +919,13 @@ body:has(.shell-library) { background: var(--bg); }
   .lib-pill-count { opacity: 1; font-weight: 600; }
   .lib-add-tag { font-size: var(--kt-font-caption); font-weight: 500; }
   .lib-dots { color: var(--ink); }
-  .lib-card-row { align-items: stretch; }
-  .lib-tile { align-self: stretch; margin-top: 0; }
+  /* R5: sort stacks full-width below the pills instead of clipping off the
+     right edge of the sideways-scrolling row; tile keeps its natural height
+     instead of stretching into a tall narrow column. */
+  .lib-filter-row { flex-wrap: wrap; overflow-x: visible; mask-image: none; -webkit-mask-image: none; padding-inline-end: 0; }
+  .lib-sort-wrap { flex: 1 1 100%; } .lib-sort-wrap .lib-sort { flex: 1; min-width: 0; }
+  .lib-card-row { align-items: flex-start; }
+  .lib-tile { align-self: flex-start; margin-top: 0; min-width: var(--kt-touch-min); }
 }
 .lib-menu-scroll { overflow-y: auto; min-height: 0; flex: 1 1 auto; display: flex; flex-direction: column; align-items: stretch; gap: calc(var(--kt-touch-min) / 4); overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .lib-menu-group { display: flex; flex-direction: column; align-items: stretch; gap: 2px; width: 100%; }

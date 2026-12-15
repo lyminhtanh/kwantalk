@@ -2646,7 +2646,7 @@ test("library filter notice names the active filters with Show all reset (ADR 00
 // never overflows), chip counts stay relative to the whole library while
 // a no-match search runs, and the subtitle separates the filtered result
 // count from the library total.
-test("mobile filter row scrolls with a hint and chip counts keep the library total while searching", async ({ page }) => {
+test("mobile filter row wraps (R5 sort full-width) and chip counts keep the library total while searching", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await stubBrowser(page, { translator: false });
   await seedTwoLessons(page);
@@ -2654,11 +2654,11 @@ test("mobile filter row scrolls with a hint and chip counts keep the library tot
   await page.waitForLoadState("networkidle");
   await expect(page.getByTestId("count-source-all")).toHaveText("3 bài");
 
-  // L2: the row scrolls inside its own frame; the page does not overflow.
+  // L2/R5: the row wraps with the sort full-width below the pills; the page does not overflow.
   const row = page.locator(".lib-filter-row");
   await expect(row).toBeVisible();
   const overflow = await row.evaluate((el) => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth }));
-  expect(overflow.scrollWidth).toBeGreaterThan(overflow.clientWidth);
+  expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth + 1);
   expect(overflow.pageOverflow).toBeLessThanOrEqual(0);
 
   // L3: a no-match search must not collapse the chip count to "Tất cả 0 bài".

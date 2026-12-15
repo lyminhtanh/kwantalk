@@ -104,7 +104,7 @@ async function seedLongTitleLesson(page: Page) {
 }
 
 for (const vp of [{ width: 360, height: 740 }, { width: 390, height: 844 }]) {
-  test(`library title button >=44px and filter row is one row at ${vp.width}x${vp.height} (ADR 0126)`, async ({ page }) => {
+  test(`library title button >=44px and filter row wraps with full-width sort at ${vp.width}x${vp.height} (ADR 0126, R5)`, async ({ page }) => {
     await page.setViewportSize(vp);
     await stubSpeech(page);
     await seedLongTitleLesson(page);
@@ -124,8 +124,12 @@ for (const vp of [{ width: 360, height: 740 }, { width: 390, height: 844 }]) {
       const r = el.getBoundingClientRect();
       return { h: r.height, sw: el.scrollWidth, cw: el.clientWidth };
     });
-    expect(dims.h, "filter row is a single row").toBeLessThanOrEqual(56);
-    expect(dims.sw, "filter row scrolls internally").toBeGreaterThanOrEqual(dims.cw);
+    // R5: on narrow screens the row wraps and the sort stacks full-width
+    // below the pills instead of scrolling/clipping off the right edge.
+    expect(dims.h, "filter row wraps to a second (sort) row").toBeGreaterThan(56);
+    expect(dims.sw, "no internal sideways scroll needed").toBeLessThanOrEqual(dims.cw + 1);
+    const sortBox = await page.locator(".lib-sort-wrap").boundingBox();
+    expect(sortBox!.x + sortBox!.width, "sort fits viewport").toBeLessThanOrEqual(vp.width + 1);
     const noOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1);
     expect(noOverflow, "no page horizontal overflow").toBe(true);
   });
