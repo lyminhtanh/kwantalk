@@ -1,0 +1,9 @@
+# ADR 0173: closed assistant pill anchored outside the wide column (Settings r5)
+
+Settings desktop audit r4-A N3 (9,5/10): the scrolled-shrunk 52px assistant pill, anchored to the 720px content column, still sat inside the 1180px Settings column and covered up to 23% of the "Tương phản" segmented button (scrollY=600) and 26% of the Pomodoro "5 câu" chip (scrollY=250) in a 50px-step overlap sweep.
+
+Decision (option a of the r5 brief — anchor outside, not hide-on-scroll, which would still cover controls at rest positions): on ≥720px viewports the closed pill (expanded and shrunk) anchors outside the wide column via `right: max(--kt-nav-fab-gap, (100vw - --kt-content-wide)/2 - --kt-size-assistant-pill-width - --kt-nav-fab-gap)`, falling back to the gap at the viewport edge when the margin cannot fit the pill. The closed pill gains `min-width: --kt-size-assistant-pill-width` (120px brand token) on wide screens so the offset reserves its real width; the shrunk circle keeps `--kt-touch-primary`. Unchanged: the open pill and the panel keep their 720px-column anchor (pill stays the panel's close anchor), the scroll-shrink mechanism and threshold, accessible names (#273), and mobile/tabbar clearance (PO-4, block is ≥720px only).
+
+Verified: lint/typecheck/unit, e2e bottom-nav + viewport-geometry + guide-opening, perf budget, and a 50px-step overlap sweep on Settings desktop at 1440px showing 0% button coverage.
+
+Addendum (r5-A desktop N3-1, same PR): the `.guide-list` bottom fade deepened from `--kt-space-6` (24px) to a new `--kt-space-8` (32px) token and now completes at `calc(100% - --kt-space-2)` instead of exactly 100%, so a line landing in the fade band fully dissolves before the edge instead of leaving a half-cut ghost row above the suggestions bar. Top fade (12px) and the three scroll-state masks are otherwise unchanged. Verified with a mid-scroll bottom-edge crop (no half-cut text row) plus computed mask readback.

@@ -116,6 +116,7 @@ export const BRAND_SPACE = {
   2: "8px",
   3: "12px",
   6: "24px",
+  8: "32px",
 } as const;
 
 export const BRAND_SIZE = {
@@ -138,6 +139,9 @@ export const BRAND_SIZE = {
   // column (.shell) the assistant pill and panel anchor to on wide screens.
   contentColumn: "720px",
   contentWide: "1180px",
+  // Settings r5: closed assistant pill minimum width on wide screens; the
+  // outside-column anchor offset derives from it (globals.css ≥720px block).
+  assistantPillWidth: "120px",
   voiceSelectWidth: "260px",
   assistantPanelHeight: "640px",
 } as const;
