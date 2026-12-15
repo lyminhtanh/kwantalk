@@ -77,7 +77,7 @@ function prefersReducedMotion(): boolean {
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const GREETING = "Chào bạn. Hỏi mình cách dùng các tính năng của app, ví dụ cài giọng đám mây, sao lưu bài hay cài app lên điện thoại.";
-const HELP = "Trong lúc cài Cloudflare, bạn có thể gõ: “hủy” để dừng, “quay lại” để lùi một bước. Bạn cũng có thể bấm các nút trên thẻ.";
+const HELP = "Khi cài Cloudflare: gõ “hủy” để dừng, “quay lại” để lùi bước, hoặc bấm nút trên thẻ.";
 
 function Body({ text }: { text: string }) {
   const lines = text.split("\n").filter(Boolean);
@@ -499,7 +499,7 @@ export function GuideChat() {
     if (driveIntent && !DRIVE_CONFIGURED) {
       sayUserOnly();
       const backupPage = await guidePageByTitle("Sao lưu và chuyển bài sang máy khác");
-      sayGuide({ from: "guide", text: "Bản này chưa cấu hình Google Drive. Sao lưu bài trong Cài đặt để chuyển máy:", pages: backupPage ? [backupPage] : undefined });
+      sayGuide({ from: "guide", text: "Chưa cấu hình Drive. Sao lưu trong Cài đặt để chuyển máy:", pages: backupPage ? [backupPage] : undefined });
       return;
     }
     if (driveIntent) {
@@ -840,7 +840,7 @@ export function GuideChat() {
               <>
                 {flowHidden && anyFlow && (
                   <div className="guide-card" data-testid="guide-resume">
-                    <p>Bạn đang làm dở: {setup.step !== "idle" ? "Cài Cloudflare" : community.step !== "idle" ? "Bài cộng đồng" : drive.step !== "idle" ? "Đồng bộ" : "một việc khác"}.</p>
+                    <p>Đang dở: {setup.step !== "idle" ? "Cài Cloudflare" : community.step !== "idle" ? "Bài cộng đồng" : drive.step !== "idle" ? "Đồng bộ" : "việc khác"}.</p>
                     <div className="card-actions">
                       <button type="button" className="btn primary" onClick={() => setFlowHidden(false)}>Tiếp tục…</button>
                       <button type="button" className="btn" onClick={() => { closeOtherCards(); setFlowHidden(false); }}>Hủy, không ghi</button>
@@ -953,32 +953,32 @@ export function GuideChat() {
                 <span>Đang xử lý…</span>
               </div>
             )}
-            {community.step !== "idle" && !flowHidden && (
+            {community.step !== "idle" && (
               <div className="guide-bubble flow">
                 <CommunityCard state={community} busy={busy} lessons={store.lessons} onEvent={(event) => void sendCommunity(event)} onSetup={startSetup} />
               </div>
             )}
-            {setup.step !== "idle" && !flowHidden && (
+            {setup.step !== "idle" && (
               <div className="guide-bubble flow">
                 <SetupCard state={setup} busy={busy} appKey={appKey} onEvent={(event) => void sendSetup(event)} />
               </div>
             )}
-            {vault.step !== "idle" && !flowHidden && (
+            {vault.step !== "idle" && (
               <div className="guide-bubble flow">
                 <VaultCard state={vault} busy={busy} onEvent={(event) => void sendVault(event)} />
               </div>
             )}
-            {drive.step !== "idle" && !flowHidden && (
+            {drive.step !== "idle" && (
               <div className="guide-bubble flow">
                 <DriveCard state={drive} host={{ busy, onEvent: (event) => void sendDrive(event) }} />
               </div>
             )}
-            {scheduleFlow.step !== "idle" && !flowHidden && (
+            {scheduleFlow.step !== "idle" && (
               <div className="guide-bubble flow">
                 <ScheduleCard state={scheduleFlow} busy={busy} onEvent={(event) => void sendScheduleFlow(event)} />
               </div>
             )}
-            {toolFlow.step !== "idle" && !flowHidden && (
+            {toolFlow.step !== "idle" && (
               <div className="guide-bubble flow">
                 <ToolCard state={toolFlow} host={{ busy, onEvent: (event) => void sendToolFlow(event), lessons: store.lessons, onOpenLesson: (lessonId) => { const lesson = storeRef.current.lessons.find((item) => item.id === lessonId); if (lesson) { setOpen(false); openLesson(lesson); } } }} />
               </div>

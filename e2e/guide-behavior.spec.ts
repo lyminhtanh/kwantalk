@@ -78,6 +78,8 @@ test("V2: reopening with a flow mid-flight shows the greeting plus a Tiếp tụ
   await expect(panel.getByTestId("guide-resume")).toBeVisible();
   await expect(panel.getByTestId("guide-resume")).toContainText("Tiếp tục");
   await expect(panel).toContainText("Chào bạn");
+  // The flow card stays rendered below the greeting/banner (not replaced by it), so persisted flows survive reload (guide-community/guide-setup).
+  await expect(panel.getByTestId("setup-card")).toBeVisible();
   await panel.getByTestId("guide-resume").getByRole("button", { name: /Tiếp tục/ }).click();
   await expect(panel.getByTestId("guide-resume")).toBeHidden();
 });
