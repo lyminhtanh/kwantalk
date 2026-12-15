@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { autoGradeForLastAttempt, frozenRemainingMs, resumedWindow } from "./grade-auto.ts";
+import { autoGradeForLastAttempt, frozenCountdown, frozenRemainingMs, resumedWindow } from "./grade-auto.ts";
 import { scoreAttempt } from "./score.ts";
 
 const attempt = (score, level = "correct") => ({ score, level, heard: "x", marks: [] });
@@ -30,4 +30,10 @@ test("pause holds the countdown: frozen remaining, resume re-bases the window", 
   const w = resumedWindow(remaining, 60_000);
   assert.deepEqual(w, { startedAt: 60_000, deadlineAt: 66_000 });
   assert.equal(frozenRemainingMs(deadline, 99_000), 0);
+});
+
+test("frozenCountdown: held readout seconds + fraction", () => {
+  assert.deepEqual(frozenCountdown(6000, 10000), { seconds: 6, fraction: 0.6 });
+  assert.deepEqual(frozenCountdown(0, 10000), { seconds: 0, fraction: 0 });
+  assert.deepEqual(frozenCountdown(500, 0), { seconds: 1, fraction: 0 });
 });

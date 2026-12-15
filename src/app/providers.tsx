@@ -3,7 +3,7 @@
 import { createContext, lazy, ReactNode, Suspense, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { Listening } from "@/lib/listen";
 import { Attempt, scoreAttempt } from "@/lib/score";
-import { autoGradeForLastAttempt, frozenRemainingMs, resumedWindow } from "@/lib/grade-auto";
+import { autoGradeForLastAttempt, frozenCountdown, frozenRemainingMs, resumedWindow } from "@/lib/grade-auto";
 import { useHoldAwake } from "@/lib/use-hold-awake";
 import { syncMediaSession } from "@/lib/media-session";
 import { deleteAudio } from "@/lib/audio-store";
@@ -84,6 +84,7 @@ type Api = {
   stoppedGradeTarget: { lessonId: string; pairIndex: number } | null;
   gradeStoppedCurrent: (ok: boolean) => void;
   gradeHeld: boolean;
+  gradeFrozen: { seconds: number; fraction: number } | null;
   gradeCycle: number;
   gradeWindow: { startedAt: number; deadlineAt: number } | null;
   holdGrade: () => void;
@@ -177,6 +178,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const [playStepKind, setPlayStepKind] = useState<"prompt" | "model" | "reveal" | null>(null);
   const [speakWindow, setSpeakWindow] = useState<{ startedAt: number; deadlineAt: number } | null>(null);
   const [gradeHeld, setGradeHeld] = useState(false);
+  const [gradeFrozen, setGradeFrozen] = useState<{ seconds: number; fraction: number } | null>(null);
   const [stoppedGradeTarget, setStoppedGradeTarget] = useState<{ lessonId: string; pairIndex: number } | null>(null);
   const [gradeCycle, setGradeCycle] = useState(0);
   const [gradeWindow, setGradeWindow] = useState<{ startedAt: number; deadlineAt: number } | null>(null);
@@ -1232,6 +1234,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         if ((sheetOpenRef.current || micFailedForItem || speakingRef.current === "off") && runId.current === myRun) {
           let graded: boolean | null = null;
           let remaining = GRADE_WINDOW_MS;
+          let windowTotalMs = GRADE_WINDOW_MS;
           let deadlineAt = Date.now() + GRADE_WINDOW_MS;
           setGradeHeld(false);
           setGradeCycle((value) => value + 1);
@@ -1269,6 +1272,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
               // budget (no indefinite parking). Resume continues it; a tap
               // grades now; a replay re-speaks and restarts the window.
               remaining = frozenRemainingMs(deadlineAt, Date.now());
+              setGradeFrozen(frozenCountdown(remaining, windowTotalMs));
               setGradeHeld(true);
               let heldOutcome: boolean | "replay" | "resume" = "resume";
               let settled = false;
@@ -1293,7 +1297,9 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
               }
               if (heldOutcome === "resume") {
                 const w = resumedWindow(remaining, Date.now());
+                windowTotalMs = remaining;
                 deadlineAt = w.deadlineAt;
+                setGradeFrozen(null);
                 setGradeWindow(w);
                 setGradeCycle((value) => value + 1);
                 setGradeHeld(false);
@@ -1302,6 +1308,8 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
               if (heldOutcome === "replay") {
                 replayRequested.current = false;
                 await captureRespeak();
+                setGradeFrozen(null);
+                windowTotalMs = GRADE_WINDOW_MS;
                 setGradeHeld(false);
                 setGradeCycle((value) => value + 1);
                 deadlineAt = Date.now() + GRADE_WINDOW_MS;
@@ -1330,6 +1338,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
             graded = outcome;
           }
           setGradeHeld(false);
+          setGradeFrozen(null);
           setStoppedGradeTarget(null);
           if (graded !== null) {
             if (graded) gradeCounts.current.ok += 1;
@@ -1541,7 +1550,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
 
   const value: Api = {
     store, hydrated, setStore, patchLesson, notice, setNotice, removed, removePair, undoRemove, deleteLesson,
-    playing, revealed, playPhase, playStepKind, speakWindow, playEnded, playSession, gradeCurrent, stoppedGradeTarget, gradeStoppedCurrent, gradeHeld, gradeCycle, gradeWindow, holdGrade, resumeGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, loopScope: loopScopeState, lastLoopScope, setLoopScope, sleepTimer, sleepEndsAt, setSleepTimer, difficultHintPairId, showDifficultHint, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, speakVi, setSpeakVi, uiLang, setUiLang, rate, setRate, speechSupported, keepAwake, setKeepAwake, originalFirst, setOriginalFirst, speaking, setSpeaking, speakingPrompt, setSpeakingPrompt, micFailure, retryMic, attempt, summary, voices, setVoice, speakText, prefetchVoiceClips,
+    playing, revealed, playPhase, playStepKind, speakWindow, playEnded, playSession, gradeCurrent, stoppedGradeTarget, gradeStoppedCurrent, gradeHeld, gradeFrozen, gradeCycle, gradeWindow, holdGrade, resumeGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, loopScope: loopScopeState, lastLoopScope, setLoopScope, sleepTimer, sleepEndsAt, setSleepTimer, difficultHintPairId, showDifficultHint, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, speakVi, setSpeakVi, uiLang, setUiLang, rate, setRate, speechSupported, keepAwake, setKeepAwake, originalFirst, setOriginalFirst, speaking, setSpeaking, speakingPrompt, setSpeakingPrompt, micFailure, retryMic, attempt, summary, voices, setVoice, speakText, prefetchVoiceClips,
     playLesson, openLesson, stopPlayback, closeActiveLesson, goTo, skip, playOne, playDifficult, playReviewItems, syncStatus, syncNow, syncBackend, syncDirty, eodPending,
   };
   return (

@@ -235,7 +235,7 @@ function RepeatScopeButton({ testIdPrefix, open, onToggleOpen }: { testIdPrefix:
 }
 
 function PlayerStage() {
-  const { store, activeId, playing, playPhase, playStepKind, speakWindow, speaking, speakingPrompt, playEnded, playSession, gradeCurrent, stoppedGradeTarget, gradeStoppedCurrent, gradeHeld, gradeCycle, gradeWindow, holdGrade, resumeGrade, skipPause, replayCurrent, loopCurrent, setSheetOpen, playLesson, playOne, playReviewItems, stopPlayback, goTo, rate, setRate, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, pauseScale, setPauseScale, sleepTimer, setSleepTimer, uiLang, difficultHintPairId, notice } = useLessons();
+  const { store, activeId, playing, playPhase, playStepKind, speakWindow, speaking, speakingPrompt, playEnded, playSession, gradeCurrent, stoppedGradeTarget, gradeStoppedCurrent, gradeHeld, gradeFrozen, gradeCycle, gradeWindow, holdGrade, resumeGrade, skipPause, replayCurrent, loopCurrent, setSheetOpen, playLesson, playOne, playReviewItems, stopPlayback, goTo, rate, setRate, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, pauseScale, setPauseScale, sleepTimer, setSleepTimer, uiLang, difficultHintPairId, notice } = useLessons();
   const holdTimer = useRef<number | null>(null);
   const [ratePickerOpen, setRatePickerOpen] = useState(false);
   const [sleepPickerOpen, setSleepPickerOpen] = useState(false);
@@ -444,6 +444,12 @@ function PlayerStage() {
             {sleepButton}
           </div>
         </div>
+        {gradeHeld && gradeFrozen && (
+          <div className="grade-countdown grade-countdown-frozen" data-testid="grade-countdown-frozen">
+            <div className="grade-countdown-track" aria-hidden="true"><div className="grade-countdown-bar" style={{ transform: `scaleX(${gradeFrozen.fraction})` }} /></div>
+            <span className="grade-countdown-seconds" data-testid="grade-seconds-left-frozen" role="status">{tx(uiLang, "player.secondsLeftPaused", { n: gradeFrozen.seconds })}</span>
+          </div>
+        )}
         {!gradeHeld && gradeWindow && <GradeCountdown key={`${lesson.id}-${index}-${gradeCycle}`} startedAt={gradeWindow.startedAt} deadlineAt={gradeWindow.deadlineAt} uiLang={uiLang} />}
         <div className="card-actions self-grade-row" data-testid="self-grade">
           <button type="button" className="btn" onClick={() => gradeCurrent(false)}>{t(uiLang, "player.notOk")}</button>
