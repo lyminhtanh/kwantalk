@@ -165,11 +165,10 @@ function SentenceSeek({ index, total, disabled, onSeek, testId }: { index: numbe
 // RATES cycle itself (0.75/1/1.25 in providers.tsx) is unchanged.
 const RATE_WORDS: Record<number, TKey> = { 0.75: "player.rateSlow", 1: "player.rateNormal", 1.25: "player.rateFast" };
 function rateLabel(uiLang: UiLang, rate: number) {
-  // R4: single clear media-standard readout ("1×"), no duplicated word+value.
-  // The plain word stays in the aria-label (player.rateLabel) and picker options
-  // append it in parentheses via rateOptionLabel below.
-  void uiLang;
-  return `${rate}×`;
+  // R6 (R5 point 1): a bare "1×" meant nothing to a first-time reader — the
+  // chip now carries its plain word ("1× · Vừa" / "1× · Normal") on its face,
+  // matching the picker options (rateOptionLabel). aria-label stays player.rateLabel.
+  return `${rate}× · ${t(uiLang, RATE_WORDS[rate] ?? "player.rateNormal")}`;
 }
 function rateOptionLabel(uiLang: UiLang, rate: number) {
   return `${rate}× (${t(uiLang, RATE_WORDS[rate] ?? "player.rateNormal")})`;
@@ -523,7 +522,7 @@ function PlayerStage() {
         <div className="player-transport" data-testid="player-transport">
           <div className="player-transport-row">
             {prevButton}
-            <button type="button" className="icon-btn" aria-label={t(uiLang, "player.quickPause")} onClick={stopPlayback}><Icon name="pause" /></button>
+            <button type="button" className="icon-btn transport-nav-btn" aria-label={t(uiLang, "player.quickPause")} onClick={stopPlayback}><Icon name="pause" /><span className="transport-nav-label">{t(uiLang, "player.pauseBtn")}</span></button>
             {nextButton}
             {replaySentenceButton}
           </div>
@@ -653,7 +652,7 @@ function MiniPlayer() {
       <button type="button" className="icon-btn" data-testid="mini-prev" aria-label={t(uiLang, "player.prev")} disabled={index <= 0} onClick={() => goTo(index - 1)}><Icon name="prev" /></button>
       <button type="button" className="icon-btn" data-testid="mini-next" aria-label={t(uiLang, "player.next")} disabled={index >= total - 1} onClick={() => goTo(index + 1)}><Icon name="next" /></button>
       {isPlaying
-        ? <button className="icon-btn" aria-label={t(uiLang, "player.quickPause")} onClick={stopPlayback}><Icon name="pause" /></button>
+        ? <button className="icon-btn transport-nav-btn" aria-label={t(uiLang, "player.quickPause")} onClick={stopPlayback}><Icon name="pause" /><span className="transport-nav-label">{t(uiLang, "player.pauseBtn")}</span></button>
         : <button className="icon-btn" aria-label={t(uiLang, "player.quickPlay")} onClick={() => playLesson(lesson)}><Icon name="play" /></button>}
       {/* Media-standard mini (ADR 0050): play/pause + sentence step + speed only.
           Pause-length steppers live on the full stage and in its settings sheet. */}

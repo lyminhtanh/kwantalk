@@ -7,6 +7,7 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useDialogFocus } from "./use-dialog-focus";
 import { type GuidePage, answerGuide, answerPassages, guidePageByTitle, loadGuidePages, relatedGuide } from "@/lib/guide/search";
+import { glossJargon } from "@/lib/guide/gloss";
 import { aiGuideAvailable, askGuideModel } from "@/lib/guide/ai-guide";
 import type { Passage } from "@/lib/guide/passages";
 import { parseCommand } from "@/lib/guide/flow/commands";
@@ -1041,7 +1042,7 @@ if (keyboard) {
             )}
             {messages.map((message) => (
               <div key={message.id} data-message-id={message.id} className={message.from === "user" ? "guide-bubble me" : "guide-bubble"}>
-                <p>{message.text}</p>
+                <p>{message.from === "user" ? message.text : glossJargon(message.text, uiLang)}</p>
                 {message.ai?.state === "pending" && (
                   <p className="guide-thinking" role="status">
                     <BrandMark size={28} />
@@ -1051,7 +1052,7 @@ if (keyboard) {
                 )}
                 {message.ai?.state === "done" && (
                   <div className="guide-ai" data-testid="guide-ai-answer">
-                    <p>{message.ai.text}{message.ai.complete ? null : <span className="guide-caret" aria-hidden="true">▍</span>}</p>
+                    <p>{glossJargon(message.ai.text, uiLang)}{message.ai.complete ? null : <span className="guide-caret" aria-hidden="true">▍</span>}</p>
                     {message.ai.complete && <p className="guide-note">AI tóm tắt từ: {message.ai.sources.join(", ")}. AI có thể sai, hãy đối chiếu với hướng dẫn bên dưới.</p>}
                   </div>
                 )}
