@@ -77,7 +77,7 @@ function prefersReducedMotion(): boolean {
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const GREETING = "Chào bạn. Hỏi mình cách dùng các tính năng của app, ví dụ cài giọng đám mây, sao lưu bài hay cài app lên điện thoại.";
-const HELP = "Khi cài Cloudflare: gõ “hủy” để dừng, “quay lại” để lùi bước, hoặc bấm nút trên thẻ.";
+const HELP = "Khi cài Cloudflare: gõ: “hủy” để dừng, “quay lại” để lùi bước, hoặc bấm nút trên thẻ.";
 
 function Body({ text }: { text: string }) {
   const lines = text.split("\n").filter(Boolean);
