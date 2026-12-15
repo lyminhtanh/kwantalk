@@ -165,7 +165,14 @@ function SentenceSeek({ index, total, disabled, onSeek, testId }: { index: numbe
 // RATES cycle itself (0.75/1/1.25 in providers.tsx) is unchanged.
 const RATE_WORDS: Record<number, TKey> = { 0.75: "player.rateSlow", 1: "player.rateNormal", 1.25: "player.rateFast" };
 function rateLabel(uiLang: UiLang, rate: number) {
-  return `${tx(uiLang, "player.rateSpeedWord", { word: t(uiLang, RATE_WORDS[rate] ?? "player.rateNormal") })} · ${rate}×`;
+  // R4: single clear media-standard readout ("1×"), no duplicated word+value.
+  // The plain word stays in the aria-label (player.rateLabel) and picker options
+  // append it in parentheses via rateOptionLabel below.
+  void uiLang;
+  return `${rate}×`;
+}
+function rateOptionLabel(uiLang: UiLang, rate: number) {
+  return `${rate}× (${t(uiLang, RATE_WORDS[rate] ?? "player.rateNormal")})`;
 }
 
 // ADR 0061: visible sleep-timer status on the stage with an immediate cancel.
@@ -207,7 +214,7 @@ function RepeatScopeButton({ testIdPrefix, open, onToggleOpen }: { testIdPrefix:
   const { loopCurrent, loopScope, lastLoopScope, setLoopScope, playSession, uiLang } = useLessons();
   const isSubset = Boolean(playSession && playSession.kind !== "lesson");
   const onLabelKey = loopScope === "list" ? (isSubset ? "player.loopVisibleOnSession" : "player.loopVisibleOnList") : "player.loopVisibleOn";
-  const visible = loopCurrent ? t(uiLang, onLabelKey) : t(uiLang, "player.repeatOff");
+  const visible = loopCurrent ? t(uiLang, onLabelKey) : t(uiLang, testIdPrefix === "mini" ? "player.repeatOff" : "player.repeatScopeLabel"); // R4: stage label explains scope; mini keeps short label to avoid wrapping (ADR 0072)
   const choose = (scope: "sentence" | "list" | null) => { setLoopScope(scope); onToggleOpen(); };
   return (
     <span className="rate-picker-wrap">
@@ -293,10 +300,10 @@ function PlayerStage() {
   const navIndex = inSession && sessionPos >= 0 ? sessionPos : index;
   const navTotal = inSession ? playSession!.items.length : lesson.pairs.length;
   const prevButton = (
-    <button type="button" className="icon-btn" data-testid="stage-prev" aria-label={t(uiLang, "player.prev")} disabled={!seekable || navIndex <= 0} onClick={() => goTo(navIndex - 1)}><Icon name="prev" /></button>
+    <button type="button" className="icon-btn transport-nav-btn" data-testid="stage-prev" aria-label={t(uiLang, "player.prev")} disabled={!seekable || navIndex <= 0} onClick={() => goTo(navIndex - 1)}><Icon name="prev" /><span className="transport-nav-label">{t(uiLang, "player.prevShort")}</span></button>
   );
   const nextButton = (
-    <button type="button" className="icon-btn" data-testid="stage-next" aria-label={t(uiLang, "player.next")} disabled={!seekable || navIndex >= navTotal - 1} onClick={() => goTo(navIndex + 1)}><Icon name="next" /></button>
+    <button type="button" className="icon-btn transport-nav-btn" data-testid="stage-next" aria-label={t(uiLang, "player.next")} disabled={!seekable || navIndex >= navTotal - 1} onClick={() => goTo(navIndex + 1)}><Icon name="next" /><span className="transport-nav-label">{t(uiLang, "player.nextShort")}</span></button>
   );
   // ADR 0051: speed chip lives on the stage transport beside play (like the
   // mini's mini-rate), always visible; the settings sheet keeps its copy.
@@ -306,7 +313,7 @@ function PlayerStage() {
   // at the current rate/mode without moving the index (replayCurrent); stopped
   // it plays just this pair via playOne. No auto-loop toggle/state.
   const replaySentenceButton = (
-    <button type="button" className="icon-btn" data-testid="stage-replay-sentence" aria-label={t(uiLang, "player.replaySentence")} onClick={() => (playing ? replayCurrent() : playOne(lesson, index))}><Icon name="replay" /></button>
+    <button type="button" className="chip transport-replay-btn" data-testid="stage-replay-sentence" aria-label={t(uiLang, "player.replaySentence")} onClick={() => (playing ? replayCurrent() : playOne(lesson, index))}><Icon name="replay" size={16} /><span>{t(uiLang, "player.replayShort")}</span></button>
   );
   // ADR 0054/0057: auto-loop toggle beside replay, now with a short visible
   // word next to the glyph ("Tự lặp" / "Đang lặp") so it is recognisable at a
@@ -357,7 +364,7 @@ function PlayerStage() {
           <button type="button" className="rate-picker-backdrop" data-testid="stage-rate-backdrop" aria-label={t(uiLang, "player.rateClose")} onClick={() => setRatePickerOpen(false)} />
           <div className="rate-picker" data-testid="stage-rate-picker" role="group" aria-label={t(uiLang, "player.ratePick")}>
             {RATES.map((r) => (
-              <button key={r} type="button" className="chip rate-picker-option" data-testid={`stage-rate-option-${r}`} aria-pressed={r === rate} onClick={() => { setRate(r); setRatePickerOpen(false); }}>{rateLabel(uiLang, r)}</button>
+              <button key={r} type="button" className="chip rate-picker-option" data-testid={`stage-rate-option-${r}`} aria-pressed={r === rate} onClick={() => { setRate(r); setRatePickerOpen(false); }}>{rateOptionLabel(uiLang, r)}</button>
             ))}
           </div>
         </>
@@ -674,13 +681,13 @@ function MiniPlayer() {
       <span className="rate-picker-wrap mini-rate-picker-wrap">
         <button type="button" className="chip mini-rate" data-testid="mini-rate" aria-haspopup="true" aria-expanded={miniRatePickerOpen} aria-label={tx(uiLang, "player.rateLabel", { rate })} title={tx(uiLang, "player.rateLabel", { rate })}
           onContextMenu={(e) => e.preventDefault()}
-          onClick={() => { setMiniRateHintSeen(true); setMiniRatePickerOpen((v) => !v); setMiniSleepPickerOpen(false); setMiniRepeatPickerOpen(false); }}>{tx(uiLang, "player.rateSpeedWord", { word: t(uiLang, RATE_WORDS[rate] ?? "player.rateNormal") })}</button>
+          onClick={() => { setMiniRateHintSeen(true); setMiniRatePickerOpen((v) => !v); setMiniSleepPickerOpen(false); setMiniRepeatPickerOpen(false); }}>{rateLabel(uiLang, rate)}</button>
         {miniRatePickerOpen && (
           <>
             <button type="button" className="rate-picker-backdrop" data-testid="mini-rate-backdrop" aria-label={t(uiLang, "player.rateClose")} onClick={() => setMiniRatePickerOpen(false)} />
             <div className="rate-picker mini-rate-picker" data-testid="mini-rate-picker" role="group" aria-label={t(uiLang, "player.ratePick")}>
               {RATES.map((r) => (
-                <button key={r} type="button" className="chip rate-picker-option" data-testid={`mini-rate-option-${r}`} aria-pressed={r === rate} onClick={() => { setRate(r); setMiniRatePickerOpen(false); }}>{rateLabel(uiLang, r)}</button>
+                <button key={r} type="button" className="chip rate-picker-option" data-testid={`mini-rate-option-${r}`} aria-pressed={r === rate} onClick={() => { setRate(r); setMiniRatePickerOpen(false); }}>{rateOptionLabel(uiLang, r)}</button>
               ))}
             </div>
           </>
