@@ -228,7 +228,7 @@ function RepeatScopeButton({ testIdPrefix, open, onToggleOpen }: { testIdPrefix:
 }
 
 function PlayerStage() {
-  const { store, activeId, playing, playPhase, playStepKind, speakWindow, speaking, speakingPrompt, playEnded, playSession, gradeCurrent, stoppedGradeTarget, gradeStoppedCurrent, gradeHeld, gradeCycle, gradeWindow, holdGrade, skipPause, replayCurrent, loopCurrent, setSheetOpen, playLesson, playOne, playReviewItems, stopPlayback, goTo, rate, setRate, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, pauseScale, setPauseScale, sleepTimer, setSleepTimer, uiLang, difficultHintPairId, notice } = useLessons();
+  const { store, activeId, playing, playPhase, playStepKind, speakWindow, speaking, speakingPrompt, playEnded, playSession, gradeCurrent, stoppedGradeTarget, gradeStoppedCurrent, gradeHeld, gradeCycle, gradeWindow, holdGrade, resumeGrade, skipPause, replayCurrent, loopCurrent, setSheetOpen, playLesson, playOne, playReviewItems, stopPlayback, goTo, rate, setRate, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, pauseScale, setPauseScale, sleepTimer, setSleepTimer, uiLang, difficultHintPairId, notice } = useLessons();
   const holdTimer = useRef<number | null>(null);
   const [ratePickerOpen, setRatePickerOpen] = useState(false);
   const [sleepPickerOpen, setSleepPickerOpen] = useState(false);
@@ -428,7 +428,7 @@ function PlayerStage() {
           <div className="player-transport-row">
             {prevButton}
             {replaySentenceButton}
-            {!gradeHeld && <button type="button" className="btn primary self-grade-tap" data-testid="self-grade-tap" onClick={holdGrade}>{t(uiLang, "player.selfGrade")}</button>}
+            <button type="button" className="btn self-grade-tap" data-testid="grade-pause-toggle" aria-label={gradeHeld ? t(uiLang, "player.gradeResume") : t(uiLang, "player.quickPause")} onClick={gradeHeld ? resumeGrade : holdGrade}>{gradeHeld ? t(uiLang, "player.gradeResume") : t(uiLang, "player.quickPause")}</button>
             {nextButton}
           </div>
           <div className="player-transport-chips">
