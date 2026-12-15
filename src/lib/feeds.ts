@@ -1,9 +1,12 @@
-import { Lesson, LessonStore, uniqueTitle } from "./lessons";
-import { normalizeWorkerUrl } from "./speech/cloud";
+import { uniqueTitle, type Lesson, type LessonStore } from "./lessons.ts";
+import { isSystemAudioKey } from "./audio-key.ts";
+export { isSystemAudioKey };
+import { normalizeWorkerUrl } from "./speech/cloud.ts";
 
 // Lesson feeds (ADR 0012): the app reads finished lessons from a JSON Feed 1.1 and the learner picks which to import.
 
-export type FeedItem = { id: string; title: string; url?: string; published: string; sentences: { en: string; vi: string }[] };
+export type FeedSentence = { en: string; vi: string; en_audio_key?: string; vi_audio_key?: string };
+export type FeedItem = { id: string; title: string; url?: string; published: string; sentences: FeedSentence[] };
 export type FeedSource = {
   id: string;
   name: string;
@@ -100,14 +103,19 @@ function parseItems(body: unknown): FeedItem[] | null {
   for (const raw of feed.items as Record<string, unknown>[]) {
     const sentences = (raw?._kwankii as { sentences?: unknown } | undefined)?.sentences;
     if (typeof raw?.id !== "string" || typeof raw.title !== "string" || !raw.title.trim() || !Array.isArray(sentences)) continue;
-    const pairs = sentences.filter((pair): pair is { en: string; vi: string } => typeof pair?.en === "string" && pair.en.trim() !== "" && typeof pair?.vi === "string" && pair.vi.trim() !== "");
+    const pairs = sentences.filter((pair): pair is FeedSentence => typeof pair?.en === "string" && pair.en.trim() !== "" && typeof pair?.vi === "string" && pair.vi.trim() !== "");
     if (!pairs.length) continue;
     items.push({
       id: raw.id,
       title: raw.title.trim(),
       url: typeof raw.url === "string" ? raw.url : undefined,
       published: typeof raw.date_published === "string" ? raw.date_published : "",
-      sentences: pairs.map((pair) => ({ en: pair.en.trim(), vi: pair.vi.trim() })),
+      sentences: pairs.map((pair) => ({
+        en: pair.en.trim(),
+        vi: pair.vi.trim(),
+        ...(isSystemAudioKey(pair.en_audio_key, "en") ? { en_audio_key: pair.en_audio_key } : {}),
+        ...(isSystemAudioKey(pair.vi_audio_key, "vi") ? { vi_audio_key: pair.vi_audio_key } : {}),
+      })),
     });
   }
   return items;
@@ -142,7 +150,11 @@ export function itemToLesson(source: FeedSource, item: FeedItem, store: LessonSt
     id: makeId(),
     title: uniqueTitle(item.title, store.lessons.map((lesson) => lesson.title)),
     createdAt: new Date().toISOString(),
-    pairs: item.sentences.map((pair) => ({ id: makeId(), english: pair.en, vietnamese: pair.vi, difficult: false })),
+    pairs: item.sentences.map((pair) => ({
+      id: makeId(), english: pair.en, vietnamese: pair.vi, difficult: false,
+      ...(isSystemAudioKey(pair.en_audio_key, "en") ? { enAudioKey: pair.en_audio_key } : {}),
+      ...(isSystemAudioKey(pair.vi_audio_key, "vi") ? { viAudioKey: pair.vi_audio_key } : {}),
+    })),
     currentIndex: 0,
     completed: false,
     source: { feed: source.id, item: item.id },
