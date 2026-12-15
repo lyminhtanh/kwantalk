@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { INITIAL_DRIVE, runDrive } from "./drive-flow.ts";
-import { matchDriveSyncIntent } from "../flow/intents.ts";
+import { matchDeviceTransferIntent, matchDriveSyncIntent } from "../flow/intents.ts";
 
 function fakeServices(overrides = {}) {
   const calls = [];
@@ -23,6 +23,11 @@ test("a generic sync message asks which route, a Drive message goes straight to 
   assert.equal(matchDriveSyncIntent("Làm sao đồng bộ bài sang máy khác?"), null);
   assert.equal(matchDriveSyncIntent("đồng bộ google drive"), "drive");
   assert.equal(matchDriveSyncIntent("Làm sao chuyển bài sang máy khác?"), null);
+  assert.equal(matchDeviceTransferIntent("Làm sao chuyển bài sang thiết bị khác?"), true);
+  assert.equal(matchDeviceTransferIntent("Làm sao chuyển bài sang máy khác?"), true);
+  assert.equal(matchDeviceTransferIntent("move lessons to another device"), true);
+  assert.equal(matchDeviceTransferIntent("chuyển bài này sang tiếng Anh"), false);
+  assert.equal(matchDeviceTransferIntent("Ôn câu khó là gì?"), false);
   const generic = await runDrive(INITIAL_DRIVE, { type: "START" }, fakeServices());
   assert.equal(generic.step, "choose");
   const direct = await runDrive(INITIAL_DRIVE, { type: "START_DRIVE" }, fakeServices());
