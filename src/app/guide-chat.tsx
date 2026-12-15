@@ -31,7 +31,7 @@ import { parseSearchQuery } from "@/lib/community";
 import { directoryUrl, publishReadiness } from "@/lib/community-api";
 import { readCloudConfig } from "@/lib/speech/cloud";
 import { appendTranscript, voiceErrorNotice } from "@/lib/guide/voice-input";
-import { OWN_QUESTIONS_KEY, isGraduated, nextOwnQuestionCount, parseOwnQuestionCount } from "@/lib/guide/graduation";
+import { OWN_QUESTIONS_KEY, graduateNow, isGraduated, nextOwnQuestionCount, parseOwnQuestionCount } from "@/lib/guide/graduation";
 import { CommunityCard } from "./guide-community-card";
 /** Vault/Schedule cards load with their flow chunks, not in the initial guide-chat chunk. */
 const VaultCard = dynamic(() => import("./guide-vault-card").then((m) => m.VaultCard), { ssr: false });
@@ -984,6 +984,7 @@ if (keyboard) {
           </div>
           <div className={`guide-list${listScrollable ? " guide-list--fade" : ""}${listScrolledTop ? " guide-list--fade-top" : ""}`} ref={listRef} onScroll={(event) => { const el = event.currentTarget; setListScrollable(el.scrollHeight > el.clientHeight + 4 && el.scrollTop + el.clientHeight < el.scrollHeight - 4); setListScrolledTop(el.scrollTop > 4); }} onWheel={() => { const el = listRef.current; if (el) setListScrollable(el.scrollHeight > el.clientHeight + 4); }}>
             {!graduated && <p className="guide-bubble">{GREETING}</p>}
+            {!isGraduated(ownQuestions) && <button type="button" className="link-btn guide-graduate-btn" data-testid="guide-graduate-now" onClick={() => { const next = graduateNow(ownQuestionsRef.current); ownQuestionsRef.current = next; setOwnQuestions(next); setShowBeginnerHelp(false); try { window.localStorage.setItem(OWN_QUESTIONS_KEY, String(next)); } catch { /* private mode */ } }}>{t(uiLang, "guide.graduateNow")}</button>}
             {graduated && <button type="button" className="link-btn guide-beginner-link" data-testid="guide-beginner-link" onClick={() => setShowBeginnerHelp(true)}>{t(uiLang, "guide.beginnerLink")}</button>}
             {(fresh || flowHidden) && (
               <>
