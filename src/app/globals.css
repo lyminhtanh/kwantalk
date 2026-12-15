@@ -490,11 +490,13 @@ label.btn { display: inline-grid; align-items: center; cursor: pointer; }
 /* r2-A N-1: long answer text must wrap inside the panel, never clip at the right edge. */
 .guide-panel .guide-bubble, .guide-panel .guide-card, .guide-panel .guide-card p, .guide-panel .guide-card li { overflow-wrap: anywhere; min-width: 0; }
 .guide-panel .guide-list { scrollbar-width: thin; }
-/* VĐ-9 (r2-A): bottom fade hints more content below while the list can still scroll down. */
-.guide-list--fade { mask-image: linear-gradient(to bottom, black calc(100% - var(--kt-space-6)), transparent 100%); -webkit-mask-image: linear-gradient(to bottom, black calc(100% - var(--kt-space-6)), transparent 100%); }
+/* VĐ-9 (r2-A): bottom fade hints more content below while the list can still scroll down.
+   r5-A N3-1: bottom fade deepened 24px -> --kt-space-8 (32px) so a line landing in the
+   fade band dissolves fully instead of leaving a half-cut ghost row above "Hỏi tiếp:". */
+.guide-list--fade { mask-image: linear-gradient(to bottom, black calc(100% - var(--kt-space-8)), transparent calc(100% - var(--kt-space-2))); -webkit-mask-image: linear-gradient(to bottom, black calc(100% - var(--kt-space-8)), transparent calc(100% - var(--kt-space-2))); }
 [data-guide-list-end] { height: 1px; }
 .guide-list--fade-top { mask-image: linear-gradient(to bottom, transparent 0, black var(--kt-space-3)); -webkit-mask-image: linear-gradient(to bottom, transparent 0, black var(--kt-space-3)); }
-.guide-list--fade-top.guide-list--fade { mask-image: linear-gradient(to bottom, transparent 0, black var(--kt-space-3), black calc(100% - var(--kt-space-6)), transparent 100%); -webkit-mask-image: linear-gradient(to bottom, transparent 0, black var(--kt-space-3), black calc(100% - var(--kt-space-6)), transparent 100%); }
+.guide-list--fade-top.guide-list--fade { mask-image: linear-gradient(to bottom, transparent 0, black var(--kt-space-3), black calc(100% - var(--kt-space-8)), transparent calc(100% - var(--kt-space-2))); -webkit-mask-image: linear-gradient(to bottom, transparent 0, black var(--kt-space-3), black calc(100% - var(--kt-space-8)), transparent calc(100% - var(--kt-space-2))); }
 @media (hover: none), (pointer: coarse) { .guide-key-hint { display: none; } }
 .guide-key-hint { flex: none; margin: 0; padding: 0 var(--kt-space-3) var(--kt-space-2); font-size: var(--kt-font-caption); }
 /* r2-A N-4: on desktop the empty sheet shrink-wraps instead of leaving a blank band above the input. */

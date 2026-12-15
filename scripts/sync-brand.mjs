@@ -72,6 +72,7 @@ const rendered = [
     `--kt-space-2: ${BRAND_SPACE[2]};`,
     `--kt-space-3: ${BRAND_SPACE[3]};`,
     `--kt-space-6: ${BRAND_SPACE[6]};`,
+    `--kt-space-8: ${BRAND_SPACE[8]};`,
   ]),
   block(':root[data-theme="dark"]', BRAND_PALETTES.dark, "dark"),
   block(':root[data-theme="contrast"]', BRAND_PALETTES.contrast, "light"),
