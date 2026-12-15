@@ -45,7 +45,7 @@ const ask = async (page: Page, text: string) => {
   // The assistant ignores a send while the previous answer is still thinking; retry until the box clears.
   for (let attempt = 0; attempt < 40; attempt += 1) {
     await box.fill(text);
-    await page.getByRole("button", { name: "Hỏi", exact: true }).click();
+    await page.getByRole("button", { name: "Gửi câu hỏi", exact: true }).click();
     if ((await box.inputValue().catch(() => text)) === "") return;
     await page.waitForTimeout(250);
   }
@@ -244,8 +244,8 @@ test("the question box is a growing textarea: Enter sends, Shift+Enter makes a n
   await open(page, null);
   const box = page.getByLabel("Câu hỏi cho trợ lý");
   expect(await box.evaluate((element) => element.tagName)).toBe("TEXTAREA");
-  await expect(page.getByRole("button", { name: "Hỏi", exact: true })).toContainText("Gửi");
-  await expect(page.getByRole("button", { name: "Hỏi", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Gửi câu hỏi", exact: true })).toContainText("Gửi");
+  await expect(page.getByRole("button", { name: "Gửi câu hỏi", exact: true })).toBeDisabled();
 
   await box.fill("Làm sao chuyển bài sang máy khác?");
   await box.press("Enter");

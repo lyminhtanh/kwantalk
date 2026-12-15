@@ -159,7 +159,7 @@ async function openChat(page: Page) {
 const card = (page: Page) => page.getByTestId("community-card");
 const say = async (page: Page, text: string) => {
   await page.getByLabel("Câu hỏi cho trợ lý").fill(text);
-  await page.getByRole("button", { name: "Hỏi", exact: true }).click();
+  await page.getByRole("button", { name: "Gửi câu hỏi", exact: true }).click();
 };
 const storedLessons = async (page: Page) => ((await readLessonStore(page)).lessons ?? []) as unknown as { id: string; title: string; published?: { at: string }; source?: { feed: string; item: string }; pairs: { english: string; vietnamese: string }[] }[];
 
@@ -293,6 +293,9 @@ test("searching by typing finds lessons, imports one as an ordinary lesson after
   }
   await page.reload();
   await openAssistant(page);
+  // ADR 0173: after own questions the onboarding chips hide; the quiet beginner link brings them back.
+  const beginnerLink = page.getByTestId("guide-beginner-link");
+  if (await beginnerLink.count()) await beginnerLink.click();
   await page.getByRole("button", { name: "Tìm bài cộng đồng" }).click();
   await expect(page.getByTestId("community-entry").nth(0).getByRole("button", { name: "Đã có trong Thư viện" })).toBeDisabled();
   await page.goto("/my-lessons");

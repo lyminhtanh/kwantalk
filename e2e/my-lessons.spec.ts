@@ -617,7 +617,7 @@ test("guide chat answers from bundled pages, links to the feature, and admits un
     // The assistant ignores a send while the previous answer is still thinking; retry until the box clears.
     for (let attempt = 0; attempt < 40; attempt += 1) {
       await box.fill(question);
-      await page.getByRole("button", { name: "Hỏi", exact: true }).click();
+      await page.getByRole("button", { name: "Gửi câu hỏi", exact: true }).click();
       if ((await box.inputValue().catch(() => question)) === "") return;
       await page.waitForTimeout(250);
     }
