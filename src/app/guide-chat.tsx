@@ -892,7 +892,7 @@ export function GuideChat() {
 
   return (
     <>
-      <button type="button" className={open ? "guide-fab guide-fab--open" : "guide-fab"} aria-label={open ? "Đóng trợ lý hướng dẫn" : "Mở trợ lý hướng dẫn"} aria-expanded={open} onClick={() => { if (open) { setOpen(false); return; } setShowMoreActions(false); setShowAllTopics(false); setFlowHidden(anyFlow); setOpen(true); }}>
+      <button type="button" className={open ? "guide-fab guide-fab--open" : "guide-fab"} aria-label={open ? "Thu gọn trợ lý hướng dẫn" : "Mở trợ lý hướng dẫn"} aria-expanded={open} onClick={() => { if (open) { setOpen(false); return; } setShowMoreActions(false); setShowAllTopics(false); setFlowHidden(anyFlow); setOpen(true); }}>
           <BrandMark size={30} /><span className="guide-fab-label">{open ? "Đóng" : t(uiLang, "guide.fabLabel")}</span>
         </button>
       {open && (
