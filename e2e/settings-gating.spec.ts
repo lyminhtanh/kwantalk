@@ -56,7 +56,7 @@ test("PO-T1: a fresh profile sees core cards plus not-connected sync/cloud rows 
   await expect(page.getByLabel("Giọng tiếng Anh")).toBeVisible();
   await expect(page.getByRole("radio", { name: "Tối" })).toBeVisible();
   await expect(page.getByTestId("import-file")).toHaveCount(1);
-  await expect(page.getByRole("button", { name: "Xóa các câu giọng đọc đã lưu trên máy này" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Xoá giọng đọc…" })).toBeVisible();
   for (const heading of ["Giọng đọc & phát", "Nhìn cho dễ đọc", "Bài của tôi: đồng bộ & sao lưu", "Nguy hiểm — xoá là mất"]) {
     await expect(page.getByRole("heading", { name: heading })).toBeVisible();
   }
