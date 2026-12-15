@@ -534,8 +534,16 @@ label.btn { display: inline-grid; align-items: center; cursor: pointer; }
    The panel bottom offset stacks pill height + gap above the pill's own
    bottom, so the pill stays visible as the panel's close/anchor control. */
 @media (min-width: 720px) {
-  .guide-fab { right: max(var(--kt-nav-fab-gap), calc((100vw - var(--kt-content-column)) / 2 + var(--kt-nav-fab-gap))); }
-  .guide-fab--open { z-index: 46; }
+  /* Settings r5 (audit r4-A N3): the CLOSED pill anchors OUTSIDE the wide
+     content column (Settings .shell is --kt-content-wide) instead of the
+     720px column edge, so neither the expanded pill nor its scrolled-shrunk
+     circle can cover right-aligned controls while the page scrolls under it;
+     the offset reserves the pill width token (shrunk circle is narrower, so
+     it lands further right). The OPEN pill keeps the 720px-column anchor so
+     it stays under the panel, which keeps its column anchor unchanged. */
+  .guide-fab { right: max(var(--kt-nav-fab-gap), calc((100vw - var(--kt-content-wide)) / 2 - var(--kt-size-assistant-pill-width) - var(--kt-nav-fab-gap))); min-width: var(--kt-size-assistant-pill-width); }
+  .guide-fab--shrunk { min-width: var(--kt-touch-primary); }
+  .guide-fab--open { right: max(var(--kt-nav-fab-gap), calc((100vw - var(--kt-content-column)) / 2 + var(--kt-nav-fab-gap))); z-index: 46; }
   .guide-panel { left: auto; right: max(var(--kt-nav-fab-gap), calc((100vw - var(--kt-content-column)) / 2 + var(--kt-nav-fab-gap))); margin: 0; height: auto; max-height: min(var(--kt-size-assistant-panel-height), calc(100dvh - var(--kt-nav-height) - var(--kt-nav-fab-gap) - var(--kt-touch-primary) - var(--kt-nav-fab-gap) - var(--kt-nav-fab-gap) - env(safe-area-inset-bottom) - var(--kt-vv-inset, 0px))); bottom: calc(var(--kt-nav-height) + var(--kt-nav-fab-gap) + var(--kt-touch-primary) + var(--kt-nav-fab-gap) + env(safe-area-inset-bottom) + var(--kt-vv-inset, 0px)); }
   .guide-panel .guide-list { min-height: 0; }
 }
