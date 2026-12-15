@@ -3250,6 +3250,11 @@ test("downloaded library card keeps its title readable at 360px (no squeeze regr
 // sentences just self-graded "Chưa ổn" in that run — not via the global
 // difficult queue. With all-OK grades there is nothing to practise, so no button.
 test("ended screen: practice-not-ok button appears only with not-OK grades and replays exactly those sentences (ADR 0100)", async ({ page }) => {
+  // Three sequential runs = 8 grade cycles. Each cycle waits out a real
+  // listen window (2000ms settle floor in listen-window.ts, unscaled by
+  // pauseScale), so ~3.4s/pair is irreducible app time: 30s default timeout
+  // cannot fit this test even locally (trace: grade clicks at 15.5/18.8/21.7s).
+  test.setTimeout(90_000);
   await page.setViewportSize({ width: 390, height: 844 });
   await stubBrowser(page);
   await page.goto("/settings");
@@ -3263,6 +3268,7 @@ test("ended screen: practice-not-ok button appears only with not-OK grades and r
   await card.getByRole("button", { name: "Phát", exact: true }).click();
   const notOk = sheet(page).getByTestId("self-grade").getByRole("button", { name: "Chưa ổn", exact: true });
   const ok = sheet(page).getByTestId("self-grade").getByRole("button", { name: "Ổn", exact: true });
+  await expect(notOk).toBeVisible({ timeout: 15_000 });
   await notOk.click();
   await notOk.click();
   await ok.click();
@@ -3281,7 +3287,12 @@ test("ended screen: practice-not-ok button appears only with not-OK grades and r
   expect(deduped).toEqual(["Alpha one.", "Bravo two."]);
   await sheet(page).getByRole("button", { name: "Thoát" }).click();
 
-  // all-OK run: no not-OK sentences, so the button must not appear
+  // all-OK run: no not-OK sentences, so the button must not appear.
+  // Exiting the practice run leaves the mini-player docked over the card's
+  // play button; close it first or the click never lands (overlay intercepts).
+  const miniClose = page.getByRole("button", { name: "Đóng trình phát nhỏ" });
+  if (await miniClose.isVisible().catch(() => false)) await miniClose.click();
+  await expect(page.getByTestId("mini-player")).toHaveCount(0);
   await card.getByRole("button", { name: /Phát lại/ }).click();
   await ok.click();
   await ok.click();
