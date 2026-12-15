@@ -1,4 +1,4 @@
-/** Assistant graduation (ADR 0173): after the learner sends their own questions
+/** Assistant graduation (ADR 0174): after the learner sends their own questions
  *  (typed/Enter, not sample-chip taps), the onboarding greeting, sample
  *  questions and "Làm ngay" block stop showing by default; a quiet link brings
  *  them back for the session. First-run experience is unchanged. */

@@ -293,7 +293,7 @@ test("searching by typing finds lessons, imports one as an ordinary lesson after
   }
   await page.reload();
   await openAssistant(page);
-  // ADR 0173: after own questions the onboarding chips hide; the quiet beginner link brings them back.
+  // ADR 0174: after own questions the onboarding chips hide; the quiet beginner link brings them back.
   const beginnerLink = page.getByTestId("guide-beginner-link");
   if (await beginnerLink.count()) await beginnerLink.click();
   await page.getByRole("button", { name: "Tìm bài cộng đồng" }).click();

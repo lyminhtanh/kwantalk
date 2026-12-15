@@ -887,7 +887,7 @@ export default function SettingsPage() {
     return () => observer.disconnect();
   }, []);
 
-  // ADR 0173: remember where the learner was in this long page; restore on return
+  // ADR 0174: remember where the learner was in this long page; restore on return
   // unless they arrived via a #settings-… section link.
   useEffect(() => {
     const KEY = "kwankii.settings-scroll.v1";

@@ -64,7 +64,7 @@ test("V5: a typed backup command lands on the backup guide, not on 'no guide'", 
   await expect(panel).not.toContainText("chưa có hướng dẫn cho câu này");
 });
 
-test("graduated learner (ADR 0173): no onboarding greeting/samples by default, quiet way back", async ({ page }) => {
+test("graduated learner (ADR 0174): no onboarding greeting/samples by default, quiet way back", async ({ page }) => {
   await page.addInitScript(() => window.localStorage.setItem("kwankii.guide-own-questions.v1", "2"));
   await page.goto("/");
   await page.waitForLoadState("networkidle");
