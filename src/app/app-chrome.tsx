@@ -438,11 +438,13 @@ function PlayerStage() {
     revealControls = isPlaying && playPhase === "reveal" ? (
       <>
         <div className="player-transport" data-testid="reveal-transport">
-          <div className="player-transport-row">
+          <div className="player-transport-row reveal-transport-row">
             {prevButton}
             {replaySentenceButton}
-            <button type="button" className="btn self-grade-tap" data-testid="grade-pause-toggle" aria-label={gradeHeld ? t(uiLang, "player.gradeResume") : t(uiLang, "player.quickPause")} onClick={gradeHeld ? resumeGrade : holdGrade}>{gradeHeld ? t(uiLang, "player.gradeResume") : t(uiLang, "player.quickPause")}</button>
             {nextButton}
+          </div>
+          <div className="reveal-pause-row">
+            <button type="button" className="btn self-grade-tap" data-testid="grade-pause-toggle" aria-label={gradeHeld ? t(uiLang, "player.gradeResume") : t(uiLang, "player.quickPause")} onClick={gradeHeld ? resumeGrade : holdGrade}>{gradeHeld ? t(uiLang, "player.gradeResume") : t(uiLang, "player.quickPause")}</button>
           </div>
         </div>
         {gradeHeld && gradeFrozen && (
@@ -563,7 +565,7 @@ function PlayerStage() {
       ) : ended ? (
         <button type="button" className="btn primary" onClick={exit}>{t(uiLang, "player.backHome")}</button>
       ) : null}
-      <PlayerTour uiLang={uiLang} active={!ended && !settingsOpen} />
+      <PlayerTour uiLang={uiLang} active={!ended && !settingsOpen && !gradeWindow && !gradeHeld} />
       {!ended && !isPlaying && (
         <div className="playback-settings-wrap">
           <button ref={settingsButtonRef} type="button" className="chip playback-settings-toggle" data-testid="stage-settings" aria-expanded={settingsOpen} onClick={() => (settingsOpen ? closeSettings() : setSettingsOpen(true))}>{settingsOpen ? t(uiLang, "player.settingsCollapse") : t(uiLang, "player.settings")}</button>

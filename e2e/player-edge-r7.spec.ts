@@ -123,3 +123,74 @@ test("tour skip meets >=4.5:1 contrast", async ({ page }) => {
   });
   expect(ratio).toBeGreaterThanOrEqual(4.5);
 });
+
+// r7 B-mobile follow-ups (PR #293): tour must never cover the grade window;
+// stage rate popover stays inside the viewport at 360/390; reveal transport
+// prev/replay/next share one row; mini-player is at most 2 rows at 360px.
+
+test("tour card does not appear over the grade window", async ({ page }) => {
+  await stubSpeech(page);
+  await seed(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByTestId("recent-lesson").locator("button.play-fab").click();
+  const stage = page.getByRole("dialog");
+  await expect(stage.getByTestId("self-grade")).toBeVisible({ timeout: 25_000 });
+  await expect(page.getByTestId("player-tour")).toBeHidden();
+});
+
+for (const w of [360, 390]) {
+  test(`stage rate popover fits ${w}px viewport`, async ({ page }) => {
+    await stubSpeech(page);
+    await seed(page);
+    await page.setViewportSize({ width: w, height: 844 });
+    await page.goto("/");
+    await page.getByTestId("recent-lesson").locator("button.play-fab").click();
+    const stage = page.getByRole("dialog");
+    await expect(stage.getByTestId("stage-rate")).toBeVisible({ timeout: 15_000 });
+    await stage.getByTestId("stage-rate").click();
+    const picker = stage.getByTestId("stage-rate-picker");
+    await expect(picker).toBeVisible({ timeout: 10_000 });
+    const box = await picker.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(w);
+  });
+}
+
+test("reveal transport prev/replay/next share one row at 360px", async ({ page }) => {
+  await stubSpeech(page);
+  await seed(page);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto("/");
+  await page.getByTestId("recent-lesson").locator("button.play-fab").click();
+  const stage = page.getByRole("dialog");
+  await expect(stage.getByTestId("self-grade")).toBeVisible({ timeout: 25_000 });
+  const tops: number[] = [];
+  for (const id of ["stage-prev", "stage-replay-sentence", "stage-next"]) {
+    const b = await stage.getByTestId(id).boundingBox();
+    expect(b, id).not.toBeNull();
+    tops.push(Math.round(b!.y));
+  }
+  expect(new Set(tops).size, `prev/replay/next tops ${tops}`).toBe(1);
+});
+
+test("mini-player at 360px is at most 2 rows", async ({ page }) => {
+  await stubSpeech(page);
+  await seed(page);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto("/");
+  await page.getByTestId("recent-lesson").locator("button.play-fab").click();
+  const stage = page.getByRole("dialog");
+  await expect(stage.getByTestId("stage-rate")).toBeVisible({ timeout: 15_000 });
+  await stage.getByRole("button", { name: "Thoát" }).click();
+  const mini = page.getByTestId("mini-player");
+  await expect(mini).toBeVisible({ timeout: 10_000 });
+  const rows = new Set<number>();
+  for (const btn of await mini.getByRole("button").all()) {
+    const b = await btn.boundingBox();
+    if (b) rows.add(Math.round(b.y / 8) * 8);
+  }
+  expect(rows.size, `mini rows ${[...rows]}`).toBeLessThanOrEqual(2);
+  await expect(mini.getByTestId("mini-rate-hint")).toBeHidden();
+});
