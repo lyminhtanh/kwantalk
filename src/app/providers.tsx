@@ -30,7 +30,7 @@ import { useDialogFocus } from "./use-dialog-focus";
 const WebmcpConfirmDialog = lazy(() =>
   import("./webmcp-confirm").then((mod) => ({ default: mod.WebmcpConfirmDialog })),
 );
-import { buildSampleLesson, emptyStore, Lesson, LessonStore, type PracticeOrder, promptTextForPair, SAMPLE_LESSON_ID, SentencePair, snapPauseScale, stepsForPair } from "@/lib/lessons";
+import { buildSampleLesson, emptyStore, Lesson, LessonStore, type PracticeOrder, promptTextForPair, SAMPLE_LESSON_ID, SentencePair, snapPauseScale, stepsForPair, withoutSampleLesson } from "@/lib/lessons";
 
 export type { PracticeOrder };
 
@@ -48,6 +48,7 @@ export const SLEEP_TIMER_MS: Record<Exclude<SleepTimerOption, "off" | "sentence-
 // Audit B (2026-12-14): 10s so slower readers can self-grade; UI shows the countdown.
 export const GRADE_WINDOW_MS = 10000;
 const SETTINGS_KEY = "kwankii.settings.v1";
+const SAMPLE_DISMISSED_KEY = "kwankii.sampleDismissed.v1";
 export type SpeakingMode = "off" | "local" | "network";
 export type SpeakingPrompt = "unset" | "on" | "off";
 export type AttemptView = { lessonId: string; pairIndex: number; result: Attempt };
@@ -337,9 +338,11 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         let store0: LessonStore = loaded.store ?? emptyStore;
         if (loaded.invalid) setNotice(tx(lang, "notice.dataBad", {}));
         if (loaded.migrationFailed) setNotice(tx(lang, "notice.storageFull", {}));
+        const sampleDismissed = localStorage.getItem(SAMPLE_DISMISSED_KEY) === "1";
+        if (sampleDismissed) store0 = { ...store0, lessons: withoutSampleLesson(store0.lessons) };
         const hasSample = store0.lessons.some((lesson) => lesson.id === SAMPLE_LESSON_ID);
         if (settings?.loopScope === "list" || settings?.loopScope === "sentence") { lastLoopScopeRef.current = settings.loopScope; setLastLoopScopeState(settings.loopScope); }
-        if (!settings?.sampleSeeded && !hasSample) store0 = { ...store0, lessons: [buildSampleLesson(), ...store0.lessons] };
+        if (!settings?.sampleSeeded && !hasSample && !sampleDismissed) store0 = { ...store0, lessons: [buildSampleLesson(), ...store0.lessons] };
         setSampleSeeded(true);
         setStoreState(store0);
         if (settings?.pauseScale && settings.pauseScale >= 0.1 && settings.pauseScale <= 3) setPauseScale(snapPauseScale(settings.pauseScale));
@@ -390,6 +393,19 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         });
     });
   }
+
+  // A dismissed sample can be re-added by a sync merge; strip it again so it stays gone.
+  useEffect(() => {
+    if (!hydrated) return;
+    let dismissed = false;
+    try { dismissed = localStorage.getItem(SAMPLE_DISMISSED_KEY) === "1"; } catch { /* storage unavailable: keep current lessons */ }
+    if (!dismissed) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- strip a sync-resurrected sample once
+    setStoreState((current) => {
+      const lessons = withoutSampleLesson(current.lessons);
+      return lessons.length === current.lessons.length ? current : { ...current, lessons };
+    });
+  }, [hydrated, store.lessons]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -1005,8 +1021,8 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     return true;
   }, []);
 
-  // ADR 0133: on the first listen with speaking mode on, ask for the
-  // microphone up front (still inside the play tap) instead of letting the
+  // ADR 0133/R4: ask for the microphone only when the speak step starts,
+  // never before first play, instead of letting the
   // first speak step fail. Already-granted permissions are left alone; a
   // denial falls through to the existing mic-failure flow in the speak step.
   const micPermissionAskedRef = useRef(false);
@@ -1023,8 +1039,9 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  // First-listen speaking prompt (ADR 0143): shown inside the play tap, before
-  // any audio, only while speakingPrompt is unset and recognition is supported.
+  // First-speak speaking prompt (ADR 0143/R4): shown when the speaking
+  // exercise starts, only while speakingPrompt is unset and recognition is supported.
+  // Denial falls back to self-grading via the existing micFail/speaking-off path.
   const askSpeakingPromptOnFirstListen = useCallback(async () => {
     if (speakingPromptRef.current !== "unset") return;
     // Best-effort only: the lazy transcribe chunk may be unavailable offline
@@ -1069,10 +1086,9 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     }
     runId.current += 1;
     const myRun = runId.current;
-    await askSpeakingPromptOnFirstListen();
-    if (runId.current !== myRun) return;
-    await ensureMicPermissionOnFirstListen();
-    if (runId.current !== myRun) return;
+    // R4: never block first play on mic consent. Audio starts immediately;
+    // the speaking prompt / mic permission are asked only when the first
+    // speak step actually starts (see the step.listen branch below).
     clipFallbackNotifiedRef.current = false;
     { const session = { kind, items: items.map((item) => ({ lessonId: item.lessonId, pairId: item.pair.id, index: item.index })) }; playSessionRef.current = session; setPlaySession(session); }
     stopSourceAudio();
@@ -1152,6 +1168,12 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
           if (step.listen) {
             setPlayPhase("speak");
             if (kind === "lesson") patchLesson(item.lessonId, (l) => ({ ...l, playPhase: "speak" }));
+          }
+          if (step.listen && item.langPair.practice === "en" && (speakingPromptRef.current === "unset" || speakingRef.current !== "off")) {
+            await askSpeakingPromptOnFirstListen();
+            if (runId.current !== myRun) return;
+            await ensureMicPermissionOnFirstListen();
+            if (runId.current !== myRun) return;
           }
           if (step.listen && speakingRef.current !== "off" && item.langPair.practice === "en") {
             // The pause is when the learner answers, so listen through it instead of waiting.
@@ -1486,6 +1508,10 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
       setSheetOpen(false);
     }
     stopSourceAudio();
+    if (lesson.id === SAMPLE_LESSON_ID || lesson.sample === true) {
+      try { localStorage.setItem(SAMPLE_DISMISSED_KEY, "1"); } catch (error) { console.error("Could not remember sample removal", error); }
+      setSampleSeeded(true);
+    }
     deleteAudio(lesson.id).catch((error: unknown) => console.error("Could not delete the recording", error));
     setStoreState((current) => ({ ...current, lessons: current.lessons.filter((item) => item.id !== lesson.id) }));
     setRemoved((value) => (value?.lessonId === lesson.id ? null : value));

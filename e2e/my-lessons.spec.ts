@@ -2781,7 +2781,7 @@ test("vault chips filter the library by language pair when vaults are on", async
   await page.getByRole("radio", { name: "Tất cả" }).click();
   await page.getByRole("button", { name: /Đã hoàn thành/ }).click();
   await expect(page.getByTestId("count-vault-all")).toHaveText("1 bài");
-  await expect(page.getByTestId("count-vault-ja|vi")).toHaveText("0 bài");
+  await expect(page.getByTestId("count-vault-ja|vi")).toBeHidden();
   await page.getByRole("button", { name: /Đã hoàn thành/ }).click();
   await expect(page.getByTestId("count-vault-ja|vi")).toHaveText("1 bài");
 
@@ -2991,8 +2991,9 @@ test("library renders capped batches over full-store filters, with cheap complet
   await expect(page.getByTestId("count-difficult")).toHaveText("40 bài");
   await expect(page.getByText("Câu khó · 40 câu")).toBeVisible();
   await expect(page.getByTestId("count-source-all")).toHaveText(/6[56] bài/);
-  await expect(page.getByTestId("count-source-recording")).toHaveText("0 bài");
-  await expect(page.getByTestId("count-source-in-progress")).toHaveText("0 bài");
+  // Empty source pills are hidden (not shown as "0 bài"); they reappear at count > 0.
+  await expect(page.getByTestId("count-source-recording")).toBeHidden();
+  await expect(page.getByTestId("count-source-in-progress")).toBeHidden();
   await page.getByRole("button", { name: "Đã hoàn thành" }).click();
   await expect(cards).toHaveCount(5);
   // Facet counts exclude their own pill: completed stays 5 while on, difficult narrows to the 5 completed lessons that have difficult pairs (i<5 ⊂ i<40) — still in lessons (ADR 0079).

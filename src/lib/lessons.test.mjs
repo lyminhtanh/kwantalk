@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { applyLatestTally, buildHighlightSpans, buildSampleLesson, byLastListenedDesc, detectLessonJson, editPairText, isLessonStore, lessonLangPair, parseLines, pauseMs, promptTextForPair, SAMPLE_LESSON_ID, snapPauseScale, stepIsPracticeSentence, stepsForPair } from "./lessons.ts";
+import { applyLatestTally, buildHighlightSpans, buildSampleLesson, byLastListenedDesc, detectLessonJson, editPairText, isLessonStore, lessonLangPair, parseLines, pauseMs, promptTextForPair, SAMPLE_LESSON_ID, snapPauseScale, stepIsPracticeSentence, stepsForPair, withoutSampleLesson } from "./lessons.ts";
 import { vaultPairsOf } from "./vaults.ts";
 
 const ids = () => {
@@ -54,6 +54,9 @@ test("the sample lesson is an ordinary four-pair lesson with a stable id", () =>
   assert.equal(lesson.pairs.length, 4);
   assert.equal(lesson.pairs[0].english, "I would like a cup of coffee.");
   assert.equal(isLessonStore({ version: 1, lessons: [lesson] }), true);
+  const own = { ...lesson, id: "own-1", sample: false, title: "Bài thật" };
+  assert.deepEqual(withoutSampleLesson([lesson, own]).map((item) => item.id), ["own-1"]);
+  assert.deepEqual(withoutSampleLesson([own]).map((item) => item.id), ["own-1"]);
 });
 
 const pair = (english, vietnamese) => ({ id: "p", english, vietnamese, difficult: false });
