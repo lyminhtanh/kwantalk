@@ -28,12 +28,13 @@ import { browserCommunityServices, browserSetupServices, readAppKey } from "@/li
 import { SETUP_STORAGE_KEY, loadSetup, saveSetup } from "@/lib/guide/flow/storage";
 import { INITIAL_SETUP, type SetupEvent, type SetupState, isWorkerAddress } from "@/lib/guide/flow/types";
 import { parseSearchQuery } from "@/lib/community";
-import { publishReadiness } from "@/lib/community-api";
+import { directoryUrl, publishReadiness } from "@/lib/community-api";
 import { readCloudConfig } from "@/lib/speech/cloud";
 import { appendTranscript, voiceErrorNotice } from "@/lib/guide/voice-input";
 import { CommunityCard } from "./guide-community-card";
-import { VaultCard } from "./guide-vault-card";
-import { ScheduleCard } from "./guide-schedule-card";
+/** Vault/Schedule cards load with their flow chunks, not in the initial guide-chat chunk. */
+const VaultCard = dynamic(() => import("./guide-vault-card").then((m) => m.VaultCard), { ssr: false });
+const ScheduleCard = dynamic(() => import("./guide-schedule-card").then((m) => m.ScheduleCard), { ssr: false });
 import { SetupCard } from "./guide-setup-card";
 import { BrandMark } from "./brand-mark";
 import { useLessons } from "./providers";
@@ -52,6 +53,7 @@ const DriveCard = dynamic(() => import("@/lib/guide/drive/card").then((m) => m.D
 /** Tool card loads with its flow chunk, not in the initial guide-chat chunk (ADR 0149). */
 const ToolCard = dynamic(() => import("@/lib/guide/tool-flow/card").then((m) => m.ToolCard), { ssr: false });
 const SOUND_STORAGE_KEY = "kwankii.guide-sound.v1";
+const DRIVE_CONFIGURED = Boolean(process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim());
 const THINKING_MIN_MS = 700;
 
 /** Small label naming the screen a conversation was started from, so a chat carried across screens names its origin (ADR 0154). */
@@ -75,7 +77,7 @@ function prefersReducedMotion(): boolean {
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const GREETING = "Chào bạn. Hỏi mình cách dùng các tính năng của app, ví dụ cài giọng đám mây, sao lưu bài hay cài app lên điện thoại.";
-const HELP = "Trong lúc cài Cloudflare, bạn có thể gõ: “hủy” để dừng, “quay lại” để lùi một bước. Bạn cũng có thể bấm các nút trên thẻ.";
+const HELP = "Khi cài Cloudflare: gõ: “hủy” để dừng, “quay lại” để lùi bước, hoặc bấm nút trên thẻ.";
 
 function Body({ text }: { text: string }) {
   const lines = text.split("\n").filter(Boolean);
@@ -107,6 +109,7 @@ export function GuideChat() {
   const [canPublish, setCanPublish] = useState(false);
   const [showMoreActions, setShowMoreActions] = useState(false);
   const [showAllTopics, setShowAllTopics] = useState(false);
+  const [flowHidden, setFlowHidden] = useState(false);
   const [soundOn, setSoundOn] = useState(true);
   const [thinking, setThinking] = useState(false);
   const [guidePages, setGuidePages] = useState<GuidePage[]>([]);
@@ -418,6 +421,7 @@ export function GuideChat() {
     const text = question.trim();
     if (!text || thinkingRef.current) return;
     setInput("");
+    setFlowHidden(false);
     setContextLabel(guideScreenLabel(pathnameRef.current));
     say({ from: "user", text });
     thinkingRef.current = true;
@@ -458,7 +462,7 @@ export function GuideChat() {
       sayUserOnly();
       return void sendSetup({ type: "SET_URL", url: text });
     }
-    const { matchCommunityIntent, matchCreateLessonIntent, matchDriveSyncIntent, matchCleanIntent, matchEnrichIntent, matchResegmentIntent, matchScheduleIntent, matchVaultIntent, wantsScriptSetup, wantsStepByStepSetup } = await import("@/lib/guide/flow/intents");
+    const { matchBackupIntent, matchCommunityIntent, matchCreateLessonIntent, matchDriveSyncIntent, matchCleanIntent, matchEnrichIntent, matchResegmentIntent, matchScheduleIntent, matchVaultIntent, wantsScriptSetup, wantsStepByStepSetup } = await import("@/lib/guide/flow/intents");
     if (wantsScriptSetup(text)) {
       sayUserOnly();
       return startSetupScript();
@@ -492,9 +496,21 @@ export function GuideChat() {
       return startScheduleFlow();
     }
     const driveIntent = matchDriveSyncIntent(text);
+    if (driveIntent && !DRIVE_CONFIGURED) {
+      sayUserOnly();
+      const backupPage = await guidePageByTitle("Sao lưu và chuyển bài sang máy khác");
+      sayGuide({ from: "guide", text: "Chưa cấu hình Drive. Sao lưu trong Cài đặt để chuyển máy:", pages: backupPage ? [backupPage] : undefined });
+      return;
+    }
     if (driveIntent) {
       sayUserOnly();
       return startDrive(driveIntent === "drive");
+    }
+    if (matchBackupIntent(text)) {
+      // V5: a typed backup command lands on the Sao lưu guide (its action opens Cài đặt sao lưu), not "no guide".
+      sayUserOnly();
+      const backupPage = await guidePageByTitle("Sao lưu và chuyển bài sang máy khác");
+      if (backupPage) { sayGuide({ from: "guide", text: "Sao lưu đây:", pages: [backupPage] }); playChime(); return; }
     }
     const intent = matchCommunityIntent(text);
     if (intent) {
@@ -610,6 +626,7 @@ export function GuideChat() {
       const query = detail?.query;
       setShowMoreActions(false);
       setShowAllTopics(false);
+      setFlowHidden(setupRef.current.step !== "idle" || communityRef.current.step !== "idle" || vaultRef.current.step !== "idle" || driveRef.current.step !== "idle" || scheduleFlowRef.current.step !== "idle" || toolFlowRef.current.step !== "idle");
       setOpen(true);
       if (detail?.flow === "create-json") { startToolFlow({ type: "START_CREATE", source: "json" }); return; }
       if (query) ask(query);
@@ -797,7 +814,7 @@ export function GuideChat() {
 
   return (
     <>
-      <button type="button" className={open ? "guide-fab guide-fab--open" : "guide-fab"} aria-label="Mở trợ lý hướng dẫn" aria-expanded={open} onClick={() => { if (open) { setOpen(false); return; } setShowMoreActions(false); setShowAllTopics(false); setOpen(true); }}>
+      <button type="button" className={open ? "guide-fab guide-fab--open" : "guide-fab"} aria-label="Mở trợ lý hướng dẫn" aria-expanded={open} onClick={() => { if (open) { setOpen(false); return; } setShowMoreActions(false); setShowAllTopics(false); setFlowHidden(anyFlow); setOpen(true); }}>
           <BrandMark size={30} /><span className="guide-fab-label">{t(uiLang, "guide.fabLabel")}</span>
         </button>
       {open && (
@@ -819,8 +836,17 @@ export function GuideChat() {
           </div>
           <div className="guide-list" ref={listRef}>
             <p className="guide-bubble">{GREETING}</p>
-            {fresh && (
+            {(fresh || flowHidden) && (
               <>
+                {flowHidden && anyFlow && (
+                  <div className="guide-card" data-testid="guide-resume">
+                    <p>Đang dở: {setup.step !== "idle" ? "Cài Cloudflare" : community.step !== "idle" ? "Bài cộng đồng" : drive.step !== "idle" ? "Đồng bộ" : "việc khác"}.</p>
+                    <div className="card-actions">
+                      <button type="button" className="btn primary" onClick={() => setFlowHidden(false)}>Tiếp tục…</button>
+                      <button type="button" className="btn" onClick={() => { closeOtherCards(); setFlowHidden(false); }}>Hủy, không ghi</button>
+                    </div>
+                  </div>
+                )}
                 <p className="guide-note">Hỏi mẫu (xem hướng dẫn):</p>
                 <div className="guide-chips">
                   {["Làm sao chuyển bài sang máy khác?", "Ôn câu khó là gì?"].map((question) => (
@@ -830,9 +856,9 @@ export function GuideChat() {
                 <p className="guide-note">Làm ngay:</p>
                 <div className="guide-chips">
                   {needsSetup && <button className="chip action" onClick={startSetup}>Cài giọng đám mây</button>}
-                  <button className="chip action" onClick={() => startCommunity({ type: "START_SEARCH", query: "", level: "" })}>Tìm bài cộng đồng</button>
+                  {directoryUrl() && <button className="chip action" onClick={() => startCommunity({ type: "START_SEARCH", query: "", level: "" })}>Tìm bài cộng đồng</button>}
                   {canPublish && <button className="chip action" onClick={() => startCommunity({ type: "START_PUBLISH" })}>Đăng bài</button>}
-                  <button className="chip action" onClick={() => startDrive(true)}>Đồng bộ Drive</button>
+                  {DRIVE_CONFIGURED && <button className="chip action" onClick={() => startDrive(true)}>Đồng bộ Drive</button>}
                   <button className="chip action" data-testid="guide-player-tour-replay" onClick={() => { const lesson = store.lessons.find((item) => item.sample && item.pairs.length > 0) ?? store.lessons.find((item) => item.pairs.length > 0); if (lesson) { setOpen(false); openLesson(lesson); requestTourReplay(); } }}>{t(uiLang, "player.tourReplay")}</button>
                 </div>
                 <div className="guide-chips">

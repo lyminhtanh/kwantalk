@@ -14,8 +14,9 @@ test("guide opening at 390px shows 2 samples (ADR 0152 dedupe) + at most 4 prima
     await expect(panel.getByRole("button", { name: question, exact: true })).toBeVisible();
   }
 
-  // Primary chips: Tìm bài cộng đồng + Đồng bộ Drive always; Cài giọng đám mây and Đăng bài are conditional.
-  await expect(panel.getByRole("button", { name: "Tìm bài cộng đồng", exact: true })).toBeVisible();
+  // Primary chips: Đồng bộ Drive shows on this e2e build (GOOGLE_CLIENT_ID set by the webServer).
+  // Tìm bài cộng đồng is hidden until a Directory address is configured (C-behavior V1: never advertise a dead feature).
+  await expect(panel.getByRole("button", { name: "Tìm bài cộng đồng", exact: true })).toHaveCount(0);
   await expect(panel.getByRole("button", { name: "Đồng bộ Drive", exact: true })).toBeVisible();
   expect(await panel.locator(".chip.action:visible").count()).toBeLessThanOrEqual(4);
 

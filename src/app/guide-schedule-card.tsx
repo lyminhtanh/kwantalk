@@ -16,9 +16,10 @@ export function ScheduleCard({ state, busy, onEvent }: { state: ScheduleFlowStat
               : "Bật Lịch ôn để thấy câu sắp tới hạn và lịch sử từng câu đã nghe. Mỗi lần Ổn, hạn ôn tiếp theo dài hơn."}
           </p>
           {state.error && <p role="alert">{state.error}</p>}
+          <p className="guide-note">{state.enabled ? "Áp dụng để tắt. Hủy không đổi gì." : "Áp dụng để bật. Hủy không đổi gì."}</p>
           <div className="card-actions">
             <button type="button" className="btn primary" disabled={busy} onClick={() => onEvent({ type: "TOGGLE" })}>
-              {state.enabled ? "Tắt Lịch ôn" : "Bật Lịch ôn"}
+              {state.enabled ? "Áp dụng: Tắt Lịch ôn" : "Áp dụng: Bật Lịch ôn"}
             </button>
             <button type="button" className="btn" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Hủy, không ghi</button>
           </div>

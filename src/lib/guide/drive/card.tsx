@@ -4,6 +4,7 @@ import { t } from "@/lib/i18n";
 import type { DriveState } from "./drive-flow.ts";
 import type { CardHost } from "./ports.ts";
 import { useLessons } from "@/app/providers";
+import Link from "next/link";
 
 export function DriveCard({ state, host }: { state: DriveState; host: CardHost }) {
   const { busy, onEvent } = host;
@@ -60,7 +61,17 @@ export function DriveCard({ state, host }: { state: DriveState; host: CardHost }
           </div>
         </>
       )}
-      {state.step === "failed" && (
+      {state.step === "failed" && state.error.includes("chưa được cấu hình") && (
+        <>
+          <p role="alert">{state.error}</p>
+          <p>Bạn có thể xem trạng thái đồng bộ trong Cài đặt; ở bản này hãy dùng Sao lưu trong Cài đặt để chuyển bài sang máy khác.</p>
+          <div className="card-actions">
+            <Link className="btn primary" href="/settings">Mở Cài đặt</Link>
+            <button type="button" className="btn" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Đóng</button>
+          </div>
+        </>
+      )}
+      {state.step === "failed" && !state.error.includes("chưa được cấu hình") && (
         <>
           <p role="alert">{state.error}</p>
           <div className="card-actions">
