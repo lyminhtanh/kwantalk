@@ -19,8 +19,8 @@ The silent interval after a Câu is read, in which the learner repeats it. When 
 _Avoid_: Hệ số nghỉ, Quãng nghỉ
 
 **Tự đánh giá**:
-The learner's own judgment, after repeating a Câu in its Khoảng nói, that the Câu was ổn or chưa ổn.
-_Avoid_: System score, speaking-check score
+The learner's own judgment, after repeating a Câu in its Khoảng nói, that the Câu was ổn or chưa ổn. Since ADR 0171 the buttons sit inline on the player screen when the model sentence ends; if the countdown expires with no tap, the grade auto-derives from the last spoken attempt (score >= 0.90 ổn; silent or below chưa ổn), and a manual tap always overrides.
+_Avoid_: System score, speaking-check score, separate grade screen
 
 **Câu khó**:
 A Câu the learner has self-graded as chưa ổn.

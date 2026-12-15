@@ -389,6 +389,9 @@ body:has(.lib-editing) .guide-fab { display: none; }
 .steps code, .card code { word-break: break-all; }
 .guide-fab { position: fixed; right: 16px; bottom: calc(var(--kt-nav-height) + var(--kt-nav-fab-gap) + env(safe-area-inset-bottom)); z-index: 24; flex: none; min-width: var(--kt-touch-primary); min-height: var(--kt-touch-primary); padding: 0 calc(var(--kt-touch-min) / 3); border-radius: 999px; border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow); display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--kt-touch-min) / 6); cursor: pointer; }
 .guide-fab-label { font-size: var(--kt-font-caption); font-weight: 600; line-height: 1.2; white-space: nowrap; }
+/* Settings r3-A R3-1: icon-only while the page is scrolled (label returns at top). */
+.guide-fab--shrunk { min-width: var(--kt-touch-primary); padding: 0; }
+.guide-fab--shrunk .guide-fab-label { display: none; }
 .guide-fab::after { content: ""; position: absolute; top: var(--kt-space-1); right: var(--kt-space-1); width: var(--kt-space-2); height: var(--kt-space-2); border-radius: 50%; background: var(--green); border: 1px solid var(--surface); pointer-events: none; }
 .guide-above-mini .guide-fab { bottom: calc(156px + (var(--kt-touch-min) * 3) + env(safe-area-inset-bottom)); }
 body:has(.guide-above-mini) .shell { padding-bottom: calc(156px + (var(--kt-touch-min) * 3) + var(--kt-touch-primary) + calc(var(--kt-touch-min) / 4) + env(safe-area-inset-bottom)); }
@@ -416,12 +419,13 @@ body:has(.guide-above-mini) .shell { padding-bottom: calc(156px + (var(--kt-touc
 .practice-close { width: auto; height: auto; padding: calc(var(--kt-touch-min) / 6) calc(var(--kt-touch-min) / 3); display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
 .icon-btn-label { font-size: var(--kt-font-caption); font-weight: 600; line-height: 1.2; white-space: nowrap; }
 .guide-scrim { position: fixed; inset: 0; z-index: 44; border: 0; padding: 0; background: color-mix(in srgb, var(--ink) 45%, transparent); cursor: pointer; }
-.guide-panel { position: fixed; left: 8px; right: 8px; bottom: calc(var(--kt-nav-height) + var(--kt-nav-fab-gap) + env(safe-area-inset-bottom) + var(--kt-vv-inset, 0px)); z-index: 45; max-width: 696px; height: min(calc(82dvh - var(--kt-vv-inset, 0px)), 760px); margin: 0 auto; display: flex; flex-direction: column; border-radius: 20px; background: var(--bg); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--shadow); padding-bottom: env(safe-area-inset-bottom); overscroll-behavior: contain; }
+.guide-panel { position: fixed; left: 8px; right: 8px; bottom: calc(var(--kt-nav-height) + var(--kt-nav-fab-gap) + env(safe-area-inset-bottom) + var(--kt-vv-inset, 0px)); z-index: 45; max-width: 696px; height: min(calc(82dvh - var(--kt-vv-inset, 0px)), 760px); max-height: min(calc(82dvh - var(--kt-vv-inset, 0px)), 760px, calc(100dvh - var(--kt-nav-height) - var(--kt-nav-fab-gap) - env(safe-area-inset-bottom) - var(--kt-vv-inset, 0px))); margin: 0 auto; display: flex; flex-direction: column; border-radius: 20px; background: var(--bg); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--shadow); padding-bottom: env(safe-area-inset-bottom); overscroll-behavior: contain; overflow: hidden; }
 .guide-head { display: flex; align-items: center; justify-content: space-between; gap: var(--kt-space-2); flex: none; padding: 6px 8px 0 16px; }
 .guide-head-text { display: grid; min-width: 0; }
 .guide-head-text strong { white-space: nowrap; }
 .guide-context { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .guide-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 8px 14px; display: grid; gap: 10px; align-content: start; }
+.guide-head, .guide-form, .guide-suggestions-bar, .guide-key-hint { flex: none; }
 .guide-bubble { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; font-size: 14px; }
 .guide-bubble.me { background: var(--hl-bg); color: var(--hl-ink); justify-self: end; }
 .guide-card { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
@@ -479,17 +483,20 @@ label.btn { display: inline-grid; align-items: center; cursor: pointer; }
 .suggestion { grid-column: 1 / -1; margin-top: 6px; padding: 10px 12px; border-radius: 12px; background: var(--hl-bg); color: var(--hl-ink); font-size: 14px; }
 .suggestion p { margin: 2px 0; }
 .guide-panel { --soft: color-mix(in srgb, var(--ink) 66%, var(--bg)); }
-.guide-chips { display: flex; gap: var(--kt-space-2); flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; align-items: center; max-width: 100%; padding-bottom: var(--kt-space-1); scrollbar-width: none; mask-image: linear-gradient(to right, black calc(100% - var(--kt-space-4)), transparent 100%); -webkit-mask-image: linear-gradient(to right, black calc(100% - var(--kt-space-4)), transparent 100%); }
-.guide-chips::-webkit-scrollbar { display: none; }
-.guide-chips .chip { flex: none; white-space: nowrap; }
+.guide-chips { display: flex; gap: var(--kt-space-2); flex-wrap: wrap; overflow: visible; align-items: center; max-width: 100%; }
+.guide-chips .chip { flex: 0 1 auto; max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: left; }
 /* r2-A N-1: long answer text must wrap inside the panel, never clip at the right edge. */
 .guide-panel .guide-bubble, .guide-panel .guide-card, .guide-panel .guide-card p, .guide-panel .guide-card li { overflow-wrap: anywhere; min-width: 0; }
 .guide-panel .guide-list { scrollbar-width: thin; }
 /* VĐ-9 (r2-A): bottom fade hints more content below while the list can still scroll down. */
 .guide-list--fade { mask-image: linear-gradient(to bottom, black calc(100% - var(--kt-space-3)), transparent 100%); -webkit-mask-image: linear-gradient(to bottom, black calc(100% - var(--kt-space-3)), transparent 100%); }
 [data-guide-list-end] { height: 1px; }
+.guide-list--fade-top { mask-image: linear-gradient(to bottom, transparent 0, black var(--kt-space-3)); -webkit-mask-image: linear-gradient(to bottom, transparent 0, black var(--kt-space-3)); }
+.guide-list--fade-top.guide-list--fade { mask-image: linear-gradient(to bottom, transparent 0, black var(--kt-space-3), black calc(100% - var(--kt-space-3)), transparent 100%); -webkit-mask-image: linear-gradient(to bottom, transparent 0, black var(--kt-space-3), black calc(100% - var(--kt-space-3)), transparent 100%); }
+@media (hover: none), (pointer: coarse) { .guide-key-hint { display: none; } }
 .guide-key-hint { flex: none; margin: 0; padding: 0 var(--kt-space-3) var(--kt-space-2); font-size: var(--kt-font-caption); }
 /* r2-A N-4: on desktop the empty sheet shrink-wraps instead of leaving a blank band above the input. */
+.guide-panel--fresh { height: auto; }
 @media (min-width: 720px) { .guide-panel--fresh { height: auto; } }
 .chip.action { background: var(--hl-bg); color: var(--hl-ink); font-weight: 600; }
 .guide-topics summary { cursor: pointer; padding: 6px 2px; font-size: 13px; color: var(--soft); }

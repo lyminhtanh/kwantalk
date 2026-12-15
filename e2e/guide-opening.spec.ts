@@ -39,7 +39,7 @@ test("guide opening at 390px shows 2 samples (ADR 0152 dedupe) + at most 4 prima
   await expect(topics).toHaveCount(visibleTopicCount);
 });
 
-test("mobile sheet at 360px: scrim blocks tap-through and closes, chips stay one scrollable row, send reads enabled only with text (ADR 0153)", async ({ page }) => {
+test("mobile sheet at 360px: scrim blocks tap-through and closes, chips wrap inside the panel with no clipped label, send reads enabled only with text (ADR 0153, r3-B N1)", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto("/");
   await page.waitForLoadState("networkidle");
@@ -49,12 +49,16 @@ test("mobile sheet at 360px: scrim blocks tap-through and closes, chips stay one
   const panel = page.getByRole("dialog", { name: "Trợ lý hướng dẫn" });
   await expect(panel).toBeVisible();
 
-  // Chips: one row, horizontally scrollable, no wrap misalignment.
+  // Chips wrap (r3-B N1 supersedes the ADR 0153 scrollable row): every chip stays
+  // fully inside the panel horizontally at 360px, no label clipped at the edge.
   const row = panel.locator(".guide-chips").first();
-  const overflowX = await row.evaluate((el) => getComputedStyle(el).overflowX);
-  expect(overflowX).toBe("auto");
-  const chipTops = await row.locator(".chip").evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
-  expect(new Set(chipTops).size).toBe(1);
+  expect(await row.evaluate((el) => getComputedStyle(el).flexWrap)).toBe("wrap");
+  const panelBox = await panel.boundingBox();
+  const chipBoxes = await row.locator(".chip").evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right }; }));
+  for (const chip of chipBoxes) {
+    expect(chip.left).toBeGreaterThanOrEqual(panelBox!.x - 1);
+    expect(chip.right).toBeLessThanOrEqual(panelBox!.x + panelBox!.width + 1);
+  }
 
   // Send: disabled while empty, primary-token enabled once text is typed.
   const send = panel.getByRole("button", { name: "Hỏi", exact: true });

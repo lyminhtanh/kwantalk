@@ -95,6 +95,7 @@ function Body({ text }: { text: string }) {
 /** Floating help chat. Answers come from the bundled guide pages. The "Cài Cloudflare" flow can also save settings on this device, but only after the learner taps a button on its card. */
 export function GuideChat() {
   const [open, setOpen] = useState(false);
+  const [pillShrunk, setPillShrunk] = useState(false);
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
   const [setup, setSetup] = useState<SetupState>(INITIAL_SETUP);
@@ -117,6 +118,7 @@ export function GuideChat() {
   const [listening, setListening] = useState(false);
   const [voiceNotice, setVoiceNotice] = useState("");
   const [listScrollable, setListScrollable] = useState(false);
+  const [listScrolledTop, setListScrolledTop] = useState(false);
   const [contextLabel, setContextLabel] = useState("");
   const pathname = usePathname();
   const pathnameRef = useRef(pathname);
@@ -516,7 +518,9 @@ export function GuideChat() {
     }
     if (matchCreateLessonIntent(text)) {
       sayUserOnly();
-      return startToolFlow({ type: "START_CREATE" });
+      const lower = text.toLowerCase();
+      const source = /language reactor/.test(lower) ? "language-reactor" : /(video|âm thanh|phụ đề)/.test(lower) ? "video" : undefined;
+      return startToolFlow(source ? { type: "START_CREATE", source } : { type: "START_CREATE" });
     }
     if (matchResegmentIntent(text)) {
       sayUserOnly();
@@ -830,8 +834,9 @@ export function GuideChat() {
   useEffect(() => {
     const el = listRef.current;
     if (!el || !open) return;
+    setListScrolledTop(el.scrollTop > 4);
     const sentinel = el.querySelector<HTMLElement>("[data-guide-list-end]");
-    if (!sentinel) return;
+    if (!sentinel) { setListScrollable(el.scrollHeight > el.clientHeight + 4 && el.scrollTop + el.clientHeight < el.scrollHeight - 4); return; }
     const observer = new IntersectionObserver(([entry]) => setListScrollable(!entry.isIntersecting), { root: el });
     observer.observe(sentinel);
     return () => observer.disconnect();
@@ -843,6 +848,16 @@ export function GuideChat() {
     return () => listenRef.current?.cancel();
   }, []);
 
+  // Settings r3-A R3-1: while the page scrolls under it, the pill shrinks to an
+  // icon-only circle so it cannot cover switch/control clusters at the right edge
+  // (position and tabbar clearance unchanged); it regains its label back at the top.
+  useEffect(() => {
+    const update = () => setPillShrunk(window.scrollY > 120);
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    return () => window.removeEventListener("scroll", update);
+  }, []);
+
   const guideDialogRef = useDialogFocus(open, () => setOpen(false));
 
   // Keyboard avoidance (audit B-mobile #7): lift the sheet by the visual-viewport inset.
@@ -852,17 +867,22 @@ export function GuideChat() {
     if (!panel || !vv) return;
     const update = () => {
       panel.style.setProperty("--kt-vv-inset", `${Math.max(0, window.innerHeight - vv.height - vv.offsetTop)}px`);
+      const keyboard = vv.height < window.innerHeight - 4;
       // r2-B N3: only when a keyboard shrinks the visual viewport, clamp the sheet to it
       // (never above the viewport top); otherwise leave the CSS height cap in charge.
-      const shrunk = vv.height < window.innerHeight - 4;
-      panel.style.maxHeight = shrunk ? `calc(${vv.height}px - var(--kt-space-3, 12px) * 2)` : "";
-      // R3: with a keyboard up the panel sits on the keyboard top (small token gap), not a
-      // nav-height gap that leaves page text leaking under the sheet's bottom edge.
-      panel.style.bottom = shrunk ? `calc(${Math.max(0, window.innerHeight - vv.height - vv.offsetTop)}px + var(--kt-space-2))` : "";
+if (keyboard) {
+        panel.style.top = `${Math.max(0, vv.offsetTop)}px`;
+        panel.style.bottom = "auto";
+        panel.style.maxHeight = `calc(${vv.height}px - var(--kt-space-3, 12px) * 2)`;
+      } else {
+        panel.style.top = "";
+        panel.style.bottom = "";
+        panel.style.maxHeight = "";
+      }
     };
     update();
     vv.onresize = update; vv.onscroll = update;
-    return () => { vv.onresize = vv.onscroll = null; panel.style.removeProperty("--kt-vv-inset"); panel.style.maxHeight = ""; panel.style.bottom = ""; };
+    return () => { vv.onresize = vv.onscroll = null; panel.style.removeProperty("--kt-vv-inset"); panel.style.maxHeight = ""; panel.style.top = ""; panel.style.bottom = ""; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -916,7 +936,7 @@ export function GuideChat() {
 
   return (
     <>
-      <button type="button" className={open ? "guide-fab guide-fab--open" : "guide-fab"} aria-label={open ? "Thu gọn trợ lý hướng dẫn" : "Mở trợ lý hướng dẫn"} aria-expanded={open} onClick={() => { if (open) { setOpen(false); return; } setShowMoreActions(false); setShowAllTopics(false); setFlowHidden(anyFlow); setOpen(true); }}>
+      <button type="button" className={open ? "guide-fab guide-fab--open" : pillShrunk ? "guide-fab guide-fab--shrunk" : "guide-fab"} aria-label={open ? "Thu gọn trợ lý hướng dẫn" : "Mở trợ lý hướng dẫn"} aria-expanded={open} onClick={() => { if (open) { setOpen(false); return; } setShowMoreActions(false); setShowAllTopics(false); setFlowHidden(anyFlow); setOpen(true); }}>
           <BrandMark size={30} /><span className="guide-fab-label">{open ? "Đóng" : t(uiLang, "guide.fabLabel")}</span>
         </button>
       {open && (
@@ -939,7 +959,7 @@ export function GuideChat() {
               <button type="button" className="guide-close" aria-label="Đóng trợ lý" onClick={() => setOpen(false)}><Icon name="close" /></button>
             </span>
           </div>
-          <div className={listScrollable ? "guide-list guide-list--fade" : "guide-list"} ref={listRef} onScroll={(event) => { const el = event.currentTarget; setListScrollable(el.scrollHeight > el.clientHeight + 4 && el.scrollTop + el.clientHeight < el.scrollHeight - 4); }} onWheel={() => { const el = listRef.current; if (el) setListScrollable(el.scrollHeight > el.clientHeight + 4); }}>
+          <div className={`guide-list${listScrollable ? " guide-list--fade" : ""}${listScrolledTop ? " guide-list--fade-top" : ""}`} ref={listRef} onScroll={(event) => { const el = event.currentTarget; setListScrollable(el.scrollHeight > el.clientHeight + 4 && el.scrollTop + el.clientHeight < el.scrollHeight - 4); setListScrolledTop(el.scrollTop > 4); }} onWheel={() => { const el = listRef.current; if (el) setListScrollable(el.scrollHeight > el.clientHeight + 4); }}>
             <p className="guide-bubble">{GREETING}</p>
             {(fresh || flowHidden) && (
               <>

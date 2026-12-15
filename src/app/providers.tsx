@@ -3,6 +3,7 @@
 import { createContext, lazy, ReactNode, Suspense, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { Listening } from "@/lib/listen";
 import { Attempt, scoreAttempt } from "@/lib/score";
+import { autoGradeForLastAttempt, frozenRemainingMs, resumedWindow } from "@/lib/grade-auto";
 import { useHoldAwake } from "@/lib/use-hold-awake";
 import { syncMediaSession } from "@/lib/media-session";
 import { deleteAudio } from "@/lib/audio-store";
@@ -85,6 +86,7 @@ type Api = {
   gradeCycle: number;
   gradeWindow: { startedAt: number; deadlineAt: number } | null;
   holdGrade: () => void;
+  resumeGrade: () => void;
   skipPause: () => void;
   replayCurrent: () => void;
   loopCurrent: boolean;
@@ -261,6 +263,10 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const listening = useRef<Listening | null>(null);
   const gradeResolve = useRef<((ok: boolean | null) => void) | null>(null);
   const holdResolve = useRef<(() => void) | null>(null);
+  const gradeResumeResolve = useRef<(() => void) | null>(null);
+  // ADR 0171: latest spoken attempt for the current sentence, read when the
+  // inline grade countdown expires with no manual tap.
+  const lastAttemptRef = useRef<Attempt | null>(null);
   const pauseResolve = useRef<(() => void) | null>(null);
   const skipFlag = useRef(false);
   const gradeCounts = useRef({ ok: 0, no: 0, skipped: 0, notOkRefs: [] as { lessonId: string; pairId: string }[] });
@@ -868,6 +874,11 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     holdResolve.current?.();
   }, []);
 
+  // ADR 0171: resume a paused grade countdown with its remaining budget.
+  const resumeGrade = useCallback(() => {
+    gradeResumeResolve.current?.();
+  }, []);
+
   const sleep = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 
   const waitPause = useCallback((ms: number) =>
@@ -956,6 +967,8 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     gradeResolve.current = null;
     holdResolve.current?.();
     holdResolve.current = null;
+    gradeResumeResolve.current?.();
+    gradeResumeResolve.current = null;
     setGradeHeld(false);
     pauseResolve.current?.();
     pauseResolve.current = null;
@@ -1083,6 +1096,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
       for (const item of items) {
         if (runId.current !== myRun) return;
         currentItem.current = item;
+        lastAttemptRef.current = null;
         setStoppedGradeTarget(null);
         let micFailedForItem = false;
         setMicFailure(null);
@@ -1172,6 +1186,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
               setSheetOpen(true);
             } else {
               const result = scoreAttempt(item.pair.english, outcome.heard);
+              if (result.level !== "silent") lastAttemptRef.current = result;
               setAttempt({ lessonId: item.lessonId, pairIndex: item.index, result });
               if (result.level !== "silent") {
                 tally.current = applyLatestTally(tallyByPair.current, `${item.lessonId}:${item.pair.id}`, result.level === "correct");
@@ -1195,9 +1210,10 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         if ((sheetOpenRef.current || micFailedForItem || speakingRef.current === "off") && runId.current === myRun) {
           let graded: boolean | null = null;
           let remaining = GRADE_WINDOW_MS;
+          let deadlineAt = Date.now() + GRADE_WINDOW_MS;
           setGradeHeld(false);
           setGradeCycle((value) => value + 1);
-          { const gwStartedAt = Date.now(); setGradeWindow({ startedAt: gwStartedAt, deadlineAt: gwStartedAt + GRADE_WINDOW_MS }); }
+          setGradeWindow({ startedAt: deadlineAt - GRADE_WINDOW_MS, deadlineAt });
           const captureRespeak = async () => {
             if (speakingRef.current === "off" || item.langPair.practice !== "en") return;
             await replayPlayback.current?.catch(() => {});
@@ -1227,30 +1243,47 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
             holdResolve.current = null;
             if (runId.current !== myRun) return;
             if (outcome === "hold") {
-              // Held: no countdown until the learner grades. A replay request restarts the window.
+              // ADR 0171: pause freezes the countdown with its remaining
+              // budget (no indefinite parking). Resume continues it; a tap
+              // grades now; a replay re-speaks and restarts the window.
+              remaining = frozenRemainingMs(deadlineAt, Date.now());
               setGradeHeld(true);
-              let heldOutcome: boolean | "replay" = "replay";
+              let heldOutcome: boolean | "replay" | "resume" = "resume";
               let settled = false;
               while (!settled) {
                 const next = await Promise.race([
                   new Promise<boolean | null>((resolve) => { gradeResolve.current = resolve; }),
+                  new Promise<"resume">((resolve) => { gradeResumeResolve.current = () => resolve("resume"); }),
                   sleep(250).then(() => "tick" as const),
                 ]);
                 gradeResolve.current = null;
+                gradeResumeResolve.current = null;
                 if (runId.current !== myRun) return;
                 if (next === "tick") {
-                  if (replayRequested.current) settled = true;
+                  if (replayRequested.current) { heldOutcome = "replay"; settled = true; }
+                } else if (next === "resume") {
+                  heldOutcome = "resume";
+                  settled = true;
                 } else if (next !== null) {
                   heldOutcome = next;
                   settled = true;
                 }
+              }
+              if (heldOutcome === "resume") {
+                const w = resumedWindow(remaining, Date.now());
+                deadlineAt = w.deadlineAt;
+                setGradeWindow(w);
+                setGradeCycle((value) => value + 1);
+                setGradeHeld(false);
+                continue;
               }
               if (heldOutcome === "replay") {
                 replayRequested.current = false;
                 await captureRespeak();
                 setGradeHeld(false);
                 setGradeCycle((value) => value + 1);
-                { const gwStartedAt = Date.now(); setGradeWindow({ startedAt: gwStartedAt, deadlineAt: gwStartedAt + GRADE_WINDOW_MS }); }
+                deadlineAt = Date.now() + GRADE_WINDOW_MS;
+                setGradeWindow({ startedAt: deadlineAt - GRADE_WINDOW_MS, deadlineAt });
                 remaining = GRADE_WINDOW_MS;
                 continue;
               }
@@ -1263,9 +1296,13 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
                 await captureRespeak();
                 remaining = GRADE_WINDOW_MS;
                 setGradeCycle((value) => value + 1);
-                { const gwStartedAt = Date.now(); setGradeWindow({ startedAt: gwStartedAt, deadlineAt: gwStartedAt + GRADE_WINDOW_MS }); }
+                deadlineAt = Date.now() + GRADE_WINDOW_MS;
+                setGradeWindow({ startedAt: deadlineAt - GRADE_WINDOW_MS, deadlineAt });
                 continue;
               }
+              // ADR 0171: no tap by expiry — auto-grade from the last
+              // non-silent attempt (>= 0.90 Ổn, else Chưa ổn; silent/none false).
+              graded = autoGradeForLastAttempt(lastAttemptRef.current);
               break;
             }
             graded = outcome;
@@ -1281,10 +1318,6 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
               pairs: lesson.pairs.map((pair) => (pair.id === item.pair.id ? withGrade(pair, graded, Date.now()) : pair)),
             }));
             if (!graded) showDifficultHint(item.pair.id);
-          } else {
-            gradeCounts.current.skipped += 1;
-            // Audit B #2: never silently skip — brief non-blocking notice; playback already advanced.
-            setNotice(tx(uiLangRef.current, "player.gradeTimeout", {}));
           }
           setGradeWindow(null);
         }
@@ -1482,7 +1515,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
 
   const value: Api = {
     store, hydrated, setStore, patchLesson, notice, setNotice, removed, removePair, undoRemove, deleteLesson,
-    playing, revealed, playPhase, playStepKind, speakWindow, playEnded, playSession, gradeCurrent, stoppedGradeTarget, gradeStoppedCurrent, gradeHeld, gradeCycle, gradeWindow, holdGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, loopScope: loopScopeState, lastLoopScope, setLoopScope, sleepTimer, sleepEndsAt, setSleepTimer, difficultHintPairId, showDifficultHint, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, speakVi, setSpeakVi, uiLang, setUiLang, rate, setRate, speechSupported, keepAwake, setKeepAwake, originalFirst, setOriginalFirst, speaking, setSpeaking, speakingPrompt, setSpeakingPrompt, micFailure, retryMic, attempt, summary, voices, setVoice, speakText, prefetchVoiceClips,
+    playing, revealed, playPhase, playStepKind, speakWindow, playEnded, playSession, gradeCurrent, stoppedGradeTarget, gradeStoppedCurrent, gradeHeld, gradeCycle, gradeWindow, holdGrade, resumeGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, loopScope: loopScopeState, lastLoopScope, setLoopScope, sleepTimer, sleepEndsAt, setSleepTimer, difficultHintPairId, showDifficultHint, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, speakVi, setSpeakVi, uiLang, setUiLang, rate, setRate, speechSupported, keepAwake, setKeepAwake, originalFirst, setOriginalFirst, speaking, setSpeaking, speakingPrompt, setSpeakingPrompt, micFailure, retryMic, attempt, summary, voices, setVoice, speakText, prefetchVoiceClips,
     playLesson, openLesson, stopPlayback, closeActiveLesson, goTo, skip, playOne, playDifficult, playReviewItems, syncStatus, syncNow, syncBackend, syncDirty, eodPending,
   };
   return (
