@@ -311,7 +311,12 @@ test("reveal phase: prev/next stay beside replay and the speed chip, instead of 
   await expect(reveal.getByTestId("stage-next")).toBeVisible();
   await expect(reveal.getByRole("button", { name: /nghe lại/i })).toBeVisible();
   await expect(reveal.getByTestId("stage-replay-sentence")).toBeVisible();
-  await expect(reveal.getByTestId("stage-rate")).toBeVisible();
+  // ADR 0175 supersedes the ADR 0051 "speed chip beside replay during reveal":
+  // secondary chips (speed/repeat/sleep) are hidden while the grade window is
+  // active, and return after it ends (asserted below in the listen phase).
+  await expect(reveal.getByTestId("stage-rate")).toHaveCount(0);
+  await expect(reveal.getByTestId("stage-loop-sentence")).toHaveCount(0);
+  await expect(reveal.getByTestId("stage-sleep")).toHaveCount(0);
   await expect(stage.getByTestId("player-transport")).toHaveCount(0);
   for (const btn of await reveal.getByRole("button").all()) {
     const box = await btn.boundingBox();
@@ -320,6 +325,8 @@ test("reveal phase: prev/next stay beside replay and the speed chip, instead of 
   }
   await reveal.getByTestId("stage-next").click();
   await expect(stage.getByRole("heading", { name: "câu 2/4" })).toBeVisible({ timeout: 15_000 });
+  // ADR 0175: grade window ended (next sentence) -> secondary chips are back.
+  await expect(stage.getByTestId("stage-rate")).toBeVisible({ timeout: 10_000 });
   // ADR 0127: the hold chip appears on EVERY sentence's reveal phase, not only the last.
   await expect(stage.getByTestId("self-grade")).toBeVisible({ timeout: 30_000 });
   await expect(stage.getByTestId("hold-chip")).toHaveText("Giữ ~½ giây");

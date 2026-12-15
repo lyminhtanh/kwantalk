@@ -488,7 +488,7 @@ test("cloudflare section disables the toggle whose feature the Worker lacks", as
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
   await openAdvanced(page);
-  await expect(page.getByText("Chỗ lưu trên mạng của bạn (Cloudflare)", { exact: true })).toBeVisible();
+  await expect(page.locator(".row-title", { hasText: "Chỗ lưu trên mạng của bạn (Cloudflare)" })).toBeVisible();
   await expect(page.getByText(/Giọng đọc trên mạng: chỗ lưu trên mạng chưa có/)).toBeVisible();
   await expect(page.getByText(/Sao chép bài sang máy khác: đã sẵn sàng trên máy chủ/)).toBeVisible();
   await expect(page.getByLabel("Bật giọng đọc trên mạng")).toBeDisabled();

@@ -437,11 +437,6 @@ function PlayerStage() {
             <button type="button" className="btn self-grade-tap" data-testid="grade-pause-toggle" aria-label={gradeHeld ? t(uiLang, "player.gradeResume") : t(uiLang, "player.quickPause")} onClick={gradeHeld ? resumeGrade : holdGrade}>{gradeHeld ? t(uiLang, "player.gradeResume") : t(uiLang, "player.quickPause")}</button>
             {nextButton}
           </div>
-          <div className="player-transport-chips">
-            {loopSentenceButton}
-            {rateButton}
-            {sleepButton}
-          </div>
         </div>
         {gradeHeld && gradeFrozen && (
           <div className="grade-countdown grade-countdown-frozen" data-testid="grade-countdown-frozen">
@@ -454,7 +449,6 @@ function PlayerStage() {
           <button type="button" className="btn" onClick={() => gradeCurrent(false)}>{t(uiLang, "player.notOk")}</button>
           <button type="button" className="btn primary" onClick={() => gradeCurrent(true)}>{t(uiLang, "player.ok")}</button>
         </div>
-        <p className="hint self-grade-hint" data-testid="self-grade-hint">{t(uiLang, "player.gradeHint")}</p>
       </>
     ) : null;
     body = (
