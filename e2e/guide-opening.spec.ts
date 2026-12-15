@@ -102,3 +102,49 @@ test("mobile sheet at 360px: swiping inside the sheet scrolls only the conversat
   await expect(panel).toHaveCount(0);
   expect(await page.evaluate(() => window.scrollY)).toBe(scrollYBeforeOpen);
 });
+
+test("desktop empty sheet: topic row fully inside panel, send/mic visible labels match aria (r4 #8/#10)", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: "Mở trợ lý hướng dẫn" }).click();
+  const panel = page.getByRole("dialog", { name: "Trợ lý hướng dẫn" });
+  await expect(panel).toBeVisible();
+  const summary = panel.getByText("Chủ đề hướng dẫn — xem tất cả", { exact: true });
+  await expect(summary).toBeVisible();
+  const panelBox = await panel.boundingBox();
+  const summaryBox = await summary.boundingBox();
+  const formBox = await panel.locator(".guide-form").boundingBox();
+  expect(panelBox).toBeTruthy(); expect(summaryBox).toBeTruthy(); expect(formBox).toBeTruthy();
+  // Row not half-cut: fully above the input form and inside the panel.
+  expect(summaryBox!.y + summaryBox!.height).toBeLessThanOrEqual(formBox!.y + 1);
+  expect(summaryBox!.y + summaryBox!.height).toBeLessThanOrEqual(panelBox!.y + panelBox!.height + 1);
+  // Visible send label matches aria; mic carries a visible text label too.
+  await expect(panel.getByRole("button", { name: "Gửi câu hỏi", exact: true })).toContainText("Gửi câu hỏi");
+  const mic = panel.locator(".guide-mic");
+  if (await mic.count()) {
+    await expect(mic).toBeVisible();
+    await expect(mic.locator(".guide-mic-label")).toContainText("Nói");
+  }
+});
+
+test("mobile header stays one line after a question (r4 #9)", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: "Mở trợ lý hướng dẫn" }).click();
+  const panel = page.getByRole("dialog", { name: "Trợ lý hướng dẫn" });
+  await expect(panel).toBeVisible();
+  await panel.getByRole("button", { name: "Làm sao chuyển bài sang máy khác?", exact: true }).click();
+  await expect.poll(() => panel.locator(".guide-bubble.me").count()).toBe(1);
+  const headBox = await panel.locator(".guide-head").boundingBox();
+  const titleBox = await panel.locator(".guide-head-text strong").boundingBox();
+  expect(headBox).toBeTruthy(); expect(titleBox).toBeTruthy();
+  // Single-line header: title sits on the first line of the head row.
+  expect(Math.abs(titleBox!.y - headBox!.y)).toBeLessThanOrEqual(20);
+  const ctx = panel.getByTestId("guide-context");
+  if (await ctx.count()) {
+    const ctxBox = await ctx.boundingBox();
+    expect(Math.abs(ctxBox!.y - titleBox!.y)).toBeLessThanOrEqual(6);
+  }
+});
