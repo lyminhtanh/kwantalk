@@ -65,7 +65,7 @@ function VoicePicker({ lang, label, sample, cloudOn }: { lang: string; label: st
   return (
     <div className="setting-row voice-row">
       <label htmlFor={id}>{label}</label>
-      {key === "en" && <span className="voice-badge">{badge}</span>}
+      <span className="voice-badge">{badge}</span>
       <select id={id} value={value} onChange={(event) => setVoice(lang, event.target.value || undefined)}>
         <option value="">{t(uiLang, "voice.defaultBrowser")}</option>
         {groups.map((group) => (
@@ -206,7 +206,7 @@ function ClearVoiceCacheDanger() {
     <div className="setting-row stack-row">
       <div className="label-group">
         <span className="row-title">{t(uiLang, "danger.clearTitle")}</span>
-        <span className="row-desc">{t(uiLang, "danger.clearDesc")}</span>
+        <span className="row-desc">{t(uiLang, "danger.clearDesc")}{stats && !stats.count ? ` ${tx(uiLang, "store.status", { count: 0, mb: megabytes(0) })}` : ""}</span>
       </div>
       <button className="btn danger" disabled={!stats?.count} onClick={() => void clear()}>{t(uiLang, "store.clear")}</button>
     </div>
@@ -280,7 +280,6 @@ function CloudflareSettings({ config, features, onChange }: { config: CloudConfi
   const voiceMissing = features !== null && !features.includes("tts");
   const host = normalizeWorkerUrl(config.url);
 
-  if (!canConnect) return null;
 
   return (
     <>
@@ -316,7 +315,7 @@ function CloudflareSettings({ config, features, onChange }: { config: CloudConfi
             <input id="cloud-key" className="input" type="password" autoComplete="off" value={config.key} onChange={(event) => update({ ...config, key: event.target.value })} />
           </div>
           <div className="setting-row">
-            <button className="btn" disabled={busy} onClick={() => void test()}>{t(uiLang, "cf.test")}</button>
+            <button className="btn" disabled={busy || !canConnect} onClick={() => void test()}>{t(uiLang, "cf.test")}</button>
             {status && <span role="status">{status}</span>}
           </div>
           {!canConnect && <p className="hint">{t(uiLang, "cf.needConnection")}</p>}
@@ -346,7 +345,15 @@ function SyncSettings({ config, features, prefs, onPrefsChange }: { config: Clou
   const syncMissing = features !== null && !features.includes("sync");
   const counts = syncStatus.summary ? ` · ${tx(uiLang, "sync.counts", { up: syncStatus.summary.uploaded, down: syncStatus.summary.downloaded })}` : "";
 
-  if (prefs.backend !== "cloudflare" && (!canSync || prefs.backend === "google-drive")) return null;
+  if (prefs.backend === "google-drive") return null;
+  if (!canSync && prefs.backend !== "cloudflare") {
+    return (
+      <div className="setting-row">
+        <div className="label-group"><span className="row-title">{t(uiLang, "sync.toggle")}</span><span className="row-desc">{t(uiLang, "sync.sub")}</span></div>
+        <input id="sync-enabled" className="switch-input" type="checkbox" role="switch" aria-checked={false} checked={false} disabled aria-label={t(uiLang, "sync.toggle")} />
+      </div>
+    );
+  }
 
   return (
     <>
@@ -734,6 +741,7 @@ function BackupSettings() {
         <label><input type="checkbox" checked={withRecordings} onChange={(event) => setWithRecordings(event.target.checked)} /> {t(uiLang, "backup.withRecordings")}</label>
         <label><input type="checkbox" checked={withVoice} onChange={(event) => setWithVoice(event.target.checked)} /> {t(uiLang, "backup.withVoice")}</label>
         <p className="hint">{t(uiLang, "backup.exportAllHint")}</p>
+        {!store.lessons.length && <p className="hint">{t(uiLang, "library.empty")}</p>}
         <p className="hint">{withRecordings || withVoice ? t(uiLang, "backup.hintZip") : t(uiLang, "backup.hintJson")} {t(uiLang, "backup.hintBoth")}</p>
       </div>
     </>
@@ -899,13 +907,19 @@ export default function SettingsPage() {
       <h1 className="page-title">{t(uiLang, "settings.title")}</h1>
       <label className="visually-hidden" htmlFor="settings-search">{t(uiLang, "settings.searchLabel")}</label>
       <input id="settings-search" data-testid="settings-search" className="settings-search input" type="search" autoComplete="off" placeholder={t(uiLang, "settings.searchPlaceholder")} value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} />
+      <nav className="settings-toc" aria-label={t(uiLang, "settings.title")}>
+        <a href="#settings-learning">{t(uiLang, "settings.tierLearning")}</a>
+        <a href="#settings-appearance">{t(uiLang, "settings.tierAppearance")}</a>
+        <a href="#settings-data">{t(uiLang, "settings.tierData")}</a>
+        <a href="#settings-danger">{t(uiLang, "settings.dangerTitle")}</a>
+      </nav>
       <div ref={settingsRef}>
       <div data-testid="settings-no-match" className="settings-no-match" style={{ display: "none" }}>
         <p className="section-sub">{t(uiLang, "settings.noMatch")}</p>
         <button type="button" data-testid="settings-reset-search" className="btn" onClick={() => setSearchQuery("")}>{t(uiLang, "settings.resetSearch")}</button>
       </div>
 
-      <div className="section-head"><div><h2>{t(uiLang, "settings.tierLearning")}</h2><p className="section-group-sub">{t(uiLang, "settings.groupVoiceSub")}</p></div></div>
+      <div className="section-head" id="settings-learning"><div><h2><span className="setting-group-icon" aria-hidden="true">♪</span>{t(uiLang, "settings.tierLearning")}</h2><p className="section-group-sub">{t(uiLang, "settings.groupVoiceSub")}</p></div></div>
       <div className="settings-card">
         {VOICE_LANGS.map((item) => <VoicePicker key={item.lang} {...item} cloudOn={cloudConfig.enabled} />)}
         <p className="section-sub">{t(uiLang, "settings.voiceSub")}</p>
@@ -927,9 +941,16 @@ export default function SettingsPage() {
           <SegmentedRadio className="chips segmented" label={t(uiLang, "practice.sessionSizeLabel")} value={String(sessionSize)} onChange={(value) => { const next = SESSION_SIZES.find((size) => String(size) === value); if (!next) return; setSessionSize(next); try { writePracticePrefs({ sessionSize: next }); } catch { /* choice stays for this visit */ } }} options={SESSION_SIZES.map((size) => ({ value: String(size), label: tx(uiLang, "practice.sessionSizeOption", { n: size }) }))} />
         </div>
         {practiceOpen && <PracticeSession onClose={() => setPracticeOpen(false)} />}
+        <div className="limits-note" data-testid="limits-note">
+          <p>{t(uiLang, "settings.limitsNote1")}</p>
+          <p>{t(uiLang, "settings.limitsNote2")}</p>
+          <p>{t(uiLang, "settings.limitsNote3")}</p>
+          <p>{t(uiLang, "settings.limitsNote4")}</p>
+          {!speechSupported && <p>{t(uiLang, "notice.speechUnsupported")} {t(uiLang, "notice.speechUnsupportedNext")}</p>}
+        </div>
       </div>
 
-      <div className="section-head"><div><h2>{t(uiLang, "settings.tierAppearance")}</h2><p className="section-group-sub">{t(uiLang, "settings.groupLookSub")}</p></div></div>
+      <div className="section-head" id="settings-appearance"><div><h2><span className="setting-group-icon" aria-hidden="true">◐</span>{t(uiLang, "settings.tierAppearance")}</h2><p className="section-group-sub">{t(uiLang, "settings.groupLookSub")}</p></div></div>
       <div className="settings-card">
         <div className="setting-row">
           <span className="row-title">{t(uiLang, "settings.themeLabel")}</span>
@@ -946,20 +967,20 @@ export default function SettingsPage() {
           </div>
           <button type="button" className="btn" onClick={() => setPwaOpen(true)}>{t(uiLang, "settings.pwaGuide")}</button>
         </div>
-        <div className="setting-row">
+        <Link className="setting-row setting-row-link" href="/about">
           <div className="label-group">
             <span className="row-title">{t(uiLang, "about.title")}</span>
             <span className="row-desc">{t(uiLang, "about.settingsDesc")}</span>
           </div>
-          <Link className="btn" href="/about">{t(uiLang, "about.open")}</Link>
-        </div>
-        <div className="setting-row">
+          <span className="btn">{t(uiLang, "about.title")}<span aria-hidden="true">›</span></span>
+        </Link>
+        <Link className="setting-row setting-row-link" href="/terms">
           <div className="label-group">
             <span className="row-title">{t(uiLang, "terms.title")}</span>
             <span className="row-desc">{t(uiLang, "terms.settingsDesc")}</span>
           </div>
-          <Link className="btn" href="/terms">{t(uiLang, "about.open")}</Link>
-        </div>
+          <span className="btn">{t(uiLang, "terms.title")}<span aria-hidden="true">›</span></span>
+        </Link>
       </div>
       {pwaOpen && (
         <div className="modal-backdrop" data-testid="pwa-modal" onClick={() => setPwaOpen(false)}>
@@ -972,7 +993,7 @@ export default function SettingsPage() {
         </div>
       )}
 
-      <div className="section-head"><div><h2>{t(uiLang, "settings.tierData")}</h2><p className="section-group-sub">{t(uiLang, "settings.groupDataSub")}</p></div></div>
+      <div className="section-head" id="settings-data"><div><h2><span className="setting-group-icon" aria-hidden="true">☁</span>{t(uiLang, "settings.tierData")}</h2><p className="section-group-sub">{t(uiLang, "settings.groupDataSub")}</p></div></div>
       <div className="settings-card">
         <FeedSettings />
 
@@ -984,11 +1005,15 @@ export default function SettingsPage() {
         <QrSettings config={cloudConfig} />
 
         <BackupSettings />
+        <div className="limits-note">
+          <p>{t(uiLang, "settings.localNote1")}</p>
+          <p>{t(uiLang, "settings.localNote2")}</p>
+        </div>
       </div>
 
       <CloudflareSettings config={cloudConfig} features={cloudFeatures} onChange={(config, features) => { setCloudConfig(config); setCloudFeatures(features); }} />
 
-      <div className="section-head danger-head"><div><h2>{t(uiLang, "settings.dangerTitle")}</h2><p className="section-group-sub">{t(uiLang, "settings.groupDangerSub")}</p></div></div>
+      <div className="section-head danger-head" id="settings-danger"><div><h2><span className="setting-group-icon" aria-hidden="true">⚠</span>{t(uiLang, "settings.dangerTitle")}</h2><p className="section-group-sub">{t(uiLang, "settings.groupDangerSub")}</p></div></div>
       <div className="settings-card danger-card">
         <ClearVoiceCacheDanger />
         <RestoreSnapshotSetting />
@@ -996,17 +1021,6 @@ export default function SettingsPage() {
         <DeleteDriveSyncDanger prefs={syncPrefs} onDeleted={() => updateSyncPrefs({ backend: "off", audioEnabled: false })} />
       </div>
 
-      <div className="limits-note" data-testid="limits-note">
-        <p>{t(uiLang, "settings.limitsNote1")}</p>
-        <p>{t(uiLang, "settings.limitsNote2")}</p>
-        <p>{t(uiLang, "settings.limitsNote3")}</p>
-        <p>{t(uiLang, "settings.limitsNote4")}</p>
-        {!speechSupported && <p>{t(uiLang, "notice.speechUnsupported")} {t(uiLang, "notice.speechUnsupportedNext")}</p>}
-      </div>
-      <div className="limits-note">
-        <p>{t(uiLang, "settings.localNote1")}</p>
-        <p>{t(uiLang, "settings.localNote2")}</p>
-      </div>
       <div className="app-version-footer" data-testid="app-version-footer">
         <button type="button" className="app-version-line" data-testid="app-version-line" aria-haspopup="dialog" aria-expanded={recentOpen} onClick={() => setRecentOpen(true)}>
           {t(uiLang, "settings.recentChangesTitle")} · v{APP_VERSION}<span className="visually-hidden"> {t(uiLang, "settings.appVersion")}</span>

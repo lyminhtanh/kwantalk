@@ -47,6 +47,8 @@ const rendered = [
     `--kt-touch-primary: ${BRAND_SIZE.touchPrimary};`,
     `--kt-touch-min: ${BRAND_SIZE.touchMin};`,
     `--kt-size-fab: ${BRAND_SIZE.fab};`,
+    `--kt-content-wide: ${BRAND_SIZE.contentWide};`,
+    `--kt-voice-select-width: ${BRAND_SIZE.voiceSelectWidth};`,
     `--kt-nav-height: ${BRAND_SIZE.navHeight};`,
     `--kt-nav-bottom-min: ${BRAND_SIZE.navBottomMin};`,
     `--kt-nav-fab-gap: ${BRAND_SIZE.navFabGap};`,

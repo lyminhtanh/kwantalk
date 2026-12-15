@@ -1674,8 +1674,11 @@ test("a phone without a Worker plays stored voice from a zip, even offline, with
   await mobile.goto("/settings");
   await mobile.waitForLoadState("networkidle");
   await expect(mobile.getByLabel("Giọng tiếng Anh")).toHaveValue("cloud:luna", { timeout: 10_000 });
-  // no Worker is saved on the phone, so the Cloudflare card (and its voice toggle) is hidden there
-  await expect(mobile.getByTestId("cf-toggle")).toHaveCount(0);
+  // ADR 0170: no Worker on the phone, so the Cloudflare form shows empty and its
+  // voice toggle is disabled there (the imported cloud voice choice still applies).
+  await expect(mobile.getByTestId("cf-toggle")).toBeVisible();
+  await expect(mobile.getByLabel("Địa chỉ chỗ lưu trên mạng (Worker)")).toHaveValue("");
+  await expect(mobile.getByLabel("Bật giọng đọc trên mạng")).toBeDisabled();
   await setPauseScale(mobile, "0.1");
 
   await phone.setOffline(true);
@@ -1718,8 +1721,9 @@ test("the Worker moves to a phone through a QR link, after asking, and the secre
   mobile.once("dialog", (dialog) => dialog.dismiss());
   await mobile.goto(`/settings#cloud=${fragment}`);
   await expect.poll(() => mobile.evaluate(() => window.location.hash)).toBe("");
-  // refused: nothing was saved, so the Cloudflare card stays hidden
-  await expect(mobile.getByTestId("cf-toggle")).toHaveCount(0);
+  // refused: nothing was saved, so the Cloudflare form stays empty/not-connected (ADR 0170)
+  await expect(mobile.getByTestId("cf-toggle")).toBeVisible();
+  await expect(mobile.getByLabel("Địa chỉ chỗ lưu trên mạng (Worker)")).toHaveValue("");
 
   mobile.once("dialog", (dialog) => dialog.accept());
   await mobile.goto("/");

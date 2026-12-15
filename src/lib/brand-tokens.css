@@ -6,7 +6,7 @@
   --surface: #FFFFFF;
   --chip: #EFEFED;
   --ink: #0B0B0B;
-  --muted: rgba(11, 11, 11, 0.62);
+  --muted: rgba(11, 11, 11, 0.74);
   --line: rgba(11, 11, 11, 0.08);
   --line-strong: #767676;
   --green: #0F766E;
@@ -32,6 +32,8 @@
   --kt-touch-primary: 52px;
   --kt-touch-min: 48px;
   --kt-size-fab: 72px;
+  --kt-content-wide: 960px;
+  --kt-voice-select-width: 260px;
   --kt-nav-height: 72px;
   --kt-nav-bottom-min: 16px;
   --kt-nav-fab-gap: 16px;
@@ -61,7 +63,7 @@
   --surface: #191C1B;
   --chip: #222624;
   --ink: #F4F5F4;
-  --muted: rgba(244, 245, 244, 0.68);
+  --muted: rgba(244, 245, 244, 0.76);
   --line: rgba(244, 245, 244, 0.12);
   --line-strong: #8E9793;
   --green: #6EE7CF;
