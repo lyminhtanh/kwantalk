@@ -887,6 +887,24 @@ export default function SettingsPage() {
     return () => observer.disconnect();
   }, []);
 
+  // ADR 0173: remember where the learner was in this long page; restore on return
+  // unless they arrived via a #settings-… section link.
+  useEffect(() => {
+    const KEY = "kwankii.settings-scroll.v1";
+    if (!window.location.hash.startsWith("#settings-")) {
+      const saved = Number(window.localStorage.getItem(KEY) ?? 0);
+      if (saved > 0) requestAnimationFrame(() => window.scrollTo(0, saved));
+    }
+    let ticking = false;
+    const save = () => {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(() => { ticking = false; try { window.localStorage.setItem(KEY, String(window.scrollY)); } catch { /* private mode */ } });
+    };
+    window.addEventListener("scroll", save, { passive: true });
+    return () => window.removeEventListener("scroll", save);
+  }, []);
+
   useEffect(() => {
     if (pref !== "system") return;
     const media = window.matchMedia("(prefers-color-scheme: dark)");
