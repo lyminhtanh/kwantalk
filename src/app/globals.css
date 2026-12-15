@@ -742,6 +742,9 @@ details.more-ways > summary, details.tips > summary { cursor: pointer; padding: 
 .settings-toc a { display: inline-flex; align-items: center; min-height: var(--kt-touch-min); padding: 0 calc(var(--kt-touch-min) / 4); border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); text-decoration: none; font-size: var(--kt-font-caption); font-weight: 600; }
 @media (min-width: 1200px) {
   .settings-toc { position: sticky; top: calc(var(--kt-nav-height) + var(--kt-touch-min) / 2); z-index: 20; background: var(--surface); border: 1px solid var(--line); border-radius: var(--kt-radius-card); box-shadow: var(--shadow); padding: calc(var(--kt-touch-min) / 4); }
+  /* D-1: anchored/scrolled-to rows must rest below the sticky chips bar, not under it. */
+  html:has(.settings-toc) { scroll-padding-top: calc(var(--kt-nav-height) + (var(--kt-touch-min) * 2) + (var(--kt-touch-min) / 2) + var(--kt-space-2)); }
+  .settings-card .setting-row, .settings-card details, .settings-card .card-actions { scroll-margin-top: calc(var(--kt-nav-height) + (var(--kt-touch-min) * 2) + (var(--kt-touch-min) / 2) + var(--kt-space-2)); }
 }
 .section-head[id] { scroll-margin-top: calc(var(--kt-nav-height) + (var(--kt-touch-min) * 2) + var(--kt-touch-min)); }
 html { scroll-padding-top: calc(var(--kt-nav-height) + (var(--kt-touch-min) * 2) + var(--kt-touch-min)); }
@@ -764,7 +767,7 @@ body:has(.settings-card) .toast { bottom: calc(var(--kt-nav-height) + var(--kt-n
 .settings-card .consent { margin: 10px 0 4px; }
 .settings-card h3 { margin: 18px 0 6px; font-size: 16px; }
 .settings-card .qr-box { margin: 0 0 14px; border: 0; padding: 4px 0 12px; }
-.settings-card .backup-options { padding: 10px 0 14px; margin-bottom: 0; }
+.settings-card .backup-options { padding: var(--kt-space-3) 0 var(--kt-space-1); margin-bottom: 0; }
 .label-group { flex: 1; min-width: 0; }
 .row-title { display: block; font-weight: 600; font-size: var(--kt-font-body); }
 .row-desc { display: block; color: var(--muted); font-size: var(--kt-font-caption); margin-top: 2px; }
@@ -784,6 +787,9 @@ body:has(.settings-card) .toast { bottom: calc(var(--kt-nav-height) + var(--kt-n
 .switch-input:checked { background: var(--green); }
 .switch-input:checked::after { transform: translateX(18px); }
 .switch-input:disabled { opacity: 0.45; cursor: not-allowed; }
+/* A checked-but-disabled switch (e.g. no Wake Lock support) must not look off:
+   keep the green track so it agrees with its text badge (audit R5 M-1). */
+.switch-input:checked:disabled { opacity: 1; background: var(--green); }
 @media (prefers-reduced-motion: no-preference) { .switch-input { transition: background 0.15s ease; } .switch-input::after { transition: transform 0.15s ease; } }
 .danger-head h2 { color: var(--danger); }
 .danger-card { border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); }
@@ -811,7 +817,7 @@ body:has(.settings-card) .toast { bottom: calc(var(--kt-nav-height) + var(--kt-n
 .settings-card .btn.danger-strong:disabled { opacity: 1; color: var(--muted); border-color: var(--line-strong); border-style: dashed; background: var(--chip); cursor: not-allowed; }
 .danger-reassure { display: block; margin-top: var(--kt-space-2); padding: var(--kt-space-3); border-radius: var(--kt-radius-card); background: var(--hl-bg); color: var(--hl-ink); font-size: var(--kt-font-body); font-weight: 600; line-height: 1.5; }
 .switch-state { flex: none; display: inline-flex; align-items: center; min-height: var(--kt-touch-min); padding: 0 var(--kt-space-2); border-radius: 999px; background: var(--chip); color: var(--ink); font-size: var(--kt-font-caption); font-weight: 700; white-space: nowrap; }
-.settings-more { margin: var(--kt-space-3) 0; }
+.settings-more { margin: var(--kt-space-1) 0; }
 .settings-more > summary { display: inline-flex; align-items: center; min-height: var(--kt-touch-min); padding: 0 var(--kt-space-2); cursor: pointer; font-weight: 600; color: var(--primary-ink); }
 .settings-link-row { padding-top: calc(var(--kt-touch-min) / 4); padding-bottom: calc(var(--kt-touch-min) / 4); }
 .settings-pwa-row { width: 100%; background: none; border: 0; border-top: 1px solid var(--line); font: inherit; text-align: left; }

@@ -580,7 +580,7 @@ test("cloud voice speaks English through the worker, caches audio, and falls bac
   expect(calls).toBe(1);
 
   // quota error on a sentence that is not stored: falls back to the browser voice and tells the learner
-  await page.getByRole("button", { name: "Xóa các câu giọng đọc đã lưu trên máy này" }).click();
+  await page.getByRole("button", { name: "Xoá giọng đọc…" }).click();
   await page.getByTestId("confirm-dialog-yes").click();
   await expect(page.getByTestId("voice-store")).toContainText("Đã lưu 0 câu", { timeout: 10_000 });
   const before = (await spoken(page)).length;
@@ -1193,7 +1193,7 @@ test("voice store: saves spoken sentences, prefetches a lesson, stops at the quo
   await openAdvanced(page);
   await expect(page.getByTestId("voice-store")).toContainText(/Đã lưu \d+ câu/, { timeout: 10_000 });
   if (!(await page.getByTestId("voice-store").innerText()).includes("Đã lưu 0 câu")) {
-    await page.getByRole("button", { name: "Xóa các câu giọng đọc đã lưu trên máy này" }).click();
+    await page.getByRole("button", { name: "Xoá giọng đọc…" }).click();
     await page.getByTestId("confirm-dialog-yes").click();
     await expect(page.getByTestId("voice-store")).toContainText("Đã lưu 0 câu", { timeout: 10_000 });
   }
@@ -1230,7 +1230,7 @@ test("voice store: saves spoken sentences, prefetches a lesson, stops at the quo
   expect(readFileSync(zipPath).includes(Buffer.from("audio/voice/00001.mp3"))).toBe(true);
 
   await openAdvanced(page);
-  await page.getByRole("button", { name: "Xóa các câu giọng đọc đã lưu trên máy này" }).click();
+  await page.getByRole("button", { name: "Xoá giọng đọc…" }).click();
   await page.getByTestId("confirm-dialog-yes").click();
   await expect(page.getByTestId("voice-store")).toContainText("Đã lưu 0 câu", { timeout: 10_000 });
   await page.getByTestId("import-file").setInputFiles(zipPath);
@@ -1643,7 +1643,7 @@ test("a phone without a Worker plays stored voice from a zip, even offline, with
   await openAdvanced(page);
   await expect(page.getByTestId("voice-store")).toContainText(/Đã lưu \d+ câu/, { timeout: 10_000 });
   if (!(await page.getByTestId("voice-store").innerText()).includes("Đã lưu 0 câu")) {
-    await page.getByRole("button", { name: "Xóa các câu giọng đọc đã lưu trên máy này" }).click();
+    await page.getByRole("button", { name: "Xoá giọng đọc…" }).click();
     await page.getByTestId("confirm-dialog-yes").click();
     await expect(page.getByTestId("voice-store")).toContainText("Đã lưu 0 câu", { timeout: 10_000 });
   }
