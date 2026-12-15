@@ -144,7 +144,28 @@ test("mobile header stays one line after a question (r4 #9)", async ({ page }) =
   expect(Math.abs(titleBox!.y - headBox!.y)).toBeLessThanOrEqual(20);
   const ctx = panel.getByTestId("guide-context");
   if (await ctx.count()) {
+    // r6: on mobile the context sits on its own line below the title (never a "Hội …" stub);
+    // full text stays accessible via title/aria-label.
+    await expect(ctx).toContainText("màn Học");
+    await expect(ctx).toHaveAttribute("title", "Hội thoại từ màn Học");
     const ctxBox = await ctx.boundingBox();
-    expect(Math.abs(ctxBox!.y - titleBox!.y)).toBeLessThanOrEqual(6);
+    expect(ctxBox!.y).toBeGreaterThanOrEqual(titleBox!.y);
+    expect(ctxBox!.width!).toBeGreaterThan(40);
+    expect(await ctx.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   }
+});
+
+test("r6 mobile empty sheet fits viewport: header visible, list scrolls internally", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: "Mở trợ lý hướng dẫn" }).click();
+  const panel = page.getByRole("dialog", { name: "Trợ lý hướng dẫn" });
+  await expect(panel).toBeVisible();
+  await expect(panel.locator(".guide-head")).toBeVisible();
+  const box = await panel.boundingBox();
+  expect(box!.y).toBeGreaterThanOrEqual(0);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(844 + 1);
+  const list = panel.locator(".guide-list");
+  expect(await list.evaluate((el) => getComputedStyle(el).overflowY)).toBe("auto");
 });

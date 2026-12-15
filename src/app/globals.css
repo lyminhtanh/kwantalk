@@ -497,14 +497,15 @@ label.btn { display: inline-grid; align-items: center; cursor: pointer; }
    fade band dissolves fully instead of leaving a half-cut ghost row above "Hỏi tiếp:". */
 .guide-list--fade { mask-image: linear-gradient(to bottom, black calc(100% - var(--kt-space-14)), transparent calc(100% - var(--kt-space-2))); -webkit-mask-image: linear-gradient(to bottom, black calc(100% - var(--kt-space-14)), transparent calc(100% - var(--kt-space-2))); }
 [data-guide-list-end] { height: 1px; }
-.guide-list--fade-top { mask-image: linear-gradient(to bottom, transparent 0, black var(--kt-space-3)); -webkit-mask-image: linear-gradient(to bottom, transparent 0, black var(--kt-space-3)); }
-.guide-list--fade-top.guide-list--fade { mask-image: linear-gradient(to bottom, transparent 0, black var(--kt-space-3), black calc(100% - var(--kt-space-14)), transparent calc(100% - var(--kt-space-2))); -webkit-mask-image: linear-gradient(to bottom, transparent 0, black var(--kt-space-3), black calc(100% - var(--kt-space-14)), transparent calc(100% - var(--kt-space-2))); }
+.guide-list--fade-top { mask-image: linear-gradient(to bottom, transparent 0, black var(--kt-space-2)); -webkit-mask-image: linear-gradient(to bottom, transparent 0, black var(--kt-space-2)); }
+.guide-list--fade-top.guide-list--fade { mask-image: linear-gradient(to bottom, transparent 0, black var(--kt-space-2), black calc(100% - var(--kt-space-14)), transparent calc(100% - var(--kt-space-2))); -webkit-mask-image: linear-gradient(to bottom, transparent 0, black var(--kt-space-2), black calc(100% - var(--kt-space-14)), transparent calc(100% - var(--kt-space-2))); }
 @media (hover: none), (pointer: coarse) { .guide-key-hint { display: none; } }
 .guide-key-hint { flex: none; margin: 0; padding: 0 var(--kt-space-3) var(--kt-space-2); font-size: var(--kt-font-caption); }
 /* r2-A N-4: on desktop the empty sheet shrink-wraps instead of leaving a blank band above the input. */
 .guide-panel--fresh { height: auto; max-height: calc(100dvh - var(--kt-nav-height) - var(--kt-nav-fab-gap) - var(--kt-touch-primary) - var(--kt-nav-fab-gap) - env(safe-area-inset-bottom) - var(--kt-vv-inset, 0px)); }
-.guide-panel--fresh .guide-list { flex: none; overflow-y: visible; gap: var(--kt-space-2); padding-bottom: var(--kt-space-3); }
-@media (min-width: 720px) { .guide-panel--fresh { height: auto; } }
+.guide-panel--fresh .guide-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; gap: var(--kt-space-2); padding-bottom: var(--kt-space-3); }
+@media (max-width: 719px) { .guide-head-text { flex-direction: column; align-items: flex-start; gap: 0; } .guide-context { white-space: normal; } }
+@media (min-width: 720px) { .guide-panel--fresh { height: auto; } .guide-panel--fresh .guide-list { flex: none; overflow-y: visible; } }
 .chip.action { background: var(--hl-bg); color: var(--hl-ink); font-weight: 600; }
 .guide-topics summary { cursor: pointer; padding: 6px 2px; font-size: 13px; color: var(--soft); }
 .guide-topics .chips { margin-top: 6px; }
@@ -997,6 +998,7 @@ body:has(.lib-menu) .guide-fab { display: none; }
 /* First-run player tour coachmarks: in-flow card above the stage bottom
    chrome (never an overlay, so transport stays tappable while it shows). */
 .player-tour-card { flex: none; width: 100%; max-height: 38dvh; overflow-y: auto; background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong); border-radius: var(--kt-radius-card); box-shadow: var(--shadow); padding: calc(var(--kt-touch-min) / 3); margin-top: calc(var(--kt-touch-min) / 4); }
+@media (max-width: 719px) { .player-tour-card { max-height: 26dvh; padding: calc(var(--kt-touch-min) / 6) calc(var(--kt-touch-min) / 4); margin-top: calc(var(--kt-touch-min) / 8); } .player-tour-title { font-size: var(--kt-font-caption); margin-bottom: 0; } .player-tour-body { font-size: var(--kt-font-caption); margin: 0 0 calc(var(--kt-touch-min) / 8) 0; } }
 .player-tour-title { font-size: var(--kt-font-body); font-weight: 700; margin: 0 0 calc(var(--kt-touch-min) / 12) 0; }
 .player-tour-body { font-size: var(--kt-font-body); margin: 0 0 calc(var(--kt-touch-min) / 4) 0; }
 .player-tour-actions { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--kt-touch-min) / 4); }

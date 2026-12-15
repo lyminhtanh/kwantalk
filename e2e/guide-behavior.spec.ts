@@ -9,7 +9,8 @@ test("reopening the assistant scrolls to the last message and names its origin s
   await box.fill("Làm sao chuyển bài sang máy khác?");
   await box.press("Enter");
   await expect(page.getByTestId("guide-backup")).toBeVisible();
-  await expect(panel.getByTestId("guide-context")).toContainText("Hội thoại từ màn Bài của tôi");
+  await expect(panel.getByTestId("guide-context")).toContainText("màn Bài của tôi");
+  await expect(panel.getByTestId("guide-context")).toHaveAttribute("title", "Hội thoại từ màn Bài của tôi");
 
   await panel.getByRole("button", { name: "Đóng trợ lý" }).click();
   await page.waitForTimeout(300);
