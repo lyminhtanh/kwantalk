@@ -3,7 +3,7 @@ import { stripFillersAndStutters } from "../../refine-core.ts";
 import { INITIAL_TOOL, TOOL_STEPS } from "./tool-storage.ts";
 
 export { INITIAL_TOOL, TOOL_STEPS };
-import { parseLines } from "../../lessons.ts";
+import { detectLessonJson, parseLines } from "../../lessons.ts";
 
 export type ToolStep = (typeof TOOL_STEPS)[number];
 export type ToolMode = "create" | "resegment" | "enrich" | "clean";
@@ -127,7 +127,8 @@ const JSON_LANGS = new Set(["vi", "en", "ja", "zh", "ko"]);
 export type JsonValidation = { sentences: ExternalSentence[]; title: string; langPair?: { practice: string; meaning: string }; origin?: { url?: string; type?: string; name?: string }; metadata?: ToolState["createMetadata"]; warnings: string[]; error: string };
 const TOP_KEYS = ["title","sentences","langPair","origin","sourceType","sourceName","sourceUrl","language","targetLanguage","metadata","durationMs","level","topicTags","tags","coverImageUrl"];
 const SENT_KEYS = ["text","translation","clip","clipStartMs","clipEndMs","startMs","endMs","index","id","visualRef","highlightWords","speakingNotes","difficult","note","imageUrl","english","vietnamese"];
-export function validateCreateJson(raw: string): JsonValidation {
+export function validateCreateJson(rawInput: string): JsonValidation {
+  const raw = detectLessonJson(rawInput) ?? rawInput.trim();
   const empty: JsonValidation = { sentences: [], title: "", warnings: [], error: "" };
   const warnings: string[] = [];
   let v: unknown;
@@ -379,6 +380,10 @@ export async function runToolFlow(state: ToolState, event: ToolEvent, services: 
     }
     case "SUBMIT_CREATE": {
       if (state.step !== "collect" || state.mode !== "create") return state;
+      // Bare JSON pasted into the text tab must never line-split (#252 regression):
+      // route lesson-shape JSON to the JSON validator/confirm flow.
+      const json = detectLessonJson(event.text);
+      if (json) return runToolFlow({ ...state, createInput: "json" }, { type: "SUBMIT_CREATE_JSON", json }, services);
       const v = validateText(event.text);
       if (v.error) return { ...state, title: event.title, draftText: event.text, error: v.error };
       return { ...state, step: "confirm", title: event.title, draftText: event.text, sentences: v.sentences, error: "" };

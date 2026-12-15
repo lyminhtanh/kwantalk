@@ -467,6 +467,22 @@ export function GuideChat() {
       sayUserOnly();
       return startSetup();
     }
+    // Bare lesson-JSON paste (optionally fenced) is itself the intent: route it to
+    // the create-JSON draft, never guide retrieval or plain-text line-splitting.
+    const { detectLessonJson } = await import("@/lib/lessons");
+    const pastedJson = detectLessonJson(text);
+    if (pastedJson) {
+      sayUserOnly();
+      say({ from: "guide", text: "Mình nhận ra đây là JSON bài học. Đang mở bản nháp để bạn xem và xác nhận — chưa ghi gì cả." });
+      if (toolFlowRef.current.step === "collect" && toolFlowRef.current.mode === "create") {
+        await sendToolFlow({ type: "SUBMIT_CREATE_JSON", json: pastedJson });
+        return;
+      }
+      startToolFlow({ type: "START_CREATE", source: "json" });
+      for (let attempt = 0; busyRef.current && attempt < 100; attempt++) await delay(50);
+      await sendToolFlow({ type: "SUBMIT_CREATE_JSON", json: pastedJson });
+      return;
+    }
     if (matchCreateLessonIntent(text)) {
       sayUserOnly();
       return startToolFlow({ type: "START_CREATE" });
@@ -606,12 +622,16 @@ export function GuideChat() {
       setSoundOn(sound);
     });
     const onGuide = (event: Event) => {
-      const detail = (event as CustomEvent<{ query?: string; flow?: string }>).detail;
+      const detail = (event as CustomEvent<{ query?: string; flow?: string; json?: string }>).detail;
       const query = detail?.query;
       setShowMoreActions(false);
       setShowAllTopics(false);
       setOpen(true);
-      if (detail?.flow === "create-json") { startToolFlow({ type: "START_CREATE", source: "json" }); return; }
+      if (detail?.flow === "create-json") {
+        startToolFlow({ type: "START_CREATE", source: "json" });
+        if (detail.json) void (async () => { for (let a = 0; busyRef.current && a < 100; a++) await delay(50); await sendToolFlow({ type: "SUBMIT_CREATE_JSON", json: detail.json as string }); })();
+        return;
+      }
       if (query) ask(query);
     };
     window.addEventListener(GUIDE_EVENT, onGuide);

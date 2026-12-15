@@ -8,7 +8,7 @@ import { aiReviewAvailable, REVIEW_MESSAGES, reviewLines, Suggestion } from "@/l
 import { createBrowserTranslator, TranslatorInstance, translatorApiPresent, translatorAvailability, translatorSecure } from "@/lib/browser-translate";
 import { cleanPaste, stripSubtitleCues } from "@/lib/clean";
 import { findNonEnglish } from "@/lib/language";
-import { DEFAULT_LANG_PAIR, langLabel, LANGS, parseLines, pairKey, sameLangPair, ttsLang, type LangCode, type LangPair, type ParseError, type SentencePair } from "@/lib/lessons";
+import { DEFAULT_LANG_PAIR, detectLessonJson, langLabel, LANGS, parseLines, pairKey, sameLangPair, ttsLang, type LangCode, type LangPair, type ParseError, type SentencePair } from "@/lib/lessons";
 import { createLessonFromPairs } from "@/lib/external-tools";
 import { chunkTexts, clipsForPairs, clipsForRefined, pipeLeftTexts, readStripFillers, refineAvailable, refineChunk, smartSplitText, writeStripFillers, type RefineStatus } from "@/lib/refine";
 import { splitLongSentence, TimedSentence } from "@/lib/sentences";
@@ -232,6 +232,15 @@ export default function ImportPage() {
 
   /** Builds the no-AI preview from `text` and shows it. `autoTranslate` is off on the smart-split path, which decides translation itself. */
   function buildPreview(text: string, autoTranslate: boolean): SentencePair[] {
+    // JSON pasted into the text tab must never line-split into garbage sentences:
+    // hand it to the assistant's JSON import flow instead.
+    const jsonPayload = detectLessonJson(text);
+    if (jsonPayload) {
+      setNotice("Đây là JSON bài học, không phải các dòng văn bản. Mình chuyển sang luồng nhập JSON — dán lại ở đó để xem bản nháp.");
+      setPreviewPairs([]); setErrors([{ line: 0, kind: "needOne" }]);
+      window.dispatchEvent(new CustomEvent("kwankii:guide", { detail: { flow: "create-json", json: jsonPayload } }));
+      return [];
+    }
     setNotice("");
     // Rule-based cleanup first: it drops headings and splits "English. Vietnamese." lines, with no model involved.
     // It only understands the English–Vietnamese pair, so other vaults paste as written.
