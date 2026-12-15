@@ -21,7 +21,9 @@ export function useDialogFocus(active: boolean, onClose: () => void) {
     const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const focusables = () =>
       node ? Array.from(node.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => !el.hasAttribute("disabled")) : [];
-    (focusables()[0] ?? node)?.focus();
+    // Prefer an element marked data-autofocus (the guide input, r2-A N-2/N-4):
+    // opening a dialog should land on its main content, not the first chrome button.
+    (node?.querySelector<HTMLElement>("[data-autofocus]") ?? focusables()[0] ?? node)?.focus();
 
     const onKey = (event: KeyboardEvent) => {
       if (!node) return;

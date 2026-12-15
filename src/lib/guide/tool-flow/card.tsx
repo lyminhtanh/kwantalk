@@ -8,6 +8,8 @@ import type { Lesson } from "@/lib/lessons.ts";
 export type ToolCardHost = {
   busy: boolean;
   onEvent: (event: ToolEvent) => void;
+  /** Force-stop while a draft request is running (r2-C N1): the busy guard must not trap the learner. */
+  onForceCancel?: () => void;
   lessons: Lesson[];
   onOpenLesson: (lessonId: string) => void;
 };
@@ -55,7 +57,15 @@ export function ToolCard({ state, host }: { state: ToolState; host: ToolCardHost
 
   return (
     <article className="guide-card" data-testid="tool-card" data-step={state.step} data-mode={state.mode ?? ""}>
-      <h4>{isCreate ? "Tạo bài mới từ văn bản" : state.mode === "enrich" ? "Dịch lại bản dịch trong bài" : state.mode === "clean" ? "Dọn lặp từ / ngập ngừng trong bài" : "Tách / gộp câu trong bài"}</h4>
+      <h4>{isCreate ? (state.createOrigin?.type === "video" ? "Tạo bài từ video hoặc file âm thanh đã chép chữ" : state.createOrigin?.type === "language-reactor" ? "Nhập bài từ Language Reactor / phụ đề đã chép" : "Tạo bài mới từ văn bản") : state.mode === "enrich" ? "Dịch lại bản dịch trong bài" : state.mode === "clean" ? "Dọn lặp từ / ngập ngừng trong bài" : "Tách / gộp câu trong bài"}</h4>
+      {busy && state.step === "collect" && (
+        <div className="card-actions" role="status">
+          <span>Đang sinh bản nháp… chờ quá lâu sẽ tự dừng.</span>
+          <button type="button" className="btn" onClick={() => (host.onForceCancel ? host.onForceCancel() : onEvent({ type: "CANCEL" }))}>Hủy, không ghi</button>
+        </div>
+      )}
+      {isCreate && state.createOrigin?.type === "video" && <p>App không đọc được video trực tiếp. Hãy chép phụ đề ở tab video (hoặc tải file phụ đề) rồi dán vào đây — mỗi câu một dòng, hoặc dạng Câu gốc | Bản dịch.</p>}
+      {isCreate && state.createOrigin?.type === "language-reactor" && <p>Ở Language Reactor, chọn câu Anh cần học rồi chép hoặc tải phụ đề (.srt) và dán vào đây — mỗi câu một dòng, hoặc dạng Câu gốc | Bản dịch. App không tự lấy nội dung từ tab khác.</p>}
       {state.step === "collect" && !isCreate && lessons.length === 0 && <p role="status">Thư viện chưa có bài nào. Hãy tạo bài mới trước, rồi quay lại chọn bài ở đây.</p>}
       {state.step === "collect" && isCreate && (
         <>
@@ -141,7 +151,7 @@ export function ToolCard({ state, host }: { state: ToolState; host: ToolCardHost
           {state.error && <p role="alert">{state.error}</p>}
           <div className="card-actions">
             <button type="button" className="btn primary" disabled={busy || !state.lessonId} onClick={() => onEvent({ type: "SUBMIT_ENRICH_SELECTION", sentenceNumbers: picked })}>Sinh bản nháp</button>
-            <button type="button" className="btn" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Hủy, không ghi</button>
+            <button type="button" className="btn" onClick={() => (busy && host.onForceCancel ? host.onForceCancel() : onEvent({ type: "CANCEL" }))}>Hủy, không ghi</button>
           </div>
         </>
       )}
@@ -199,7 +209,7 @@ export function ToolCard({ state, host }: { state: ToolState; host: ToolCardHost
           {state.error && <p role="alert">{state.error}</p>}
           <div className="card-actions">
             <button type="button" className="btn primary" disabled={busy || !state.lessonId} onClick={() => onEvent({ type: "SUBMIT_CLEAN_SELECTION", sentenceNumbers: picked, level: cleanLevel })}>Sinh bản nháp</button>
-            <button type="button" className="btn" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Hủy, không ghi</button>
+            <button type="button" className="btn" onClick={() => (busy && host.onForceCancel ? host.onForceCancel() : onEvent({ type: "CANCEL" }))}>Hủy, không ghi</button>
           </div>
         </>
       )}
