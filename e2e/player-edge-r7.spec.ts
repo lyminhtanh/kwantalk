@@ -7,7 +7,7 @@ import { stubFailingSpeech, stubSpeech } from "./fixtures/speech";
 // 3) no SpeechRecognition -> speak step shows self-grade note immediately
 // 4) seek commits on pointer release (header sentence jumps in same step)
 // 5) rate/sleep/repeat popovers (anchored above chips row) never cover play;
-//    (tour removed in ADR 0176 — superseded tests replaced below)
+//    (tour kept per owner correction — hidden during playback/grade, ADR 0176)
 
 async function seed(page: import("@playwright/test").Page) {
   await page.addInitScript(() => {
@@ -108,7 +108,7 @@ test("rate popover opens above chips and does not cover the play button", async 
 // stage rate popover stays inside the viewport at 360/390; reveal transport
 // prev/replay/next share one row; mini-player is at most 2 rows at 360px.
 
-test("no player tour over the grade window (ADR 0176: tour removed)", async ({ page }) => {
+test("player tour never appears over the grade window (ADR 0176)", async ({ page }) => {
   await stubSpeech(page);
   await seed(page);
   await page.setViewportSize({ width: 390, height: 844 });

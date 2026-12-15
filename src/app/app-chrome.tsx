@@ -13,6 +13,8 @@ import { HighlightedText, SpeakingNotes, SentenceVisual } from "./sentence-rich"
 import { useDialogFocus } from "./use-dialog-focus";
 import { GRADE_WINDOW_MS, RATES, useLessons, type SleepTimerOption } from "./providers";
 import dynamic from "next/dynamic";
+import { PlayerTour } from "./player-tour";
+import { requestTourReplay } from "@/lib/guide/flow/player-tour-storage";
 import { dueCount } from "@/lib/review-schedule";
 import { BRAND_NAME } from "@/lib/brand";
 
@@ -549,6 +551,7 @@ function PlayerStage() {
       ) : ended ? (
         <button type="button" className="btn primary" onClick={exit}>{t(uiLang, "player.backHome")}</button>
       ) : null}
+      <PlayerTour uiLang={uiLang} active={!ended && !settingsOpen && !isPlaying && !gradeWindow && !gradeHeld} />
       {!ended && !isPlaying && (
         <div className="playback-settings-wrap">
           <button ref={settingsButtonRef} type="button" className="chip playback-settings-toggle" data-testid="stage-settings" aria-expanded={settingsOpen} onClick={() => (settingsOpen ? closeSettings() : setSettingsOpen(true))}>{settingsOpen ? t(uiLang, "player.settingsCollapse") : t(uiLang, "player.settings")}</button>
@@ -585,6 +588,9 @@ function PlayerStage() {
               </div>
             </div>
             <SpeakingSettingsGroup />
+            <div className="playback-settings-group">
+              <button type="button" className="chip" data-testid="stage-tour-replay" onClick={() => { closeSettings(); requestTourReplay(); }}>{t(uiLang, "player.tourReplay")}</button>
+            </div>
           </div>
           </>
           )}
