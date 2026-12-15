@@ -423,10 +423,12 @@ body:has(.guide-above-mini) .shell { padding-bottom: calc(156px + (var(--kt-touc
 .guide-scrim { position: fixed; inset: 0; z-index: 44; border: 0; padding: 0; background: color-mix(in srgb, var(--ink) 45%, transparent); cursor: pointer; }
 .guide-panel { position: fixed; left: 8px; right: 8px; bottom: calc(var(--kt-nav-height) + var(--kt-nav-fab-gap) + env(safe-area-inset-bottom) + var(--kt-vv-inset, 0px)); z-index: 45; max-width: 696px; height: min(calc(82dvh - var(--kt-vv-inset, 0px)), 760px); max-height: min(calc(82dvh - var(--kt-vv-inset, 0px)), 760px, calc(100dvh - var(--kt-nav-height) - var(--kt-nav-fab-gap) - env(safe-area-inset-bottom) - var(--kt-vv-inset, 0px))); margin: 0 auto; display: flex; flex-direction: column; border-radius: 20px; background: var(--bg); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--shadow); padding-bottom: env(safe-area-inset-bottom); overscroll-behavior: contain; overflow: hidden; }
 .guide-head { display: flex; align-items: center; justify-content: space-between; gap: var(--kt-space-2); flex: none; padding: 6px 8px 0 16px; }
-.guide-head-text { display: grid; min-width: 0; }
+.guide-head-text { display: flex; align-items: baseline; gap: var(--kt-space-2); min-width: 0; }
+.guide-head-text strong { flex: none; }
+.guide-context { min-width: 0; }
 .guide-head-text strong { white-space: nowrap; }
 .guide-context { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.guide-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 8px 14px; display: grid; gap: 10px; align-content: start; }
+.guide-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: var(--kt-space-3) 14px var(--kt-space-8); scroll-padding-top: var(--kt-space-8); display: grid; gap: 10px; align-content: start; }
 .guide-head, .guide-form, .guide-suggestions-bar, .guide-key-hint { flex: none; }
 .guide-bubble { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; font-size: 14px; }
 .guide-bubble.me { background: var(--hl-bg); color: var(--hl-ink); justify-self: end; }
@@ -495,12 +497,13 @@ label.btn { display: inline-grid; align-items: center; cursor: pointer; }
    fade band dissolves fully instead of leaving a half-cut ghost row above "Hỏi tiếp:". */
 .guide-list--fade { mask-image: linear-gradient(to bottom, black calc(100% - var(--kt-space-14)), transparent calc(100% - var(--kt-space-2))); -webkit-mask-image: linear-gradient(to bottom, black calc(100% - var(--kt-space-14)), transparent calc(100% - var(--kt-space-2))); }
 [data-guide-list-end] { height: 1px; }
-.guide-list--fade-top { mask-image: linear-gradient(to bottom, transparent 0, black var(--kt-space-8)); -webkit-mask-image: linear-gradient(to bottom, transparent 0, black var(--kt-space-8)); }
-.guide-list--fade-top.guide-list--fade { mask-image: linear-gradient(to bottom, transparent 0, black var(--kt-space-8), black calc(100% - var(--kt-space-14)), transparent calc(100% - var(--kt-space-2))); -webkit-mask-image: linear-gradient(to bottom, transparent 0, black var(--kt-space-8), black calc(100% - var(--kt-space-14)), transparent calc(100% - var(--kt-space-2))); }
+.guide-list--fade-top { mask-image: linear-gradient(to bottom, transparent 0, black var(--kt-space-3)); -webkit-mask-image: linear-gradient(to bottom, transparent 0, black var(--kt-space-3)); }
+.guide-list--fade-top.guide-list--fade { mask-image: linear-gradient(to bottom, transparent 0, black var(--kt-space-3), black calc(100% - var(--kt-space-14)), transparent calc(100% - var(--kt-space-2))); -webkit-mask-image: linear-gradient(to bottom, transparent 0, black var(--kt-space-3), black calc(100% - var(--kt-space-14)), transparent calc(100% - var(--kt-space-2))); }
 @media (hover: none), (pointer: coarse) { .guide-key-hint { display: none; } }
 .guide-key-hint { flex: none; margin: 0; padding: 0 var(--kt-space-3) var(--kt-space-2); font-size: var(--kt-font-caption); }
 /* r2-A N-4: on desktop the empty sheet shrink-wraps instead of leaving a blank band above the input. */
-.guide-panel--fresh { height: auto; }
+.guide-panel--fresh { height: auto; max-height: calc(100dvh - var(--kt-nav-height) - var(--kt-nav-fab-gap) - var(--kt-touch-primary) - var(--kt-nav-fab-gap) - env(safe-area-inset-bottom) - var(--kt-vv-inset, 0px)); }
+.guide-panel--fresh .guide-list { flex: none; overflow-y: visible; gap: var(--kt-space-2); padding-bottom: var(--kt-space-3); }
 @media (min-width: 720px) { .guide-panel--fresh { height: auto; } }
 .chip.action { background: var(--hl-bg); color: var(--hl-ink); font-weight: 600; }
 .guide-topics summary { cursor: pointer; padding: 6px 2px; font-size: 13px; color: var(--soft); }
@@ -563,7 +566,8 @@ label.btn { display: inline-grid; align-items: center; cursor: pointer; }
 .guide-sound[aria-pressed="false"] { opacity: 0.55; }
 .guide-input { flex: 1; min-width: 0; resize: none; max-height: calc(1.5em * 3 + 24px); line-height: 1.5; font-family: inherit; }
 .guide-send:disabled { background: var(--chip); color: var(--muted); opacity: 1; cursor: not-allowed; }
-.guide-mic { flex: none; min-width: var(--kt-touch-min); min-height: var(--kt-touch-min); width: var(--kt-touch-min); height: var(--kt-touch-min); display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+.guide-mic { flex: none; min-width: var(--kt-touch-min); min-height: var(--kt-touch-min); padding: 0 calc(var(--kt-touch-min) / 3); display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--kt-touch-min) / 6); border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+.guide-mic-label { font-size: var(--kt-font-caption); font-weight: 700; line-height: 1.2; white-space: nowrap; }
 .guide-mic[aria-pressed="true"] { background: var(--hl-bg); color: var(--hl-ink); }
 @media (prefers-reduced-motion: no-preference) { .guide-mic[aria-pressed="true"] { animation: guide-mic-pulse 1.2s ease-in-out infinite; } @keyframes guide-mic-pulse { 50% { opacity: 0.6; } } }
 .guide-voice-notice { margin: 0 12px; }
