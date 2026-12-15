@@ -69,7 +69,8 @@ for (const [name, vp] of [["390x844", { width: 390, height: 844 }], ["1440x900",
     // The notice stays a .toast element (existing toast contracts/locators),
     // but in-flow inside the stage instead of the fixed bottom overlay.
     await expect(page.locator(".toast")).toHaveCount(1);
-    await expect(page.locator(".toast")).toContainText("Không phát được câu này.");
+    await expect(page.locator(".toast")).toContainText("Không phát được câu này vì giọng đọc trên máy không đọc được.");
+    await expect(page.locator(".toast")).toContainText("Hãy bấm Nghe lại");
 
     const noticeBox = await notice.boundingBox();
     const tour = page.getByTestId("player-tour");

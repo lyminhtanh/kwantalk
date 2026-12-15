@@ -23,6 +23,7 @@ import { loadLessonStore, saveLessonStore, stashPendingStore } from "@/lib/lesso
 import { createDebouncedSaver, type DebouncedSaver } from "@/lib/debounced-store-save";
 import { applyLatestTally, lessonLangPair, stepIsPracticeSentence, ttsLang, withAttempt, withGrade, type LangPair } from "@/lib/lessons";
 import { formatQuotaReset, tx, type UiLang } from "@/lib/i18n";
+import { classifyPlaybackError, PLAYBACK_FAIL_I18N_KEY } from "@/lib/playback-error";
 import type { Availability } from "@/lib/transcribe";
 import dynamic from "next/dynamic";
 import { useDialogFocus } from "./use-dialog-focus";
@@ -966,7 +967,9 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
       if (await tryPlayCachedOrSystem(item.pair.english, lang, systemRefFor(item, lang), () => runId.current === run)) return;
       if (runId.current !== run) return;
       await speakChunksPinned(ENGINES, chunksForSpeech(item.pair.english), { lang, rate: rateRef.current, voiceId: voicesRef.current[voiceKey(lang)] }, () => runId.current === run, notifyFallback);
-    })().catch(() => {});
+    })().catch((error) => {
+      if (runId.current === run) setNotice(tx(uiLangRef.current, PLAYBACK_FAIL_I18N_KEY[classifyPlaybackError(error, typeof navigator !== "undefined" ? navigator.onLine : true)], {}));
+    });
   }, [notifyFallback, tryPlayClip, tryPlayCachedOrSystem, systemRefFor]);
 
   const stopPlayback = useCallback(() => {
@@ -1409,7 +1412,8 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       if (runId.current === myRun) {
         console.error("Playback failed", error);
-        setNotice(tx(uiLangRef.current, "notice.playbackFail", {}));
+        // R6: name the actual failure kind (no network / audio load / on-device voice) + next step.
+        setNotice(tx(uiLangRef.current, PLAYBACK_FAIL_I18N_KEY[classifyPlaybackError(error, typeof navigator !== "undefined" ? navigator.onLine : true)], {}));
         setPlaying(null);
         setPlayPhase(null);
       }

@@ -19,7 +19,7 @@ test("player starts without mic wall and transport has visible labels", async ({
   await expect(stage.getByTestId("stage-next")).toContainText("Sau");
   await expect(stage.getByTestId("stage-replay-sentence")).toContainText("Nghe lại");
   // Single clear speed readout (no duplicated word + value).
-  await expect(stage.getByTestId("stage-rate")).toHaveText("1×");
+  await expect(stage.getByTestId("stage-rate")).toHaveText("1× · Vừa");
   // Repeat chip explains the scope popover in its own label.
   await expect(stage.getByTestId("stage-loop-sentence")).toContainText("chọn câu này hay cả bài");
 });
