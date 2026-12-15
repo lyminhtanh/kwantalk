@@ -190,7 +190,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
    mini keeps tap-cycle only (its 390px row is already full, see ADR). */
 .rate-picker-wrap { position: relative; display: inline-flex; }
 .rate-picker-backdrop { position: fixed; inset: 0; z-index: 61; border: 0; background: transparent; }
-.rate-picker { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(100% + var(--kt-space-2, 8px)); z-index: 62; display: flex; flex-direction: column; gap: var(--kt-space-1, 4px); background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: var(--kt-space-2, 8px); box-shadow: var(--shadow); min-width: calc(var(--kt-touch-min) * 3); }
+.rate-picker { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(100% + var(--kt-space-2, 8px)); z-index: 62; display: flex; flex-direction: column; gap: var(--kt-space-1, 4px); background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: var(--kt-space-2, 8px); box-shadow: var(--shadow); min-width: calc(var(--kt-touch-min) * 3); box-sizing: border-box; max-width: calc(100vw - (var(--kt-touch-min) * 2)); }
+/* r7 A-desktop #5: tour "Bỏ qua" must meet text contrast, not read as faded. */
+.player-tour-actions [data-testid="player-tour-skip"] { color: var(--ink); font-weight: 700; border: 1px solid var(--line-strong); }
 .rate-picker-option { min-width: var(--kt-touch-min); min-height: var(--kt-touch-min); width: 100%; white-space: nowrap; }
 /* ADR 0063: the mini picker anchors to the wrap's right edge (the close
    button sits just right of the chip) so its 3×touch-min width never
@@ -350,6 +352,11 @@ body:has(.lib-editing) .guide-fab { display: none; }
 /* ---------- toasts ---------- */
 .toast { position: fixed; left: 50%; transform: translateX(-50%); width: max-content; max-width: min(calc(var(--kt-size-assistant-panel-width) - var(--kt-touch-min)), calc(100vw - (var(--kt-touch-min) * 2))); bottom: calc(var(--kt-nav-height) + var(--kt-nav-fab-gap) + env(safe-area-inset-bottom)); z-index: 60; margin: 0 auto; padding: var(--kt-space-3) calc(var(--kt-touch-min) / 2); border-radius: 999px; background: var(--ink); color: var(--bg); font-size: var(--kt-font-body); text-align: center; justify-content: center; box-shadow: var(--shadow); }
 .toast-text { text-align: center; }
+/* r7 C-edge #4: a long notice must wrap inside the viewport at 390/360px —
+   the flex text item needs min-width:0 + overflow-wrap or it forces the
+   pill wider than the screen and clips both edges. */
+.toast { box-sizing: border-box; overflow-wrap: var(--kt-overflow-wrap); }
+.toast-text { min-width: 0; overflow-wrap: var(--kt-overflow-wrap); }
 @media (min-width: 720px) { .toast { bottom: calc(var(--kt-nav-fab-gap) + env(safe-area-inset-bottom)); } }
 .toast.second { bottom: calc(200px + env(safe-area-inset-bottom)); }
 /* Same mini-clearance the guide FAB uses (.guide-above-mini): a toast raised
@@ -598,7 +605,7 @@ label.btn { display: inline-grid; align-items: center; cursor: pointer; }
 .topbar { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-bottom: 4px; }
 details.more-ways { margin-top: 14px; }
 details.more-ways > summary, details.tips > summary { cursor: pointer; padding: 8px 2px; font-size: 14px; }
-.toast.stage-notice { position: static; left: auto; right: auto; bottom: auto; z-index: auto; flex: none; width: 100%; max-width: 520px; margin: 0 auto calc(var(--kt-touch-min) / 4); padding: calc(var(--kt-touch-min) / 4) calc(var(--kt-touch-min) / 3); border-radius: var(--kt-radius-card); background: var(--ink); color: var(--bg); font-size: var(--kt-font-caption); text-align: center; overflow-wrap: var(--kt-overflow-wrap); }
+.toast.stage-notice { position: static; transform: none; left: auto; right: auto; bottom: auto; z-index: auto; flex: none; width: 100%; max-width: 520px; box-sizing: border-box; margin: 0 auto calc(var(--kt-touch-min) / 4); padding: calc(var(--kt-touch-min) / 4) calc(var(--kt-touch-min) / 3); border-radius: var(--kt-radius-card); background: var(--ink); color: var(--bg); font-size: var(--kt-font-caption); text-align: center; overflow-wrap: var(--kt-overflow-wrap); }
 /* R4: player fills the viewport (no library leaking at the sides on desktop);
    inner content keeps the readable column, close button sits at the edge. */
 .player-stage { position: fixed; inset: 0; z-index: 66; background: var(--bg); color: var(--ink); display: flex; flex-direction: column; width: 100%; max-width: none; margin: 0; padding: calc(env(safe-area-inset-top) + 10px) 18px calc(env(safe-area-inset-bottom) + 18px); }
@@ -611,6 +618,10 @@ details.more-ways > summary, details.tips > summary { cursor: pointer; padding: 
   .player-stage .stage-en, .player-stage .stage-vi, .player-stage .hold-hint { max-width: 42rem; margin-inline: auto; }
 }
 .transport-nav-btn { width: auto; padding: 0 calc(var(--kt-touch-min) / 3); gap: var(--kt-space-1, 4px); border-radius: var(--kt-radius-pill, 999px); }
+/* r7 C-edge #1/#2: first/last-sentence prev/next must LOOK disabled (logic
+   already was) — muted + not-allowed, size/aria unchanged. */
+.icon-btn:disabled, .chip:disabled { opacity: 0.45; color: var(--muted); cursor: not-allowed; }
+.transport-nav-btn:disabled .transport-nav-label { color: var(--muted); }
 .transport-nav-label { font-size: var(--kt-font-caption); font-weight: 600; white-space: nowrap; }
 .transport-replay-btn { display: inline-flex; align-items: center; gap: var(--kt-space-1, 4px); white-space: nowrap; flex: none; }
 .player-transport-row { flex-wrap: wrap; }
