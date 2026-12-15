@@ -329,6 +329,11 @@ export function buildSampleLesson(makeId: () => string = () => crypto.randomUUID
   };
 }
 
+/** A dismissed sample lesson never reappears (reload or sync merge re-adding it). */
+export function withoutSampleLesson(lessons: Lesson[]): Lesson[] {
+  return lessons.filter((lesson) => lesson.id !== SAMPLE_LESSON_ID && lesson.sample !== true);
+}
+
 export function pauseMs(text: string, scale: number): number {
   const trimmed = text.trim();
   const words = trimmed.split(/\s+/).filter(Boolean).length;
