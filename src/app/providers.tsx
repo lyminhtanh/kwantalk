@@ -30,7 +30,7 @@ import { useDialogFocus } from "./use-dialog-focus";
 const WebmcpConfirmDialog = lazy(() =>
   import("./webmcp-confirm").then((mod) => ({ default: mod.WebmcpConfirmDialog })),
 );
-import { buildSampleLesson, emptyStore, Lesson, LessonStore, type PracticeOrder, promptTextForPair, SAMPLE_LESSON_ID, SentencePair, snapPauseScale, stepsForPair } from "@/lib/lessons";
+import { buildSampleLesson, emptyStore, Lesson, LessonStore, type PracticeOrder, promptTextForPair, SAMPLE_LESSON_ID, SentencePair, snapPauseScale, stepsForPair, withoutSampleLesson } from "@/lib/lessons";
 
 export type { PracticeOrder };
 
@@ -48,6 +48,7 @@ export const SLEEP_TIMER_MS: Record<Exclude<SleepTimerOption, "off" | "sentence-
 // Audit B (2026-12-14): 10s so slower readers can self-grade; UI shows the countdown.
 export const GRADE_WINDOW_MS = 10000;
 const SETTINGS_KEY = "kwankii.settings.v1";
+const SAMPLE_DISMISSED_KEY = "kwankii.sampleDismissed.v1";
 export type SpeakingMode = "off" | "local" | "network";
 export type SpeakingPrompt = "unset" | "on" | "off";
 export type AttemptView = { lessonId: string; pairIndex: number; result: Attempt };
@@ -337,9 +338,11 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         let store0: LessonStore = loaded.store ?? emptyStore;
         if (loaded.invalid) setNotice(tx(lang, "notice.dataBad", {}));
         if (loaded.migrationFailed) setNotice(tx(lang, "notice.storageFull", {}));
+        const sampleDismissed = localStorage.getItem(SAMPLE_DISMISSED_KEY) === "1";
+        if (sampleDismissed) store0 = { ...store0, lessons: withoutSampleLesson(store0.lessons) };
         const hasSample = store0.lessons.some((lesson) => lesson.id === SAMPLE_LESSON_ID);
         if (settings?.loopScope === "list" || settings?.loopScope === "sentence") { lastLoopScopeRef.current = settings.loopScope; setLastLoopScopeState(settings.loopScope); }
-        if (!settings?.sampleSeeded && !hasSample) store0 = { ...store0, lessons: [buildSampleLesson(), ...store0.lessons] };
+        if (!settings?.sampleSeeded && !hasSample && !sampleDismissed) store0 = { ...store0, lessons: [buildSampleLesson(), ...store0.lessons] };
         setSampleSeeded(true);
         setStoreState(store0);
         if (settings?.pauseScale && settings.pauseScale >= 0.1 && settings.pauseScale <= 3) setPauseScale(snapPauseScale(settings.pauseScale));
@@ -390,6 +393,19 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         });
     });
   }
+
+  // A dismissed sample can be re-added by a sync merge; strip it again so it stays gone.
+  useEffect(() => {
+    if (!hydrated) return;
+    let dismissed = false;
+    try { dismissed = localStorage.getItem(SAMPLE_DISMISSED_KEY) === "1"; } catch { /* storage unavailable: keep current lessons */ }
+    if (!dismissed) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- strip a sync-resurrected sample once
+    setStoreState((current) => {
+      const lessons = withoutSampleLesson(current.lessons);
+      return lessons.length === current.lessons.length ? current : { ...current, lessons };
+    });
+  }, [hydrated, store.lessons]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -1486,6 +1502,10 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
       setSheetOpen(false);
     }
     stopSourceAudio();
+    if (lesson.id === SAMPLE_LESSON_ID || lesson.sample === true) {
+      try { localStorage.setItem(SAMPLE_DISMISSED_KEY, "1"); } catch (error) { console.error("Could not remember sample removal", error); }
+      setSampleSeeded(true);
+    }
     deleteAudio(lesson.id).catch((error: unknown) => console.error("Could not delete the recording", error));
     setStoreState((current) => ({ ...current, lessons: current.lessons.filter((item) => item.id !== lesson.id) }));
     setRemoved((value) => (value?.lessonId === lesson.id ? null : value));
