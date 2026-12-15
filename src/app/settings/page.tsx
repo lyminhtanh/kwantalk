@@ -350,6 +350,7 @@ function CloudflareSettings({ config, features, onChange }: { config: CloudConfi
 
 function SyncSettings({ config, features, prefs, onPrefsChange }: { config: CloudConfig; features: string[] | null; prefs: SyncPreferences; onPrefsChange: (next: SyncPreferences) => void }) {
   const { syncNow, syncStatus, uiLang } = useLessons();
+  const [descOpen, setDescOpen] = useState(false);
   const canSync = Boolean(normalizeWorkerUrl(config.url) && config.key);
   const syncMissing = features !== null && !features.includes("sync");
   const counts = syncStatus.summary ? ` · ${tx(uiLang, "sync.counts", { up: syncStatus.summary.uploaded, down: syncStatus.summary.downloaded })}` : "";
@@ -357,16 +358,25 @@ function SyncSettings({ config, features, prefs, onPrefsChange }: { config: Clou
   if (prefs.backend === "google-drive") return null;
   if (!canSync && prefs.backend !== "cloudflare") {
     return (
-      <div className="setting-row">
-        <div className="label-group"><span className="row-title">{t(uiLang, "sync.toggle")}</span><span className="row-desc">{t(uiLang, "sync.sub")}</span></div>
-        <input id="sync-enabled" className="switch-input" type="checkbox" role="switch" aria-checked={false} checked={false} disabled aria-label={t(uiLang, "sync.toggle")} />
-      </div>
+      <>
+        <div className="setting-row">
+          <div className="label-group"><span className="row-title">{t(uiLang, "sync.toggle")}</span></div>
+          <input id="sync-enabled" className="switch-input" type="checkbox" role="switch" aria-checked={false} checked={false} disabled aria-label={t(uiLang, "sync.toggle")} />
+        </div>
+        <div className="setting-row">
+          <button type="button" className="btn" data-testid="sync-desc-toggle" aria-expanded={descOpen} aria-controls="sync-desc" onClick={() => setDescOpen(!descOpen)}>{descOpen ? t(uiLang, "cf.collapse") : t(uiLang, "sync.descShow")}</button>
+        </div>
+        {descOpen && <p className="section-sub" id="sync-desc">{t(uiLang, "sync.sub")}</p>}
+      </>
     );
   }
 
   return (
     <>
-      <p className="section-sub">{t(uiLang, "sync.sub")}</p>
+      <div className="setting-row">
+        <button type="button" className="btn" data-testid="sync-desc-toggle" aria-expanded={descOpen} aria-controls="sync-desc" onClick={() => setDescOpen(!descOpen)}>{descOpen ? t(uiLang, "cf.collapse") : t(uiLang, "sync.descShow")}</button>
+      </div>
+      {descOpen && <p className="section-sub" id="sync-desc">{t(uiLang, "sync.sub")}</p>}
       {syncMissing && <p className="hint">{t(uiLang, "sync.missing")}</p>}
       <div className="setting-row">
         <label htmlFor="sync-enabled">{t(uiLang, "sync.toggle")}</label>

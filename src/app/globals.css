@@ -970,7 +970,7 @@ body:has(.lib-menu) .guide-fab { display: none; }
 .speaking-prompt-actions .btn { min-height: var(--kt-touch-min); }
 .playback-settings-speaking .consent { display: flex; gap: var(--kt-space-2, 8px); align-items: flex-start; margin: var(--kt-space-2, 8px) 0; }
 
-.toast-close { flex: none; min-width: var(--kt-touch-min); min-height: var(--kt-touch-min); border: 0; background: transparent; color: inherit; font-size: var(--kt-font-body); cursor: pointer; }
+.toast-close { flex: none; min-width: var(--kt-touch-min); min-height: var(--kt-touch-min); border: 0; background: transparent; color: inherit; font-size: var(--kt-font-body); cursor: pointer; pointer-events: auto; }
 .toast-text { pointer-events: none; }
 .modal-head-row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--kt-space-2, 8px); }
 .modal-close-x { flex: none; min-width: var(--kt-touch-min); min-height: var(--kt-touch-min); padding: 0; font-size: var(--kt-font-body); line-height: 1; }
