@@ -41,11 +41,11 @@ export function ConfirmHost({ uiLang }: { uiLang: UiLang }) {
   return (
     <div className="modal-backdrop" data-testid="confirm-dialog-backdrop" onClick={() => answer(false)}>
       <div ref={(el) => { dialogRef.current = el; }} className={`modal${request.danger ? " lib-delete-confirm" : ""}`} role="alertdialog" aria-modal="true" aria-labelledby="confirm-dialog-title" aria-describedby="confirm-dialog-desc" data-testid="confirm-dialog" onClick={(e) => e.stopPropagation()}>
-        <h3 id="confirm-dialog-title">{t(uiLang, request.danger ? "settings.confirmDelete" : "settings.confirmOk")}</h3>
+        <h3 id="confirm-dialog-title">{t(uiLang, request.danger ? "settings.confirmDelete" : "card.resume")}</h3>
         <p id="confirm-dialog-desc">{request.detail}</p>
         <div className="lib-delete-confirm-actions">
           <button type="button" className="btn" autoFocus onClick={() => answer(false)}>{t(uiLang, "webmcp.cancel")}</button>
-          <button type="button" className={`btn ${request.danger ? "danger lib-delete-confirm-yes" : "primary"}`} data-testid="confirm-dialog-yes" onClick={() => answer(true)}>{t(uiLang, request.danger ? "settings.confirmDelete" : "settings.confirmOk")}</button>
+          <button type="button" className={`btn ${request.danger ? "danger lib-delete-confirm-yes" : "primary"}`} data-testid="confirm-dialog-yes" onClick={() => answer(true)}>{t(uiLang, request.danger ? "settings.confirmDelete" : "card.resume")}</button>
         </div>
       </div>
     </div>

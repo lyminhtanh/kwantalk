@@ -26,7 +26,9 @@ import { deleteActiveSyncData, deleteRemoteSyncData, readFirstSyncSnapshot, read
 import { disconnectGoogle, isIntermediaryDeployHost, signInWithGoogle } from "@/lib/drive/auth";
 import { SegmentedRadio } from "../segmented-radio";
 import { useDialogFocus } from "../use-dialog-focus";
-import { ConfirmHost, confirmInApp } from "../confirm-dialog";
+import { confirmInApp } from "../confirm-dialog";
+import dynamic from "next/dynamic";
+const ConfirmHost = dynamic(() => import("../confirm-dialog").then((m) => m.ConfirmHost), { ssr: false });
 
 const OPTIONS: { value: ThemePref; labelKey: TKey }[] = [
   { value: "light", labelKey: "theme.light" },
