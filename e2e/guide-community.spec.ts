@@ -326,11 +326,14 @@ test("a report asks for a reason, shows the contact address, sends once and hide
   await expect(card(page)).not.toContainText("Lesson 3 nhà hàng");
 });
 
-test("without a Directory address, searching explains it", async ({ page }) => {
+test("without a Directory address, searching explains it and offers the install step-by-step (r2-C V1/N3)", async ({ page }) => {
   await seed(page, { worker: false, directory: false });
   await openChat(page);
   await say(page, "tìm bài");
-  await expect(card(page).getByRole("alert")).toContainText("Directory");
+  // No dead-end community card: the assistant names the missing Directory and offers the real next action.
+  await expect(page.getByRole("dialog", { name: "Trợ lý hướng dẫn" })).toContainText("cần một Worker có Directory");
+  await expect(page.getByRole("button", { name: "Cài từng bước cùng mình" })).toBeVisible();
+  await expect(page.getByTestId("community-card")).toHaveCount(0);
 });
 
 test("with the Directory down, searching says so instead of breaking", async ({ page }) => {

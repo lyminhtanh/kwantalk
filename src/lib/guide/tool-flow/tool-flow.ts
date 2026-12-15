@@ -68,7 +68,7 @@ export type ToolState = {
 };
 
 export type ToolEvent =
-  | { type: "START_CREATE"; source?: "json" }
+  | { type: "START_CREATE"; source?: "json" | "video" | "language-reactor" }
   | { type: "START_RESEGMENT" }
   | { type: "START_ENRICH" }
   | { type: "START_CLEAN" }
@@ -358,7 +358,7 @@ async function buildCleanDrafts(state: ToolState, services: ToolServices, number
 export async function runToolFlow(state: ToolState, event: ToolEvent, services: ToolServices): Promise<ToolState> {
   switch (event.type) {
     case "START_CREATE":
-      return { ...INITIAL_TOOL, step: "collect", mode: "create", createInput: event.source === "json" ? "json" : "text" };
+      return { ...INITIAL_TOOL, step: "collect", mode: "create", createInput: event.source === "json" ? "json" : "text", ...(event.source === "video" || event.source === "language-reactor" ? { createOrigin: { type: event.source, name: event.source === "video" ? "video/âm thanh" : "Language Reactor/phụ đề" } } : {}) };
     case "START_RESEGMENT":
       return { ...INITIAL_TOOL, step: "collect", mode: "resegment" };
     case "START_ENRICH":

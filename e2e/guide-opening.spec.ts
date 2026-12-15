@@ -27,14 +27,16 @@ test("guide opening at 390px shows 2 samples (ADR 0152 dedupe) + at most 4 prima
   await expect(panel.getByRole("button", { name: "Ngăn bài theo ngôn ngữ", exact: true })).toBeVisible();
   await expect(panel.getByRole("button", { name: "Lịch ôn", exact: true })).toBeVisible();
 
-  // Topics (ADR 0152 label): first 6 only, Xem thêm reveals all.
+  // Topics (ADR 0152 label): first 6 only, Xem thêm reveals all. The community topic is
+  // hidden until a Directory exists (r2-C V1/N3), so counts exclude that one page here.
+  const visibleTopicCount = GUIDE_PAGES.length - 1;
   await expect(panel.getByText("Chủ đề hướng dẫn — xem tất cả", { exact: true })).toBeVisible();
   await panel.getByText("Chủ đề hướng dẫn — xem tất cả", { exact: true }).click();
   const topics = panel.locator(".guide-topics .chip");
-  await expect(topics).toHaveCount(7); // 6 topics + Xem thêm
+  await expect(topics).toHaveCount(6); // 5 of the first 6 pages (community hidden) + Xem thêm
   await topics.first().scrollIntoViewIfNeeded();
   await panel.getByRole("button", { name: "Xem thêm", exact: true }).click();
-  await expect(topics).toHaveCount(GUIDE_PAGES.length);
+  await expect(topics).toHaveCount(visibleTopicCount);
 });
 
 test("mobile sheet at 360px: scrim blocks tap-through and closes, chips stay one scrollable row, send reads enabled only with text (ADR 0153)", async ({ page }) => {

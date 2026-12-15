@@ -116,6 +116,7 @@ export function GuideChat() {
   const [micSupported, setMicSupported] = useState(false);
   const [listening, setListening] = useState(false);
   const [voiceNotice, setVoiceNotice] = useState("");
+  const [listScrollable, setListScrollable] = useState(false);
   const [contextLabel, setContextLabel] = useState("");
   const pathname = usePathname();
   const pathnameRef = useRef(pathname);
@@ -139,6 +140,9 @@ export function GuideChat() {
   const audioRef = useRef<AudioContext | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const listenRef = useRef<{ cancel: () => void } | null>(null);
+  /** Generation guard for a running tool flow (r2-C N1): force-cancel bumps it, so a late
+   *  result from a hung draft request is discarded instead of resurrecting the card. */
+  const toolGenRef = useRef(0);
 
   /** Soft two-note chime, made in the browser: no sound file, and never while the tab is hidden. */
   function playChime() {
@@ -358,8 +362,22 @@ export function GuideChat() {
           ? await import("@/lib/guide/tool-flow/clean-drafters").then((m) => ({ cleanViaWorker: (text: string) => m.cleanDraftForSentence(text, () => storeRef.current.lessons.find((l) => l.id === (chatLessonId ?? toolFlowRef.current.lessonId))?.langPair) }))
           : {}),
       };
+      const gen = toolGenRef.current;
       const before = toolFlowRef.current;
-      const next = await runToolFlow(toolFlowRef.current, event, services);
+      // r2-C N1: a hung draft request must end — timeout puts the card back on its step
+      // with a named error and a working Hủy, never an endless "Đang xử lý…".
+      const next = await Promise.race([
+        runToolFlow(toolFlowRef.current, event, services),
+        delay(35000).then(() => { throw new Error("timeout"); }),
+      ]).catch(async (error: unknown) => {
+        if (gen !== toolGenRef.current) return before;
+        if (error instanceof Error && error.message === "timeout") {
+          say({ from: "guide", text: "Bản nháp chờ quá lâu nên mình đã dừng. Chưa ghi gì cả; bạn thử lại hoặc bấm Hủy trên thẻ." });
+          return { ...before, error: "Quá chờ bản nháp (35 giây) nên đã dừng lần sinh này. Chưa ghi gì — bấm Sinh bản nháp lại hoặc Hủy." };
+        }
+        throw error;
+      });
+      if (gen !== toolGenRef.current) return;
       updateToolFlow(next);
       if (next.step === "done" && before.step !== "done") {
         say({ from: "guide", text: next.restored ? `Đã khôi phục bản cũ của “${next.lessonTitle || next.resultTitle}” (${next.resultCount} câu).` : (next.mode === "clean" ? `Đã dọn ${next.resultCount} câu của “${next.lessonTitle}”.` : next.mode === "enrich" ? `Đã ghi bản dịch mới cho ${next.resultCount} câu của “${next.lessonTitle}”.` : next.mode === "create" ? `Đã tạo bài “${next.resultTitle}” gồm ${next.resultCount} câu.` : `Đã tách/gộp câu của “${next.lessonTitle}”: ${next.oldCount} → ${next.resultCount} câu. Bản cũ vẫn khôi phục được bằng nút Hoàn tác trên thẻ.`) });
@@ -371,6 +389,15 @@ export function GuideChat() {
       busyRef.current = false;
       setBusy(false);
     }
+  }
+
+  /** Force-stops a running tool flow (r2-C N1): drops its late result and resets the card at once. */
+  function forceCancelToolFlow() {
+    toolGenRef.current += 1;
+    busyRef.current = false;
+    setBusy(false);
+    updateToolFlow(INITIAL_TOOL);
+    say({ from: "guide", text: "Đã dừng, chưa ghi gì." });
   }
 
   function closeOtherCards() {
@@ -531,18 +558,37 @@ export function GuideChat() {
     const intent = matchCommunityIntent(text);
     if (intent) {
       sayUserOnly();
+      // r2-C V1/N3: without a Directory the community feature cannot run — don't invite
+      // the learner into a dead-end card. Offer the real next action (install step-by-step).
+      if (!directoryUrl()) {
+        sayGuide({ from: "guide", text: "Bài cộng đồng cần một Worker có Directory do chính bạn cài. Cài từng bước cùng mình thì xong sẽ tìm/đăng được ngay:", offerSetup: true });
+        return;
+      }
       if (intent === "publish") return startCommunity({ type: "START_PUBLISH" });
       if (intent === "unpublish") return startCommunity({ type: "START_UNPUBLISH" });
       const { q, level } = parseSearchQuery(text);
       return startCommunity({ type: "START_SEARCH", query: q, level });
     }
 
+    // r2-C N2: video/Language Reactor topics open the create card WITH their source named,
+    // so the card doesn't pretend video import is just pasting text.
+    if (text === "Tạo bài từ video hoặc file âm thanh" || text === "Nhập bài từ Language Reactor và phụ đề ở tab khác") {
+      sayUserOnly();
+      return startToolFlow({ type: "START_CREATE", source: text.includes("Language Reactor") ? "language-reactor" : "video" });
+    }
+    // The community topic page stays out of answers until a Directory exists (r2-C N3).
     // A title click, a topic chip or a related chip sends the exact title: that one page then opens in full.
     const titled = await guidePageByTitle(text);
-    const found = titled ? [titled] : await answerGuide(text, 4);
+    const rawFound = titled ? [titled] : await answerGuide(text, 4);
+    const found = directoryUrl() ? rawFound : rawFound.filter((page) => page.id !== "community");
+    if (titled && titled.id === "community" && !directoryUrl()) {
+      sayGuide({ from: "guide", text: "Bài cộng đồng cần một Worker có Directory do chính bạn cài. Cài từng bước cùng mình thì xong sẽ tìm/đăng được ngay:", offerSetup: true });
+      return;
+    }
     // The model sees only the passages behind the cards, and only when the learner's Worker has AI turned on (ADR 0017).
     const passages = found.length && aiGuideAvailable() ? await answerPassages(text) : [];
-    const suggestions = await relatedGuide(text, found.map((page) => page.id));
+    const suggestionsAll = await relatedGuide(text, found.map((page) => page.id));
+    const suggestions = directoryUrl() ? suggestionsAll : suggestionsAll.filter((page) => page.id !== "community");
     const guideId = nextId.current + (userAlreadySaid ? 0 : 1);
     sayGuide(found.length
       ? { from: "guide", text: found.length > 1 ? "Mình tìm thấy mấy hướng dẫn này. Bấm một tựa để xem:" : "Mình tìm thấy hướng dẫn này:", pages: found, suggestions, offerSetup: found.some((page) => page.id === "cloud-voice"), ai: passages.length ? { state: "pending" } : undefined }
@@ -764,6 +810,13 @@ export function GuideChat() {
     box.style.height = `${box.scrollHeight}px`;
   }, [input, open]);
 
+  // VĐ-9 (r2-A): show the scroll fade whenever the conversation overflows and isn't at the bottom.
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el || !open) return;
+    setListScrollable(el.scrollHeight > el.clientHeight + 4 && el.scrollTop + el.clientHeight < el.scrollHeight - 4);
+  }, [messages, open, setup, community, vault, drive, scheduleFlow, toolFlow]);
+
   useEffect(() => {
     const w = window as unknown as { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown };
     queueMicrotask(() => setMicSupported(Boolean(w.SpeechRecognition ?? w.webkitSpeechRecognition)));
@@ -777,10 +830,15 @@ export function GuideChat() {
     if (!open) return;
     const panel = guideDialogRef.current, vv = window.visualViewport;
     if (!panel || !vv) return;
-    const update = () => panel.style.setProperty("--kt-vv-inset", `${Math.max(0, window.innerHeight - vv.height - vv.offsetTop)}px`);
+    const update = () => {
+      panel.style.setProperty("--kt-vv-inset", `${Math.max(0, window.innerHeight - vv.height - vv.offsetTop)}px`);
+      // r2-B N3: only when a keyboard shrinks the visual viewport, clamp the sheet to it
+      // (never above the viewport top); otherwise leave the CSS height cap in charge.
+      panel.style.maxHeight = vv.height < window.innerHeight - 4 ? `calc(${vv.height}px - var(--kt-space-3, 12px) * 2)` : "";
+    };
     update();
     vv.onresize = update; vv.onscroll = update;
-    return () => { vv.onresize = vv.onscroll = null; panel.style.removeProperty("--kt-vv-inset"); };
+    return () => { vv.onresize = vv.onscroll = null; panel.style.removeProperty("--kt-vv-inset"); panel.style.maxHeight = ""; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -834,18 +892,18 @@ export function GuideChat() {
 
   return (
     <>
-      <button type="button" className={open ? "guide-fab guide-fab--open" : "guide-fab"} aria-label="Mở trợ lý hướng dẫn" aria-expanded={open} onClick={() => { if (open) { setOpen(false); return; } setShowMoreActions(false); setShowAllTopics(false); setFlowHidden(anyFlow); setOpen(true); }}>
-          <BrandMark size={30} /><span className="guide-fab-label">{t(uiLang, "guide.fabLabel")}</span>
+      <button type="button" className={open ? "guide-fab guide-fab--open" : "guide-fab"} aria-label={open ? "Đóng trợ lý hướng dẫn" : "Mở trợ lý hướng dẫn"} aria-expanded={open} onClick={() => { if (open) { setOpen(false); return; } setShowMoreActions(false); setShowAllTopics(false); setFlowHidden(anyFlow); setOpen(true); }}>
+          <BrandMark size={30} /><span className="guide-fab-label">{open ? "Đóng" : t(uiLang, "guide.fabLabel")}</span>
         </button>
       {open && (
         <>
           <div className="guide-scrim" data-testid="guide-scrim" aria-hidden="true" onClick={() => setOpen(false)} />
-          <section ref={guideDialogRef} className="guide-panel" role="dialog" aria-modal="true" aria-label="Trợ lý hướng dẫn">
+          <section ref={guideDialogRef} className={fresh ? "guide-panel guide-panel--fresh" : "guide-panel"} role="dialog" aria-modal="true" aria-label="Trợ lý hướng dẫn">
           <div className="guide-head">
             <strong>Trợ lý hướng dẫn</strong>
             {contextLabel && !fresh && <span className="guide-note guide-context" data-testid="guide-context">Hội thoại từ {contextLabel}</span>}
             <span className="guide-head-actions">
-              <button type="button" className="guide-sound" aria-label={soundOn ? "Tắt âm thanh trả lời" : "Bật âm thanh trả lời"} aria-pressed={soundOn} onClick={toggleSound}>
+              <button type="button" className="guide-sound" title="Âm thanh trả lời" aria-label={soundOn ? "Tắt âm thanh trả lời" : "Bật âm thanh trả lời"} aria-pressed={soundOn} onClick={toggleSound}>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor" stroke="none" />
                   {soundOn ? <><path d="M15.5 8.5a5 5 0 0 1 0 7" /><path d="M18.4 5.6a9 9 0 0 1 0 12.8" /></> : <><path d="m16 9 5 6" /><path d="m21 9-5 6" /></>}
@@ -854,7 +912,7 @@ export function GuideChat() {
               <button type="button" className="guide-close" aria-label="Đóng trợ lý" onClick={() => setOpen(false)}><Icon name="close" /></button>
             </span>
           </div>
-          <div className="guide-list" ref={listRef}>
+          <div className={listScrollable ? "guide-list guide-list--fade" : "guide-list"} ref={listRef} onScroll={(event) => { const el = event.currentTarget; setListScrollable(el.scrollHeight > el.clientHeight + 4 && el.scrollTop + el.clientHeight < el.scrollHeight - 4); }} onWheel={() => { const el = listRef.current; if (el) setListScrollable(el.scrollHeight > el.clientHeight + 4); }}>
             <p className="guide-bubble">{GREETING}</p>
             {(fresh || flowHidden) && (
               <>
@@ -898,7 +956,7 @@ export function GuideChat() {
                 <details className="guide-topics">
                   <summary>Chủ đề hướng dẫn — xem tất cả</summary>
                   <div className="chips">
-                    {(showAllTopics ? guidePages : guidePages.slice(0, 6)).map((page) => <button key={page.id} className="chip" onClick={() => ask(page.title)}>{page.title}</button>)}
+                    {(showAllTopics ? guidePages : guidePages.slice(0, 6)).filter((page) => directoryUrl() || page.id !== "community").map((page) => <button key={page.id} className="chip" onClick={() => ask(page.title)}>{page.title}</button>)}
                     {!showAllTopics && guidePages.length > 6 && (
                       <button type="button" className="chip" onClick={() => setShowAllTopics(true)}>Xem thêm</button>
                     )}
@@ -971,6 +1029,7 @@ export function GuideChat() {
                 <BrandMark size={28} />
                 <span className="guide-dots" aria-hidden="true"><i /><i /><i /></span>
                 <span>Đang xử lý…</span>
+                {toolFlow.step !== "idle" && <button type="button" className="btn quiet" onClick={forceCancelToolFlow}>Hủy, không ghi</button>}
               </div>
             )}
             {community.step !== "idle" && (
@@ -980,7 +1039,7 @@ export function GuideChat() {
             )}
             {setup.step !== "idle" && (
               <div className="guide-bubble flow">
-                <SetupCard state={setup} busy={busy} appKey={appKey} onEvent={(event) => void sendSetup(event)} />
+                <SetupCard state={setup} busy={busy} appKey={appKey} onEvent={(event) => void sendSetup(event)} onGuideFirst={() => void (async () => { update(INITIAL_SETUP); const page = await guidePageByTitle("Cài giọng đám mây tiếng Anh"); if (page) say({ from: "guide", text: "Hướng dẫn đây:", pages: [page], offerSetup: true }); })()} />
               </div>
             )}
             {vault.step !== "idle" && (
@@ -1000,7 +1059,7 @@ export function GuideChat() {
             )}
             {toolFlow.step !== "idle" && (
               <div className="guide-bubble flow">
-                <ToolCard state={toolFlow} host={{ busy, onEvent: (event) => void sendToolFlow(event), lessons: store.lessons, onOpenLesson: (lessonId) => { const lesson = storeRef.current.lessons.find((item) => item.id === lessonId); if (lesson) { setOpen(false); openLesson(lesson); } } }} />
+                <ToolCard state={toolFlow} host={{ busy, onEvent: (event) => void sendToolFlow(event), onForceCancel: forceCancelToolFlow, lessons: store.lessons, onOpenLesson: (lessonId) => { const lesson = storeRef.current.lessons.find((item) => item.id === lessonId); if (lesson) { setOpen(false); openLesson(lesson); } } }} />
               </div>
             )}
           </div>
@@ -1016,6 +1075,7 @@ export function GuideChat() {
           <form className="guide-form" onSubmit={submit}>
             <textarea
               ref={inputRef}
+              data-autofocus
               aria-label="Câu hỏi cho trợ lý"
               className="input guide-input"
               rows={1}
@@ -1027,7 +1087,7 @@ export function GuideChat() {
                   ask(inputRef.current?.value ?? input);
                 }
               }}
-              placeholder="Ví dụ: làm sao chuyển bài sang máy khác?"
+              placeholder="Hỏi trợ lý…"
             />
             {micSupported && (
               <button type="button" className="guide-mic" aria-label={listening ? "Dừng nghe" : "Nhập câu hỏi bằng giọng nói"} aria-pressed={listening} onClick={() => void toggleVoice()}>
@@ -1038,6 +1098,7 @@ export function GuideChat() {
             )}
             <button className="guide-send" type="submit" aria-label="Hỏi" disabled={!input.trim()}><span aria-hidden="true">↑</span><span className="guide-send-label">{t(uiLang, "guide.sendLabel")}</span></button>
           </form>
+          <p className="guide-note guide-key-hint">Enter để gửi · Shift+Enter xuống dòng</p>
           </section>
         </>
       )}
