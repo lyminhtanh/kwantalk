@@ -39,7 +39,7 @@ const ScheduleCard = dynamic(() => import("./guide-schedule-card").then((m) => m
 import { SetupCard } from "./guide-setup-card";
 import { BrandMark } from "./brand-mark";
 import { useLessons } from "./providers";
-import { t } from "@/lib/i18n";
+import { t, tx, type UiLang } from "@/lib/i18n";
 
 type AiAnswer =
   | { state: "pending" }
@@ -58,11 +58,20 @@ const DRIVE_CONFIGURED = Boolean(process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim(
 const THINKING_MIN_MS = 700;
 
 /** Small label naming the screen a conversation was started from, so a chat carried across screens names its origin (ADR 0154). */
-function guideScreenLabel(raw: string | null): string {
+function guideScreenLabel(raw: string | null, lang: UiLang = "vi"): string {
   let path = raw ?? "/";
   if (path === "/kwantalk") path = "/";
   else if (path.startsWith("/kwantalk/")) path = path.slice("/kwantalk".length);
   path = path.replace(/\/+$/, "") || "/";
+  if (lang === "en") {
+    if (path === "/") return "Learn screen";
+    if (path === "/schedule") return "Review schedule screen";
+    if (path === "/my-lessons") return "My lessons screen";
+    if (path === "/settings") return "Settings screen";
+    if (path === "/import") return "Add lesson screen";
+    if (path.startsWith("/setup")) return "Voice setup screen";
+    return "another screen";
+  }
   if (path === "/") return "màn Học";
   if (path === "/schedule") return "màn Lịch ôn";
   if (path === "/my-lessons") return "màn Bài của tôi";
@@ -265,7 +274,7 @@ export function GuideChat() {
   /** Starts the vault flow, first putting away the other cards so only one card is open. */
   function startVault() {
     setOpen(true);
-    setContextLabel(guideScreenLabel(pathnameRef.current));
+    setContextLabel(guideScreenLabel(pathnameRef.current, uiLang));
     if (setupRef.current.step !== "idle") update(INITIAL_SETUP);
     if (communityRef.current.step !== "idle") updateCommunity(INITIAL_COMMUNITY);
     if (driveRef.current.step !== "idle") updateDrive(INITIAL_DRIVE);
@@ -302,7 +311,7 @@ export function GuideChat() {
 
   function startDrive(direct: boolean) {
     setOpen(true);
-    setContextLabel(guideScreenLabel(pathnameRef.current));
+    setContextLabel(guideScreenLabel(pathnameRef.current, uiLang));
     closeOtherCards();
     void sendDrive(direct ? { type: "START_DRIVE" } : { type: "START" });
   }
@@ -332,7 +341,7 @@ export function GuideChat() {
 
   function startScheduleFlow() {
     setOpen(true);
-    setContextLabel(guideScreenLabel(pathnameRef.current));
+    setContextLabel(guideScreenLabel(pathnameRef.current, uiLang));
     closeOtherCards();
     void sendScheduleFlow({ type: "START" });
   }
@@ -340,7 +349,7 @@ export function GuideChat() {
   /** Starts a public lessons flow, first putting away the setup card so only one card is open. */
   function startCommunity(event: CommunityEvent) {
     setOpen(true);
-    setContextLabel(guideScreenLabel(pathnameRef.current));
+    setContextLabel(guideScreenLabel(pathnameRef.current, uiLang));
     closeOtherCards();
     void sendCommunity(event);
   }
@@ -417,7 +426,7 @@ export function GuideChat() {
 
   function startToolFlow(event: ToolEvent) {
     setOpen(true);
-    setContextLabel(guideScreenLabel(pathnameRef.current));
+    setContextLabel(guideScreenLabel(pathnameRef.current, uiLang));
     closeOtherCards();
     void sendToolFlow(event);
   }
@@ -439,7 +448,7 @@ export function GuideChat() {
       return;
     }
     setOpen(true);
-    setContextLabel(guideScreenLabel(pathnameRef.current));
+    setContextLabel(guideScreenLabel(pathnameRef.current, uiLang));
     closeOtherCards();
     say({ from: "guide", text: `Đã chọn bài “${lesson.title}”. Xem bản nháp ở thẻ dưới; chưa ghi gì cho tới khi bạn xác nhận.` });
     // A just-finished flow (e.g. clicking “Xong”) may still hold busyRef; sendToolFlow drops events while busy, so wait it out (bounded).
@@ -461,7 +470,7 @@ export function GuideChat() {
     }
     setInput("");
     setFlowHidden(false);
-    setContextLabel(guideScreenLabel(pathnameRef.current));
+    setContextLabel(guideScreenLabel(pathnameRef.current, uiLang));
     say({ from: "user", text });
     thinkingRef.current = true;
     setThinking(true);
@@ -664,7 +673,7 @@ export function GuideChat() {
   /** Starts the Cloudflare flow, or shows the card again when the learner is already part-way through. */
   function startSetup() {
     setOpen(true);
-    setContextLabel(guideScreenLabel(pathnameRef.current));
+    setContextLabel(guideScreenLabel(pathnameRef.current, uiLang));
     if (communityRef.current.step !== "idle") updateCommunity(INITIAL_COMMUNITY);
     if (vaultRef.current.step !== "idle") updateVault(INITIAL_VAULT);
     if (driveRef.current.step !== "idle") updateDrive(INITIAL_DRIVE);
@@ -677,7 +686,7 @@ export function GuideChat() {
   /** Starts the script path directly, skipping the method choice. */
   function startSetupScript() {
     setOpen(true);
-    setContextLabel(guideScreenLabel(pathnameRef.current));
+    setContextLabel(guideScreenLabel(pathnameRef.current, uiLang));
     if (communityRef.current.step !== "idle") updateCommunity(INITIAL_COMMUNITY);
     if (vaultRef.current.step !== "idle") updateVault(INITIAL_VAULT);
     if (driveRef.current.step !== "idle") updateDrive(INITIAL_DRIVE);
@@ -960,7 +969,7 @@ if (keyboard) {
           <div className="guide-head">
             <div className="guide-head-text">
               <strong>Trợ lý hướng dẫn</strong>
-              {contextLabel && !fresh && <span className="guide-note guide-context" data-testid="guide-context">Hội thoại từ {contextLabel}</span>}
+              {contextLabel && !fresh && <span className="guide-note guide-context" data-testid="guide-context" title={tx(uiLang, "guide.contextFrom", { label: contextLabel })} aria-label={tx(uiLang, "guide.contextFrom", { label: contextLabel })}>{contextLabel}</span>}
             </div>
             <span className="guide-head-actions">
               <button type="button" className="guide-sound" title="Âm thanh trả lời" aria-label={soundOn ? "Tắt âm thanh trả lời" : "Bật âm thanh trả lời"} aria-pressed={soundOn} onClick={toggleSound}>
