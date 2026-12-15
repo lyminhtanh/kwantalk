@@ -9,6 +9,12 @@ export function isGraduated(ownQuestionCount: number): boolean {
   return ownQuestionCount >= GRADUATION_THRESHOLD;
 }
 
+/** Manual graduation (r6 longterm): same persisted threshold as the auto path,
+ *  so a veteran on a fresh profile can opt out of onboarding from the sheet itself. */
+export function graduateNow(current: number): number {
+  return Math.max(Math.max(0, current), GRADUATION_THRESHOLD);
+}
+
 export function nextOwnQuestionCount(current: number): number {
   return Math.max(0, current) + 1;
 }

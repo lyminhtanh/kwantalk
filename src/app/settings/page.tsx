@@ -291,7 +291,7 @@ function CloudflareSettings({ config, features, onChange }: { config: CloudConfi
 
   return (
     <>
-      <div className="section-head"><h2>{t(uiLang, "settings.tierAdvanced")}</h2></div>
+      <div className="section-head" id="settings-cloud"><h2>{t(uiLang, "settings.tierAdvanced")}</h2></div>
       <div className="settings-card">
       <div className="setting-row">
         <div className="label-group">
@@ -879,7 +879,7 @@ export default function SettingsPage() {
   }, []);
 
   useEffect(() => {
-    const ids = ["settings-learning", "settings-appearance", "settings-data", "settings-danger"];
+    const ids = ["settings-learning", "settings-appearance", "settings-data", "settings-cloud", "settings-danger"];
     const links = new Map(ids.map((id) => [id, document.querySelector<HTMLAnchorElement>(`.settings-toc a[href="#${id}"]`)]));
     const mark = (id: string) => links.forEach((link, key) => { if (!link) return; if (key === id) link.setAttribute("aria-current", "true"); else link.removeAttribute("aria-current"); });
     const observer = new IntersectionObserver((entries) => { entries.filter((e) => e.isIntersecting).forEach((e) => mark(e.target.id)); }, { rootMargin: "-40% 0px -55% 0px" });
@@ -974,9 +974,11 @@ export default function SettingsPage() {
       <label className="visually-hidden" htmlFor="settings-search">{t(uiLang, "settings.searchLabel")}</label>
       <input id="settings-search" data-testid="settings-search" className="settings-search input" type="search" autoComplete="off" placeholder={t(uiLang, "settings.searchPlaceholder")} value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} />
       <nav className="settings-toc" aria-label={t(uiLang, "settings.title")}>
+        <span className="settings-toc-label" data-testid="settings-frequent-label">{t(uiLang, "settings.frequentLabel")}</span>
+        <a href="#settings-cloud" data-testid="settings-frequent-cloud">{t(uiLang, "cf.heading")}</a>
+        <a href="#settings-data" data-testid="settings-frequent-sync">{t(uiLang, "settings.tierData")}</a>
         <a href="#settings-learning">{t(uiLang, "settings.tierLearning")}</a>
         <a href="#settings-appearance">{t(uiLang, "settings.tierAppearance")}</a>
-        <a href="#settings-data">{t(uiLang, "settings.tierData")}</a>
         <a href="#settings-danger">{t(uiLang, "settings.dangerTitle")}</a>
       </nav>
       <div ref={settingsRef}>
