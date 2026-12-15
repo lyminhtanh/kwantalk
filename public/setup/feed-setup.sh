@@ -198,7 +198,7 @@ finish() {
 # ──────────────────────────────────────────────────────────────────────────
 
 APP_ORIGIN="${KWANKII_APP_ORIGIN:-https://kwantalk.vercel.app}"
-WORKER_SHA256="fe9cc646840b983f61c50e322c9cf930c17a3fae6892de4d65967053f668119e"
+WORKER_SHA256="793b0507162e29100d89f75aecc4abe0a4eb5caa7484ed3baf93f94d2a3df043"
 WORK_DIR="${KWANKII_FEED_DIR:-$HOME/.kwankii-feed}"
 JP_ENV="${JP_TUTOR_ENV:-$HOME/home-lab/jp-tutor-v3/.env}"
 WORKER_NAME="kwankii-feed"

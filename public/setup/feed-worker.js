@@ -4,12 +4,15 @@
 //
 // Bindings and vars: FEED (KV namespace), PUBLISH_KEY (secret), ALLOWED_ORIGINS (comma separated).
 // KV keys: "t:<sha256 of token>" -> owner id, "i:<owner id>" -> { updated, items: [...] } newest first.
+// Audio blobs: "tts:<en|vi>:<sha256(normalized sentence)>" -> mp3 bytes (25 MiB KV value limit).
 
 const MAX_ITEMS = 50;
 const MAX_ITEM_BYTES = 64 * 1024;
 const MAX_SENTENCES = 200;
+const MAX_AUDIO_BYTES = 25 * 1024 * 1024;
 const OWNER_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const HASH_RE = /^[a-f0-9]{64}$/;
+const TTS_RE = /^tts:(en|vi):([a-f0-9]{64})$/;
 
 const encoder = new TextEncoder();
 
@@ -53,7 +56,27 @@ function validItem(item) {
   if (item.url !== undefined && typeof item.url !== "string") return false;
   const sentences = item._kwankii?.sentences;
   if (!Array.isArray(sentences) || !sentences.length || sentences.length > MAX_SENTENCES) return false;
-  return sentences.every((pair) => typeof pair?.en === "string" && pair.en.trim() && typeof pair.vi === "string" && pair.vi.trim());
+  return sentences.every((pair) => typeof pair?.en === "string" && pair.en.trim() && typeof pair.vi === "string" && pair.vi.trim()
+    && (pair.en_audio_key === undefined || TTS_RE.test(pair.en_audio_key))
+    && (pair.vi_audio_key === undefined || TTS_RE.test(pair.vi_audio_key)));
+}
+
+const audioKeysOf = (items) => new Set(items.flatMap((item) => (item._kwankii?.sentences ?? []).flatMap((s) => [s.en_audio_key, s.vi_audio_key]).filter(Boolean)));
+
+/** Deletes audio blobs dropped by an item eviction/replace, unless another owner's item still uses them. */
+async function gcAudio(env, droppedKeys) {
+  if (!droppedKeys.size || typeof env.FEED.list !== "function") return;
+  const referenced = new Set();
+  let cursor;
+  do {
+    const page = await env.FEED.list({ prefix: "i:", cursor });
+    for (const { name } of page.keys) {
+      const stored = await env.FEED.get(name, "json").catch(() => null);
+      for (const key of audioKeysOf(stored?.items ?? [])) referenced.add(key);
+    }
+    cursor = page.complete ? undefined : page.cursor;
+  } while (cursor);
+  for (const key of droppedKeys) if (!referenced.has(key)) await env.FEED.delete(key);
 }
 
 async function readJson(request) {
@@ -98,7 +121,19 @@ async function publishRoutes(request, env, url) {
       .sort((a, b) => String(b.date_published).localeCompare(String(a.date_published)))
       .slice(0, MAX_ITEMS);
     await env.FEED.put(key, JSON.stringify({ updated: new Date().toISOString(), items }));
+    const keptKeys = audioKeysOf(items);
+    await gcAudio(env, new Set([...audioKeysOf(current.items)].filter((k) => !keptKeys.has(k))));
     return reply({ ok: true, count: items.length }, 200);
+  }
+
+  // PUT /tts/<lang>/<hash>: stores one mp3 blob (home lab, publish key, no Origin).
+  const ttsPut = /^\/tts\/(en|vi)\/([a-f0-9]{64})$/.exec(url.pathname);
+  if (ttsPut && request.method === "PUT") {
+    const data = await request.arrayBuffer();
+    if (data.byteLength > MAX_AUDIO_BYTES) return reply({ error: "audio_too_large" }, 413);
+    if (!data.byteLength) return reply({ error: "audio_empty" }, 400);
+    await env.FEED.put(`tts:${ttsPut[1]}:${ttsPut[2]}`, data);
+    return reply({ ok: true }, 200);
   }
   return reply({ error: "not_found" }, 404);
 }
@@ -122,13 +157,23 @@ async function readFeed(request, env, origin, headers) {
   return reply(feed, 200, { ...conditional, "Content-Type": "application/feed+json" });
 }
 
+async function readAudio(request, env, key) {
+  const token = bearer(request);
+  const isPublish = env.PUBLISH_KEY && safeEqual(token, env.PUBLISH_KEY);
+  const owner = token && !isPublish ? await env.FEED.get(`t:${await sha256(token)}`) : null;
+  if (!isPublish && !owner) return reply({ error: "unauthorized" }, 401);
+  const data = await env.FEED.get(key, "arrayBuffer");
+  if (!data) return reply({ error: "not_found" }, 404);
+  return new Response(data, { headers: { "Content-Type": "audio/mpeg", "Cache-Control": "private, max-age=86400" } });
+}
+
 const worker = {
   async fetch(request, env) {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin") ?? "";
 
     // The home lab calls these without an Origin header. They are never open to browsers.
-    if (url.pathname.startsWith("/items/") || url.pathname.startsWith("/tokens")) {
+    if (url.pathname.startsWith("/items/") || url.pathname.startsWith("/tokens") || (url.pathname.startsWith("/tts/") && request.method === "PUT")) {
       if (origin) return unauthorized({});
       return publishRoutes(request, env, url);
     }
@@ -138,6 +183,13 @@ const worker = {
     const headers = cors(origin);
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
     if (request.method === "GET" && url.pathname === "/feed") return readFeed(request, env, origin, headers);
+    const ttsGet = /^\/tts\/(en|vi)\/([a-f0-9]{64})$/.exec(url.pathname);
+    if (request.method === "GET" && ttsGet) {
+      const res = await readAudio(request, env, `tts:${ttsGet[1]}:${ttsGet[2]}`);
+      if (res.status === 401) return unauthorized(headers);
+      if (res.status === 200) for (const [k, v] of Object.entries(headers)) res.headers.set(k, v);
+      return res;
+    }
     return reply({ error: "not_found" }, 404, headers);
   },
 };
