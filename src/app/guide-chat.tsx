@@ -735,6 +735,18 @@ export function GuideChat() {
 
   const guideDialogRef = useDialogFocus(open, () => setOpen(false));
 
+  // Keyboard avoidance (audit B-mobile #7): lift the sheet by the visual-viewport inset.
+  useEffect(() => {
+    if (!open) return;
+    const panel = guideDialogRef.current, vv = window.visualViewport;
+    if (!panel || !vv) return;
+    const update = () => panel.style.setProperty("--kt-vv-inset", `${Math.max(0, window.innerHeight - vv.height - vv.offsetTop)}px`);
+    update();
+    vv.onresize = update; vv.onscroll = update;
+    return () => { vv.onresize = vv.onscroll = null; panel.style.removeProperty("--kt-vv-inset"); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
   /** One-shot voice input (ADR 0058): hears one utterance via the app's existing listen(), fills the box, never sends. */
   async function toggleVoice() {
     if (listening) { listenRef.current?.cancel(); return; }
