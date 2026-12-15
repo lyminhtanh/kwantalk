@@ -7,7 +7,7 @@ import { stubFailingSpeech, stubSpeech } from "./fixtures/speech";
 // 3) no SpeechRecognition -> speak step shows self-grade note immediately
 // 4) seek commits on pointer release (header sentence jumps in same step)
 // 5) rate/sleep/repeat popovers (anchored above chips row) never cover play;
-//    tour "Bỏ qua" meets >=4.5:1 contrast
+//    (tour removed in ADR 0176 — superseded tests replaced below)
 
 async function seed(page: import("@playwright/test").Page) {
   await page.addInitScript(() => {
@@ -104,31 +104,11 @@ test("rate popover opens above chips and does not cover the play button", async 
   expect(overlaps(pb!, kb!), "rate picker must not cover play").toBe(false);
 });
 
-test("tour skip meets >=4.5:1 contrast", async ({ page }) => {
-  await stubSpeech(page);
-  await seed(page);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
-  await page.getByTestId("recent-lesson").locator("button.play-fab").click();
-  const skip = page.getByTestId("player-tour-skip");
-  await expect(skip).toBeVisible({ timeout: 15_000 });
-  const ratio = await skip.evaluate((el) => {
-    const parse = (c: string) => c.match(/[\d.]+/g)!.slice(0, 3).map(Number);
-    const lum = (rgb: number[]) => rgb.map((v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; })
-      .reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
-    let node: Element | null = el; let bg = "rgb(255, 255, 255)";
-    while (node) { const b = getComputedStyle(node).backgroundColor; if (b && b !== "rgba(0, 0, 0, 0)" && b !== "transparent") { bg = b; break; } node = node.parentElement; }
-    const fg = lum(parse(getComputedStyle(el).color)); const bgl = lum(parse(bg));
-    return (Math.max(fg, bgl) + 0.05) / (Math.min(fg, bgl) + 0.05);
-  });
-  expect(ratio).toBeGreaterThanOrEqual(4.5);
-});
-
 // r7 B-mobile follow-ups (PR #293): tour must never cover the grade window;
 // stage rate popover stays inside the viewport at 360/390; reveal transport
 // prev/replay/next share one row; mini-player is at most 2 rows at 360px.
 
-test("tour card does not appear over the grade window", async ({ page }) => {
+test("no player tour over the grade window (ADR 0176: tour removed)", async ({ page }) => {
   await stubSpeech(page);
   await seed(page);
   await page.setViewportSize({ width: 390, height: 844 });
@@ -136,7 +116,7 @@ test("tour card does not appear over the grade window", async ({ page }) => {
   await page.getByTestId("recent-lesson").locator("button.play-fab").click();
   const stage = page.getByRole("dialog");
   await expect(stage.getByTestId("self-grade")).toBeVisible({ timeout: 25_000 });
-  await expect(page.getByTestId("player-tour")).toBeHidden();
+  await expect(page.getByTestId("player-tour")).toHaveCount(0);
 });
 
 for (const w of [360, 390]) {

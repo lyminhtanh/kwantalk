@@ -207,7 +207,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .rate-picker-backdrop { position: fixed; inset: 0; z-index: 61; border: 0; background: transparent; }
 .rate-picker { position: absolute; left: auto; right: 0; transform: none; bottom: calc(100% + var(--kt-space-2, 8px)); z-index: 62; display: flex; flex-direction: column; gap: var(--kt-space-1, 4px); background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: var(--kt-space-2, 8px); box-shadow: var(--shadow); min-width: calc(var(--kt-touch-min) * 3); box-sizing: border-box; max-width: calc(100vw - (var(--kt-touch-min) * 2)); }
 /* r7 A-desktop #5: tour "Bỏ qua" must meet text contrast, not read as faded. */
-.player-tour-actions [data-testid="player-tour-skip"] { color: var(--ink); font-weight: 700; border: 1px solid var(--line-strong); }
 .rate-picker-option { min-width: var(--kt-touch-min); min-height: var(--kt-touch-min); width: 100%; white-space: nowrap; }
 /* ADR 0063: the mini picker anchors to the wrap's right edge (the close
    button sits just right of the chip) so its 3×touch-min width never
@@ -690,7 +689,6 @@ details.more-ways > summary, details.tips > summary { cursor: pointer; padding: 
   .player-stage > * { max-width: var(--kt-player-stage-column); }
   .player-stage .player-head { max-width: var(--kt-player-stage-column); }
   /* keep learning text at readable line length inside the wider column */
-  .player-stage .stage-en, .player-stage .stage-vi, .player-stage .hold-hint { max-width: 42rem; margin-inline: auto; }
 }
 .transport-nav-btn { width: auto; padding: 0 calc(var(--kt-touch-min) / 3); gap: var(--kt-space-1, 4px); border-radius: var(--kt-radius-pill, 999px); }
 /* r7 C-edge #1/#2: first/last-sentence prev/next must LOOK disabled (logic
@@ -703,7 +701,6 @@ details.more-ways > summary, details.tips > summary { cursor: pointer; padding: 
    prev/replay/next share one nowrap row; the pause toggle gets its own
    centered row below. */
 .reveal-transport-row { flex-wrap: nowrap; justify-content: space-between; width: 100%; }
-.reveal-pause-row { display: flex; justify-content: center; width: 100%; }
 .player-transport-row { flex-wrap: wrap; }
 .player-transport-row .btn, .player-transport-row .chip { white-space: nowrap; flex: none; min-height: var(--kt-touch-min); }
 @media (max-width: 719px) {
@@ -737,9 +734,6 @@ body:has(> #root .player-stage) .tabbar, body:has(.player-stage) .tabbar { displ
 .practice-countdown-seconds { margin: 0; font-size: var(--kt-font-countdown); font-weight: 700; line-height: 1.15; text-align: center; }
 .grade-ring { width: 64px; height: 64px; flex: none; }
 .holdable { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: pan-y; }
-.hold-hint { font-size: var(--kt-font-body); line-height: 1.4; margin: 0; max-width: 20rem; overflow-wrap: var(--kt-overflow-wrap); }
-.holdable-reveal { outline: 2px dashed var(--line-strong); outline-offset: var(--kt-space-2, 8px); border-radius: var(--kt-radius-card); }
-.hold-chip { display: inline-flex; align-items: center; min-height: var(--kt-touch-min); margin-top: var(--kt-space-2, 8px); padding: 0 calc(var(--kt-touch-min) / 3); border-radius: 999px; background: var(--chip); color: var(--ink); font-size: var(--kt-font-caption); font-weight: 600; }
 .grade-held { margin: 0; font-size: var(--kt-font-body); font-weight: 600; flex: none; white-space: nowrap; }
 .loop-cta { margin-top: 10px; }
 .countdown-ring .trk { fill: none; stroke: var(--line); stroke-width: 7; }
@@ -1096,13 +1090,6 @@ body:has(.lib-menu) .guide-fab { display: none; }
 .playback-settings-wrap { position: relative; display: flex; flex-direction: column; align-items: stretch; width: 100%; }
 /* First-run player tour coachmarks: in-flow card above the stage bottom
    chrome (never an overlay, so transport stays tappable while it shows). */
-.player-tour-card { flex: none; width: 100%; max-height: 38dvh; overflow-y: auto; background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong); border-radius: var(--kt-radius-card); box-shadow: var(--shadow); padding: calc(var(--kt-touch-min) / 3); margin-top: calc(var(--kt-touch-min) / 4); }
-@media (max-width: 719px) { .player-tour-card { max-height: 26dvh; padding: calc(var(--kt-touch-min) / 6) calc(var(--kt-touch-min) / 4); margin-top: calc(var(--kt-touch-min) / 8); } .player-tour-title { font-size: var(--kt-font-caption); margin-bottom: 0; } .player-tour-body { font-size: var(--kt-font-caption); margin: 0 0 calc(var(--kt-touch-min) / 8) 0; } }
-.player-tour-title { font-size: var(--kt-font-body); font-weight: 700; margin: 0 0 calc(var(--kt-touch-min) / 12) 0; }
-.player-tour-body { font-size: var(--kt-font-body); margin: 0 0 calc(var(--kt-touch-min) / 4) 0; }
-.player-tour-actions { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--kt-touch-min) / 4); }
-.player-tour-nav { display: inline-flex; gap: calc(var(--kt-touch-min) / 4); }
-.tour-target-highlight { outline: calc(var(--kt-touch-min) / 12) solid var(--green); outline-offset: calc(var(--kt-touch-min) / 12); }
 .playback-settings-toggle { width: 100%; }
 .playback-settings-backdrop { position: fixed; inset: 0; z-index: 63; border: 0; background: rgb(0 0 0 / 0.45); }
 .playback-settings-panel { position: fixed; left: 50%; transform: translateX(-50%); bottom: 0; z-index: 64; width: 100%; max-width: 480px; max-height: min(92dvh, 100dvh); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; background: var(--surface); border: 1px solid var(--line); border-radius: var(--kt-radius-card) var(--kt-radius-card) 0 0; box-shadow: var(--shadow); padding: var(--kt-space-3, 12px) var(--kt-space-3, 12px) calc(var(--kt-space-3, 12px) + env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: stretch; text-align: left; }

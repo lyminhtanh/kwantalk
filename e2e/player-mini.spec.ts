@@ -304,8 +304,9 @@ test("reveal phase: prev/next stay beside replay and the speed chip, instead of 
   // Hold hint names the real gesture (ADR 0056): holding the sentence ~500ms
   // stops the grade countdown (holdGrade), then Ổn/Chưa ổn settles it.
   // ADR 0074: default desktop context has a fine (mouse) primary pointer.
-  await expect(stage.getByTestId("hold-hint")).toContainText("tạm dừng đếm"); // ADR 0171: hold pauses the inline countdown
-  await expect(stage.getByTestId("hold-chip")).toHaveText("Giữ ~½ giây"); // ADR 0111: hold affordance on the sentence, not hint-only
+  // ADR 0176: hold hint pill/line removed; keep-to-pause still works silently.
+  await expect(stage.getByTestId("hold-hint")).toHaveCount(0);
+  await expect(stage.getByTestId("hold-chip")).toHaveCount(0);
   const reveal = stage.getByTestId("reveal-transport");
   await expect(reveal.getByTestId("stage-prev")).toBeVisible();
   await expect(reveal.getByTestId("stage-next")).toBeVisible();
@@ -327,34 +328,33 @@ test("reveal phase: prev/next stay beside replay and the speed chip, instead of 
   await expect(stage.getByRole("heading", { name: "câu 2/4" })).toBeVisible({ timeout: 15_000 });
   // ADR 0175: grade window ended (next sentence) -> secondary chips are back.
   await expect(stage.getByTestId("stage-rate")).toBeVisible({ timeout: 10_000 });
-  // ADR 0127: the hold chip appears on EVERY sentence's reveal phase, not only the last.
+  // ADR 0176: no hold chip on any reveal (removed); grade window still shows.
   await expect(stage.getByTestId("self-grade")).toBeVisible({ timeout: 30_000 });
-  await expect(stage.getByTestId("hold-chip")).toHaveText("Giữ ~½ giây");
+  await expect(stage.getByTestId("hold-chip")).toHaveCount(0);
   await stage.getByTestId("self-grade").getByRole("button", { name: "Ổn", exact: true }).click();
   await expect(stage.getByRole("heading", { name: "câu 3/4" })).toBeVisible({ timeout: 15_000 });
   await expect(stage.getByTestId("self-grade")).toBeVisible({ timeout: 30_000 });
-  await expect(stage.getByTestId("hold-chip")).toHaveText("Giữ ~½ giây");
+  await expect(stage.getByTestId("hold-chip")).toHaveCount(0);
 });
 
-test("grade pause toggle: pause holds the countdown, resume continues it (ADR 0171)", async ({ page }) => {
+test("keep-to-pause toggles both ways from the sentence body, no pause button (ADR 0176)", async ({ page }) => {
   await stubSpeech(page);
   await page.goto("/");
   await page.getByTestId("sample-lesson").locator("button.play-fab").click();
   const stage = page.getByRole("dialog");
   await expect(stage.getByTestId("self-grade")).toBeVisible({ timeout: 30_000 });
-  const tap = stage.getByTestId("grade-pause-toggle");
-  const box = (await tap.boundingBox())!;
-  expect(box.height).toBeGreaterThanOrEqual(48);
-  expect(box.width).toBeGreaterThanOrEqual(48);
-  const revealBox = (await stage.getByTestId("reveal-transport").boundingBox())!;
-  expect(box.y).toBeGreaterThanOrEqual(revealBox.y - 1);
-  expect(box.y).toBeLessThan(revealBox.y + revealBox.height);
-  await tap.click();
+  // ADR 0176: the text pause/resume button is gone; holding the sentence
+  // again toggles pause both ways. Frozen status stays one line.
+  await expect(stage.getByTestId("grade-pause-toggle")).toHaveCount(0);
+  await stage.getByTestId("hold-to-read").dispatchEvent("pointerdown");
+  await page.waitForTimeout(700);
+  await stage.getByTestId("hold-to-read").dispatchEvent("pointerup");
   await expect(stage.getByRole("img", { name: "Đã giữ lâu, không đếm nữa" })).toBeVisible({ timeout: 15_000 });
   await expect(stage.getByTestId("grade-held")).toHaveText("Đã giữ lâu, không đếm nữa");
-  await expect(stage.getByTestId("hold-chip")).toHaveCount(0);
-  // Resume: countdown runs again with the remaining budget.
-  await stage.getByTestId("grade-pause-toggle").click();
+  // Resume by holding the sentence body again.
+  await stage.getByTestId("hold-to-read").dispatchEvent("pointerdown");
+  await page.waitForTimeout(700);
+  await stage.getByTestId("hold-to-read").dispatchEvent("pointerup");
   await expect(stage.getByTestId("grade-held")).toHaveCount(0, { timeout: 15_000 });
   await expect(stage.getByTestId("grade-countdown")).toBeVisible();
   // Ổn/Chưa ổn still settle the grade; manual tap overrides auto-grade.
@@ -659,7 +659,8 @@ test("reveal hold hint uses finger wording on a touch (coarse pointer) context (
   await page.getByTestId("sample-lesson").locator("button.play-fab").click();
   const stage = page.getByRole("dialog");
   await expect(stage.getByTestId("self-grade")).toBeVisible({ timeout: 30_000 });
-  await expect(stage.getByTestId("hold-hint")).toContainText("tạm dừng đếm"); // ADR 0171: hold pauses the inline countdown
+  // ADR 0176: no hold hint wording on any pointer type (hint removed).
+  await expect(stage.getByTestId("hold-hint")).toHaveCount(0);
   await context.close();
 });
 

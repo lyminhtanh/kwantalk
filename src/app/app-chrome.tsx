@@ -7,8 +7,6 @@ import { ReactNode, memo, useEffect, useRef, useState } from "react";
 import { useOnline } from "@/lib/online";
 import { langLabel, lessonLangPair, neighbourPauseScale, pauseMs as pauseMsForText, PAUSE_PRESETS } from "@/lib/lessons";
 import { t, tx, type TKey, type UiLang } from "@/lib/i18n";
-import { PlayerTour } from "./player-tour";
-import { requestTourReplay } from "@/lib/guide/flow/player-tour-storage";
 import { PomodoroHost } from "./pomodoro-host";
 import { SegmentedRadio } from "./segmented-radio";
 import { HighlightedText, SpeakingNotes, SentenceVisual } from "./sentence-rich";
@@ -248,17 +246,6 @@ function PlayerStage() {
   const settingsButtonRef = useRef<HTMLButtonElement | null>(null);
   const dragStartY = useRef<number | null>(null);
   const closeSettings = () => { setSettingsOpen(false); settingsButtonRef.current?.focus(); };
-  // ADR 0074: no existing pointer-type helper in the app; use the real
-  // primary pointer via matchMedia("(pointer: fine)") — mouse/trackpad on
-  // desktop keeps "chuột" wording, touch devices keep the finger wording.
-  const [finePointer, setFinePointer] = useState(false);
-  useEffect(() => {
-    const query = window.matchMedia("(pointer: fine)");
-    const sync = () => setFinePointer(query.matches);
-    sync();
-    query.addEventListener("change", sync);
-    return () => query.removeEventListener("change", sync);
-  }, []);
   useEffect(() => {
     if (!ratePickerOpen && !sleepPickerOpen && !repeatPickerOpen && !settingsOpen) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setRatePickerOpen(false); setSleepPickerOpen(false); setRepeatPickerOpen(false); if (settingsOpen) closeSettings(); } };
@@ -389,11 +376,13 @@ function PlayerStage() {
       holdTimer.current = null;
     }
   }
+  // ADR 0176: keep-to-pause toggles both ways from the sentence body —
+  // hold ~500ms pauses the grade countdown, holding again resumes it.
   function beginHold() {
     clearHoldTimer();
     holdTimer.current = window.setTimeout(() => {
       holdTimer.current = null;
-      holdGrade();
+      if (gradeHeld) resumeGrade(); else holdGrade();
     }, 500);
   }
 
@@ -443,9 +432,6 @@ function PlayerStage() {
             {replaySentenceButton}
             {nextButton}
           </div>
-          <div className="reveal-pause-row">
-            <button type="button" className="btn self-grade-tap" data-testid="grade-pause-toggle" aria-label={gradeHeld ? t(uiLang, "player.gradeResume") : t(uiLang, "player.quickPause")} onClick={gradeHeld ? resumeGrade : holdGrade}>{gradeHeld ? t(uiLang, "player.gradeResume") : t(uiLang, "player.quickPause")}</button>
-          </div>
         </div>
         {gradeHeld && gradeFrozen && (
           <div className="grade-countdown grade-countdown-frozen" data-testid="grade-countdown-frozen">
@@ -463,7 +449,7 @@ function PlayerStage() {
     body = (
       <>
         <div
-          className={isPlaying && playPhase === "reveal" && !gradeHeld ? "holdable holdable-reveal" : "holdable"}
+          className="holdable"
           data-testid="hold-to-read"
           onPointerDown={beginHold}
           onPointerUp={clearHoldTimer}
@@ -473,9 +459,7 @@ function PlayerStage() {
         >
           <div className="stage-en" data-testid="stage-en"><HighlightedText pair={pair} /></div><SpeakingNotes pair={pair} /><SentenceVisual pair={pair} />
           <div className="stage-vi">{pair.vietnamese.trim() ? pair.vietnamese : <small>{t(uiLang, "library.noTranslation")}</small>}</div>
-          {isPlaying && playPhase === "reveal" && !gradeHeld && <span className="hold-chip" data-testid="hold-chip">{t(uiLang, "player.holdChip")}</span>}
         </div>
-        {isPlaying && playPhase === "reveal" && <p className="hold-hint" data-testid="hold-hint">{t(uiLang, finePointer ? "player.holdHintMouse" : "player.holdHint")}</p>}
         <SpeakingFeedback lessonId={lesson.id} index={index} />
         {isPlaying && playPhase === "reveal" ? (
           // ADR 0129: ring stays with the text; transport + grade are pinned below.
@@ -565,7 +549,6 @@ function PlayerStage() {
       ) : ended ? (
         <button type="button" className="btn primary" onClick={exit}>{t(uiLang, "player.backHome")}</button>
       ) : null}
-      <PlayerTour uiLang={uiLang} active={!ended && !settingsOpen && !gradeWindow && !gradeHeld} />
       {!ended && !isPlaying && (
         <div className="playback-settings-wrap">
           <button ref={settingsButtonRef} type="button" className="chip playback-settings-toggle" data-testid="stage-settings" aria-expanded={settingsOpen} onClick={() => (settingsOpen ? closeSettings() : setSettingsOpen(true))}>{settingsOpen ? t(uiLang, "player.settingsCollapse") : t(uiLang, "player.settings")}</button>
@@ -602,9 +585,6 @@ function PlayerStage() {
               </div>
             </div>
             <SpeakingSettingsGroup />
-            <div className="playback-settings-group">
-              <button type="button" className="chip" data-testid="stage-tour-replay" onClick={() => { closeSettings(); requestTourReplay(); }}>{t(uiLang, "player.tourReplay")}</button>
-            </div>
           </div>
           </>
           )}
