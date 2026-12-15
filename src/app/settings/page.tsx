@@ -67,6 +67,7 @@ function VoicePicker({ lang, label, sample, cloudOn }: { lang: string; label: st
 
   return (
     <div className="setting-row voice-row">
+      <span className="setting-row-icon" aria-hidden="true">♪</span>
       <label htmlFor={id}>{label}</label>
       <span className="voice-badge">{badge}</span>
       <select id={id} value={value} onChange={(event) => { setVoice(lang, event.target.value || undefined); setNotice(t(uiLang, "settings.saved")); }}>
@@ -94,6 +95,7 @@ function KeepAwakeSetting() {
   return (
     <>
       <div className="setting-row">
+        <span className="setting-row-icon" aria-hidden="true">◐</span>
         <label htmlFor="keep-awake">{t(uiLang, "awake.label")}</label>
         <input id="keep-awake" className="switch-input" type="checkbox" role="switch" aria-checked={keepAwake} checked={keepAwake} disabled={!supported} onChange={(event) => { setKeepAwake(event.target.checked); setNotice(t(uiLang, "settings.saved")); }} />
       </div>
@@ -107,6 +109,7 @@ function OriginalFirstSetting() {
   return (
     <>
       <div className="setting-row">
+        <span className="setting-row-icon" aria-hidden="true">◎</span>
         <label htmlFor="original-first">{t(uiLang, "originalFirst.label")}</label>
         <input id="original-first" className="switch-input" type="checkbox" role="switch" aria-checked={originalFirst} checked={originalFirst} onChange={(event) => { setOriginalFirst(event.target.checked); setNotice(t(uiLang, "settings.saved")); }} />
       </div>
@@ -214,7 +217,7 @@ function ClearVoiceCacheDanger() {
     <div className="setting-row stack-row">
       <div className="label-group">
         <span className="row-title">{t(uiLang, "danger.clearTitle")}</span>
-        <span className="row-desc">{t(uiLang, "danger.clearDesc")}{stats && !stats.count ? ` ${tx(uiLang, "store.status", { count: 0, mb: megabytes(0) })}` : ""}</span>
+        <span className="row-desc">{t(uiLang, "danger.clearDesc")}</span>
       </div>
       <button className="btn danger danger-strong" disabled={!stats?.count} onClick={() => void clear()}>{t(uiLang, "store.clear")}</button>
     </div>
@@ -225,7 +228,7 @@ function CloudflareSettings({ config, features, onChange }: { config: CloudConfi
   const { uiLang, setNotice } = useLessons();
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
-  const [expanded, setExpanded] = useState(true);
+  const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -260,14 +263,7 @@ function CloudflareSettings({ config, features, onChange }: { config: CloudConfi
     // eslint-disable-next-line react-hooks/exhaustive-deps -- run once on mount
   }, []);
 
-  // Collapse the card once the Worker features are known; reopen it when they become unknown again.
-  const prevFeatures = useRef<string[] | null>(null);
-  useEffect(() => {
-    const prev = prevFeatures.current;
-    prevFeatures.current = features;
-    if (prev === null && features !== null) setExpanded(false);
-    if (prev !== null && features === null) setExpanded(true);
-  }, [features]);
+  // Advanced CF setup stays collapsed by default (r2 N2: page length); the toggle row names the host/status.
 
   function update(next: CloudConfig) {
     const urlChanged = normalizeWorkerUrl(next.url) !== normalizeWorkerUrl(config.url);
@@ -345,7 +341,6 @@ function CloudflareSettings({ config, features, onChange }: { config: CloudConfi
             <input id="cloud-store" className="switch-input" type="checkbox" role="switch" aria-checked={config.storeClips} checked={config.storeClips} onChange={(event) => update({ ...config, storeClips: event.target.checked })} />
           </div>
           <p className="section-sub">{t(uiLang, "cf.storeClipsSub")}</p>
-          <VoiceStoreStatus />
         </div>
       )}
       </div>
@@ -750,7 +745,7 @@ function BackupSettings() {
   return (
     <>
       <div className="setting-row">
-        <div className="label-group"><span className="row-title">{t(uiLang, "backup.heading")}</span></div>
+        <div className="label-group"><span className="row-title"><span className="setting-row-icon" aria-hidden="true">⭳</span>{t(uiLang, "backup.heading")}</span></div>
       </div>
       <div className="card-actions backup-actions">
         <button type="button" className="btn" onClick={() => importRef.current?.click()}>{t(uiLang, "backup.import")}</button>
@@ -798,6 +793,7 @@ function PomodoroSettings() {
   return (
     <>
       <div className="setting-row">
+        <span className="setting-row-icon" aria-hidden="true">◷</span>
         <div className="label-group">
           <label htmlFor="pomodoro-enabled">{uiLang === "vi" ? "Pomodoro (hẹn giờ học)" : "Pomodoro (study timer)"}</label>
           <span className="row-desc">{uiLang === "vi" ? "Mặc định tắt; chưa bật thì chưa tải phần này về máy." : "Off by default; nothing downloads until you turn it on."}</span>
@@ -1047,6 +1043,7 @@ export default function SettingsPage() {
 
       <div className="section-head danger-head" id="settings-danger"><div><h2><span className="setting-group-icon" aria-hidden="true">⚠</span>{t(uiLang, "settings.dangerTitle")}</h2><p className="section-group-sub">{t(uiLang, "settings.groupDangerSub")}</p></div></div>
       <div className="settings-card danger-card">
+        <VoiceStoreStatus />
         <ClearVoiceCacheDanger />
         <RestoreSnapshotSetting />
         <DeleteRemoteSyncDanger config={cloudConfig} onDeleted={() => { if (syncPrefs.backend === "cloudflare") updateSyncPrefs({ backend: "off", audioEnabled: false }); }} />

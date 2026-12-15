@@ -1677,6 +1677,7 @@ test("a phone without a Worker plays stored voice from a zip, even offline, with
   // ADR 0170: no Worker on the phone, so the Cloudflare form shows empty and its
   // voice toggle is disabled there (the imported cloud voice choice still applies).
   await expect(mobile.getByTestId("cf-toggle")).toBeVisible();
+  await mobile.getByTestId("cf-toggle").click();
   await expect(mobile.getByLabel("Địa chỉ chỗ lưu trên mạng (Worker)")).toHaveValue("");
   await expect(mobile.getByLabel("Bật giọng đọc trên mạng")).toBeDisabled();
   await setPauseScale(mobile, "0.1");
@@ -1723,11 +1724,13 @@ test("the Worker moves to a phone through a QR link, after asking, and the secre
   await mobile.getByTestId("confirm-dialog").getByRole("button", { name: /huỷ|cancel/i }).click();
   // refused: nothing was saved, so the Cloudflare form stays empty/not-connected (ADR 0170)
   await expect(mobile.getByTestId("cf-toggle")).toBeVisible();
+  await mobile.getByTestId("cf-toggle").click();
   await expect(mobile.getByLabel("Địa chỉ chỗ lưu trên mạng (Worker)")).toHaveValue("");
 
   await mobile.goto("/");
   await mobile.goto(`/settings#cloud=${fragment}`);
   await mobile.getByTestId("confirm-dialog-yes").click();
+  await mobile.getByTestId("cf-toggle").click();
   await expect(mobile.getByLabel("Địa chỉ chỗ lưu trên mạng (Worker)")).toHaveValue("https://voice.test");
   await expect(mobile.getByLabel("Mã của app (app key — mã riêng của bạn, đừng chia sẻ)")).toHaveValue("secret-key");
   await expect(mobile.getByLabel("Bật giọng đọc trên mạng")).toBeChecked();

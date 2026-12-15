@@ -67,6 +67,7 @@ test("PO-T1: a fresh profile sees core cards plus not-connected sync/cloud rows 
   await expect(page.getByRole("heading", { name: "Phần cài thêm — dành cho người muốn thêm thứ khác; không bấm cũng học bình thường" })).toBeVisible();
   await expect(cfToggle(page)).toBeVisible();
   await expect(page.getByText("Chưa kết nối").first()).toBeVisible();
+  await page.getByTestId("cf-toggle").click();
   await expect(page.getByLabel("Địa chỉ chỗ lưu trên mạng (Worker)")).toHaveValue("");
   await expect(qrButton(page)).toHaveCount(0);
   await expect(workerSyncToggle(page)).toBeVisible();
@@ -144,6 +145,7 @@ test("PO-T4: backend cloudflare without a saved Worker still shows the broken Wo
   await expect(workerSyncToggle(page)).toBeDisabled();
   // ADR 0170: the Cloudflare form is shown (empty) instead of hidden.
   await expect(cfToggle(page)).toBeVisible();
+  await page.getByTestId("cf-toggle").click();
   await expect(page.getByLabel("Địa chỉ chỗ lưu trên mạng (Worker)")).toHaveValue("");
   await expect(driveDisconnect(page)).toHaveCount(0);
 });
@@ -156,6 +158,7 @@ test("PO-T2: a #cloud= link still lands when the Cloudflare form starts empty", 
   await page.getByTestId("confirm-dialog-yes").click();
 
   await expect(cfToggle(page)).toBeVisible();
+  await page.getByTestId("cf-toggle").click();
   await expect(page.getByLabel("Địa chỉ chỗ lưu trên mạng (Worker)")).toHaveValue("https://worker.test");
   await expect(page.getByLabel("Mã của app (app key — mã riêng của bạn, đừng chia sẻ)")).toHaveValue("link-key");
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("kwankii.cloudvoice.v1") ?? "null") as { url: string; key: string });
@@ -184,6 +187,7 @@ test("PO-T11: enabling Cloudflare and Drive while Settings is open shows the blo
     window.dispatchEvent(new Event("kwankii:cloud-config"));
   });
   await expect(cfToggle(page)).toBeVisible();
+  await page.getByTestId("cf-toggle").click();
   await expect(page.getByLabel("Địa chỉ chỗ lưu trên mạng (Worker)")).toHaveValue("https://worker.test");
   await expect(workerSyncToggle(page)).toBeVisible();
 
