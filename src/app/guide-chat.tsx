@@ -11,6 +11,7 @@ import { glossJargon } from "@/lib/guide/gloss";
 import { aiGuideAvailable, askGuideModel } from "@/lib/guide/ai-guide";
 import type { Passage } from "@/lib/guide/passages";
 import { parseCommand } from "@/lib/guide/flow/commands";
+import { FlowHost } from "@/lib/guide/flow/host";
 import { requestTourReplay } from "@/lib/guide/flow/player-tour-storage";
 import { COMMUNITY_STORAGE_KEY, loadCommunity, saveCommunity } from "@/lib/guide/flow/community-storage";
 import { type CommunityEvent, type CommunityState, INITIAL_COMMUNITY } from "@/lib/guide/flow/community-types";
@@ -140,14 +141,11 @@ export function GuideChat() {
   const nextId = useRef(1);
   const listRef = useRef<HTMLDivElement>(null);
   // The listener below is registered once, so it reads the live state through refs.
-  const setupRef = useRef(setup);
-  const communityRef = useRef(community);
-  const vaultRef = useRef(vault);
-  const driveRef = useRef(drive);
-  const scheduleFlowRef = useRef(scheduleFlow);
-  const toolFlowRef = useRef(toolFlow);
   const busyRef = useRef(false);
   const storeRef = useRef(store);
+  const setStoreRef = useRef(setStore);
+  const patchLessonRef = useRef(patchLesson);
+  const syncNowRef = useRef(syncNow);
   const soundRef = useRef(true);
   const thinkingRef = useRef(false);
   const ownQuestionsRef = useRef(0);
@@ -156,9 +154,6 @@ export function GuideChat() {
   const audioRef = useRef<AudioContext | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const listenRef = useRef<{ cancel: () => void } | null>(null);
-  /** Generation guard for a running tool flow (r2-C N1): force-cancel bumps it, so a late
-   *  result from a hung draft request is discarded instead of resurrecting the card. */
-  const toolGenRef = useRef(0);
 
   /** Soft two-note chime, made in the browser: no sound file, and never while the tab is hidden. */
   function playChime() {
@@ -198,238 +193,155 @@ export function GuideChat() {
     setMessages((current) => [...current, ...items.map((item) => ({ ...item, id: nextId.current++ }))]);
   }
 
-  function update(next: SetupState) {
-    setupRef.current = next;
-    setSetup(next);
-    window.localStorage.setItem(SETUP_STORAGE_KEY, saveSetup(next));
-    setAppKey(readAppKey());
-    const config = readCloudConfig();
-    setNeedsSetup(!config.url || !config.key);
-  }
+  // FlowHost (ADR 0181): one host owns state/busy/generation/persistence/single-open for all
+  // six guide flows; each registration only names its lazy loader and services factory.
+  // Registration order is the old cancel/back dispatch priority (vault … setup last).
+  // Lazy one-time host construction; its callbacks read refs only when a flow actually runs.
+  // eslint-disable-next-line react-hooks/refs
+  const [host] = useState<FlowHost>(() => {
+    const host = new FlowHost({
+      storage: {
+        getItem: (key) => window.localStorage.getItem(key),
+        setItem: (key, value) => { try { window.localStorage.setItem(key, value); } catch { /* private mode */ } },
+      },
+      say: (text) => say({ from: "guide", text }),
+      onChange: (id, state) => {
+        switch (id) {
+          case "setup": {
+            const nextSetup = state as SetupState;
+            setSetup(nextSetup);
+            setAppKey(readAppKey());
+            const config = readCloudConfig();
+            setNeedsSetup(!config.url || !config.key);
+            break;
+          }
+          case "community": setCommunity(state as CommunityState); break;
+          case "vault": setVault(state as VaultState); break;
+          case "drive": setDrive(state as DriveState); break;
+          case "schedule": setScheduleFlow(state as ScheduleFlowState); break;
+          case "tool": setToolFlow(state as ToolState); break;
+        }
+      },
+      onBusyChange: (nextBusy) => { busyRef.current = nextBusy; setBusy(nextBusy); },
+    });
+    host.register<VaultState, VaultEvent>({
+      id: "vault", initial: INITIAL_VAULT, isIdle: (st) => st.step === "idle",
+      load: loadVault, save: saveVault, storageKey: VAULT_STORAGE_KEY,
+      loadRun: async () => (await import("@/lib/guide/flow/vault-flow")).runVault,
+      makeServices: () => ({ isEnabled: () => readVaultPrefs().enabled, setEnabled: (on: boolean) => writeVaultPrefs({ enabled: on }) }),
+      cancelEvent: { type: "CANCEL" }, backEvent: () => ({ type: "CANCEL" }),
+      errorLabel: "Vault flow failed",
+    });
+    host.register<CommunityState, CommunityEvent>({
+      id: "community", initial: INITIAL_COMMUNITY, isIdle: (st) => st.step === "idle",
+      load: loadCommunity, save: saveCommunity, storageKey: COMMUNITY_STORAGE_KEY,
+      loadRun: async () => (await import("@/lib/guide/flow/community-flow")).runCommunity,
+      makeServices: () => browserCommunityServices({ getStore: () => storeRef.current, setStore: (updater) => setStoreRef.current(updater), patchLesson: (id, patch) => patchLessonRef.current(id, patch) }),
+      cancelEvent: { type: "CANCEL" }, backEvent: () => ({ type: "BACK" }),
+      errorLabel: "Community flow failed",
+    });
+    host.register<DriveState, DriveEvent>({
+      id: "drive", initial: INITIAL_DRIVE, isIdle: (st) => st.step === "idle",
+      load: loadDrive, save: saveDrive, storageKey: DRIVE_STORAGE_KEY,
+      loadRun: async () => (await import("@/lib/guide/drive/drive-flow")).runDrive,
+      makeServices: async () => (await import("@/lib/guide/drive/browser")).browserDriveServices({ syncNow: (trigger) => syncNowRef.current(trigger) }),
+      cancelEvent: { type: "CANCEL" }, backEvent: () => ({ type: "CANCEL" }),
+      errorLabel: "Drive sync flow failed",
+    });
+    host.register<ScheduleFlowState, ScheduleFlowEvent>({
+      id: "schedule", initial: INITIAL_SCHEDULE_FLOW, isIdle: (st) => st.step === "idle",
+      load: loadScheduleFlow, save: saveScheduleFlow, storageKey: SCHEDULE_FLOW_STORAGE_KEY,
+      loadRun: async () => (await import("@/lib/guide/flow/schedule-flow")).runScheduleFlow,
+      makeServices: () => ({ isEnabled: () => readSchedulePrefs().enabled, setEnabled: (on: boolean) => writeSchedulePrefs({ enabled: on }) }),
+      cancelEvent: { type: "CANCEL" }, backEvent: () => ({ type: "CANCEL" }),
+      errorLabel: "Schedule flow failed",
+    });
+    host.register<ToolState, ToolEvent>({
+      id: "tool", initial: INITIAL_TOOL, isIdle: (st) => st.step === "idle",
+      load: loadTool, save: saveTool, storageKey: TOOL_STORAGE_KEY,
+      loadRun: async () => (await import("@/lib/guide/tool-flow/tool-flow")).runToolFlow,
+      makeServices: async (before, event) => {
+        const lessonId = event.type === "CHAT_START" ? event.lessonId : before.lessonId;
+        const langPair = () => storeRef.current.lessons.find((l) => l.id === lessonId)?.langPair;
+        return {
+          ports: { getStore: () => storeRef.current, setStore: (updater: (current: typeof store) => typeof store) => setStoreRef.current(updater) },
+          listLessons: () => storeRef.current.lessons,
+          ...(event.type === "SUBMIT_ENRICH_SELECTION" || (event.type === "CHAT_START" && event.mode === "enrich")
+            ? await import("@/lib/guide/tool-flow/enrich-drafters").then((m) => m.enrichDrafters(langPair))
+            : {}),
+          ...(event.type === "SUBMIT_CLEAN_SELECTION"
+            ? await import("@/lib/guide/tool-flow/clean-drafters").then((m) => ({ cleanViaWorker: (text: string) => m.cleanDraftForSentence(text, langPair) }))
+            : {}),
+        };
+      },
+      cancelEvent: { type: "CANCEL" },
+      backEvent: (st) => (st.step === "confirm" ? { type: "BACK_TO_COLLECT" } : { type: "CANCEL" }),
+      timeoutMs: 35000,
+      timeoutSay: "Bản nháp chờ quá lâu nên mình đã dừng. Chưa ghi gì cả; bạn thử lại hoặc bấm Hủy trên thẻ.",
+      timeoutState: (before) => ({ ...before, error: "Quá chờ bản nháp (35 giây) nên đã dừng lần sinh này. Chưa ghi gì — bấm Sinh bản nháp lại hoặc Hủy." }),
+      onDone: (before, next) => (next.step === "done" && before.step !== "done"
+        ? (next.restored ? `Đã khôi phục bản cũ của “${next.lessonTitle || next.resultTitle}” (${next.resultCount} câu).` : (next.mode === "clean" ? `Đã dọn ${next.resultCount} câu của “${next.lessonTitle}”.` : next.mode === "enrich" ? `Đã ghi bản dịch mới cho ${next.resultCount} câu của “${next.lessonTitle}”.` : next.mode === "create" ? `Đã tạo bài “${next.resultTitle}” gồm ${next.resultCount} câu.` : `Đã tách/gộp câu của “${next.lessonTitle}”: ${next.oldCount} → ${next.resultCount} câu. Bản cũ vẫn khôi phục được bằng nút Hoàn tác trên thẻ.`))
+        : null),
+      errorLabel: "Guide tool flow failed",
+    });
+    host.register<SetupState, SetupEvent>({
+      id: "setup", initial: INITIAL_SETUP, isIdle: (st) => st.step === "idle",
+      load: loadSetup, save: saveSetup, storageKey: SETUP_STORAGE_KEY, persistOnRestore: true,
+      loadRun: async () => (await import("@/lib/guide/flow/setup-flow")).runSetup,
+      makeServices: () => browserSetupServices(),
+      cancelEvent: { type: "CANCEL" }, backEvent: () => ({ type: "BACK" }),
+      errorLabel: "Setup flow failed",
+    });
+    return host;
+  });
 
-  /** Sends one event to the setup flow. The flow code loads only now, not when the chat opens. */
-  async function sendSetup(event: SetupEvent) {
-    if (busyRef.current) return;
-    busyRef.current = true;
-    setBusy(true);
-    try {
-      const { runSetup } = await import("@/lib/guide/flow/setup-flow");
-      update(await runSetup(setupRef.current, event, browserSetupServices()));
-    } catch (error) {
-      console.error("Setup flow failed", error);
-      say({ from: "guide", text: "Có lỗi khi chạy bước này. Bạn thử lại, hoặc gõ “hủy” để dừng." });
-    } finally {
-      busyRef.current = false;
-      setBusy(false);
-    }
-  }
+  const sendSetup = (event: SetupEvent) => host.send<SetupEvent>("setup", event);
+  const sendCommunity = (event: CommunityEvent) => host.send<CommunityEvent>("community", event);
+  const sendVault = (event: VaultEvent) => host.send<VaultEvent>("vault", event);
+  const sendDrive = (event: DriveEvent) => host.send<DriveEvent>("drive", event);
+  const sendScheduleFlow = (event: ScheduleFlowEvent) => host.send<ScheduleFlowEvent>("schedule", event);
+  const sendToolFlow = (event: ToolEvent) => host.send<ToolEvent>("tool", event);
 
-  function updateCommunity(next: CommunityState) {
-    communityRef.current = next;
-    setCommunity(next);
-    window.localStorage.setItem(COMMUNITY_STORAGE_KEY, saveCommunity(next));
-  }
-
-  /** Sends one event to a public lessons flow. Like the setup flow, its code loads only now. */
-  async function sendCommunity(event: CommunityEvent) {
-    if (busyRef.current) return;
-    busyRef.current = true;
-    setBusy(true);
-    try {
-      const { runCommunity } = await import("@/lib/guide/flow/community-flow");
-      const services = browserCommunityServices({ getStore: () => storeRef.current, setStore, patchLesson });
-      updateCommunity(await runCommunity(communityRef.current, event, services));
-    } catch (error) {
-      console.error("Community flow failed", error);
-      say({ from: "guide", text: "Có lỗi khi chạy bước này. Bạn thử lại, hoặc gõ “hủy” để dừng." });
-    } finally {
-      busyRef.current = false;
-      setBusy(false);
-    }
-  }
-
-  function updateVault(next: VaultState) {
-    vaultRef.current = next;
-    setVault(next);
-    window.localStorage.setItem(VAULT_STORAGE_KEY, saveVault(next));
-  }
-
-  /** Sends one event to the vault flow. Like the setup flow, its code loads only now, not when the chat opens. */
-  async function sendVault(event: VaultEvent) {
-    if (busyRef.current) return;
-    busyRef.current = true;
-    setBusy(true);
-    try {
-      const { runVault } = await import("@/lib/guide/flow/vault-flow");
-      const services = { isEnabled: () => readVaultPrefs().enabled, setEnabled: (on: boolean) => writeVaultPrefs({ enabled: on }) };
-      updateVault(await runVault(vaultRef.current, event, services));
-    } catch (error) {
-      console.error("Vault flow failed", error);
-      say({ from: "guide", text: "Có lỗi khi chạy bước này. Bạn thử lại, hoặc gõ “hủy” để dừng." });
-    } finally {
-      busyRef.current = false;
-      setBusy(false);
-    }
+  function openGuide() {
+    setOpen(true);
+    setContextLabel(guideScreenLabel(pathnameRef.current, uiLang));
   }
 
   /** Starts the vault flow, first putting away the other cards so only one card is open. */
   function startVault() {
-    setOpen(true);
-    setContextLabel(guideScreenLabel(pathnameRef.current, uiLang));
-    if (setupRef.current.step !== "idle") update(INITIAL_SETUP);
-    if (communityRef.current.step !== "idle") updateCommunity(INITIAL_COMMUNITY);
-    if (driveRef.current.step !== "idle") updateDrive(INITIAL_DRIVE);
-    if (scheduleFlowRef.current.step !== "idle") updateScheduleFlow(INITIAL_SCHEDULE_FLOW);
-    if (toolFlowRef.current.step !== "idle") updateToolFlow(INITIAL_TOOL);
-    void sendVault({ type: "START" });
-  }
-
-  function updateDrive(next: DriveState) {
-    driveRef.current = next;
-    setDrive(next);
-    window.localStorage.setItem(DRIVE_STORAGE_KEY, saveDrive(next));
-  }
-
-  async function sendDrive(event: DriveEvent) {
-    if (busyRef.current) return;
-    busyRef.current = true;
-    setBusy(true);
-    try {
-      const [{ runDrive }, { browserDriveServices }] = await Promise.all([
-        import("@/lib/guide/drive/drive-flow"),
-        import("@/lib/guide/drive/browser"),
-      ]);
-      const services = browserDriveServices({ syncNow: (trigger) => syncNow(trigger) });
-      updateDrive(await runDrive(driveRef.current, event, services));
-    } catch (error) {
-      console.error("Drive sync flow failed", error);
-      say({ from: "guide", text: "Có lỗi khi chạy bước này. Bạn thử lại, hoặc gõ “hủy” để dừng." });
-    } finally {
-      busyRef.current = false;
-      setBusy(false);
-    }
+    openGuide();
+    void host.start<VaultEvent>("vault", { type: "START" });
   }
 
   function startDrive(direct: boolean) {
-    setOpen(true);
-    setContextLabel(guideScreenLabel(pathnameRef.current, uiLang));
-    closeOtherCards();
-    void sendDrive(direct ? { type: "START_DRIVE" } : { type: "START" });
-  }
-
-  function updateScheduleFlow(next: ScheduleFlowState) {
-    scheduleFlowRef.current = next;
-    setScheduleFlow(next);
-    window.localStorage.setItem(SCHEDULE_FLOW_STORAGE_KEY, saveScheduleFlow(next));
-  }
-
-  async function sendScheduleFlow(event: ScheduleFlowEvent) {
-    if (busyRef.current) return;
-    busyRef.current = true;
-    setBusy(true);
-    try {
-      const { runScheduleFlow } = await import("@/lib/guide/flow/schedule-flow");
-      const services = { isEnabled: () => readSchedulePrefs().enabled, setEnabled: (on: boolean) => writeSchedulePrefs({ enabled: on }) };
-      updateScheduleFlow(await runScheduleFlow(scheduleFlowRef.current, event, services));
-    } catch (error) {
-      console.error("Schedule flow failed", error);
-      say({ from: "guide", text: "Có lỗi khi chạy bước này. Bạn thử lại, hoặc gõ “hủy” để dừng." });
-    } finally {
-      busyRef.current = false;
-      setBusy(false);
-    }
+    openGuide();
+    void host.start<DriveEvent>("drive", direct ? { type: "START_DRIVE" } : { type: "START" });
   }
 
   function startScheduleFlow() {
-    setOpen(true);
-    setContextLabel(guideScreenLabel(pathnameRef.current, uiLang));
-    closeOtherCards();
-    void sendScheduleFlow({ type: "START" });
+    openGuide();
+    void host.start<ScheduleFlowEvent>("schedule", { type: "START" });
   }
 
   /** Starts a public lessons flow, first putting away the setup card so only one card is open. */
   function startCommunity(event: CommunityEvent) {
-    setOpen(true);
-    setContextLabel(guideScreenLabel(pathnameRef.current, uiLang));
-    closeOtherCards();
-    void sendCommunity(event);
-  }
-
-  function updateToolFlow(next: ToolState) {
-    toolFlowRef.current = next;
-    setToolFlow(next);
-    window.localStorage.setItem(TOOL_STORAGE_KEY, saveTool(next));
-  }
-
-  async function sendToolFlow(event: ToolEvent) {
-    if (busyRef.current) return;
-    busyRef.current = true;
-    setBusy(true);
-    try {
-      const { runToolFlow } = await import("@/lib/guide/tool-flow/tool-flow");
-      const ports = { getStore: () => storeRef.current, setStore };
-      const chatLessonId = event.type === "CHAT_START" ? event.lessonId : undefined;
-      const services = {
-        ports, listLessons: () => storeRef.current.lessons,
-        ...(event.type === "SUBMIT_ENRICH_SELECTION" || (event.type === "CHAT_START" && event.mode === "enrich")
-          ? await import("@/lib/guide/tool-flow/enrich-drafters").then((m) => m.enrichDrafters(() => storeRef.current.lessons.find((l) => l.id === (chatLessonId ?? toolFlowRef.current.lessonId))?.langPair))
-          : {}),
-        ...(event.type === "SUBMIT_CLEAN_SELECTION"
-          ? await import("@/lib/guide/tool-flow/clean-drafters").then((m) => ({ cleanViaWorker: (text: string) => m.cleanDraftForSentence(text, () => storeRef.current.lessons.find((l) => l.id === (chatLessonId ?? toolFlowRef.current.lessonId))?.langPair) }))
-          : {}),
-      };
-      const gen = toolGenRef.current;
-      const before = toolFlowRef.current;
-      // r2-C N1: a hung draft request must end — timeout puts the card back on its step
-      // with a named error and a working Hủy, never an endless "Đang xử lý…".
-      const next = await Promise.race([
-        runToolFlow(toolFlowRef.current, event, services),
-        delay(35000).then(() => { throw new Error("timeout"); }),
-      ]).catch(async (error: unknown) => {
-        if (gen !== toolGenRef.current) return before;
-        if (error instanceof Error && error.message === "timeout") {
-          say({ from: "guide", text: "Bản nháp chờ quá lâu nên mình đã dừng. Chưa ghi gì cả; bạn thử lại hoặc bấm Hủy trên thẻ." });
-          return { ...before, error: "Quá chờ bản nháp (35 giây) nên đã dừng lần sinh này. Chưa ghi gì — bấm Sinh bản nháp lại hoặc Hủy." };
-        }
-        throw error;
-      });
-      if (gen !== toolGenRef.current) return;
-      updateToolFlow(next);
-      if (next.step === "done" && before.step !== "done") {
-        say({ from: "guide", text: next.restored ? `Đã khôi phục bản cũ của “${next.lessonTitle || next.resultTitle}” (${next.resultCount} câu).` : (next.mode === "clean" ? `Đã dọn ${next.resultCount} câu của “${next.lessonTitle}”.` : next.mode === "enrich" ? `Đã ghi bản dịch mới cho ${next.resultCount} câu của “${next.lessonTitle}”.` : next.mode === "create" ? `Đã tạo bài “${next.resultTitle}” gồm ${next.resultCount} câu.` : `Đã tách/gộp câu của “${next.lessonTitle}”: ${next.oldCount} → ${next.resultCount} câu. Bản cũ vẫn khôi phục được bằng nút Hoàn tác trên thẻ.`) });
-      }
-    } catch (error) {
-      console.error("Guide tool flow failed", error);
-      say({ from: "guide", text: "Có lỗi khi chạy bước này. Bạn thử lại, hoặc gõ “hủy” để dừng." });
-    } finally {
-      busyRef.current = false;
-      setBusy(false);
-    }
+    openGuide();
+    void host.start<CommunityEvent>("community", event);
   }
 
   /** Force-stops a running tool flow (r2-C N1): drops its late result and resets the card at once. */
   function forceCancelToolFlow() {
-    toolGenRef.current += 1;
-    busyRef.current = false;
-    setBusy(false);
-    updateToolFlow(INITIAL_TOOL);
+    host.forceCancel("tool");
     say({ from: "guide", text: "Đã dừng, chưa ghi gì." });
   }
 
   function closeOtherCards() {
-    if (setupRef.current.step !== "idle") update(INITIAL_SETUP);
-    if (communityRef.current.step !== "idle") updateCommunity(INITIAL_COMMUNITY);
-    if (vaultRef.current.step !== "idle") updateVault(INITIAL_VAULT);
-    if (driveRef.current.step !== "idle") updateDrive(INITIAL_DRIVE);
-    if (scheduleFlowRef.current.step !== "idle") updateScheduleFlow(INITIAL_SCHEDULE_FLOW);
-    if (toolFlowRef.current.step !== "idle") updateToolFlow(INITIAL_TOOL);
+    host.closeOthers("");
   }
 
   function startToolFlow(event: ToolEvent) {
-    setOpen(true);
-    setContextLabel(guideScreenLabel(pathnameRef.current, uiLang));
-    closeOtherCards();
-    void sendToolFlow(event);
+    openGuide();
+    void host.start<ToolEvent>("tool", event);
   }
 
   /** Chat shortcut for resegment/enrich/clean (ADR 0161): resolve a lesson from the message itself
@@ -489,25 +401,28 @@ export function GuideChat() {
     const sayUserOnly = () => {
       if (!userAlreadySaid) say({ from: "user", text });
     };
-    const step = setupRef.current.step;
-    const inCommunity = communityRef.current.step !== "idle";
-    const inVault = vaultRef.current.step !== "idle";
-    const inDrive = driveRef.current.step !== "idle";
-    const inScheduleFlow = scheduleFlowRef.current.step !== "idle";
-    const inToolFlow = toolFlowRef.current.step !== "idle";
+    const setupState = host.state<SetupState>("setup");
+    const step = setupState.step;
+    const inCommunity = host.state<CommunityState>("community").step !== "idle";
+    const inVault = host.state<VaultState>("vault").step !== "idle";
+    const inDrive = host.state<DriveState>("drive").step !== "idle";
+    const inScheduleFlow = host.state<ScheduleFlowState>("schedule").step !== "idle";
+    const inToolFlow = host.state<ToolState>("tool").step !== "idle";
     const inFlow = step !== "idle" || inCommunity || inVault || inDrive || inScheduleFlow || inToolFlow;
 
     const command = inFlow ? parseCommand(text) : null;
     if (command === "help") return sayGuide({ from: "guide", text: HELP });
     if (command === "cancel") {
       sayGuide({ from: "guide", text: inCommunity || inVault || inDrive || inScheduleFlow || inToolFlow ? "Đã dừng." : "Đã dừng việc cài Cloudflare." });
-      return void (inVault ? sendVault({ type: "CANCEL" }) : inCommunity ? sendCommunity({ type: "CANCEL" }) : inDrive ? sendDrive({ type: "CANCEL" }) : inScheduleFlow ? sendScheduleFlow({ type: "CANCEL" }) : inToolFlow ? sendToolFlow({ type: "CANCEL" }) : sendSetup({ type: "CANCEL" }));
+      host.cancelActive("cancel");
+      return;
     }
     if (command === "back") {
       sayUserOnly();
-      return void (inVault ? sendVault({ type: "CANCEL" }) : inCommunity ? sendCommunity({ type: "BACK" }) : inDrive ? sendDrive({ type: "CANCEL" }) : inScheduleFlow ? sendScheduleFlow({ type: "CANCEL" }) : inToolFlow ? sendToolFlow(toolFlowRef.current.step === "confirm" ? { type: "BACK_TO_COLLECT" } : { type: "CANCEL" }) : sendSetup({ type: "BACK" }));
+      host.cancelActive("back");
+      return;
     }
-    if ((step === "url" || (step === "failed" && setupRef.current.path !== "script")) && isWorkerAddress(text)) {
+    if ((step === "url" || (step === "failed" && setupState.path !== "script")) && isWorkerAddress(text)) {
       sayUserOnly();
       return void sendSetup({ type: "SET_URL", url: text });
     }
@@ -527,7 +442,7 @@ export function GuideChat() {
     if (pastedJson) {
       sayUserOnly();
       say({ from: "guide", text: "Mình nhận ra đây là JSON bài học. Đang mở bản nháp để bạn xem và xác nhận — chưa ghi gì cả." });
-      if (toolFlowRef.current.step === "collect" && toolFlowRef.current.mode === "create") {
+      if (host.state<ToolState>("tool").step === "collect" && host.state<ToolState>("tool").mode === "create") {
         await sendToolFlow({ type: "SUBMIT_CREATE_JSON", json: pastedJson });
         return;
       }
@@ -673,51 +588,25 @@ export function GuideChat() {
 
   /** Starts the Cloudflare flow, or shows the card again when the learner is already part-way through. */
   function startSetup() {
-    setOpen(true);
-    setContextLabel(guideScreenLabel(pathnameRef.current, uiLang));
-    if (communityRef.current.step !== "idle") updateCommunity(INITIAL_COMMUNITY);
-    if (vaultRef.current.step !== "idle") updateVault(INITIAL_VAULT);
-    if (driveRef.current.step !== "idle") updateDrive(INITIAL_DRIVE);
-    if (scheduleFlowRef.current.step !== "idle") updateScheduleFlow(INITIAL_SCHEDULE_FLOW);
-    if (toolFlowRef.current.step !== "idle") updateToolFlow(INITIAL_TOOL);
-    const step = setupRef.current.step;
+    openGuide();
+    host.closeOthers("setup");
+    const step = host.state<SetupState>("setup").step;
     if (step === "idle" || step === "done" || step === "failed") void sendSetup({ type: "START" });
   }
 
   /** Starts the script path directly, skipping the method choice. */
   function startSetupScript() {
-    setOpen(true);
-    setContextLabel(guideScreenLabel(pathnameRef.current, uiLang));
-    if (communityRef.current.step !== "idle") updateCommunity(INITIAL_COMMUNITY);
-    if (vaultRef.current.step !== "idle") updateVault(INITIAL_VAULT);
-    if (driveRef.current.step !== "idle") updateDrive(INITIAL_DRIVE);
-    if (scheduleFlowRef.current.step !== "idle") updateScheduleFlow(INITIAL_SCHEDULE_FLOW);
-    if (toolFlowRef.current.step !== "idle") updateToolFlow(INITIAL_TOOL);
-    const step = setupRef.current.step;
+    openGuide();
+    host.closeOthers("setup");
+    const step = host.state<SetupState>("setup").step;
     if (step === "idle" || step === "done" || step === "failed") void sendSetup({ type: "START_SCRIPT" });
   }
 
   useEffect(() => {
     // Saved state exists only in the browser, so it is read after the first render to match the server's HTML.
     queueMicrotask(() => {
-      const loaded = loadSetup(window.localStorage.getItem(SETUP_STORAGE_KEY));
-      update(loaded.state);
-      if (loaded.reset) say({ from: "guide", text: "App vừa cập nhật, nên phần cài Cloudflare quay về đầu. Các cài đặt đã lưu vẫn còn nguyên." });
-      const saved = loadCommunity(window.localStorage.getItem(COMMUNITY_STORAGE_KEY));
-      communityRef.current = saved.state;
-      setCommunity(saved.state);
-      const savedVault = loadVault(window.localStorage.getItem(VAULT_STORAGE_KEY));
-      vaultRef.current = savedVault.state;
-      setVault(savedVault.state);
-      const savedDrive = loadDrive(window.localStorage.getItem(DRIVE_STORAGE_KEY));
-      driveRef.current = savedDrive.state;
-      setDrive(savedDrive.state);
-      const savedScheduleFlow = loadScheduleFlow(window.localStorage.getItem(SCHEDULE_FLOW_STORAGE_KEY));
-      scheduleFlowRef.current = savedScheduleFlow.state;
-      setScheduleFlow(savedScheduleFlow.state);
-      const savedToolFlow = loadTool(window.localStorage.getItem(TOOL_STORAGE_KEY));
-      toolFlowRef.current = savedToolFlow.state;
-      setToolFlow(savedToolFlow.state);
+      const { resets } = host.restore();
+      if (resets.includes("setup")) say({ from: "guide", text: "App vừa cập nhật, nên phần cài Cloudflare quay về đầu. Các cài đặt đã lưu vẫn còn nguyên." });
       setOwnQuestions(parseOwnQuestionCount(window.localStorage.getItem(OWN_QUESTIONS_KEY)));
       ownQuestionsRef.current = parseOwnQuestionCount(window.localStorage.getItem(OWN_QUESTIONS_KEY));
       const sound = window.localStorage.getItem(SOUND_STORAGE_KEY) !== "0";
@@ -729,7 +618,7 @@ export function GuideChat() {
       const query = detail?.query;
       setShowMoreActions(false);
       setShowAllTopics(false);
-      setFlowHidden(setupRef.current.step !== "idle" || communityRef.current.step !== "idle" || vaultRef.current.step !== "idle" || driveRef.current.step !== "idle" || scheduleFlowRef.current.step !== "idle" || toolFlowRef.current.step !== "idle");
+      setFlowHidden(host.state<SetupState>("setup").step !== "idle" || host.state<CommunityState>("community").step !== "idle" || host.state<VaultState>("vault").step !== "idle" || host.state<DriveState>("drive").step !== "idle" || host.state<ScheduleFlowState>("schedule").step !== "idle" || host.state<ToolState>("tool").step !== "idle");
       setOpen(true);
       if (detail?.flow === "create-json") {
         startToolFlow({ type: "START_CREATE", source: "json" });
@@ -745,7 +634,10 @@ export function GuideChat() {
 
   useEffect(() => {
     storeRef.current = store;
-  }, [store]);
+    setStoreRef.current = setStore;
+    patchLessonRef.current = patchLesson;
+    syncNowRef.current = syncNow;
+  }, [store, setStore, patchLesson, syncNow]);
 
   // The "Đăng bài" chip shows only when the saved Worker says it can publish.
   useEffect(() => {
@@ -1115,7 +1007,7 @@ if (keyboard) {
             )}
             {setup.step !== "idle" && (
               <div className="guide-bubble flow">
-                <SetupCard state={setup} busy={busy} appKey={appKey} onEvent={(event) => void sendSetup(event)} onGuideFirst={() => void (async () => { update(INITIAL_SETUP); const page = await guidePageByTitle("Cài giọng đám mây tiếng Anh"); if (page) say({ from: "guide", text: "Hướng dẫn đây:", pages: [page], offerSetup: true }); })()} />
+                <SetupCard state={setup} busy={busy} appKey={appKey} onEvent={(event) => void sendSetup(event)} onGuideFirst={() => void (async () => { host.forceCancel("setup"); const page = await guidePageByTitle("Cài giọng đám mây tiếng Anh"); if (page) say({ from: "guide", text: "Hướng dẫn đây:", pages: [page], offerSetup: true }); })()} />
               </div>
             )}
             {vault.step !== "idle" && (
