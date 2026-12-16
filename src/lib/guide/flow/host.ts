@@ -44,7 +44,8 @@ export interface FlowHostDeps {
   storage: { getItem(key: string): string | null; setItem(key: string, value: string): void };
   say: (text: string) => void;
   onError?: (flowId: string, error: unknown) => void;
-  onChange?: (flowId: string, state: never) => void;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  onChange?: (flowId: string, state: any) => void;
   onBusyChange?: (busy: boolean) => void;
 }
 
@@ -157,7 +158,7 @@ export class FlowHost {
       if (generation !== entry.generation) return false;
       const label = entry.def.errorLabel ?? `${id} flow failed`;
       // The old per-flow handlers each logged a distinct label via console.error.
-      (this.deps.onError ?? ((fid, err) => console.error(`${label} (${fid})`, err)))(id, error);
+      (this.deps.onError ?? ((_fid, err) => console.error(label, err)))(id, error);
       this.deps.say(entry.def.errorSay ?? DEFAULT_ERROR_SAY);
       return true;
     } finally {
