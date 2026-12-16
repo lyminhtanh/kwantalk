@@ -39,6 +39,13 @@ test("mini-player: exactly one row — thumbnail, title, play/pause, repeat only
     // Exactly: open (thumbnail+title), play/pause, repeat.
     await expect(mini.getByRole("button")).toHaveCount(3);
     await expect(mini.locator(".cover")).toBeVisible();
+    // ADR 0178 refined vs owner reference: subtitle shows current sentence;
+    // right end order is repeat icon, then play/pause last.
+    await expect(mini).toContainText("1/4");
+    const loopBox = (await mini.getByTestId("mini-loop-sentence").boundingBox())!;
+    const playBox = (await mini.getByRole("button", { name: /nhanh/ }).boundingBox())!;
+    expect(loopBox.x).toBeLessThan(playBox.x);
+    expect(loopBox.x).toBeGreaterThan(miniBox.x + miniBox.width / 2);
     // Nothing else: no prev/next/replay/rate/sleep/close/Pomodoro chips.
     for (const id of ["mini-prev", "mini-next", "mini-replay-sentence", "mini-rate", "mini-sleep", "mini-close", "mini-rate-hint"]) {
       await expect(mini.getByTestId(id)).toHaveCount(0);

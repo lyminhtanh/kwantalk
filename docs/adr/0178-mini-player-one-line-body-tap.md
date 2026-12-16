@@ -12,8 +12,11 @@ full player.
    its buttons reopens the full player stage (`setSheetOpen(true)`).
    Buttons stop propagation and keep their own actions.
 2. **Exactly one row, icon-only.** The mini-player is a single line:
-   lesson thumbnail (cover initial), lesson title (one line, ellipsis),
-   play/pause icon button, repeat icon button. Nothing else — no
+   lesson thumbnail (cover initial) at the left, bold lesson title (one
+   line, ellipsis) with a small subtitle line under it (current sentence
+   `x/y`), then at the right end the repeat icon button followed by the
+   play/pause icon button last (order refined 2026-12-16 against the
+   owner's ElevenLabs reference screenshot). Nothing else — no
    prev/next, no replay-sentence, no rate/sleep/Pomodoro chips, no close
    button, no counter text. Every target is a circular icon button of at
    least the 44px touch token. Repeat state stays perceptible without

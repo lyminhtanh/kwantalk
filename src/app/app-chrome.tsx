@@ -638,12 +638,13 @@ function MiniPlayer() {
       <SentenceSeek index={index} total={total} onSeek={(i) => goTo(i)} testId="mini-seek" />
       <button className="mini-open" aria-label={tx(uiLang, "player.openPlayerLabel", { title: lesson.title })} onClick={(e) => { e.stopPropagation(); setSheetOpen(true); }}>
         <span className="cover" aria-hidden="true">{lesson.title.trim().charAt(0).toUpperCase() || "K"}</span>
-        <span className="mini-text"><strong>{lesson.title}</strong></span>
+        <span className="mini-text"><strong>{lesson.title}</strong><small>{tx(uiLang, "media.detail", { n: index + 1, total })}</small></span>
       </button>
+      {/* ADR 0178 (refined 2026-12-16 vs owner reference): repeat icon, then play/pause last. */}
+      <RepeatScopeButton testIdPrefix="mini" iconOnly open={miniRepeatPickerOpen} onToggleOpen={() => setMiniRepeatPickerOpen((v) => !v)} />
       {isPlaying
         ? <button className="icon-btn transport-nav-btn" aria-label={t(uiLang, "player.quickPause")} onClick={(e) => { e.stopPropagation(); stopPlayback(); }}><Icon name="pause" /></button>
         : <button className="icon-btn" aria-label={t(uiLang, "player.quickPlay")} onClick={(e) => { e.stopPropagation(); playLesson(lesson); }}><Icon name="play" /></button>}
-      <RepeatScopeButton testIdPrefix="mini" iconOnly open={miniRepeatPickerOpen} onToggleOpen={() => setMiniRepeatPickerOpen((v) => !v)} />
     </div>
   );
 }
