@@ -23,6 +23,13 @@ test("R5: mobile sort in viewport, home CTAs do not overlap, tile not stretched"
   const sb = (await sort.boundingBox())!;
   expect(sb.x + sb.width).toBeLessThanOrEqual(391);
   expect(sb.width).toBeGreaterThan(300);
+  const selBox = await page.locator("select.lib-sort").boundingBox();
+  const selStyle = await page.locator("select.lib-sort").evaluate((el) => { const c = getComputedStyle(el); return { h: c.height, minH: c.minHeight, token: c.getPropertyValue("--kt-touch-min") }; });
+  expect(parseFloat(selStyle.h), "sort select tap target " + JSON.stringify(selStyle)).toBeGreaterThanOrEqual(44);
+  const optTexts = await page.locator("select.lib-sort option").allTextContents();
+  expect(optTexts).toContain("Theo thứ tự đã lưu");
+  expect(optTexts).toContain("Bài mới thêm lên đầu");
+  expect(optTexts).toContain("Bài cũ thêm lên đầu");
   const tile = page.locator(".lib-tile").first();
   if (await tile.count()) {
     const tb = (await tile.boundingBox())!;

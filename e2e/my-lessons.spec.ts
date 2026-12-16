@@ -2457,9 +2457,11 @@ test("lesson cards keep the primaries on the card and the rest in the overflow m
   await expect(card.getByRole("button", { name: "Sửa câu", exact: true })).toHaveCount(0);
   await expect(card.getByRole("button", { name: "Xóa bài" })).toHaveCount(0);
 
+  await expect(card.getByTestId("sample-remove")).toHaveCount(0);
   await openLessonMenu(card);
   await expect(card.getByRole("button", { name: "Sửa câu" })).toBeVisible();
   await expect(card.getByRole("button", { name: "Quản lý nhãn" })).toHaveCount(0);
+  await expect(card.getByTestId("sample-remove")).toBeVisible();
   await expect(card.getByRole("button", { name: "+ Nhãn" })).toBeVisible();
   await expect(card.getByRole("button", { name: "Mở trình phát" })).toBeVisible();
   await expect(card.getByRole("button", { name: "Xóa bài" })).toBeVisible();
@@ -2730,7 +2732,9 @@ test("a tag added on the card is searchable and removable", async ({ page }) => 
   await page.goto("/my-lessons");
 
   const card = page.getByTestId("lesson-Du lịch");
-  await card.getByRole("button", { name: "+ Nhãn" }).click();
+  await expect(card.getByRole("button", { name: "+ Nhãn" })).toHaveCount(0);
+  await openLessonMenu(card);
+  await card.getByTestId("lesson-menu-add-tag").click();
   await card.getByLabel("Nhãn mới").fill("đi tàu");
   await card.getByLabel("Nhãn mới").press("Enter");
   await expect(card.getByText("đi tàu")).toBeVisible();
@@ -2845,12 +2849,13 @@ test("library card menu is grouped, export is one entry, tags stay on the card, 
   await page.getByRole("button", { name: "Xác nhận lưu" }).click();
   await gotoTab(page, "Thư viện");
   const card = page.getByTestId("lesson-Grouped");
-  await expect(card.getByRole("button", { name: "+ Nhãn" })).toBeVisible();
+  await expect(card.getByRole("button", { name: "+ Nhãn" })).toHaveCount(0);
   await openLessonMenu(card);
+  await expect(card.getByTestId("lesson-menu-add-tag")).toBeVisible();
   const menu = card.getByTestId("lesson-menu");
   await expect(menu).toBeVisible();
   for (const heading of ["Học & Nghe", "Sửa & Tổ chức", "Chia sẻ", "Nguy hiểm"]) await expect(menu.getByText(heading, { exact: true })).toBeVisible();
-  // manage-tags duplicate removed from menu; the on-card + Nhãn button above is the single tag entry
+  // untagged cards hide the empty on-card + Nhãn button; the overflow entry above is the tag entry (tagged cards keep the on-card button)
   await expect(menu.getByRole("button", { name: "Quản lý nhãn" })).toHaveCount(0);
   // export collapsed to one entry; formats appear only after opening it
   await expect(menu.getByRole("button", { name: "Xuất bài…" })).toBeVisible();

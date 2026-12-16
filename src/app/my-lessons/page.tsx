@@ -258,7 +258,7 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
             <span className={started ? "lib-meta-status" : undefined}>{status}</span>
             {lesson.sample && <span className="source-badge sample" data-testid="sample-badge">{t(uiLang, "card.sampleBadge")}</span>}
           </p>
-          {lesson.sample && <p className="lib-sample-guide" data-testid="sample-guide">{t(uiLang, "card.sampleGuide")} <button type="button" className="lib-sample-remove" data-testid="sample-remove" onClick={(event) => { event.stopPropagation(); setConfirmDelete("lesson"); }}>{t(uiLang, "card.removeSample")}</button></p>}
+          {lesson.sample && <p className="lib-sample-guide" data-testid="sample-guide">{t(uiLang, "card.sampleGuide")}</p>}
           {started && (
             <div className="lib-progress" aria-hidden="true"><span style={{ width: `${percent}%` }} /></div>
           )}
@@ -285,9 +285,9 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
                 />
                 <button type="button" className="lib-tag-ok" onPointerDown={(event) => { event.preventDefault(); addTag(); }}>OK</button>
               </span>
-            ) : (
+            ) : tags.length > 0 ? (
               <button type="button" className="lib-add-tag" onClick={() => setTagOpen(true)}>{t(uiLang, "card.addTag")}</button>
-            )}
+            ) : null}
           </div>
         </div>
       </div>
@@ -309,6 +309,7 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
             <button type="button" className="lib-menu-item" aria-expanded={editing} onClick={() => { closeMenu(); setEditing((value) => !value); }}>{editing ? t(uiLang, "card.done") : t(uiLang, "card.edit")}</button>
             <button type="button" className="lib-menu-item" onClick={() => { closeMenu(); void duplicate(); }}>{t(uiLang, "card.duplicate")}</button>
             {started && !active && <button type="button" className="lib-menu-item" onClick={() => { closeMenu(); resetProgress(); }}>{t(uiLang, "card.resetProgress")}</button>}
+            {tags.length === 0 && <button type="button" className="lib-menu-item" data-testid="lesson-menu-add-tag" onClick={() => { closeMenu(); setTagOpen(true); }}>{t(uiLang, "card.addTag")}</button>}
           </div>
           <div className="lib-menu-group">
             <span className="lib-menu-heading">{t(uiLang, "card.groupShare")}</span>
@@ -324,6 +325,7 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
           <div className="lib-menu-group lib-menu-danger">
             <span className="lib-menu-heading">{t(uiLang, "card.groupDanger")}</span>
             {hasAudio && <button type="button" className="lib-menu-item danger" onClick={() => { closeMenu(); setConfirmDelete("audio"); }}>{t(uiLang, "card.deleteAudio")}</button>}
+            {lesson.sample && <button type="button" className="lib-menu-item danger" data-testid="sample-remove" onClick={() => { closeMenu(); setConfirmDelete("lesson"); }}>{t(uiLang, "card.removeSample")}</button>}
             <button type="button" className="lib-menu-item danger" onClick={() => { closeMenu(); setConfirmDelete("lesson"); }}>{t(uiLang, "card.deleteLesson")}</button>
           </div>
         </div>
