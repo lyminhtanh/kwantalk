@@ -116,6 +116,30 @@ test("mini-player: tapping the body reopens the full player; buttons keep their 
   await expect(page.getByRole("dialog")).toBeVisible({ timeout: 15_000 });
 });
 
+test("bottom-nav tap during playback collapses stage to one-line mini; body tap reopens (ADR 0182)", async ({ page }) => {
+  await stubSpeech(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByTestId("sample-lesson").locator("button.play-fab").click();
+  const stage = page.getByRole("dialog");
+  await expect(stage.getByText("Nói thành lời")).toBeVisible({ timeout: 15_000 });
+  // Nav is tappable above the stage; tapping Thư viện collapses to the mini
+  // (playback not stopped) and navigates.
+  await page.getByTestId("main-nav").getByRole("link", { name: "Thư viện" }).click();
+  await expect(page).toHaveURL(/\/my-lessons/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const mini = page.getByTestId("mini-player");
+  await expect(mini).toBeVisible();
+  const tops = new Set<number>();
+  for (const btn of await mini.getByRole("button").all()) tops.add(Math.round((await btn.boundingBox())!.y));
+  expect(tops.size, "mini must be one line").toBe(1);
+  // Still playing (pause affordance), then body tap reopens the stage.
+  await expect(mini.getByRole("button", { name: "Tạm dừng nhanh" })).toBeVisible({ timeout: 15_000 });
+  const box = (await mini.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page.getByRole("dialog")).toBeVisible({ timeout: 15_000 });
+});
+
 test("sentence seek: dragging the mini and stage sliders lands on that sentence (ADR 0049)", async ({ page }) => {
   await stubSpeech(page);
   await page.setViewportSize({ width: 390, height: 844 });

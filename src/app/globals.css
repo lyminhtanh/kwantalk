@@ -714,8 +714,15 @@ details.more-ways > summary, details.tips > summary { cursor: pointer; padding: 
 .player-body { flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 18px; text-align: center; min-height: 0; min-width: 0; width: 100%; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; overflow-wrap: var(--kt-overflow-wrap); }
 .player-body > * { max-width: 100%; min-width: 0; }
 .player-stage { height: 100dvh; }
-/* ADR 0175: open player stage fully covers the app bottom nav (tabbar) at every viewport; mini-player state (no .player-stage) is unchanged. */
-body:has(> #root .player-stage) .tabbar, body:has(.player-stage) .tabbar { display: none; }
+/* ADR 0182 (supersedes the ADR 0175 nav-cover half): the tabbar stays visible
+   and tappable above the open stage at every viewport — a tab tap collapses
+   the stage to the mini-player (app-chrome onClick). Stage content clears the
+   bar: bottom on mobile, top under the desktop header. */
+body:has(> #root .player-stage) .tabbar, body:has(.player-stage) .tabbar { z-index: 67; }
+.player-stage { padding-bottom: calc(var(--kt-nav-height) + var(--kt-touch-min) / 6 + env(safe-area-inset-bottom) + 18px); }
+@media (min-width: 1024px) {
+  .player-stage { padding-top: calc(var(--kt-nav-height) + var(--kt-touch-min) / 6 + env(safe-area-inset-top) + 10px); padding-bottom: calc(env(safe-area-inset-bottom) + 18px); }
+}
 .reveal-controls { flex: none; position: sticky; bottom: 0; display: flex; flex-direction: column; gap: 12px; padding-top: 12px; background: var(--bg); } /* ADR 0175: grade block (countdown + Ổn/Chưa ổn) pinned at stage bottom, outside .player-body scroll — always visible/tappable without scrolling, even on short viewports. */
 .wave { display: flex; gap: 7px; align-items: center; height: 64px; }
 /* ADR 0141: bars animate transform (compositor) not height (layout every frame). */
