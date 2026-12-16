@@ -106,7 +106,7 @@ test("rate popover opens above chips and does not cover the play button", async 
 
 // r7 B-mobile follow-ups (PR #293): tour must never cover the grade window;
 // stage rate popover stays inside the viewport at 360/390; reveal transport
-// prev/replay/next share one row; mini-player is at most 2 rows at 360px.
+// prev/replay/next share one row; mini-player is exactly 1 row at 360px (ADR 0178).
 
 test("player tour never appears over the grade window (ADR 0176)", async ({ page }) => {
   await stubSpeech(page);
@@ -155,7 +155,7 @@ test("reveal transport prev/replay/next share one row at 360px", async ({ page }
   expect(new Set(tops).size, `prev/replay/next tops ${tops}`).toBe(1);
 });
 
-test("mini-player at 360px is at most 2 rows", async ({ page }) => {
+test("mini-player at 360px is exactly 1 row (ADR 0178)", async ({ page }) => {
   await stubSpeech(page);
   await seed(page);
   await page.setViewportSize({ width: 360, height: 740 });
@@ -171,8 +171,8 @@ test("mini-player at 360px is at most 2 rows", async ({ page }) => {
     const b = await btn.boundingBox();
     if (b) rows.add(Math.round(b.y / 8) * 8);
   }
-  expect(rows.size, `mini rows ${[...rows]}`).toBeLessThanOrEqual(2);
-  await expect(mini.getByTestId("mini-rate-hint")).toBeHidden();
+  expect(rows.size, `mini rows ${[...rows]}`).toBe(1);
+  await expect(mini.getByTestId("mini-rate-hint")).toHaveCount(0);
 });
 
 // ADR 0177: JSON hint fields must render — pair.note and per-token notes

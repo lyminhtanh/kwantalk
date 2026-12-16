@@ -7,7 +7,7 @@ import { ReactNode, memo, useEffect, useRef, useState } from "react";
 import { useOnline } from "@/lib/online";
 import { langLabel, lessonLangPair, neighbourPauseScale, pauseMs as pauseMsForText, PAUSE_PRESETS } from "@/lib/lessons";
 import { t, tx, type TKey, type UiLang } from "@/lib/i18n";
-import { PomodoroHost } from "./pomodoro-host";
+import { PomodoroHost, usePomodoroController, usePomodoroOpen } from "./pomodoro-host";
 import { SegmentedRadio } from "./segmented-radio";
 import { HighlightedText, PairNote, SpeakingNotes, SentenceVisual, TokenNotes } from "./sentence-rich";
 import { useDialogFocus } from "./use-dialog-focus";
@@ -145,7 +145,7 @@ function SentenceSeek({ index, total, disabled, onSeek, testId }: { index: numbe
   if (total <= 0) return null;
   const shown = preview ?? index;
   return (
-    <div className="sentence-seek">
+    <div className="sentence-seek" onClick={(e) => e.stopPropagation()}>
       <input
         type="range"
         className="sentence-seek-input"
@@ -214,15 +214,15 @@ const GuideChat = dynamic(() => import("./guide-chat").then((m) => m.GuideChat),
 // directly — [repeat this sentence] / [repeat whole lesson|session] (+ stop
 // when on). Reuses the sleep/rate picker pattern (>=48px token options);
 // Esc/outside tap closes unchanged. Stage and mini share this control.
-function RepeatScopeButton({ testIdPrefix, open, onToggleOpen }: { testIdPrefix: "stage" | "mini"; open: boolean; onToggleOpen: () => void }) {
+function RepeatScopeButton({ testIdPrefix, open, onToggleOpen, iconOnly = false }: { testIdPrefix: "stage" | "mini"; open: boolean; onToggleOpen: () => void; iconOnly?: boolean }) {
   const { loopCurrent, loopScope, lastLoopScope, setLoopScope, playSession, uiLang } = useLessons();
   const isSubset = Boolean(playSession && playSession.kind !== "lesson");
   const onLabelKey = loopScope === "list" ? (isSubset ? "player.loopVisibleOnSession" : "player.loopVisibleOnList") : "player.loopVisibleOn";
   const visible = loopCurrent ? t(uiLang, onLabelKey) : t(uiLang, testIdPrefix === "mini" ? "player.repeatOff" : "player.repeatScopeLabel"); // R4: stage label explains scope; mini keeps short label to avoid wrapping (ADR 0072)
   const choose = (scope: "sentence" | "list" | null) => { setLoopScope(scope); onToggleOpen(); };
   return (
-    <span className="rate-picker-wrap">
-      <button type="button" className="chip loop-btn" data-testid={`${testIdPrefix}-loop-sentence`} aria-label={t(uiLang, "player.loopSentence")} aria-haspopup="menu" aria-expanded={open} aria-pressed={loopCurrent} onClick={onToggleOpen}><Icon name="loop" size={16} /><span>{visible}</span></button>
+    <span className="rate-picker-wrap" onClick={(e) => e.stopPropagation()}>
+      <button type="button" className={iconOnly ? "icon-btn mini-repeat" : "chip loop-btn"} data-testid={`${testIdPrefix}-loop-sentence`} aria-label={t(uiLang, "player.loopSentence")} title={iconOnly ? visible : undefined} aria-haspopup="menu" aria-expanded={open} aria-pressed={loopCurrent} onClick={(e) => { e.stopPropagation(); onToggleOpen(); }}><Icon name="loop" size={16} />{!iconOnly && <span>{visible}</span>}</button>
       {open && (
         <>
           <button type="button" className="rate-picker-backdrop" data-testid={`${testIdPrefix}-repeat-scope-backdrop`} aria-label={t(uiLang, "player.rateClose")} onClick={onToggleOpen} />
@@ -588,6 +588,7 @@ function PlayerStage() {
               </div>
             </div>
             <SpeakingSettingsGroup />
+            <PomodoroSettingsEntry />
             <div className="playback-settings-group">
               <button type="button" className="chip" data-testid="stage-tour-replay" onClick={() => { closeSettings(); requestTourReplay(); }}>{t(uiLang, "player.tourReplay")}</button>
             </div>
@@ -600,94 +601,50 @@ function PlayerStage() {
   );
 }
 
+
+// ADR 0178: Pomodoro entry lives only in the full player playback settings.
+function PomodoroSettingsEntry() {
+  const { uiLang } = useLessons();
+  const controller = usePomodoroController();
+  const openPomodoro = usePomodoroOpen();
+  if (!controller || !openPomodoro) return null;
+  return (
+    <div className="playback-settings-group">
+      <p className="playback-settings-label">{t(uiLang, "player.pomodoroChipIdle")}</p>
+      <button type="button" className="chip" data-testid="stage-pomodoro" onClick={openPomodoro}>{t(uiLang, "player.pomodoroChipIdle")}</button>
+    </div>
+  );
+}
+
 function MiniPlayer() {
-  const { store, activeId, playing, sheetOpen, setSheetOpen, playLesson, playOne, replayCurrent, stopPlayback, closeActiveLesson, goTo, rate, setRate, sleepTimer, setSleepTimer, uiLang } = useLessons();
-  // ADR 0070: tap only opens the direct picker on mini too; no hold gesture.
-  const [miniRatePickerOpen, setMiniRatePickerOpen] = useState(false);
-  // ADR 0065: sleep chip on the mini beside speed/loop — same presets as the
-  // stage (ADR 0062); a tap opens the picker, a choice applies immediately,
-  // Esc or an outside tap closes. Mechanism (sentence-boundary stop) unchanged.
-  const [miniSleepPickerOpen, setMiniSleepPickerOpen] = useState(false);
+  // ADR 0178: exactly one row — thumbnail, title, play/pause, repeat (icon-only).
+  // Tapping anywhere on the body (except buttons) reopens the full player.
+  const { store, activeId, playing, sheetOpen, setSheetOpen, playLesson, goTo, stopPlayback, uiLang } = useLessons();
   const [miniRepeatPickerOpen, setMiniRepeatPickerOpen] = useState(false);
-  const miniSleepOptions: { value: SleepTimerOption; label: string }[] = [
-    { value: "off", label: t(uiLang, "player.sleepOff") },
-    { value: "5", label: tx(uiLang, "player.sleepMinutes", { n: 5 }) },
-    { value: "10", label: tx(uiLang, "player.sleepMinutes", { n: 10 }) },
-    { value: "20", label: tx(uiLang, "player.sleepMinutes", { n: 20 }) },
-    { value: "sentence-end", label: t(uiLang, "player.sleepEndSentence") },
-  ];
-  // ADR 0064/0070: session-only hint that tapping the speed chip opens the picker;
-  // hidden for good once the picker has opened once this session (no storage).
-  const [miniRateHintSeen, setMiniRateHintSeen] = useState(false);
   useEffect(() => {
-    if (!miniRatePickerOpen && !miniSleepPickerOpen && !miniRepeatPickerOpen) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setMiniRatePickerOpen(false); setMiniSleepPickerOpen(false); setMiniRepeatPickerOpen(false); } };
+    if (!miniRepeatPickerOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setMiniRepeatPickerOpen(false); } };
     window.addEventListener("keydown", onKey, true);
-    // ADR 0063: the picker opens upward from the mini chip, into the guide
-    // FAB's zone — lift the FAB by the picker height while it is open
-    // (globals.css `.mini-rate-picker-open .guide-fab`, PR73-style offset).
-    // ADR 0065: the sleep picker is taller (5 presets), so it uses its own
-    // taller FAB lift and the two pickers never open together.
-    if (miniRatePickerOpen || miniRepeatPickerOpen) document.body.classList.add("mini-rate-picker-open");
-    if (miniSleepPickerOpen) document.body.classList.add("mini-sleep-picker-open");
-    return () => { window.removeEventListener("keydown", onKey, true); document.body.classList.remove("mini-rate-picker-open", "mini-sleep-picker-open"); };
-  }, [miniRatePickerOpen, miniSleepPickerOpen, miniRepeatPickerOpen]);
+    document.body.classList.add("mini-rate-picker-open");
+    return () => { window.removeEventListener("keydown", onKey, true); document.body.classList.remove("mini-rate-picker-open"); };
+  }, [miniRepeatPickerOpen]);
   const lesson = store.lessons.find((item) => item.id === activeId);
   if (!lesson || sheetOpen) return null;
   const isPlaying = playing?.kind === "lesson" && playing.lessonId === lesson.id;
   const index = isPlaying ? playing.pairIndex : lesson.currentIndex;
   const total = lesson.pairs.length;
   return (
-    <div className="mini" data-testid="mini-player">
-      <button className="mini-open" aria-label={tx(uiLang, "player.openPlayerLabel", { title: lesson.title })} onClick={() => setSheetOpen(true)}>
-        <span className="cover">{lesson.title.trim().charAt(0).toUpperCase() || "K"}</span>
+    <div className="mini" data-testid="mini-player" onClick={() => setSheetOpen(true)}>
+      <SentenceSeek index={index} total={total} onSeek={(i) => goTo(i)} testId="mini-seek" />
+      <button className="mini-open" aria-label={tx(uiLang, "player.openPlayerLabel", { title: lesson.title })} onClick={(e) => { e.stopPropagation(); setSheetOpen(true); }}>
+        <span className="cover" aria-hidden="true">{lesson.title.trim().charAt(0).toUpperCase() || "K"}</span>
         <span className="mini-text"><strong>{lesson.title}</strong><small>{tx(uiLang, "media.detail", { n: index + 1, total })}</small></span>
       </button>
-      <SentenceSeek index={index} total={total} onSeek={goTo} testId="mini-seek" />
-      <button type="button" className="icon-btn" data-testid="mini-prev" aria-label={t(uiLang, "player.prev")} disabled={index <= 0} onClick={() => goTo(index - 1)}><Icon name="prev" /></button>
-      <button type="button" className="icon-btn" data-testid="mini-next" aria-label={t(uiLang, "player.next")} disabled={index >= total - 1} onClick={() => goTo(index + 1)}><Icon name="next" /></button>
+      {/* ADR 0178 (refined 2026-12-16 vs owner reference): repeat icon, then play/pause last. */}
+      <RepeatScopeButton testIdPrefix="mini" iconOnly open={miniRepeatPickerOpen} onToggleOpen={() => setMiniRepeatPickerOpen((v) => !v)} />
       {isPlaying
-        ? <button className="icon-btn transport-nav-btn" aria-label={t(uiLang, "player.quickPause")} onClick={stopPlayback}><Icon name="pause" /><span className="transport-nav-label">{t(uiLang, "player.pauseBtn")}</span></button>
-        : <button className="icon-btn" aria-label={t(uiLang, "player.quickPlay")} onClick={() => playLesson(lesson)}><Icon name="play" /></button>}
-      {/* Media-standard mini (ADR 0050): play/pause + sentence step + speed only.
-          Pause-length steppers live on the full stage and in its settings sheet. */}
-      <button type="button" className="icon-btn" data-testid="mini-replay-sentence" aria-label={t(uiLang, "player.replaySentence")} onClick={() => (isPlaying ? replayCurrent() : playOne(lesson, index))}><Icon name="replay" /></button>
-      {/* ADR 0057: same labelled loop toggle as the stage; the mini wraps, so
-          it stays within the 390px width measured in player-mini.spec.
-          ADR 0065: sleep chip beside loop/speed (supersedes ADR 0062's mini
-          omission); the mini wraps to another row at 390px instead of
-          overflowing — measured in player-mini.spec. */}
-      <RepeatScopeButton testIdPrefix="mini" open={miniRepeatPickerOpen} onToggleOpen={() => { setMiniRepeatPickerOpen((v) => !v); setMiniRatePickerOpen(false); setMiniSleepPickerOpen(false); }} />
-      <span className="rate-picker-wrap mini-sleep-picker-wrap">
-        <button type="button" className="chip mini-sleep" data-testid="mini-sleep" aria-haspopup="true" aria-expanded={miniSleepPickerOpen} aria-label={tx(uiLang, "player.sleepChip", { state: miniSleepOptions.find((o) => o.value === sleepTimer)?.label ?? "" })} onClick={() => { setMiniSleepPickerOpen((v) => !v); setMiniRatePickerOpen(false); setMiniRepeatPickerOpen(false); }}><Icon name="moon" size={16} /><span>{tx(uiLang, "player.sleepChip", { state: miniSleepOptions.find((o) => o.value === sleepTimer)?.label ?? "" })}</span></button>
-        {miniSleepPickerOpen && (
-          <>
-            <button type="button" className="rate-picker-backdrop" data-testid="mini-sleep-backdrop" aria-label={t(uiLang, "player.rateClose")} onClick={() => setMiniSleepPickerOpen(false)} />
-            <div className="rate-picker mini-sleep-picker" data-testid="mini-sleep-picker" role="group" aria-label={t(uiLang, "player.sleepPick")}>
-              {miniSleepOptions.map((o) => (
-                <button key={o.value} type="button" className="chip rate-picker-option" data-testid={`mini-sleep-option-${o.value}`} aria-pressed={o.value === sleepTimer} onClick={() => { setSleepTimer(o.value); setMiniSleepPickerOpen(false); }}>{o.label}</button>
-              ))}
-            </div>
-          </>
-        )}
-      </span>
-      {!miniRateHintSeen && <span className="mini-rate-hint" data-testid="mini-rate-hint">{t(uiLang, "player.rateHoldHint")}</span>}
-      <span className="rate-picker-wrap mini-rate-picker-wrap">
-        <button type="button" className="chip mini-rate" data-testid="mini-rate" aria-haspopup="true" aria-expanded={miniRatePickerOpen} aria-label={tx(uiLang, "player.rateLabel", { rate })} title={tx(uiLang, "player.rateLabel", { rate })}
-          onContextMenu={(e) => e.preventDefault()}
-          onClick={() => { setMiniRateHintSeen(true); setMiniRatePickerOpen((v) => !v); setMiniSleepPickerOpen(false); setMiniRepeatPickerOpen(false); }}>{rateLabel(uiLang, rate)}</button>
-        {miniRatePickerOpen && (
-          <>
-            <button type="button" className="rate-picker-backdrop" data-testid="mini-rate-backdrop" aria-label={t(uiLang, "player.rateClose")} onClick={() => setMiniRatePickerOpen(false)} />
-            <div className="rate-picker mini-rate-picker" data-testid="mini-rate-picker" role="group" aria-label={t(uiLang, "player.ratePick")}>
-              {RATES.map((r) => (
-                <button key={r} type="button" className="chip rate-picker-option" data-testid={`mini-rate-option-${r}`} aria-pressed={r === rate} onClick={() => { setRate(r); setMiniRatePickerOpen(false); }}>{rateOptionLabel(uiLang, r)}</button>
-              ))}
-            </div>
-          </>
-        )}
-      </span>
-      <button type="button" className="icon-btn mini-close" data-testid="mini-close" aria-label={t(uiLang, "player.closeMini")} onClick={closeActiveLesson}><Icon name="close" /></button>
+        ? <button className="icon-btn transport-nav-btn" aria-label={t(uiLang, "player.quickPause")} onClick={(e) => { e.stopPropagation(); stopPlayback(); }}><Icon name="pause" /></button>
+        : <button className="icon-btn" aria-label={t(uiLang, "player.quickPlay")} onClick={(e) => { e.stopPropagation(); playLesson(lesson); }}><Icon name="play" /></button>}
     </div>
   );
 }

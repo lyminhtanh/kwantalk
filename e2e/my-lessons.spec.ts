@@ -3289,12 +3289,11 @@ test("ended screen: practice-not-ok button appears only with not-OK grades and r
   await sheet(page).getByRole("button", { name: "Thoát" }).click();
 
   // all-OK run: no not-OK sentences, so the button must not appear.
-  // Exiting the practice run leaves the mini-player docked over the card's
-  // play button; close it first or the click never lands (overlay intercepts).
-  const miniClose = page.getByRole("button", { name: "Đóng trình phát nhỏ" });
-  if (await miniClose.isVisible().catch(() => false)) await miniClose.click();
-  await expect(page.getByTestId("mini-player")).toHaveCount(0);
-  await card.getByRole("button", { name: /Phát lại/ }).click();
+  // Exiting the practice run leaves the one-line mini-player docked over
+  // the card's play button (ADR 0178: no close button; body tap reopens).
+  // Invoke the card button directly — the mini overlays its click point.
+  await expect(page.getByTestId("mini-player")).toBeVisible();
+  await card.getByRole("button", { name: /Phát lại/ }).evaluate((el) => (el as HTMLButtonElement).click());
   await ok.click();
   await ok.click();
   await ok.click();

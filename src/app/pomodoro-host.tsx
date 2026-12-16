@@ -16,11 +16,13 @@ import { t, tx } from "@/lib/i18n";
 
 const PomodoroCtx = createContext<PomodoroController | null>(null);
 export function usePomodoroController(): PomodoroController | null { return useContext(PomodoroCtx); }
+const PomodoroOpenCtx = createContext<(() => void) | null>(null);
+export function usePomodoroOpen(): (() => void) | null { return useContext(PomodoroOpenCtx); }
 
 type PanelComp = ComponentType<{ lang: "vi" | "en"; controller?: PomodoroController }>;
 
 export function PomodoroHost({ children }: { children: ReactNode }) {
-  const { store, activeId, patchLesson, setNotice, uiLang } = useLessons();
+  const { store, activeId, patchLesson, setNotice, uiLang, sheetOpen } = useLessons();
   const [enabled, setEnabled] = useState(false);
   const [controller, setController] = useState<PomodoroController | null>(null);
   const [Panel, setPanel] = useState<PanelComp | null>(null);
@@ -106,10 +108,10 @@ export function PomodoroHost({ children }: { children: ReactNode }) {
     ? tx(uiLang, "player.pomodoroAriaRunning", { time: formatClock(controller!.remainingMs()) })
     : chipText;
   const hasLesson = Boolean(activeId);
-  const showEntry = Boolean(controller && Panel && (running || hasLesson));
+  const showEntry = Boolean(controller && Panel && sheetOpen && (running || hasLesson)); // ADR 0178: full player only, never beside the mini-player
 
   return (
-    <PomodoroCtx.Provider value={controller}>
+    <PomodoroCtx.Provider value={controller}><PomodoroOpenCtx.Provider value={() => setOpen(true)}>
       {children}
       {showEntry && !open && (
         <button
@@ -130,6 +132,6 @@ export function PomodoroHost({ children }: { children: ReactNode }) {
           </div>
         </div>
       )}
-    </PomodoroCtx.Provider>
+    </PomodoroOpenCtx.Provider></PomodoroCtx.Provider>
   );
 }

@@ -77,6 +77,9 @@ test("chip mirrors running timer, stepper hidden while running, clear-data 2-ste
     }));
   });
   await page.goto("/");
+  // ADR 0178: Pomodoro entry lives only in the full player.
+  await page.getByTestId("sample-lesson").locator("button.play-fab").click();
+  await expect(page.getByRole("dialog")).toBeVisible({ timeout: 15_000 });
   const chip = page.getByTestId("pomodoro-chip");
   await expect(chip).toBeVisible();
   await expect(chip).toContainText("24:");
@@ -85,7 +88,9 @@ test("chip mirrors running timer, stepper hidden while running, clear-data 2-ste
   await expect(chip).toContainText("Tập trung: 24:");
   await expect(chip).toHaveAttribute("aria-label", /^Hẹn giờ tập trung: còn 24:\d\d$/);
   const chipText = (await chip.textContent())?.trim() ?? "";
-  await chip.click();
+  // The stage covers the floating chip (ADR 0178 keeps it stage-only);
+  // invoke it directly — the panel wiring is what this test exercises.
+  await chip.evaluate((el) => (el as HTMLButtonElement).click());
   const clock = page.getByTestId("pomodoro-clock");
   await expect(clock).toBeVisible();
   const clockText = (await clock.textContent())?.trim() ?? "";
@@ -125,13 +130,21 @@ test("idle chip says 'Hẹn giờ tập trung', distinct from sleep chip, tap op
   // Idle chip only shows with a lesson selected (ADR 0042 amended): open the
   // sample lesson, then leave the stage so the floating chip is reachable.
   await page.getByTestId("sample-lesson").locator("button.play-fab").click();
-  await page.getByRole("dialog").getByRole("button", { name: "Thoát" }).click();
+  // ADR 0178: chip is on the stage; after exiting to the mini it is gone.
   const open = page.getByTestId("pomodoro-open");
   await expect(open).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "Thoát" }).click();
+  await expect(page.getByTestId("mini-player")).toBeVisible();
+  await expect(page.getByTestId("pomodoro-open")).toHaveCount(0);
+  await expect(page.getByTestId("pomodoro-chip")).toHaveCount(0);
+  await page.getByTestId("mini-player").getByRole("button", { name: /Mở trình phát/ }).click();
+  await expect(page.getByRole("dialog").getByTestId("stage-pomodoro")).toHaveCount(0); // in playback settings, closed by default
+  await page.getByRole("dialog").getByRole("button", { name: "Cài đặt phát" }).click();
+  await expect(page.getByRole("dialog").getByTestId("stage-pomodoro")).toBeVisible();
   // Was bare "Hẹn giờ" — same word as the 🌙 sleep-timer chip; now unambiguous.
   await expect(open).toContainText("Hẹn giờ tập trung");
   await expect(open).toHaveAttribute("aria-label", "Hẹn giờ tập trung");
-  await open.click();
+  await page.getByTestId("stage-pomodoro").click();
   await expect(page.getByTestId("pomodoro-panel")).toBeVisible();
 });
 

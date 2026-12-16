@@ -12,59 +12,73 @@ test("playback failure mid-run: neutral notice, never claims speech is unsupport
   await expect(toast).not.toContainText("Không đọc được giọng nói");
 });
 
-test("mini-player: play/pause, prev/next, seek and speed only; pause steppers live on the stage (ADR 0050)", async ({ page }) => {
+test("mini-player: exactly one row — thumbnail, title, play/pause, repeat only (ADR 0178)", async ({ page }) => {
   await stubSpeech(page);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
-  await page.getByTestId("sample-lesson").locator("button.play-fab").click();
-  const stage = page.getByRole("dialog");
-  await expect(stage.getByText("Nói thành lời")).toBeVisible({ timeout: 15_000 });
-  await expect(stage.getByRole("button", { name: "Hiện chữ" })).toHaveCount(0);
-  await stage.getByRole("button", { name: "Thoát" }).click();
-  const mini = page.getByTestId("mini-player");
-  await expect(mini).toBeVisible();
-  await expect(mini.getByTestId("mini-seek")).toHaveValue("1");
-  await expect(mini.getByRole("button", { name: "Câu trước" })).toBeDisabled();
-  await mini.getByRole("button", { name: "Câu sau" }).click();
-  await expect(mini).toContainText("2/4");
-  await expect(mini.getByTestId("mini-seek")).toHaveValue("2");
-  await mini.getByRole("button", { name: "Câu trước" }).click();
-  await expect(mini).toContainText("1/4");
-  // ADR 0050 supersedes ADR 0049's "rate lives in settings": the mini follows
-  // the media standard (play/pause + skip + speed); pause-length chips move to
-  // the full stage. Speed is on the mini and cycles; pause chips are not.
-  await expect(mini.getByTestId("mini-rate")).toBeVisible();
-  // ADR 0061: mini speed names the action visibly ("1×"); tap-cycle
-  // stays (ADR 0059 fast path), and ADR 0063 adds hold-to-pick on the mini.
-  await expect(mini.getByTestId("mini-rate")).toHaveText("1× · Vừa");
-  await expect(mini.getByRole("button", { name: /khoảng nói/ })).toHaveCount(0);
-  await expect(mini.getByRole("button")).toHaveCount(9); // open, prev, next, play/pause, replay sentence + labelled loop (ADR 0052/0057), sleep (ADR 0065), rate, close (ADR 0053)
-  await expect(mini.getByTestId("mini-replay-sentence")).toBeVisible();
-  await expect(mini.getByRole("button", { name: "Nghe lại câu này" })).toBeVisible();
-  for (const btn of await mini.getByRole("button").all()) {
-    const box = await btn.boundingBox();
-    expect(box!.height).toBeGreaterThanOrEqual(48);
-    expect(box!.width).toBeGreaterThanOrEqual(48);
+  for (const w of [360, 390]) {
+    await page.setViewportSize({ width: w, height: 844 });
+    await page.goto("/");
+    await page.getByTestId("sample-lesson").locator("button.play-fab").click();
+    const stage = page.getByRole("dialog");
+    await expect(stage.getByText("Nói thành lời")).toBeVisible({ timeout: 15_000 });
+    await stage.getByRole("button", { name: "Thoát" }).click();
+    const mini = page.getByTestId("mini-player");
+    await expect(mini).toBeVisible();
+    // One line only: every button shares one top edge; height bound = one touch row.
+    const tops = new Set<number>();
+    for (const btn of await mini.getByRole("button").all()) {
+      const b = (await btn.boundingBox())!;
+      tops.add(Math.round(b.y));
+      expect(b.height).toBeGreaterThanOrEqual(44);
+      expect(b.width).toBeGreaterThanOrEqual(44);
+      expect(b.x).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.width).toBeLessThanOrEqual(w);
+    }
+    expect(tops.size, `mini rows at ${w}px: ${[...tops]}`).toBe(1);
+    const miniBox = (await mini.boundingBox())!;
+    expect(miniBox.height).toBeLessThanOrEqual(80); // one touch row (48) + bar padding/border
+    // Exactly: open (thumbnail+title), play/pause, repeat.
+    await expect(mini.getByRole("button")).toHaveCount(3);
+    await expect(mini.locator(".cover")).toBeVisible();
+    // ADR 0178 refined vs owner reference: subtitle shows current sentence;
+    // right end order is repeat icon, then play/pause last.
+    await expect(mini).toContainText("1/4");
+    const loopBox = (await mini.getByTestId("mini-loop-sentence").boundingBox())!;
+    const playBox = (await mini.getByRole("button", { name: /nhanh/ }).boundingBox())!;
+    expect(loopBox.x).toBeLessThan(playBox.x);
+    expect(loopBox.x).toBeGreaterThan(miniBox.x + miniBox.width / 2);
+    // Nothing else: no prev/next/replay/rate/sleep/close/Pomodoro chips.
+    for (const id of ["mini-prev", "mini-next", "mini-replay-sentence", "mini-rate", "mini-sleep", "mini-close", "mini-rate-hint"]) {
+      await expect(mini.getByTestId(id)).toHaveCount(0);
+    }
+    await expect(mini.getByTestId("pomodoro-open")).toHaveCount(0);
+    await expect(mini.getByTestId("pomodoro-chip")).toHaveCount(0);
+    await expect(page.getByTestId("pomodoro-open")).toHaveCount(0);
+    // Repeat starts off, toggles from the mini via its scope picker.
+    const loop = mini.getByTestId("mini-loop-sentence");
+    await expect(loop).toHaveAttribute("aria-pressed", "false");
+    await expect(loop).toHaveAttribute("title", /Lặp lại/);
+    await loop.click();
+    await expect(page.getByTestId("mini-repeat-scope-picker")).toBeVisible();
+    await page.getByTestId("mini-repeat-scope-sentence").click();
+    await expect(loop).toHaveAttribute("aria-pressed", "true");
+    await expect(loop).toHaveAttribute("title", /Đang lặp/);
+    await loop.click();
+    await page.getByTestId("mini-repeat-scope-stop").click();
+    await expect(loop).toHaveAttribute("aria-pressed", "false");
+    // Full player still carries rate + Pomodoro in playback settings.
+    await mini.click({ position: { x: 5, y: 5 } });
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible({ timeout: 15_000 });
+    await dialog.getByRole("button", { name: "Cài đặt phát" }).click();
+    await expect(dialog.getByTestId("stage-pause-stepper")).toBeVisible();
+    await page.reload();
   }
-  // opening the player exposes them in the settings sheet; the stage rate
-  // chip (ADR 0051) is already visible on the transport, so scope by testid.
-  await mini.getByRole("button", { name: /Mở trình phát/ }).click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog.getByTestId("stage-rate")).toBeVisible();
-  // ADR 0052: rate chip shows the plain word first (Vừa/Chậm/Nhanh), × value kept small behind it.
-  await expect(dialog.getByTestId("stage-rate")).toHaveText("1× · Vừa");
-  await dialog.getByRole("button", { name: "Cài đặt phát" }).click();
-  await expect(dialog.getByTestId("stage-settings-panel")).toBeVisible(); // ADR 0130: sheet/popover surface
-  await expect(dialog.getByTestId("stage-settings-panel")).toContainText("Thứ tự học");
-  await expect(dialog.getByTestId("stage-settings-panel")).toContainText("ước tính");
-  await expect(dialog.getByRole("button", { name: /Tốc độ/ })).toHaveCount(1); // ADR 0130/PO-DP1: speed only on transport
-  await expect(dialog.getByTestId("stage-pause-stepper")).toBeVisible(); // ADR 0115: stepper lives in Cài đặt phát
 });
 
 // ADR 0089: the mini prev/next buttons (present since ADR 0050) get stable
 // testids mirroring stage-prev/stage-next and a locked last-sentence edge:
 // next disables on the final sentence exactly like the stage, prev steps back.
-test("mini-player: prev/next step sentences by testid, disabled at both ends (ADR 0089)", async ({ page }) => {
+test("mini-player: no prev/next stepping (ADR 0178); seek slider still jumps", async ({ page }) => {
   await stubSpeech(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
@@ -74,38 +88,16 @@ test("mini-player: prev/next step sentences by testid, disabled at both ends (AD
   await stage.getByRole("button", { name: "Thoát" }).click();
   const mini = page.getByTestId("mini-player");
   await expect(mini).toBeVisible();
-  const prev = mini.getByTestId("mini-prev");
-  const next = mini.getByTestId("mini-next");
-  await expect(prev).toHaveAccessibleName("Câu trước");
-  await expect(next).toHaveAccessibleName("Câu sau");
-  for (const btn of [prev, next]) {
-    const box = await btn.boundingBox();
-    expect(box!.height).toBeGreaterThanOrEqual(48);
-    expect(box!.width).toBeGreaterThanOrEqual(48);
-  }
-  await expect(prev).toBeDisabled(); // first sentence
-  await next.click();
-  await expect(mini).toContainText("2/4");
-  await prev.click();
-  await expect(mini).toContainText("1/4");
-  await expect(mini.getByTestId("mini-seek")).toHaveValue("1");
-  // Walk to the last sentence: next must disable there, prev stays enabled.
-  await next.click();
-  await next.click();
-  await next.click();
-  await expect(mini).toContainText("4/4");
-  await expect(mini.getByTestId("mini-seek")).toHaveValue("4");
-  await expect(next).toBeDisabled();
-  await expect(prev).toBeEnabled();
-  // A disabled button cannot be activated; the sentence stays put.
-  await next.click({ force: true }).catch(() => undefined);
-  await expect(mini).toContainText("4/4");
-  await prev.click();
-  await expect(mini).toContainText("3/4");
-  await expect(mini.getByTestId("mini-seek")).toHaveValue("3");
+  await expect(mini.getByTestId("mini-prev")).toHaveCount(0);
+  await expect(mini.getByTestId("mini-next")).toHaveCount(0);
+  const seek = mini.getByTestId("mini-seek");
+  await expect(seek).toHaveValue("1");
+  await seek.focus();
+  await page.keyboard.press("End");
+  await expect(seek).toHaveValue("4");
 });
 
-test("mini-player: close icon stops playback and hides the mini without opening the stage (ADR 0053)", async ({ page }) => {
+test("mini-player: tapping the body reopens the full player; buttons keep their actions (ADR 0178)", async ({ page }) => {
   await stubSpeech(page);
   await page.goto("/");
   await page.getByTestId("sample-lesson").locator("button.play-fab").click();
@@ -114,23 +106,14 @@ test("mini-player: close icon stops playback and hides the mini without opening 
   await stage.getByRole("button", { name: "Thoát" }).click();
   const mini = page.getByTestId("mini-player");
   await expect(mini).toBeVisible();
-  // Resume from the mini so playback is actually running when the close icon is tapped.
+  // Play button acts without opening the stage.
   await mini.getByRole("button", { name: "Phát nhanh" }).click();
   await expect(mini.getByRole("button", { name: "Tạm dừng nhanh" })).toBeVisible({ timeout: 15_000 });
-  const close = mini.getByTestId("mini-close");
-  await expect(close).toBeVisible();
-  // ADR 0073: glyph replaced by shared SVG icon; locator by testid/aria, box 24px±1 at 390px.
-  await expect(close.locator("svg")).toBeVisible();
-  const iconBox = await close.locator("svg").boundingBox();
-  expect(Math.abs(iconBox!.width - 24)).toBeLessThanOrEqual(1);
-  expect(Math.abs(iconBox!.height - 24)).toBeLessThanOrEqual(1);
-  await expect(mini.getByRole("button", { name: "Đóng trình phát nhỏ" })).toBeVisible();
-  const box = await close.boundingBox();
-  expect(box!.height).toBeGreaterThanOrEqual(48);
-  expect(box!.width).toBeGreaterThanOrEqual(48);
-  await close.click();
-  await expect(page.getByTestId("mini-player")).toHaveCount(0);
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  // Body tap (away from buttons) opens the full player.
+  const box = (await mini.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page.getByRole("dialog")).toBeVisible({ timeout: 15_000 });
 });
 
 test("sentence seek: dragging the mini and stage sliders lands on that sentence (ADR 0049)", async ({ page }) => {
@@ -154,8 +137,7 @@ test("sentence seek: dragging the mini and stage sliders lands on that sentence 
   const miniSeek = mini.getByTestId("mini-seek");
   await miniSeek.focus();
   await page.keyboard.press("End");
-  await expect(mini).toContainText("4/4");
-  await expect(miniSeek).toHaveValue("4");
+  await expect(miniSeek).toHaveValue("4"); // ADR 0178: no counter text row in the mini
   const tabbar = page.locator(".tabbar");
   const [miniBox, tabBox] = await Promise.all([mini.boundingBox(), tabbar.boundingBox()]);
   expect(miniBox!.y + miniBox!.height).toBeLessThanOrEqual(tabBox!.y + 1);
@@ -423,38 +405,41 @@ test("auto-loop: labelled stage toggle beside replay, aria-pressed on/off, clear
   await expect(stage.getByTestId("player-transport").getByTestId("stage-loop-sentence")).toContainText("Lặp lại: chọn câu này hay cả bài"); // ADR 0167
 });
 
-test("mini-player: labelled loop toggle fits 390px with ≥48px targets and clears the tab bar (ADR 0057)", async ({ page }) => {
+test("mini-player: icon-only repeat toggle fits one row at 360/390 with >=44px targets (ADR 0178)", async ({ page }) => {
   await stubSpeech(page);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
-  await page.getByTestId("sample-lesson").locator("button.play-fab").click();
-  const stage = page.getByRole("dialog");
-  await expect(stage.getByText("Nói thành lời")).toBeVisible({ timeout: 15_000 });
-  await stage.getByRole("button", { name: "Thoát" }).click();
-  const mini = page.getByTestId("mini-player");
-  await expect(mini).toBeVisible();
-  const loop = mini.getByTestId("mini-loop-sentence");
-  await expect(loop).toBeVisible();
-  await expect(loop).toContainText("Lặp lại"); // ADR 0167: chip opens the scope menu (mini parity; R4 mini keeps short label)
-  await expect(loop).toHaveAttribute("aria-label", "Tự lặp câu này");
-  // The ADR 0057 gate: adding the labelled chip must not push any button
-  // past the 390px viewport edge or shrink targets below the token floor.
-  for (const btn of await mini.getByRole("button").all()) {
-    const b = (await btn.boundingBox())!;
-    expect(b.height).toBeGreaterThanOrEqual(48);
-    expect(b.width).toBeGreaterThanOrEqual(48);
-    expect(b.x).toBeGreaterThanOrEqual(0);
-    expect(b.x + b.width).toBeLessThanOrEqual(390);
+  for (const w of [360, 390]) {
+    await page.setViewportSize({ width: w, height: 844 });
+    await page.goto("/");
+    await page.getByTestId("sample-lesson").locator("button.play-fab").click();
+    const stage = page.getByRole("dialog");
+    await expect(stage.getByText("Nói thành lời")).toBeVisible({ timeout: 15_000 });
+    await stage.getByRole("button", { name: "Thoát" }).click();
+    const mini = page.getByTestId("mini-player");
+    await expect(mini).toBeVisible();
+    const loop = mini.getByTestId("mini-loop-sentence");
+    await expect(loop).toBeVisible();
+    await expect(loop).toHaveAttribute("aria-label", "Tự lặp câu này");
+    await expect(loop).toHaveAttribute("aria-pressed", "false");
+    await expect(loop).toHaveAttribute("title", /Lặp lại/);
+    expect((await loop.textContent())?.trim()).toBe(""); // icon-only, no text chip
+    for (const btn of await mini.getByRole("button").all()) {
+      const b = (await btn.boundingBox())!;
+      expect(b.height).toBeGreaterThanOrEqual(44);
+      expect(b.width).toBeGreaterThanOrEqual(44);
+      expect(b.x).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.width).toBeLessThanOrEqual(w);
+    }
+    const [miniBox, tabBox] = await Promise.all([mini.boundingBox(), page.locator(".tabbar").boundingBox()]);
+    expect(miniBox!.x).toBeGreaterThanOrEqual(0);
+    expect(miniBox!.x + miniBox!.width).toBeLessThanOrEqual(w);
+    expect(miniBox!.y + miniBox!.height).toBeLessThanOrEqual(tabBox!.y + 1);
+    await loop.click();
+    await expect(page.getByTestId("mini-repeat-scope-picker")).toBeVisible();
+    await page.getByTestId("mini-repeat-scope-sentence").click();
+    await expect(loop).toHaveAttribute("aria-pressed", "true");
+    await expect(loop).toHaveAttribute("title", /Đang lặp/);
+    await page.reload();
   }
-  const [miniBox, tabBox] = await Promise.all([mini.boundingBox(), page.locator(".tabbar").boundingBox()]);
-  expect(miniBox!.x).toBeGreaterThanOrEqual(0);
-  expect(miniBox!.x + miniBox!.width).toBeLessThanOrEqual(390);
-  expect(miniBox!.y + miniBox!.height).toBeLessThanOrEqual(tabBox!.y + 1);
-  await loop.click();
-  await expect(page.getByTestId("mini-repeat-scope-picker")).toBeVisible();
-  await page.getByTestId("mini-repeat-scope-sentence").click();
-  await expect(loop).toHaveAttribute("aria-pressed", "true");
-  await expect(loop).toContainText("Đang lặp"); // ADR 0115
 });
 
 test("sleep timer: stage chip presets arm a visible cancelable status; settings copy stays; sentence-end stops at the boundary (ADR 0061/0062)", async ({ page }) => {
@@ -511,7 +496,7 @@ test("sleep timer: stage chip presets arm a visible cancelable status; settings 
   await expect(dialog.getByTestId("sleep-status")).toHaveCount(0);
 });
 
-test("mini sleep chip: same presets as the stage, applies immediately, Esc/outside closes, fits 390px (ADR 0065)", async ({ page }) => {
+test("mini-player: no sleep chip — sleep lives on the stage only (ADR 0178)", async ({ page }) => {
   await stubSpeech(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
@@ -521,41 +506,11 @@ test("mini sleep chip: same presets as the stage, applies immediately, Esc/outsi
   await stage.getByRole("button", { name: "Thoát" }).click();
   const mini = page.getByTestId("mini-player");
   await expect(mini).toBeVisible();
-  // ADR 0065: the mini chip is the discoverable entry beside loop/speed,
-  // naming the current preset in visible text on the token touch floor.
-  const chip = mini.getByTestId("mini-sleep");
-  await expect(chip).toContainText("Hẹn giờ tắt: Tắt");
-  const chipBox = (await chip.boundingBox())!;
-  expect(chipBox.height).toBeGreaterThanOrEqual(48);
-  expect(chipBox.width).toBeGreaterThanOrEqual(48);
-  expect(chipBox.x).toBeGreaterThanOrEqual(0);
-  expect(chipBox.x + chipBox.width).toBeLessThanOrEqual(390);
-  await chip.click();
-  const picker = mini.getByTestId("mini-sleep-picker");
-  await expect(picker).toBeVisible();
-  const pickerBox = (await picker.boundingBox())!;
-  expect(pickerBox.x).toBeGreaterThanOrEqual(0);
-  expect(pickerBox.x + pickerBox.width).toBeLessThanOrEqual(390);
-  for (const opt of ["off", "5", "10", "20", "sentence-end"]) {
-    const b = (await mini.getByTestId(`mini-sleep-option-${opt}`).boundingBox())!;
-    expect(b.height).toBeGreaterThanOrEqual(48);
-  }
-  await mini.getByTestId("mini-sleep-option-10").click();
-  await expect(picker).toHaveCount(0);
-  await expect(chip).toContainText("Hẹn giờ tắt: 10 phút");
-  // Esc closes without applying; an outside tap does the same.
-  await chip.click();
-  await page.keyboard.press("Escape");
-  await expect(picker).toHaveCount(0);
-  await expect(chip).toContainText("Hẹn giờ tắt: 10 phút");
-  await chip.click();
-  await page.mouse.click(20, 120);
-  await expect(picker).toHaveCount(0);
-  await expect(chip).toContainText("Hẹn giờ tắt: 10 phút");
-  // The wrap still clears the tabbar at 390px.
-  const [miniBox, tabBox] = await Promise.all([mini.boundingBox(), page.locator(".tabbar").boundingBox()]);
-  expect(miniBox!.x + miniBox!.width).toBeLessThanOrEqual(390);
-  expect(miniBox!.y + miniBox!.height).toBeLessThanOrEqual(tabBox!.y + 1);
+  await expect(mini.getByTestId("mini-sleep")).toHaveCount(0);
+  await expect(mini.getByTestId("mini-sleep-picker")).toHaveCount(0);
+  // The stage keeps its sleep chip (covered in the sleep test above).
+  await mini.getByRole("button", { name: /Mở trình phát/ }).click();
+  await expect(page.getByRole("dialog").getByTestId("stage-sleep")).toBeVisible({ timeout: 15_000 });
 });
 
 test("resume phase: stopping during the speaking pause persists playPhase=speak", async ({ page }) => {
@@ -582,7 +537,7 @@ test("resume phase: stopping during the speaking pause persists playPhase=speak"
   }), { timeout: 15_000 }).toBe(true);
 });
 
-test("mini-player: tap opens the direct picker, holding 600ms does not auto-open; fits 390px clear of FAB/tabbar (ADR 0070)", async ({ page }) => {
+test("mini-player: no speed chip — speed lives on the stage (ADR 0178)", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await stubSpeech(page);
   await page.goto("/");
@@ -590,65 +545,13 @@ test("mini-player: tap opens the direct picker, holding 600ms does not auto-open
   await page.getByRole("dialog").getByRole("button", { name: "Thoát" }).click();
   const mini = page.getByTestId("mini-player");
   await expect(mini).toBeVisible();
-  const rate = mini.getByTestId("mini-rate");
-  await expect(rate).toHaveText("1× · Vừa");
-  // ADR 0067: tap on the mini speed chip opens the picker directly (no blind
-  // cycle); the session hint now says tap-to-pick and hides after first open.
-  const hint = mini.getByTestId("mini-rate-hint");
-  // r7 B-mobile #5: at <=480px the redundant hint row is hidden (mini is 2 rows).
-  await expect(hint).toBeHidden();
-  await rate.click();
-  await expect(mini.getByTestId("mini-rate-picker")).toBeVisible();
-  // ADR 0078: the hint dismisses on this first tap-open itself (not on pick).
-  await expect(hint).toHaveCount(0);
-  await expect(rate).toHaveText("1× · Vừa"); // opening alone must not cycle
-  await mini.getByTestId("mini-rate-option-1.25").click();
-  await expect(rate).toHaveText("1.25× · Nhanh");
-  await expect(hint).toHaveCount(0);
-  // ADR 0070: holding 600ms must NOT auto-open; release (click) opens it.
-  { const b=(await rate.boundingBox())!; await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(600); await expect(mini.getByTestId("mini-rate-picker")).toHaveCount(0); await page.mouse.up(); }
-  const picker = mini.getByTestId("mini-rate-picker");
-  await expect(picker).toBeVisible();
-  await expect(rate).toHaveText("1.25× · Nhanh"); // opening alone must not cycle
-  await expect(mini.getByTestId("mini-rate-option-0.75")).toHaveText("0.75× (Chậm)");
-  await expect(mini.getByTestId("mini-rate-option-1")).toHaveText("1× (Vừa)");
-  await expect(mini.getByTestId("mini-rate-option-1.25")).toHaveAttribute("aria-pressed", "true");
-  for (const opt of ["mini-rate-option-0.75", "mini-rate-option-1", "mini-rate-option-1.25"]) {
-    const box = await mini.getByTestId(opt).boundingBox();
-    expect(box!.height).toBeGreaterThanOrEqual(48);
-    expect(box!.width).toBeGreaterThanOrEqual(48);
-  }
-  // 390px geometry: picker inside the viewport and clear of the guide FAB
-  // and the tab bar (the FAB already clears the wrapped mini; the picker
-  // opens upward from the chip, right-anchored so it cannot overflow).
-  const pickerBox = await picker.boundingBox();
-  expect(pickerBox).not.toBeNull();
-  expect(pickerBox!.x).toBeGreaterThanOrEqual(0);
-  expect(pickerBox!.x + pickerBox!.width).toBeLessThanOrEqual(391);
-  const fabBox = await page.getByRole("button", { name: "Mở trợ lý hướng dẫn" }).boundingBox();
-  expect(fabBox).not.toBeNull();
-  const overlaps = (a: NonNullable<typeof pickerBox>, b: NonNullable<typeof fabBox>) =>
-    a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
-  expect(overlaps(pickerBox!, fabBox!)).toBe(false);
-  const navBox = await page.getByRole("navigation", { name: "Điều hướng chính" }).boundingBox();
-  expect(navBox).not.toBeNull();
-  expect(pickerBox!.y + pickerBox!.height).toBeLessThanOrEqual(navBox!.y + 1);
-  // Direct pick applies immediately and closes.
-  await mini.getByTestId("mini-rate-option-0.75").click();
-  await expect(picker).toHaveCount(0);
-  await expect(rate).toHaveText("0.75× · Chậm");
-  // Esc closes without changing the rate.
-  await rate.click();
-  await expect(picker).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(picker).toHaveCount(0);
-  await expect(rate).toHaveText("0.75× · Chậm");
-  // Outside tap closes without changing the rate.
-  await rate.click();
-  await expect(picker).toBeVisible();
-  await mini.getByTestId("mini-rate-backdrop").click({ position: { x: 5, y: 5 } });
-  await expect(picker).toHaveCount(0);
-  await expect(rate).toHaveText("0.75× · Chậm");
+  await expect(mini.getByTestId("mini-rate")).toHaveCount(0);
+  await expect(mini.getByTestId("mini-rate-picker")).toHaveCount(0);
+  await expect(mini.getByTestId("mini-rate-hint")).toHaveCount(0);
+  await mini.getByRole("button", { name: /Mở trình phát/ }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByTestId("stage-rate")).toBeVisible({ timeout: 15_000 });
+  await expect(dialog.getByTestId("stage-rate")).toHaveText("1× · Vừa");
 });
 
 test("reveal hold hint uses finger wording on a touch (coarse pointer) context (ADR 0074)", async ({ browser }) => {

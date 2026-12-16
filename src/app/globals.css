@@ -15,7 +15,7 @@ html:has(.guide-above-mini) { scroll-padding-bottom: calc(156px + (var(--kt-touc
   .mini .sentence-seek-input { min-height: var(--kt-touch-min); height: calc(var(--kt-touch-min) / 4); }
   .mini-rate-hint { display: none; }
   .mini-open { min-width: 0; }
-  .mini .cover { display: none; }
+  .mini .cover { display: grid; }
   .mini-close { order: -2; }
   .mini .chip { padding: 0 calc(var(--kt-touch-min) / 6); }
   .mini-sleep, .mini .loop-btn { font-size: var(--kt-font-caption); }
@@ -139,7 +139,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   .guide-panel { bottom: calc((var(--kt-touch-min) / 2) + env(safe-area-inset-bottom) + var(--kt-vv-inset, 0px)); }
 }
 
-.mini { flex-wrap: wrap; position: fixed; left: 12px; right: 12px; bottom: calc(var(--kt-nav-height) + var(--kt-nav-fab-gap) + env(safe-area-inset-bottom)); z-index: 25; max-width: 696px; margin: 0 auto; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 18px; background: var(--surface); box-shadow: var(--shadow); border: 1px solid var(--line); }
+.mini { flex-wrap: nowrap; position: fixed; left: 12px; right: 12px; bottom: calc(var(--kt-nav-height) + var(--kt-nav-fab-gap) + env(safe-area-inset-bottom)); z-index: 25; max-width: 696px; margin: 0 auto; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: var(--kt-radius-banner); background: var(--surface); box-shadow: var(--shadow); border: 1px solid var(--line); }
 .mini-open { flex: 1; display: flex; align-items: center; gap: 12px; min-width: calc(var(--kt-touch-min) * 2); min-height: var(--kt-touch-min); padding: 0; border: 0; background: none; text-align: left; }
 .mini-text { min-width: 0; }
 .mini { position: fixed; }
@@ -149,10 +149,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .sentence-seek-input { flex: 1; min-width: 0; min-height: var(--kt-touch-min); height: calc(var(--kt-touch-min) / 4); accent-color: var(--green); margin: 0; }
 .stage-status { color: var(--ink); font-size: var(--kt-font-body); font-weight: 700; margin: 0; }
 .sentence-seek-label { font-size: var(--kt-font-caption); color: var(--muted); white-space: nowrap; }
-.mini .sentence-seek { flex-basis: 100%; order: -1; }
+.mini .sentence-seek { position: absolute; left: calc(var(--kt-touch-min) / 4); right: calc(var(--kt-touch-min) / 4); top: calc(var(--kt-touch-min) / -6); flex: none; min-height: 0; height: calc(var(--kt-touch-min) / 4); }
 .player-stage .sentence-seek { padding: 0 2px; }
 .mini-text strong, .mini-text small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mini-text small { color: var(--muted); font-size: 12px; }
+.mini-text small { color: var(--muted); font-size: var(--kt-font-caption); }
 
 .cover { flex: 0 0 auto; width: var(--kt-touch-min); height: var(--kt-touch-min); border-radius: 10px; display: grid; place-items: center; background: var(--chip); font-family: Georgia, serif; font-size: 20px; color: var(--primary-ink); }
 .cover.big { width: 72px; height: 72px; font-size: 30px; border-radius: 14px; }
@@ -226,6 +226,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 /* ADR 0065: mini sleep chip + picker — chip shares the loop-btn labelled-chip
    look on the token floor; its 5-preset picker is ~112px taller than the
    3-option rate picker, so the FAB lifts by that much more while it is open. */
+.mini-repeat[aria-pressed="true"] { background: var(--primary-ink); color: var(--surface); }
 .mini-sleep { display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--kt-touch-min) / 6); min-width: var(--kt-touch-min); min-height: var(--kt-touch-min); font-size: var(--kt-font-body); font-weight: 600; white-space: nowrap; flex: 0 0 auto; }
 .mini-sleep-picker { left: auto; right: 0; transform: none; }
 .mini-sleep-picker-open .guide-fab { bottom: calc(156px + (var(--kt-touch-min) * 3) + 308px + env(safe-area-inset-bottom)); }
@@ -239,7 +240,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   .mini .sentence-seek-input { min-height: var(--kt-touch-min); height: calc(var(--kt-touch-min) / 4); }
   .mini-rate-hint { display: none; }
   .mini-open { min-width: 0; }
-  .mini .cover { display: none; }
+  .mini .cover { display: grid; }
   .mini-close { order: -2; }
   .mini .chip { padding: 0 calc(var(--kt-touch-min) / 6); }
   .mini-sleep, .mini .loop-btn { font-size: var(--kt-font-caption); }
@@ -300,7 +301,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   .mini .sentence-seek-input { min-height: var(--kt-touch-min); height: calc(var(--kt-touch-min) / 4); }
   .mini-rate-hint { display: none; }
   .mini-open { min-width: 0; }
-  .mini .cover { display: none; }
+  .mini .cover { display: grid; }
   .mini-close { order: -2; }
   .mini .chip { padding: 0 calc(var(--kt-touch-min) / 6); }
   .mini-sleep, .mini .loop-btn { font-size: var(--kt-font-caption); }
@@ -332,7 +333,7 @@ body:has(.lib-editing) .guide-fab { display: none; }
   .mini .sentence-seek-input { min-height: var(--kt-touch-min); height: calc(var(--kt-touch-min) / 4); }
   .mini-rate-hint { display: none; }
   .mini-open { min-width: 0; }
-  .mini .cover { display: none; }
+  .mini .cover { display: grid; }
   .mini-close { order: -2; }
   .mini .chip { padding: 0 calc(var(--kt-touch-min) / 6); }
   .mini-sleep, .mini .loop-btn { font-size: var(--kt-font-caption); }
@@ -477,7 +478,7 @@ body:has(.guide-above-mini) .shell { padding-bottom: calc(156px + (var(--kt-touc
   .mini .sentence-seek-input { min-height: var(--kt-touch-min); height: calc(var(--kt-touch-min) / 4); }
   .mini-rate-hint { display: none; }
   .mini-open { min-width: 0; }
-  .mini .cover { display: none; }
+  .mini .cover { display: grid; }
   .mini-close { order: -2; }
   .mini .chip { padding: 0 calc(var(--kt-touch-min) / 6); }
   .mini-sleep, .mini .loop-btn { font-size: var(--kt-font-caption); }
@@ -1121,7 +1122,7 @@ body:has(.lib-menu) .guide-fab { display: none; }
   .playback-settings-handle { display: none; }
 }
 
-.pomodoro-sheet-backdrop { position: fixed; inset: 0; z-index: 40; background: var(--chip); display: flex; align-items: flex-end; justify-content: center; }
+.pomodoro-sheet-backdrop { position: fixed; inset: 0; z-index: 70; /* ADR 0178: above the player stage (66) so the settings-row entry is usable */ background: var(--chip); display: flex; align-items: flex-end; justify-content: center; }
 .pomodoro-sheet { position: relative; width: 100%; max-width: 480px; max-height: 90dvh; overflow-y: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 18px 18px 0 0; padding: 16px; box-shadow: var(--shadow); }
 .pomodoro-sheet-close { position: absolute; top: 8px; right: 8px; }
 @media (min-width: 640px) { .pomodoro-sheet-backdrop { align-items: center; } .pomodoro-sheet { border-radius: 18px; } }
