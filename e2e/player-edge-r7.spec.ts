@@ -7,7 +7,7 @@ import { stubFailingSpeech, stubSpeech } from "./fixtures/speech";
 // 3) no SpeechRecognition -> speak step shows self-grade note immediately
 // 4) seek commits on pointer release (header sentence jumps in same step)
 // 5) rate/sleep/repeat popovers (anchored above chips row) never cover play;
-//    tour "Bỏ qua" meets >=4.5:1 contrast
+//    (tour kept per owner correction — hidden during playback/grade, ADR 0176)
 
 async function seed(page: import("@playwright/test").Page) {
   await page.addInitScript(() => {
@@ -104,31 +104,11 @@ test("rate popover opens above chips and does not cover the play button", async 
   expect(overlaps(pb!, kb!), "rate picker must not cover play").toBe(false);
 });
 
-test("tour skip meets >=4.5:1 contrast", async ({ page }) => {
-  await stubSpeech(page);
-  await seed(page);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
-  await page.getByTestId("recent-lesson").locator("button.play-fab").click();
-  const skip = page.getByTestId("player-tour-skip");
-  await expect(skip).toBeVisible({ timeout: 15_000 });
-  const ratio = await skip.evaluate((el) => {
-    const parse = (c: string) => c.match(/[\d.]+/g)!.slice(0, 3).map(Number);
-    const lum = (rgb: number[]) => rgb.map((v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; })
-      .reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
-    let node: Element | null = el; let bg = "rgb(255, 255, 255)";
-    while (node) { const b = getComputedStyle(node).backgroundColor; if (b && b !== "rgba(0, 0, 0, 0)" && b !== "transparent") { bg = b; break; } node = node.parentElement; }
-    const fg = lum(parse(getComputedStyle(el).color)); const bgl = lum(parse(bg));
-    return (Math.max(fg, bgl) + 0.05) / (Math.min(fg, bgl) + 0.05);
-  });
-  expect(ratio).toBeGreaterThanOrEqual(4.5);
-});
-
 // r7 B-mobile follow-ups (PR #293): tour must never cover the grade window;
 // stage rate popover stays inside the viewport at 360/390; reveal transport
 // prev/replay/next share one row; mini-player is at most 2 rows at 360px.
 
-test("tour card does not appear over the grade window", async ({ page }) => {
+test("player tour never appears over the grade window (ADR 0176)", async ({ page }) => {
   await stubSpeech(page);
   await seed(page);
   await page.setViewportSize({ width: 390, height: 844 });
@@ -136,7 +116,7 @@ test("tour card does not appear over the grade window", async ({ page }) => {
   await page.getByTestId("recent-lesson").locator("button.play-fab").click();
   const stage = page.getByRole("dialog");
   await expect(stage.getByTestId("self-grade")).toBeVisible({ timeout: 25_000 });
-  await expect(page.getByTestId("player-tour")).toBeHidden();
+  await expect(page.getByTestId("player-tour")).toHaveCount(0);
 });
 
 for (const w of [360, 390]) {
@@ -193,4 +173,43 @@ test("mini-player at 360px is at most 2 rows", async ({ page }) => {
   }
   expect(rows.size, `mini rows ${[...rows]}`).toBeLessThanOrEqual(2);
   await expect(mini.getByTestId("mini-rate-hint")).toBeHidden();
+});
+
+// ADR 0177: JSON hint fields must render — pair.note and per-token notes
+// appear under the sentence on the player stage (shared sentence-rich
+// components also used by practice + import preview).
+
+test("pair note and token note render on the player stage (ADR 0177)", async ({ page }) => {
+  await stubSpeech(page);
+  await page.addInitScript(() => {
+    const lessons = [{
+      id: "note-1", title: "Bài có ghi chú", createdAt: "2026-01-01T00:00:00.000Z",
+      pairs: [{
+        id: "p1", english: "Sentence number 1 for the edge player.",
+        vietnamese: "Câu số 1 cho trình phát mép.", difficult: false,
+        note: "Đọc chậm từ Sentence, nhấn vào number.",
+        tokens: [
+          { text: "Sentence", startChar: 0, endChar: 8, note: "từ mở đầu, đọc rõ âm S" },
+          { text: "number", startChar: 9, endChar: 15, note: "nhấn trọng âm NUM" },
+        ],
+      }],
+      currentIndex: 0, completed: false, sample: false,
+    }];
+    localStorage.setItem("pimsleur.custom-lessons.v1", JSON.stringify({ version: 1, lessons }));
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByTestId("recent-lesson").locator("button.play-fab").click();
+  const stage = page.getByRole("dialog");
+  await expect(stage.getByTestId("stage-rate")).toBeVisible({ timeout: 15_000 });
+  await stage.getByRole("button", { name: "Thoát" }).click();
+  await page.getByTestId("mini-player").getByRole("button", { name: /Mở trình phát/ }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByTestId("pair-note")).toContainText("Đọc chậm từ Sentence, nhấn vào number.");
+  const tokenNotes = dialog.getByTestId("token-notes");
+  await expect(tokenNotes).toContainText("Sentence");
+  await expect(tokenNotes).toContainText("từ mở đầu, đọc rõ âm S");
+  await expect(tokenNotes).toContainText("number");
+  await expect(tokenNotes).toContainText("nhấn trọng âm NUM");
+  await expect(dialog.getByTestId("token-note")).toHaveCount(2);
 });

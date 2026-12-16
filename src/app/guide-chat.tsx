@@ -11,6 +11,7 @@ import { glossJargon } from "@/lib/guide/gloss";
 import { aiGuideAvailable, askGuideModel } from "@/lib/guide/ai-guide";
 import type { Passage } from "@/lib/guide/passages";
 import { parseCommand } from "@/lib/guide/flow/commands";
+import { requestTourReplay } from "@/lib/guide/flow/player-tour-storage";
 import { COMMUNITY_STORAGE_KEY, loadCommunity, saveCommunity } from "@/lib/guide/flow/community-storage";
 import { type CommunityEvent, type CommunityState, INITIAL_COMMUNITY } from "@/lib/guide/flow/community-types";
 // Intent matchers load lazily on the first routed question, keeping them out of the home initial JS (ADR 0161 perf note).
@@ -24,7 +25,6 @@ import { INITIAL_DRIVE, type DriveEvent, type DriveState } from "@/lib/guide/dri
 import { SCHEDULE_FLOW_STORAGE_KEY, loadScheduleFlow, saveScheduleFlow } from "@/lib/guide/flow/schedule-storage";
 import { INITIAL_SCHEDULE_FLOW, type ScheduleFlowEvent, type ScheduleFlowState } from "@/lib/guide/flow/schedule-flow";
 import { readSchedulePrefs, writeSchedulePrefs } from "@/lib/review-schedule";
-import { requestTourReplay } from "@/lib/guide/flow/player-tour-storage";
 import { browserCommunityServices, browserSetupServices, readAppKey } from "@/lib/guide/flow/services";
 import { SETUP_STORAGE_KEY, loadSetup, saveSetup } from "@/lib/guide/flow/storage";
 import { INITIAL_SETUP, type SetupEvent, type SetupState, isWorkerAddress } from "@/lib/guide/flow/types";

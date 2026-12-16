@@ -55,7 +55,7 @@ test("ADR 0175: grade window is compact and player covers bottom nav", async ({ 
   await expect(stage.getByTestId("stage-prev")).toBeVisible();
   await expect(stage.getByTestId("stage-next")).toBeVisible();
   await expect(stage.getByTestId("stage-replay-sentence")).toBeVisible();
-  await expect(stage.getByTestId("grade-pause-toggle")).toBeVisible();
+  await expect(stage.getByTestId("grade-pause-toggle")).toHaveCount(0); // ADR 0176: text pause button removed; keep-to-pause toggles
   // Grade once -> window ends -> secondary chips return on the next transport.
   await stage.getByTestId("self-grade").getByRole("button", { name: "Ổn", exact: true }).click();
   await expect(stage.getByTestId("stage-rate")).toBeVisible({ timeout: 15_000 });

@@ -8,7 +8,7 @@ import { listen, Listening } from "@/lib/listen";
 import { reviewQueue, SESSION_SIZES, type SessionSize } from "@/lib/review";
 import { readPracticePrefs, writePracticePrefs } from "@/lib/practice-prefs";
 import { SegmentedRadio } from "./segmented-radio";
-import { HighlightedText, SpeakingNotes, SentenceVisual } from "./sentence-rich";
+import { HighlightedText, PairNote, SpeakingNotes, SentenceVisual, TokenNotes } from "./sentence-rich";
 import { Attempt, scoreAttempt } from "@/lib/score";
 import { ENGINES } from "@/lib/speech";
 import { t, tx, type TKey } from "@/lib/i18n";
@@ -322,7 +322,7 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
                     {last.level !== "correct" && tries < MAX_TRIES && <p className="hint">{t(uiLang, "practice.tryAgain")}</p>}
                   </>
                 )}
-                {last && phase !== "answer" && (last.level === "correct" || tries >= MAX_TRIES) && (<><p className="practice-answer"><HighlightedText pair={current.pair} /></p><SpeakingNotes pair={current.pair} /><SentenceVisual pair={current.pair} /></>)}
+                {last && phase !== "answer" && (last.level === "correct" || tries >= MAX_TRIES) && (<><p className="practice-answer"><HighlightedText pair={current.pair} /></p><SpeakingNotes pair={current.pair} /><PairNote pair={current.pair} /><TokenNotes pair={current.pair} /><SentenceVisual pair={current.pair} /></>)}
               </div>
             )}
 
@@ -332,7 +332,7 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
             {phase === "answer" && (
               <>
                 {!effectiveSelfGrade && <p className="hint" data-testid="practice-mic-override-hint">{t(uiLang, "practice.micOverrideHint")}</p>}
-                <p className="practice-answer"><HighlightedText pair={current.pair} /></p><SpeakingNotes pair={current.pair} /><SentenceVisual pair={current.pair} />
+                <p className="practice-answer"><HighlightedText pair={current.pair} /></p><SpeakingNotes pair={current.pair} /><PairNote pair={current.pair} /><TokenNotes pair={current.pair} /><SentenceVisual pair={current.pair} />
                 <div className="card-actions">
                   <button className="btn primary" data-testid="practice-mic-override-ok" onClick={() => grade(true)}>{t(uiLang, "player.ok")}</button>
                   <button className="btn" data-testid="practice-mic-override-not-ok" onClick={() => grade(false)}>{t(uiLang, "player.notOk")}</button>

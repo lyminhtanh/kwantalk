@@ -41,6 +41,23 @@ export function SpeakingNotes({ pair }: { pair: SentencePair }) {
   );
 }
 
+/** ADR 0177: the free-text sentence note (ADR 0146) — rendered under the speaking notes. */
+export function PairNote({ pair }: { pair: SentencePair }) {
+  if (!pair.note?.trim()) return null;
+  return <p className="pair-note speaking-notes" data-testid="pair-note">{pair.note}</p>;
+}
+
+/** ADR 0177: per-word token notes — one small line per token that carries a real note. */
+export function TokenNotes({ pair }: { pair: SentencePair }) {
+  const noted = (pair.tokens ?? []).filter((t) => t.note?.trim());
+  if (!noted.length) return null;
+  return (
+    <div className="speaking-notes token-notes" data-testid="token-notes">
+      {noted.map((t, i) => <p key={`${t.startChar}-${i}`} data-testid="token-note"><strong>{t.text}</strong> — {t.note}</p>)}
+    </div>
+  );
+}
+
 export function SentenceVisual({ pair }: { pair: SentencePair }) {
   const validImage = pair.imageUrl && /^https:\/\//i.test(pair.imageUrl);
   if (!validImage && !pair.visualRef?.trim()) return null;
