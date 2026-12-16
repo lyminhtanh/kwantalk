@@ -953,7 +953,7 @@ export default function SettingsPage() {
       <input id="settings-search" data-testid="settings-search" className="settings-search input" type="search" autoComplete="off" placeholder={t(uiLang, "settings.searchPlaceholder")} value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} />
       <nav className="settings-toc" aria-label={t(uiLang, "settings.title")}>
         <span className="settings-toc-label" data-testid="settings-frequent-label">{t(uiLang, "settings.frequentLabel")}</span>
-        <a href="#settings-cloud" data-testid="settings-frequent-cloud">{t(uiLang, "cf.heading")}</a>
+        {show("cloudflare") && <a href="#settings-cloud" data-testid="settings-frequent-cloud">{t(uiLang, "cf.heading")}</a>}
         <a href="#settings-data" data-testid="settings-frequent-sync">{t(uiLang, "settings.tierData")}</a>
         <a href="#settings-learning">{t(uiLang, "settings.tierLearning")}</a>
         <a href="#settings-appearance">{t(uiLang, "settings.tierAppearance")}</a>

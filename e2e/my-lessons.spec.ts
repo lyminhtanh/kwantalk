@@ -1674,12 +1674,11 @@ test("a phone without a Worker plays stored voice from a zip, even offline, with
   await mobile.goto("/settings");
   await mobile.waitForLoadState("networkidle");
   await expect(mobile.getByLabel("Giọng tiếng Anh")).toHaveValue("cloud:luna", { timeout: 10_000 });
-  // ADR 0170: no Worker on the phone, so the Cloudflare form shows empty and its
-  // voice toggle is disabled there (the imported cloud voice choice still applies).
-  await expect(mobile.getByTestId("cf-toggle")).toBeVisible();
-  await mobile.getByTestId("cf-toggle").click();
-  await expect(mobile.getByLabel("Địa chỉ chỗ lưu trên mạng (Worker)")).toHaveValue("");
-  await expect(mobile.getByLabel("Bật giọng đọc trên mạng")).toBeDisabled();
+  // ADR 0037/0182: no valid Worker on the phone, so there is no Cloudflare card
+  // or Advanced tier at all (the imported cloud voice choice still applies).
+  await expect(mobile.getByTestId("cf-toggle")).toHaveCount(0);
+  await expect(mobile.locator("#settings-cloud")).toHaveCount(0);
+  await expect(mobile.getByLabel("Bật giọng đọc trên mạng")).toHaveCount(0);
   await setPauseScale(mobile, "0.1");
 
   await phone.setOffline(true);
@@ -1722,10 +1721,9 @@ test("the Worker moves to a phone through a QR link, after asking, and the secre
   await mobile.goto(`/settings#cloud=${fragment}`);
   await expect.poll(() => mobile.evaluate(() => window.location.hash)).toBe("");
   await mobile.getByTestId("confirm-dialog").getByRole("button", { name: /huỷ|cancel/i }).click();
-  // refused: nothing was saved, so the Cloudflare form stays empty/not-connected (ADR 0170)
-  await expect(mobile.getByTestId("cf-toggle")).toBeVisible();
-  await mobile.getByTestId("cf-toggle").click();
-  await expect(mobile.getByLabel("Địa chỉ chỗ lưu trên mạng (Worker)")).toHaveValue("");
+  // refused: nothing was saved, so no Cloudflare card renders (ADR 0037/0182)
+  await expect(mobile.getByTestId("cf-toggle")).toHaveCount(0);
+  await expect(mobile.locator("#settings-cloud")).toHaveCount(0);
 
   await mobile.goto("/");
   await mobile.goto(`/settings#cloud=${fragment}`);
