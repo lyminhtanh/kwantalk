@@ -4,6 +4,7 @@ import { Icon } from "./icon-set";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { lessonLangPair, SentencePair, ttsLang, withAttempt, withGrade } from "@/lib/lessons";
+import { createAttemptEngine } from "@/lib/attempt-engine";
 import { listen, Listening } from "@/lib/listen";
 import { reviewQueue, SESSION_SIZES, type SessionSize } from "@/lib/review";
 import { readPracticePrefs, writePracticePrefs } from "@/lib/practice-prefs";
@@ -151,9 +152,15 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
         ear.current = null;
         if (!alive() || outcome.cancelled) return;
         if (outcome.error) {
-          setNotice(t(uiLang, "practice.micFailSwitch"));
-          setSelfGrade(true);
-          setPhase("prompt");
+          // ADR 0048 via the attempt engine: a failed listen falls back to
+          // self-grading for this Câu and fabricates no machine verdict.
+          const engine = createAttemptEngine(found.pair.english);
+          engine.ingest({ kind: "error" });
+          if (engine.micError().notice === "mic-fallback") {
+            setNotice(t(uiLang, "practice.micFailSwitch"));
+            setSelfGrade(true);
+            setPhase("prompt");
+          }
           return;
         }
         const result = scoreAttempt(found.pair.english, outcome.heard);

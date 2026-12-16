@@ -3,7 +3,7 @@
 import { Icon } from "./icon-set";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ReactNode, memo, useEffect, useRef, useState } from "react";
+import { ReactNode, memo, useEffect, useMemo, useRef, useState } from "react";
 import { useOnline } from "@/lib/online";
 import { langLabel, lessonLangPair, neighbourPauseScale, pauseMs as pauseMsForText, PAUSE_PRESETS } from "@/lib/lessons";
 import { t, tx, type TKey, type UiLang } from "@/lib/i18n";
@@ -17,6 +17,7 @@ import { PlayerTour } from "./player-tour";
 import { requestTourReplay } from "@/lib/guide/flow/player-tour-storage";
 import { dueCount } from "@/lib/review-schedule";
 import { BRAND_NAME } from "@/lib/brand";
+import { createDeadline } from "@/lib/attempt-engine";
 
 const LEVEL_LABEL: Record<string, TKey> = { correct: "level.correct", close: "level.close", wrong: "level.wrong", silent: "level.silent" };
 
@@ -67,66 +68,62 @@ function SpeakingFeedback({ lessonId, index }: { lessonId: string; index: number
 // The tick only writes to the DOM when the displayed second changes; the
 // ring offset is a direct style write. Deadline extensions still arrive as
 // new props and re-render the (memoized) component.
-// Audit B #1: same ref-driven pattern as SpeakCountdown, rendered as a
-// shrinking bar + seconds label on the grade row so the deadline is visible
-// without re-rendering the stage every tick.
-const GradeCountdown = memo(function GradeCountdown({ startedAt, deadlineAt, uiLang }: { startedAt: number; deadlineAt: number; uiLang: UiLang }) {
-  const barRef = useRef<HTMLDivElement | null>(null);
-  const secondsRef = useRef<HTMLSpanElement | null>(null);
+/** One deadline countdown module (ADR 0179): the ref-driven 200ms tick both
+ * countdowns share. `paint` writes the remaining fraction (0..1) to its own
+ * DOM node; the seconds label is owned here. Deadline math comes from the
+ * attempt-engine deadline module, so display and freeze/resume agree. */
+function useDeadlineCountdown(startedAt: number, deadlineAt: number, uiLang: UiLang, paint: (fraction: number) => void) {
+  const deadline = useMemo(() => createDeadline(Math.max(0, deadlineAt - startedAt), startedAt), [startedAt, deadlineAt]);
+  const paintRef = useRef(paint);
+  useEffect(() => { paintRef.current = paint; });
+  const secondsRef = useRef<HTMLElement | null>(null);
   const shownSeconds = useRef(-1);
   useEffect(() => {
-    const windowTotal = deadlineAt - startedAt;
-    const paint = () => {
+    const paintNow = () => {
       const now = Date.now();
-      const remaining = windowTotal <= 0 ? 0 : Math.min(1, Math.max(0, (deadlineAt - now) / windowTotal));
-      if (barRef.current) barRef.current.style.transform = `scaleX(${remaining})`;
+      paintRef.current(deadline.freeze(now).fraction);
       const seconds = Math.max(0, Math.ceil((deadlineAt - now) / 1000));
       if (seconds !== shownSeconds.current && secondsRef.current) {
         shownSeconds.current = seconds;
         secondsRef.current.textContent = tx(uiLang, "player.secondsLeft", { n: seconds });
       }
     };
-    paint();
-    const id = window.setInterval(paint, 200);
+    paintNow();
+    const id = window.setInterval(paintNow, 200);
     return () => window.clearInterval(id);
-  }, [startedAt, deadlineAt, uiLang]);
+  }, [deadline, deadlineAt, uiLang]);
   const [initialSeconds] = useState(() => Math.max(0, Math.ceil((deadlineAt - Date.now()) / 1000)));
+  return { secondsRef, initialSeconds };
+}
+
+// Audit B #1: same ref-driven pattern as SpeakCountdown, rendered as a
+// shrinking bar + seconds label on the grade row so the deadline is visible
+// without re-rendering the stage every tick.
+const GradeCountdown = memo(function GradeCountdown({ startedAt, deadlineAt, uiLang }: { startedAt: number; deadlineAt: number; uiLang: UiLang }) {
+  const barRef = useRef<HTMLDivElement | null>(null);
+  const { secondsRef, initialSeconds } = useDeadlineCountdown(startedAt, deadlineAt, uiLang, (fraction) => {
+    if (barRef.current) barRef.current.style.transform = `scaleX(${fraction})`;
+  });
   return (
     <div className="grade-countdown" data-testid="grade-countdown">
       <div className="grade-countdown-track" aria-hidden="true"><div ref={barRef} className="grade-countdown-bar" /></div>
-      <span ref={secondsRef} className="grade-countdown-seconds" data-testid="grade-seconds-left" role="status">{tx(uiLang, "player.secondsLeft", { n: initialSeconds })}</span>
+      <span ref={secondsRef as React.RefObject<HTMLSpanElement>} className="grade-countdown-seconds" data-testid="grade-seconds-left" role="status">{tx(uiLang, "player.secondsLeft", { n: initialSeconds })}</span>
     </div>
   );
 });
 
 const SpeakCountdown = memo(function SpeakCountdown({ startedAt, deadlineAt, ringKey, uiLang }: { startedAt: number; deadlineAt: number; ringKey: string; uiLang: UiLang }) {
   const ringRef = useRef<SVGCircleElement | null>(null);
-  const secondsRef = useRef<HTMLParagraphElement | null>(null);
-  const shownSeconds = useRef(-1);
-  useEffect(() => {
-    const windowTotal = deadlineAt - startedAt;
-    const paint = () => {
-      const now = Date.now();
-      const remaining = windowTotal <= 0 ? 0 : Math.min(1, Math.max(0, (deadlineAt - now) / windowTotal));
-      if (ringRef.current) ringRef.current.style.strokeDashoffset = String(327 * (1 - remaining));
-      const seconds = Math.max(0, Math.ceil((deadlineAt - now) / 1000));
-      if (seconds !== shownSeconds.current && secondsRef.current) {
-        shownSeconds.current = seconds;
-        secondsRef.current.textContent = tx(uiLang, "player.secondsLeft", { n: seconds });
-      }
-    };
-    paint();
-    const id = window.setInterval(paint, 200);
-    return () => window.clearInterval(id);
-  }, [startedAt, deadlineAt, uiLang]);
-  const [initialSeconds] = useState(() => Math.max(0, Math.ceil((deadlineAt - Date.now()) / 1000)));
+  const { secondsRef, initialSeconds } = useDeadlineCountdown(startedAt, deadlineAt, uiLang, (fraction) => {
+    if (ringRef.current) ringRef.current.style.strokeDashoffset = String(327 * (1 - fraction));
+  });
   return (
     <div className="countdown-wrap">
       <svg key={ringKey} className="countdown-ring" viewBox="0 0 120 120" aria-hidden="true">
         <circle className="trk" cx="60" cy="60" r="52" />
         <circle ref={ringRef} className="prg prg-driven" cx="60" cy="60" r="52" style={{ strokeDashoffset: 327 }} />
       </svg>
-      <p ref={secondsRef} className="countdown-seconds" data-testid="speak-seconds-left" role="status">{tx(uiLang, "player.secondsLeft", { n: initialSeconds })}</p>
+      <p ref={secondsRef as React.RefObject<HTMLParagraphElement>} className="countdown-seconds" data-testid="speak-seconds-left" role="status">{tx(uiLang, "player.secondsLeft", { n: initialSeconds })}</p>
     </div>
   );
 });

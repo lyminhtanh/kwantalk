@@ -3,7 +3,7 @@
 import { createContext, lazy, ReactNode, Suspense, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { Listening } from "@/lib/listen";
 import { Attempt, scoreAttempt } from "@/lib/score";
-import { autoGradeForLastAttempt, frozenCountdown, frozenRemainingMs, resumedWindow } from "@/lib/grade-auto";
+import { createAttemptEngine, createDeadline } from "@/lib/attempt-engine";
 import { useHoldAwake } from "@/lib/use-hold-awake";
 import { syncMediaSession } from "@/lib/media-session";
 import { deleteAudio } from "@/lib/audio-store";
@@ -1246,6 +1246,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
           let remaining = GRADE_WINDOW_MS;
           let windowTotalMs = GRADE_WINDOW_MS;
           let deadlineAt = Date.now() + GRADE_WINDOW_MS;
+          let deadline = createDeadline(GRADE_WINDOW_MS, deadlineAt - GRADE_WINDOW_MS);
           setGradeHeld(false);
           setGradeCycle((value) => value + 1);
           setGradeWindow({ startedAt: deadlineAt - GRADE_WINDOW_MS, deadlineAt });
@@ -1281,8 +1282,9 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
               // ADR 0171: pause freezes the countdown with its remaining
               // budget (no indefinite parking). Resume continues it; a tap
               // grades now; a replay re-speaks and restarts the window.
-              remaining = frozenRemainingMs(deadlineAt, Date.now());
-              setGradeFrozen(frozenCountdown(remaining, windowTotalMs));
+              const frozen = deadline.freeze(Date.now());
+              remaining = frozen.remainingMs;
+              setGradeFrozen({ seconds: frozen.seconds, fraction: frozen.fraction });
               setGradeHeld(true);
               let heldOutcome: boolean | "replay" | "resume" = "resume";
               let settled = false;
@@ -1306,8 +1308,8 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
                 }
               }
               if (heldOutcome === "resume") {
-                const w = resumedWindow(remaining, Date.now());
-                windowTotalMs = remaining;
+                const w = deadline.resume(remaining, Date.now());
+                windowTotalMs = deadline.totalMs;
                 deadlineAt = w.deadlineAt;
                 setGradeFrozen(null);
                 setGradeWindow(w);
@@ -1323,6 +1325,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
                 setGradeHeld(false);
                 setGradeCycle((value) => value + 1);
                 deadlineAt = Date.now() + GRADE_WINDOW_MS;
+                deadline = createDeadline(GRADE_WINDOW_MS, deadlineAt - GRADE_WINDOW_MS);
                 setGradeWindow({ startedAt: deadlineAt - GRADE_WINDOW_MS, deadlineAt });
                 remaining = GRADE_WINDOW_MS;
                 continue;
@@ -1337,15 +1340,19 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
                 remaining = GRADE_WINDOW_MS;
                 setGradeCycle((value) => value + 1);
                 deadlineAt = Date.now() + GRADE_WINDOW_MS;
+                deadline = createDeadline(GRADE_WINDOW_MS, deadlineAt - GRADE_WINDOW_MS);
                 setGradeWindow({ startedAt: deadlineAt - GRADE_WINDOW_MS, deadlineAt });
                 continue;
               }
               // ADR 0171: no tap by expiry — auto-grade from the last
               // non-silent attempt (>= 0.90 Ổn, else Chưa ổn; silent/none false).
-              graded = autoGradeForLastAttempt(lastAttemptRef.current);
+              const engine = createAttemptEngine(item.pair.english);
+              if (lastAttemptRef.current) engine.ingest({ kind: "heard", text: lastAttemptRef.current.heard });
+              const resolution = engine.expire();
+              graded = resolution.ok;
               // r7 C-edge #6: auto-grading must leave a visible trace naming
               // the result (non-blocking; advance continues immediately).
-              setNotice(tx(uiLangRef.current, graded ? "notice.autoGradedOk" : (lastAttemptRef.current ? "notice.autoGradedNo" : "notice.autoGradedNoSilent"), {}));
+              setNotice(tx(uiLangRef.current, resolution.notice === "auto-ok" ? "notice.autoGradedOk" : resolution.notice === "auto-no" ? "notice.autoGradedNo" : "notice.autoGradedNoSilent", {}));
               break;
             }
             graded = outcome;
