@@ -21,6 +21,10 @@ import { CLOUD_CONFIG_EVENT, ENGINES, normalizeWorkerUrl, PrefetchResult, readCl
 import { chunksForSpeech } from "@/lib/sentences";
 import { loadLessonStore, saveLessonStore, stashPendingStore } from "@/lib/lessons-store";
 import { createDebouncedSaver, type DebouncedSaver } from "@/lib/debounced-store-save";
+import { parsePrefs, serializePrefs } from "@/lib/providers/preferences-module";
+import { applyPatchLesson } from "@/lib/providers/store-module";
+import { syncStatusError, syncStatusOff, syncStatusSuccess, syncStatusSyncing } from "@/lib/providers/sync-module";
+import { createOnceNotifier } from "@/lib/providers/voice-module";
 import { applyLatestTally, lessonLangPair, stepIsPracticeSentence, ttsLang, withAttempt, withGrade, type LangPair } from "@/lib/lessons";
 import { formatQuotaReset, tx, type UiLang } from "@/lib/i18n";
 import { classifyPlaybackError, PLAYBACK_FAIL_I18N_KEY } from "@/lib/playback-error";
@@ -73,7 +77,6 @@ type Api = {
   undoRemove: () => void;
   deleteLesson: (lesson: Lesson) => void;
   playing: Playing;
-  revealed: boolean;
   playPhase: PlayPhase | null;
   /** ADR 0139: kind of the step currently playing, so vi-first can hide the English until the model/reveal step. */
   playStepKind: "prompt" | "model" | "reveal" | null;
@@ -93,7 +96,6 @@ type Api = {
   skipPause: () => void;
   replayCurrent: () => void;
   loopCurrent: boolean;
-  setLoopCurrent: (on: boolean) => void;
   loopScope: "sentence" | "list" | null;
   lastLoopScope: "sentence" | "list";
   setLoopScope: (scope: "sentence" | "list" | null) => void;
@@ -111,8 +113,6 @@ type Api = {
   setShowPromptText: (value: boolean) => void;
   promptVisible: boolean;
   promptText: string;
-  speakVi: boolean;
-  setSpeakVi: (value: boolean) => void;
   uiLang: UiLang;
   setUiLang: (lang: UiLang) => void;
   rate: number;
@@ -141,7 +141,6 @@ type Api = {
   stopPlayback: () => void;
   closeActiveLesson: () => void;
   goTo: (index: number) => void;
-  skip: (direction: -1 | 1) => void;
   playOne: (lesson: Lesson, index: number) => void;
   playDifficult: () => void;
   playReviewItems: (items: { lessonId: string; pairId: string }[]) => void;
@@ -174,7 +173,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const showDifficultHint = useCallback((pairId: string) => setDifficultHintPairId(pairId), []);
   const [removed, setRemoved] = useState<Removed | null>(null);
   const [playing, setPlaying] = useState<Playing>(null);
-  const [revealed, setRevealed] = useState(false);
+  const [, setRevealed] = useState(false);
   const [playPhase, setPlayPhase] = useState<PlayPhase | null>(null);
   const [playStepKind, setPlayStepKind] = useState<"prompt" | "model" | "reveal" | null>(null);
   const [speakWindow, setSpeakWindow] = useState<{ startedAt: number; deadlineAt: number } | null>(null);
@@ -198,7 +197,6 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     if (scope) { lastLoopScopeRef.current = scope; setLastLoopScopeState(scope); }
   }, []);
   const loopCurrent = loopScopeState !== null;
-  const setLoopCurrent = useCallback((on: boolean) => { setLoopScope(on ? lastLoopScopeRef.current : null); }, [setLoopScope]);
   // ADR 0060: sleep timer is playback-local, never persisted; stopPlayback and
   // natural end clear it. The ref mirror lets playPairs check the deadline at
   // sentence boundaries without re-subscribing the playback loop.
@@ -333,7 +331,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     setVoices(readVoicePrefs());
     (async () => {
       try {
-        const settings = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null") as { pauseScale?: number; rate?: number; speaking?: SpeakingMode; speakingPrompt?: SpeakingPrompt; keepAwake?: boolean; originalFirst?: boolean; practiceOrder?: PracticeOrder; practiceOrderExplicit?: boolean; speakVi?: boolean; uiLang?: UiLang; sampleSeeded?: boolean; showPromptText?: boolean; loopScope?: "sentence" | "list" } | null;
+        const settings = parsePrefs(localStorage.getItem(SETTINGS_KEY)) as { pauseScale?: number; rate?: number; speaking?: SpeakingMode; speakingPrompt?: SpeakingPrompt; keepAwake?: boolean; originalFirst?: boolean; practiceOrder?: PracticeOrder; practiceOrderExplicit?: boolean; speakVi?: boolean; uiLang?: UiLang; sampleSeeded?: boolean; showPromptText?: boolean; loopScope?: "sentence" | "list" };
         const lang = settings?.uiLang === "en" ? "en" : "vi";
         // Reads IndexedDB first; a legacy localStorage copy is migrated there once (ADR 0021).
         const loaded = await loadLessonStore();
@@ -430,7 +428,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!hydrated) return;
     try {
-      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ pauseScale, rate, speaking, speakingPrompt, keepAwake, originalFirst, practiceOrder, practiceOrderExplicit, speakVi, uiLang, sampleSeeded, showPromptText, loopScope: lastLoopScope }));
+      localStorage.setItem(SETTINGS_KEY, serializePrefs({ pauseScale, rate, speaking, speakingPrompt, keepAwake, originalFirst, practiceOrder, practiceOrderExplicit, speakVi, uiLang, sampleSeeded, showPromptText, loopScope: lastLoopScope }));
     } catch (error) {
       console.error("Could not save settings", error);
     }
@@ -456,14 +454,10 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(timer);
   }, [removed]);
 
-  const fallbackNotifiedRef = useRef(false);
-  const notifyFallback = useCallback(() => {
-    // ADR 0087: tell the learner the voice changed, once per fallback pair per session.
-    // The gate suppresses repeats so a long playback does not re-toast every sentence.
-    if (fallbackNotifiedRef.current) return;
-    fallbackNotifiedRef.current = true;
-    setNotice(tx(uiLangRef.current, "notice.cloudVoiceFail", {}));
-  }, []);
+  const fallbackGateRef = useRef<ReturnType<typeof createOnceNotifier> | null>(null);
+  if (!fallbackGateRef.current) fallbackGateRef.current = createOnceNotifier(() => setNotice(tx(uiLangRef.current, "notice.cloudVoiceFail", {})));
+  // ADR 0087: tell the learner the voice changed, once per fallback pair per session.
+  const notifyFallback = useCallback(() => { fallbackGateRef.current?.notifyOnce(); }, []);
 
   const featureHandlesRef = useRef<Map<string, FeatureHandle>>(new Map());
   const featureLoadingRef = useRef<Map<string, Promise<FeatureHandle | null>>>(new Map());
@@ -665,18 +659,14 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
 
   const performSyncOnce = useCallback(async (trigger: SyncTrigger): Promise<{ ok: boolean; changedDuring: boolean }> => {
     const syncInput = storeRef.current;
-    setSyncStatus({ state: "syncing", message: "Đang đồng bộ bài học và tiến độ…" });
+    setSyncStatus(syncStatusSyncing() as SyncStatus);
     try {
       const result = await syncLessonStore(syncInput, Date.now(), { interactive: trigger === "grant" });
       await uploadSyncedAudio(result.deviceId, new Set(result.store.lessons.map((lesson) => lesson.id)));
       const changedDuring = storeRef.current !== syncInput;
       if (!changedDuring && JSON.stringify(syncInput) !== JSON.stringify(result.store)) setStoreState(result.store);
       lastSyncError.current = "";
-      setSyncStatus({
-        state: "success",
-        message: `Đã đồng bộ · tải lên ${result.summary.uploaded}, tải về ${result.summary.downloaded}.`,
-        summary: result.summary,
-      });
+      setSyncStatus(syncStatusSuccess(result.summary, result.summary.uploaded, result.summary.downloaded) as SyncStatus);
       if (readSyncPreferences().backend === "google-drive") applyTrigger(decideTrigger({ type: "sync-succeeded" }, triggerStateRef.current));
       return { ok: true, changedDuring };
     } catch (error) {
@@ -684,7 +674,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
       console.error("Cross-device sync failed", error);
       const folderMessage = error instanceof Error && (error.name === "FolderPermissionError" || error.name === "FolderGoneError") ? error.message : null;
       const quotaMessage = folderMessage ?? (error instanceof SyncQuotaError ? tx(uiLangRef.current, "notice.syncQuota", { reset: formatQuotaReset(uiLangRef.current) }) : null);
-      setSyncStatus({ state: "error", message: quotaMessage ?? tx(uiLangRef.current, "notice.syncFail", {}), folderPermissionError: error instanceof Error && error.name === "FolderPermissionError" });
+      setSyncStatus(syncStatusError(quotaMessage ?? tx(uiLangRef.current, "notice.syncFail", {}), error instanceof Error && error.name === "FolderPermissionError") as SyncStatus);
       if (!folderMessage && lastSyncError.current !== message) {
         setNotice(quotaMessage ?? tx(uiLangRef.current, "notice.syncFail", {}));
       }
@@ -698,7 +688,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
 
   const syncNow = useCallback(async (trigger: SyncTrigger = "manual"): Promise<boolean> => {
     if (!syncBackendActive()) {
-      setSyncStatus({ state: "off", message: "" });
+      setSyncStatus(syncStatusOff() as SyncStatus);
       return false;
     }
     if (readSyncPreferences().backend === "google-drive") {
@@ -862,10 +852,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   }, [setNotice]);
 
   const patchLesson = useCallback((lessonId: string, patch: (lesson: Lesson) => Lesson) => {
-    setStoreState((current) => ({
-      ...current,
-      lessons: current.lessons.map((lesson) => (lesson.id === lessonId ? patch(lesson) : lesson)),
-    }));
+    setStoreState((current) => ({ ...current, lessons: applyPatchLesson(current.lessons, lessonId, patch).lessons }));
   }, []);
 
   const gradeCurrent = useCallback((ok: boolean) => {
@@ -1571,8 +1558,8 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
 
   const value: Api = {
     store, hydrated, setStore, patchLesson, notice, setNotice, removed, removePair, undoRemove, deleteLesson,
-    playing, revealed, playPhase, playStepKind, speakWindow, playEnded, playSession, gradeCurrent, stoppedGradeTarget, gradeStoppedCurrent, gradeHeld, gradeFrozen, gradeCycle, gradeWindow, holdGrade, resumeGrade, skipPause, replayCurrent, loopCurrent, setLoopCurrent, loopScope: loopScopeState, lastLoopScope, setLoopScope, sleepTimer, sleepEndsAt, setSleepTimer, difficultHintPairId, showDifficultHint, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, speakVi, setSpeakVi, uiLang, setUiLang, rate, setRate, speechSupported, keepAwake, setKeepAwake, originalFirst, setOriginalFirst, speaking, setSpeaking, speakingPrompt, setSpeakingPrompt, micFailure, retryMic, attempt, summary, voices, setVoice, speakText, prefetchVoiceClips,
-    playLesson, openLesson, stopPlayback, closeActiveLesson, goTo, skip, playOne, playDifficult, playReviewItems, syncStatus, syncNow, syncBackend, syncDirty, eodPending,
+    playing, playPhase, playStepKind, speakWindow, playEnded, playSession, gradeCurrent, stoppedGradeTarget, gradeStoppedCurrent, gradeHeld, gradeFrozen, gradeCycle, gradeWindow, holdGrade, resumeGrade, skipPause, replayCurrent, loopCurrent, loopScope: loopScopeState, lastLoopScope, setLoopScope, sleepTimer, sleepEndsAt, setSleepTimer, difficultHintPairId, showDifficultHint, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, uiLang, setUiLang, rate, setRate, speechSupported, keepAwake, setKeepAwake, originalFirst, setOriginalFirst, speaking, setSpeaking, speakingPrompt, setSpeakingPrompt, micFailure, retryMic, attempt, summary, voices, setVoice, speakText, prefetchVoiceClips,
+    playLesson, openLesson, stopPlayback, closeActiveLesson, goTo, playOne, playDifficult, playReviewItems, syncStatus, syncNow, syncBackend, syncDirty, eodPending,
   };
   return (
     <Ctx.Provider value={value}>
