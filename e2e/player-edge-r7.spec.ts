@@ -174,3 +174,42 @@ test("mini-player at 360px is at most 2 rows", async ({ page }) => {
   expect(rows.size, `mini rows ${[...rows]}`).toBeLessThanOrEqual(2);
   await expect(mini.getByTestId("mini-rate-hint")).toBeHidden();
 });
+
+// ADR 0177: JSON hint fields must render — pair.note and per-token notes
+// appear under the sentence on the player stage (shared sentence-rich
+// components also used by practice + import preview).
+
+test("pair note and token note render on the player stage (ADR 0177)", async ({ page }) => {
+  await stubSpeech(page);
+  await page.addInitScript(() => {
+    const lessons = [{
+      id: "note-1", title: "Bài có ghi chú", createdAt: "2026-01-01T00:00:00.000Z",
+      pairs: [{
+        id: "p1", english: "Sentence number 1 for the edge player.",
+        vietnamese: "Câu số 1 cho trình phát mép.", difficult: false,
+        note: "Đọc chậm từ Sentence, nhấn vào number.",
+        tokens: [
+          { text: "Sentence", startChar: 0, endChar: 8, note: "từ mở đầu, đọc rõ âm S" },
+          { text: "number", startChar: 9, endChar: 15, note: "nhấn trọng âm NUM" },
+        ],
+      }],
+      currentIndex: 0, completed: false, sample: false,
+    }];
+    localStorage.setItem("pimsleur.custom-lessons.v1", JSON.stringify({ version: 1, lessons }));
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByTestId("recent-lesson").locator("button.play-fab").click();
+  const stage = page.getByRole("dialog");
+  await expect(stage.getByTestId("stage-rate")).toBeVisible({ timeout: 15_000 });
+  await stage.getByRole("button", { name: "Thoát" }).click();
+  await page.getByTestId("mini-player").getByRole("button", { name: /Mở trình phát/ }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByTestId("pair-note")).toContainText("Đọc chậm từ Sentence, nhấn vào number.");
+  const tokenNotes = dialog.getByTestId("token-notes");
+  await expect(tokenNotes).toContainText("Sentence");
+  await expect(tokenNotes).toContainText("từ mở đầu, đọc rõ âm S");
+  await expect(tokenNotes).toContainText("number");
+  await expect(tokenNotes).toContainText("nhấn trọng âm NUM");
+  await expect(dialog.getByTestId("token-note")).toHaveCount(2);
+});

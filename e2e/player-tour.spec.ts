@@ -20,7 +20,7 @@ test("player tour: first visit shows coachmarks, skip persists and never reshows
   await expect(tour).toBeVisible({ timeout: 15_000 });
   await expect(tour).toContainText("Bấm nút Phát"); // ADR 0176 corrected: no stale "round middle button" copy
   await page.getByTestId("player-tour-next").click();
-  await expect(tour).toContainText("Giữ câu nửa giây"); // ADR 0176: new copy names the real controls
+  await expect(tour).toContainText("Ổn hoặc Chưa ổn"); // ADR 0176: real controls, no hold wording anywhere
   await page.getByTestId("player-tour-next").click();
   await expect(tour).toContainText("Cài đặt phát");
   await page.getByTestId("player-tour-skip").click();

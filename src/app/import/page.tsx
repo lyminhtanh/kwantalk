@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { HighlightedText, SpeakingNotes, SentenceVisual, hasHighlight } from "../sentence-rich";
+import { HighlightedText, SpeakingNotes, SentenceVisual, hasHighlight, PairNote, TokenNotes } from "../sentence-rich";
 import { Component, FormEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { hasAudioStorage, MAX_TOTAL_BYTES, requestPersistence, saveAudio, totalAudioBytes } from "@/lib/audio-store";
 import { aiReviewAvailable, REVIEW_MESSAGES, reviewLines, Suggestion } from "@/lib/ai-review";
@@ -807,7 +807,7 @@ export default function ImportPage() {
                 <input aria-label={literalPair ? tx(uiLang, "import.practiceLabel", { n: index + 1 }) : tx(uiLang, "import.sentenceLabel", { n: index + 1 })} value={pair.english} onChange={(event) => updatePair(index, { english: event.target.value })} />
                 {showTranslations && <input aria-label={literalPair ? tx(uiLang, "import.meaningLabel", { n: index + 1 }) : tx(uiLang, "import.meaningGenericLabel", { n: index + 1 })} value={pair.vietnamese} onChange={(event) => updatePair(index, { vietnamese: event.target.value })} placeholder={t(uiLang, "import.translationPlaceholder")} />}
                 {hasHighlight(pair) && <p className="hint" data-testid={`import-highlight-${index + 1}`}><HighlightedText pair={pair} /></p>}
-                <SpeakingNotes pair={pair} />
+                <SpeakingNotes pair={pair} /><PairNote pair={pair} /><TokenNotes pair={pair} />
                 <SentenceVisual pair={pair} />
               </div>
               <div className="card-actions">

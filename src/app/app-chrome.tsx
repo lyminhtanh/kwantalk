@@ -9,7 +9,7 @@ import { langLabel, lessonLangPair, neighbourPauseScale, pauseMs as pauseMsForTe
 import { t, tx, type TKey, type UiLang } from "@/lib/i18n";
 import { PomodoroHost } from "./pomodoro-host";
 import { SegmentedRadio } from "./segmented-radio";
-import { HighlightedText, SpeakingNotes, SentenceVisual } from "./sentence-rich";
+import { HighlightedText, PairNote, SpeakingNotes, SentenceVisual, TokenNotes } from "./sentence-rich";
 import { useDialogFocus } from "./use-dialog-focus";
 import { GRADE_WINDOW_MS, RATES, useLessons, type SleepTimerOption } from "./providers";
 import dynamic from "next/dynamic";
@@ -459,7 +459,7 @@ function PlayerStage() {
           onPointerCancel={clearHoldTimer}
           onContextMenu={(event) => event.preventDefault()}
         >
-          <div className="stage-en" data-testid="stage-en"><HighlightedText pair={pair} /></div><SpeakingNotes pair={pair} /><SentenceVisual pair={pair} />
+          <div className="stage-en" data-testid="stage-en"><HighlightedText pair={pair} /></div><SpeakingNotes pair={pair} /><PairNote pair={pair} /><TokenNotes pair={pair} /><SentenceVisual pair={pair} />
           <div className="stage-vi">{pair.vietnamese.trim() ? pair.vietnamese : <small>{t(uiLang, "library.noTranslation")}</small>}</div>
         </div>
         <SpeakingFeedback lessonId={lesson.id} index={index} />
