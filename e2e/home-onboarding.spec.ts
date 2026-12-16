@@ -136,17 +136,23 @@ test("home today CTA shows real due count, plays capped round directly from Home
   await page.setViewportSize({ width: 390, height: 844 });
   await stubSpeech(page);
   const now = Date.now();
-  const duePair = (id: string, i: number) => ({
+  // Anchor at local start-of-today, not now-minus-minutes: overdue means
+  // dueMs < local midnight (ADR 0067), so a relative seed flips to
+  // "overdue from yesterday" when CI runs in the first minutes after
+  // midnight. due == startOfDay is due-today (<= now, not < dayStart) at
+  // any run time; equal dues keep pair order (oldest-first capped round).
+  const dayStart = new Date(now).setHours(0, 0, 0, 0);
+  const duePair = (id: string) => ({
     id, english: `Due ${id}.`, vietnamese: `Đến hạn ${id}.`, difficult: false,
-    review: { step: 1, due: now - (7 - i) * 60_000 },
-    grades: [{ id: `g-${id}`, at: new Date(now - 3_600_000).toISOString(), ok: false }],
+    review: { step: 1, due: dayStart },
+    grades: [{ id: `g-${id}`, at: new Date(dayStart).toISOString(), ok: false }],
   });
   await page.addInitScript(({ key, value, prefs }) => {
     localStorage.setItem(key, value);
     localStorage.setItem(prefs.key, prefs.value);
   }, {
     key: KEY,
-    value: JSON.stringify({ version: 1, lessons: [{ ...sampleLesson, id: "own-due", sample: false, title: "Bài đến hạn", completed: false, pairs: Array.from({ length: 7 }, (_, i) => duePair(`p${i + 1}`, i)) }] }),
+    value: JSON.stringify({ version: 1, lessons: [{ ...sampleLesson, id: "own-due", sample: false, title: "Bài đến hạn", completed: false, pairs: Array.from({ length: 7 }, (_, i) => duePair(`p${i + 1}`)) }] }),
     prefs: { key: "kwankii.practice.v1", value: JSON.stringify({ sessionSize: 5 }) },
   });
   await page.goto("/");
