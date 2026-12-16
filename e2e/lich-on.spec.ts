@@ -379,10 +379,15 @@ test("Home today count matches the Lịch ôn hero count for the same seed (ADR 
   await stubSpeech(page);
   await page.addInitScript(() => {
     const now = Date.now();
+    // ADR 0067 anchor: due at local start-of-today, not now-60s — a
+    // relative seed crosses local midnight (becoming previous-day
+    // overdue) when CI runs in the first minute after midnight. Equal
+    // start-of-day dues are due today (never < dayStart) at any run time.
+    const dayStart = new Date(now).setHours(0, 0, 0, 0);
     const mk = (id: string) => ({
       id, english: `Due ${id}.`, vietnamese: `Đến hạn ${id}.`, difficult: false,
-      review: { step: 1, due: now - 60_000 },
-      grades: [{ id: `g-${id}`, at: new Date(now - 3_600_000).toISOString(), ok: false }],
+      review: { step: 1, due: dayStart },
+      grades: [{ id: `g-${id}`, at: new Date(dayStart).toISOString(), ok: false }],
     });
     localStorage.setItem("pimsleur.custom-lessons.v1", JSON.stringify({ version: 1, lessons: [{
       id: "l-home-hero", title: "Bài khớp số", createdAt: new Date(now - 86_400_000).toISOString(),
@@ -392,7 +397,7 @@ test("Home today count matches the Lịch ôn hero count for the same seed (ADR 
   });
   await page.goto("/");
   await expect(page.getByTestId("home-today-line")).toContainText("Còn 3 câu cần ôn hôm nay", { timeout: 15_000 });
-  // ADR 0067: seeds due 60s ago today — counts agree, no overdue subline either side.
+  // ADR 0067: seeds due at start-of-day today — counts agree, no overdue subline either side.
   await expect(page.getByTestId("home-overdue-note")).toHaveCount(0);
   await page.goto("/schedule");
   await expect(page.getByTestId("schedule-due-today")).toContainText("Còn 3 câu cần ôn hôm nay. Bấm Ôn ngay.");
