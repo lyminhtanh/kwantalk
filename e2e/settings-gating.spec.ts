@@ -47,7 +47,7 @@ const workerSyncToggle = (page: Page) => page.getByLabel("Bật sao chép bài v
 const driveAudioToggle = (page: Page) => page.getByLabel("Sao chép bản ghi âm và câu giọng đọc trên mạng");
 const driveDisconnect = (page: Page) => page.getByRole("button", { name: "Ngắt kết nối Google Drive" });
 
-test("PO-T1: a fresh profile sees core cards plus not-connected sync/cloud rows (ADR 0170)", async ({ page }) => {
+test("PO-T1: a fresh profile sees core cards plus core-only rows, no Cloudflare card (ADR 0037/0182)", async ({ page }) => {
   await stubSpeech(page);
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
@@ -61,14 +61,10 @@ test("PO-T1: a fresh profile sees core cards plus not-connected sync/cloud rows 
     await expect(page.getByRole("heading", { name: heading })).toBeVisible();
   }
 
-  // ADR 0170 (audit finding #8): sync/cloud rows are visible in the not-connected
-  // state instead of hidden — disabled toggle + expandable Cloudflare form, but
-  // nothing is configured: QR, Drive, feed, and remote-delete rows stay absent.
-  await expect(page.getByRole("heading", { name: "Phần cài thêm — dành cho người muốn thêm thứ khác; không bấm cũng học bình thường" })).toBeVisible();
-  await expect(cfToggle(page)).toBeVisible();
-  await expect(page.getByText("Chưa kết nối").first()).toBeVisible();
-  await page.getByTestId("cf-toggle").click();
-  await expect(page.getByLabel("Địa chỉ chỗ lưu trên mạng (Worker)")).toHaveValue("");
+  // ADR 0037/0182 (owner decision 2026-12-16): with no valid Worker the Cloudflare
+  // card and Advanced tier are absent entirely; the disabled sync CTA row remains.
+  await expect(page.getByRole("heading", { name: "Phần cài thêm — dành cho người muốn thêm thứ khác; không bấm cũng học bình thường" })).toHaveCount(0);
+  await expect(cfToggle(page)).toHaveCount(0);
   await expect(qrButton(page)).toHaveCount(0);
   await expect(workerSyncToggle(page)).toBeVisible();
   await expect(workerSyncToggle(page)).toBeDisabled();
@@ -102,10 +98,10 @@ for (const { name, cloud, valid } of cloudCases) {
       await expect(workerSyncToggle(page)).not.toBeChecked();
       await expect(page.getByText("Xóa bản đã sao chép trên chỗ lưu trên mạng (Worker) của bạn trên Cloudflare")).toBeVisible();
     } else {
-      // invalid/absent config: same not-connected rows as PO-T1 (ADR 0170), still
-      // no QR or remote-delete; the sync toggle stays disabled and unchecked.
-      await expect(cfToggle(page)).toBeVisible();
-      await expect(page.getByRole("heading", { name: "Phần cài thêm — dành cho người muốn thêm thứ khác; không bấm cũng học bình thường" })).toBeVisible();
+      // invalid/absent config: ADR 0037/0182 — no Cloudflare card or Advanced tier,
+      // no QR or remote-delete; the sync CTA toggle stays disabled and unchecked.
+      await expect(cfToggle(page)).toHaveCount(0);
+      await expect(page.getByRole("heading", { name: "Phần cài thêm — dành cho người muốn thêm thứ khác; không bấm cũng học bình thường" })).toHaveCount(0);
       await expect(qrButton(page)).toHaveCount(0);
       await expect(workerSyncToggle(page)).toBeVisible();
       await expect(workerSyncToggle(page)).toBeDisabled();
@@ -143,10 +139,9 @@ test("PO-T4: backend cloudflare without a saved Worker still shows the broken Wo
 
   await expect(workerSyncToggle(page)).toBeVisible();
   await expect(workerSyncToggle(page)).toBeDisabled();
-  // ADR 0170: the Cloudflare form is shown (empty) instead of hidden.
-  await expect(cfToggle(page)).toBeVisible();
-  await page.getByTestId("cf-toggle").click();
-  await expect(page.getByLabel("Địa chỉ chỗ lưu trên mạng (Worker)")).toHaveValue("");
+  // ADR 0037/0182: no valid Worker, so the Cloudflare card stays hidden even
+  // though the (disabled) Worker-sync block shows because backend is cloudflare.
+  await expect(cfToggle(page)).toHaveCount(0);
   await expect(driveDisconnect(page)).toHaveCount(0);
 });
 
@@ -178,8 +173,8 @@ test("PO-T11: enabling Cloudflare and Drive while Settings is open shows the blo
   await stubSpeech(page);
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
-  // ADR 0170: fresh profile shows the not-connected Cloudflare form.
-  await expect(cfToggle(page)).toBeVisible();
+  // ADR 0037/0182: fresh profile has no Cloudflare card until a Worker is saved.
+  await expect(cfToggle(page)).toHaveCount(0);
 
   // the assistant saves the Worker through writeCloudConfig, which dispatches kwankii:cloud-config
   await page.evaluate(() => {
