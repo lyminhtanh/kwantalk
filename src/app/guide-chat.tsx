@@ -134,6 +134,7 @@ export function GuideChat() {
   const [listScrollable, setListScrollable] = useState(false);
   const [listScrolledTop, setListScrolledTop] = useState(false);
   const [contextLabel, setContextLabel] = useState("");
+  const [pendingJsonPaste, setPendingJsonPaste] = useState<string | null>(null);
   const pathname = usePathname();
   const pathnameRef = useRef(pathname);
   useEffect(() => { pathnameRef.current = pathname; }, [pathname]);
@@ -191,6 +192,27 @@ export function GuideChat() {
 
   function say(...items: Omit<Message, "id">[]) {
     setMessages((current) => [...current, ...items.map((item) => ({ ...item, id: nextId.current++ }))]);
+  }
+
+  /** Cancels the pending lesson-JSON paste confirmation card. */
+  function cancelJsonPaste() {
+    setPendingJsonPaste(null);
+  }
+
+  /** Confirms the pending lesson-JSON paste card: opens the create-JSON flow in
+   *  mode "json" and submits the JSON, so the learner reviews the draft and
+   *  confirms before anything is saved. Nothing is saved before that confirmation. */
+  async function confirmJsonPaste() {
+    const json = pendingJsonPaste;
+    setPendingJsonPaste(null);
+    if (!json) return;
+    if (host.state<ToolState>("tool").step === "collect" && host.state<ToolState>("tool").mode === "create") {
+      await sendToolFlow({ type: "SUBMIT_CREATE_JSON", json });
+      return;
+    }
+    startToolFlow({ type: "START_CREATE", source: "json" });
+    for (let attempt = 0; busyRef.current && attempt < 100; attempt++) await delay(50);
+    await sendToolFlow({ type: "SUBMIT_CREATE_JSON", json });
   }
 
   // FlowHost (ADR 0181): one host owns state/busy/generation/persistence/single-open for all
@@ -435,20 +457,15 @@ export function GuideChat() {
       sayUserOnly();
       return startSetup();
     }
-    // Bare lesson-JSON paste (optionally fenced) is itself the intent: route it to
-    // the create-JSON draft, never guide retrieval or plain-text line-splitting.
+    // Bare lesson-JSON paste (optionally fenced) is itself the intent: show confirmation
+    // and route to the create-JSON flow after user confirmation, never guide retrieval
+    // or plain-text line-splitting.
     const { detectLessonJson } = await import("@/lib/lessons");
     const pastedJson = detectLessonJson(text);
     if (pastedJson) {
-      sayUserOnly();
-      say({ from: "guide", text: "Mình nhận ra đây là JSON bài học. Đang mở bản nháp để bạn xem và xác nhận — chưa ghi gì cả." });
-      if (host.state<ToolState>("tool").step === "collect" && host.state<ToolState>("tool").mode === "create") {
-        await sendToolFlow({ type: "SUBMIT_CREATE_JSON", json: pastedJson });
-        return;
-      }
-      startToolFlow({ type: "START_CREATE", source: "json" });
-      for (let attempt = 0; busyRef.current && attempt < 100; attempt++) await delay(50);
-      await sendToolFlow({ type: "SUBMIT_CREATE_JSON", json: pastedJson });
+      setPendingJsonPaste(pastedJson);
+      setOpen(true);
+      setContextLabel("Thêm bài");
       return;
     }
     if (matchCreateLessonIntent(text)) {
@@ -887,6 +904,16 @@ if (keyboard) {
                     <div className="card-actions">
                       <button type="button" className="btn primary" onClick={() => setFlowHidden(false)}>Tiếp tục…</button>
                       <button type="button" className="btn" onClick={() => { closeOtherCards(); setFlowHidden(false); }}>Hủy, không ghi</button>
+                    </div>
+                  </div>
+                )}
+                {pendingJsonPaste && (
+                  <div className="guide-card" data-testid="guide-json-confirm">
+                    <p>Nhập lesson này?</p>
+                    <p className="guide-note">JSON bài học sẽ được phân tích và tạo bản nháp. Bạn có muốn tiếp tục không?</p>
+                    <div className="card-actions">
+                      <button type="button" className="btn primary" onClick={confirmJsonPaste}>Xác nhận nhập</button>
+                      <button type="button" className="btn" onClick={cancelJsonPaste}>Hủy</button>
                     </div>
                   </div>
                 )}
