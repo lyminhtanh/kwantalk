@@ -26,6 +26,18 @@ type Item = { lessonId: string; pairId: string };
 type Phase = "prompt" | "ready" | "listening" | "heard" | "answer" | "done";
 
 const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+/** Check microphone permission. Returns true if granted, false otherwise. */
+async function checkMicPermission(): Promise<boolean> {
+  try {
+    const status = await navigator.permissions?.query({ name: "microphone" } as PermissionDescriptor).catch(() => null);
+    if (status && status.state === "granted") return true;
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    stream.getTracks().forEach((track) => track.stop());
+    return true;
+  } catch {
+    return false;
+  }
+}
 const cancelSpeech = () => ENGINES.forEach((engine) => engine.cancel());
 
 /** A practice session: answer each sentence before hearing the model (ADR 0011). */
@@ -40,6 +52,7 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
   const [last, setLast] = useState<Attempt | null>(null);
   const [tally, setTally] = useState({ correct: 0, total: 0 });
   const [selfGrade, setSelfGrade] = useState(speaking === "off");
+  const [micAllowed, setMicAllowed] = useState(true);
   const [secondsLeft, setSecondsLeft] = useState(Math.ceil(LISTEN_MS / 1000));
   useKeepAwake(true);
   const run = useRef(0);
@@ -51,6 +64,15 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     storeRef.current = store;
   });
+
+  // Mic permission check (ADR 0143): ask only when the speaking step starts,
+  // never before first play. Already-granted permissions are left alone; a
+  // denial falls through to the existing mic-failure flow in the speak step.
+  useEffect(() => {
+    let alive = true;
+    checkMicPermission().then(allowed => { if (alive) setMicAllowed(allowed); });
+    return () => { alive = false; };
+  }, []);
 
   // Remaining speaking seconds (ADR 0057): tick on the same 200ms cadence as
   // the player's SpeakCountdown, from the moment this attempt's listening starts.
@@ -140,6 +162,17 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
         // ADR 0095: never open the mic/count down until the learner taps ready
         // (first try and every retry alike, so a retry pause is user-paced).
         setTries(attempt - 1);
+        if (!micAllowed) {
+          // Mic permission denied: keep audio, drop spoken part — self-grade.
+          const engine = createAttemptEngine(found.pair.english);
+          engine.ingest({ kind: "error" });
+          if (engine.micError().notice === "mic-fallback") {
+            setNotice(t(uiLang, "practice.micFailSwitch"));
+            setSelfGrade(true);
+            setPhase("prompt");
+          }
+          return;
+        }
         setPhase("ready");
         await new Promise<void>((resolve) => { readyResolve.current = resolve; });
         readyResolve.current = null;
@@ -348,8 +381,15 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
               </>
             )}
             {!effectiveSelfGrade && phase === "listening" && secondsLeft <= 2 && <p className="hint" role="status">{t(uiLang, "practice.almostOutOfTime")}</p>}
-            {!effectiveSelfGrade && phase === "ready" && (
+            {!effectiveSelfGrade && phase === "ready" && micAllowed && (
               <button type="button" className="btn primary practice-ready" data-testid="practice-ready" onClick={releaseReady}>{t(uiLang, tries > 0 ? "practice.readyAgain" : "practice.ready")}</button>
+            )}
+            {!effectiveSelfGrade && phase === "ready" && !micAllowed && (
+              <div className="mic-gate-banner" data-testid="practice-mic-gate">
+                <p>{t(uiLang, "practice.micGateTitle")}</p>
+                <p>{t(uiLang, "practice.micGateDesc")}</p>
+                <button type="button" className="btn" data-testid="practice-mic-gate-open" onClick={() => router.push("/settings")}>{t(uiLang, "practice.micGateOpen")}</button>
+              </div>
             )}
             {!effectiveSelfGrade && <p className="hint">{t(uiLang, "practice.sayHint")}</p>}
             <button className="btn practice-skip" data-testid="practice-skip" onClick={skip}>{t(uiLang, "practice.skip")}</button>

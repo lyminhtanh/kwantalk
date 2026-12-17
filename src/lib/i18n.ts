@@ -737,6 +737,9 @@ const vi = {
   "practice.sessionSizeOption": "{n} câu",
   "practice.sessionSizeHint": "Áp dụng từ lần ôn sau, lần đang ôn dở không đổi.",
   "practice.micFailSwitch": "Không nghe được qua micro. Lượt này chuyển sang tự chấm. Bạn tự bấm Ổn hoặc Chưa ổn ở dưới.",
+  "practice.micGateTitle": "Xin quyền micro",
+  "practice.micGateDesc": "Kiro cần cho phép microphone để nghe bạn nói câu tiếng Anh và app so với câu đúng. Giọng của bạn không được lưu.",
+  "practice.micGateOpen": "Mở cài đặt",
 } as const;
 
 const en: Record<keyof typeof vi, string> = {
@@ -1473,6 +1476,9 @@ const en: Record<keyof typeof vi, string> = {
   "practice.sessionSizeOption": "{n} sentences",
   "practice.sessionSizeHint": "Applies from the next review round, never mid-round.",
   "practice.micFailSwitch": "Could not hear you through the microphone. This round switches to self-grading. Tap Got it or Not yet below.",
+  "practice.micGateTitle": "Microphone permission needed",
+  "practice.micGateDesc": "Kiro needs microphone access to hear your English sentence and compare it with the correct one. Your voice is not stored.",
+  "practice.micGateOpen": "Open settings",
 };
 
 export type TKey = keyof typeof vi;
