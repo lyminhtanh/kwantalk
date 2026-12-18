@@ -7,7 +7,6 @@ import { mergeImport, type Lesson, type SentencePair } from "@/lib/lessons";
 import { useLessons } from "../providers";
 import { Icon } from "../icon-set";
 
-const sharePageStyles = `
 export default function SharePage() {
   const { setStore, setNotice, speakText, uiLang } = useLessons();
   const [lesson, setLesson] = useState<Lesson | null>(null);
