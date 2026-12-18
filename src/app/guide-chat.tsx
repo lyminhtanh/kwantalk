@@ -907,16 +907,6 @@ if (keyboard) {
                     </div>
                   </div>
                 )}
-                {pendingJsonPaste && (
-                  <div className="guide-card" data-testid="guide-json-confirm">
-                    <p>Nhập lesson này?</p>
-                    <p className="guide-note">JSON bài học sẽ được phân tích và tạo bản nháp. Bạn có muốn tiếp tục không?</p>
-                    <div className="card-actions">
-                      <button type="button" className="btn primary" onClick={confirmJsonPaste}>Xác nhận nhập</button>
-                      <button type="button" className="btn" onClick={cancelJsonPaste}>Hủy</button>
-                    </div>
-                  </div>
-                )}
                 {!graduated && <>
                 <p className="guide-note">Hỏi mẫu (xem hướng dẫn):</p>
                 <div className="guide-chips">
@@ -1012,6 +1002,16 @@ if (keyboard) {
                 )}
               </div>
             ))}
+            {pendingJsonPaste && (
+              <div className="guide-card" data-testid="guide-json-confirm">
+                <p>Nhập lesson này?</p>
+                <p className="guide-note">JSON bài học sẽ được phân tích và tạo bản nháp. Bạn có muốn tiếp tục không?</p>
+                <div className="card-actions">
+                  <button type="button" className="btn primary" onClick={confirmJsonPaste}>Xác nhận nhập</button>
+                  <button type="button" className="btn" onClick={cancelJsonPaste}>Hủy</button>
+                </div>
+              </div>
+            )}
             {thinking && (
               <div className="guide-bubble guide-thinking" role="status">
                 <BrandMark size={28} />
