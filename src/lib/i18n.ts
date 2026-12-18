@@ -747,6 +747,8 @@ const vi = {
   "practice.micGateTitle": "Xin quyền micro",
   "practice.micGateDesc": "Kiro cần cho phép microphone để nghe bạn nói câu tiếng Anh và app so với câu đúng. Giọng của bạn không được lưu.",
   "practice.micGateOpen": "Mở cài đặt",
+  "practice.micGateRetry": "Thử cấp quyền lại",
+  "practice.micGateSkip": "Tiếp tục không dùng micro",
 } as const;
 
 const en: Record<keyof typeof vi, string> = {
@@ -1493,6 +1495,8 @@ const en: Record<keyof typeof vi, string> = {
   "practice.micGateTitle": "Microphone permission needed",
   "practice.micGateDesc": "Kiro needs microphone access to hear your English sentence and compare it with the correct one. Your voice is not stored.",
   "practice.micGateOpen": "Open settings",
+  "practice.micGateRetry": "Retry microphone access",
+  "practice.micGateSkip": "Continue without microphone",
 };
 
 export type TKey = keyof typeof vi;

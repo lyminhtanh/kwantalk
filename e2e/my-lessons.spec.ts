@@ -1238,9 +1238,25 @@ test("voice store: saves spoken sentences, prefetches a lesson, stops at the quo
   await expect(page.getByTestId("voice-store")).toContainText(/Đã lưu [1-9]\d* câu/, { timeout: 10_000 });
 });
 
+async function stubMicPermission(page: Page, state: "granted" | "prompt" | "denied" = "granted") {
+  await page.addInitScript((permissionState) => {
+    Object.defineProperty(navigator, "permissions", {
+      configurable: true,
+      value: {
+        query: async () => ({
+          state: permissionState,
+          addEventListener() {},
+          removeEventListener() {},
+        }),
+      },
+    });
+  }, state);
+}
+
 async function speakingSetup(page: Page, heard: string[], recognition: "available" | "unavailable" = "available") {
   await stubBrowser(page);
   await stubRecording(page, { recognition });
+  await stubMicPermission(page);
   await page.addInitScript((phrases) => {
     const w = window as unknown as Record<string, unknown>;
     w.__heard = phrases;
@@ -1251,6 +1267,7 @@ async function speakingSetup(page: Page, heard: string[], recognition: "availabl
 /** Like speakingSetup, but the fake recognition plays a scripted timeline (final phrase, pause, more speech) instead of one phrase per start. */
 async function speakingSetupScripted(page: Page, script: { atMs: number; index: number; final: boolean; text: string }[]) {
   await stubBrowser(page);
+  await stubMicPermission(page);
   await page.addInitScript((events) => {
     navigator.mediaDevices.getUserMedia = async () => new MediaStream();
     class FakeRecognition {
@@ -1756,6 +1773,52 @@ const storedPairs = async (page: Page) => {
   const store = await readLessonStore(page) as { lessons: { sample?: boolean; pairs: { english: string; review?: { step: number; due: number }; stats?: { attempts: number } }[] }[] };
   return (store.lessons ?? []).filter((lesson) => !lesson.sample).flatMap((lesson) => lesson.pairs);
 };
+
+test("practice mic gate retries permission and still waits for ready", async ({ page }) => {
+  await presetSpeakingOn(page);
+  await speakingSetup(page, ["Good morning."]);
+  await stubMicPermission(page, "prompt");
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  await createLesson(page, "Mic gate", "Good morning. | Chào buổi sáng.");
+  await save(page).click();
+  await page.getByRole("button", { name: "Xác nhận lưu" }).click();
+  await gotoTab(page, "Thư viện");
+  await markDifficult(page, "Mic gate", 1);
+  await gotoTab(page, "Cài đặt");
+  await openAdvanced(page);
+  await page.getByRole("button", { name: "Bắt đầu ôn tập" }).click();
+  const session = page.getByRole("dialog", { name: "Ôn tập" });
+  await expect(session.getByTestId("practice-mic-gate")).toBeVisible();
+  await expect(session.getByTestId("practice-ready")).toHaveCount(0);
+  await session.getByTestId("practice-mic-gate-retry").click();
+  await expect(session.getByTestId("practice-mic-gate")).toHaveCount(0);
+  await expect(session.getByTestId("practice-ready")).toBeVisible();
+  await session.getByTestId("practice-ready").click();
+  await expect(session.getByTestId("practice-summary")).toBeVisible({ timeout: 15_000 });
+});
+
+test("practice mic gate skip keeps the model answer without listening", async ({ page }) => {
+  await presetSpeakingOn(page);
+  await speakingSetup(page, []);
+  await stubMicPermission(page, "denied");
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  await createLesson(page, "Mic deny", "Good morning. | Chào buổi sáng.");
+  await save(page).click();
+  await page.getByRole("button", { name: "Xác nhận lưu" }).click();
+  await gotoTab(page, "Thư viện");
+  await markDifficult(page, "Mic deny", 1);
+  await gotoTab(page, "Cài đặt");
+  await openAdvanced(page);
+  await page.getByRole("button", { name: "Bắt đầu ôn tập" }).click();
+  const session = page.getByRole("dialog", { name: "Ôn tập" });
+  await expect(session.getByTestId("practice-mic-gate")).toBeVisible();
+  await session.getByTestId("practice-mic-gate-skip").click();
+  await expect(session.getByTestId("practice-mic-override-ok")).toBeVisible();
+  await expect(session.getByTestId("practice-seconds-left")).toHaveCount(0);
+  expect((await spoken(page)).some((line) => line.startsWith("en-US"))).toBe(true);
+});
 
 test("practice with speaking mode: retries, model answer, schedule, and the queue comes back when due", async ({ page }) => {
   // first sentence: wrong, then right; second: wrong three times
