@@ -194,12 +194,15 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
 
   async function copyShareLink() {
     const link = makeShareLink(window.location.origin, lesson);
-    if (!link) return;
+    if (!link) {
+      setNotice(t(uiLang, "share.cannotShare"));
+      return;
+    }
     try {
       await navigator.clipboard.writeText(link);
       setCopied(true);
-      setNotice(tx(uiLang, "share.link", {}));
-      setTimeout(() => setCopied(false), 1500);
+      setNotice(t(uiLang, "share.copied"));
+      window.setTimeout(() => setCopied(false), 1500);
     } catch (error) {
       console.error("Could not copy share link", error);
       setNotice(t(uiLang, "share.cannotShare"));
@@ -338,7 +341,7 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
                 <button type="button" className="lib-menu-item" onClick={() => { closeMenu(); void exportLesson(true); }}>{t(uiLang, "card.exportZip")}</button>
               </span>
             )}
-            <button type="button" className="lib-menu-item" onClick={() => { closeMenu(); void copyShareLink(); }}>{copied ? t(uiLang, "share.copy") + " ✓" : t(uiLang, "share.link")}</button>
+            <button type="button" className="lib-menu-item" data-testid="share-link-copy" onClick={() => { void copyShareLink(); }}>{copied ? t(uiLang, "share.copy") + " ✓" : t(uiLang, "share.link")}</button>
           </div>
           </div>
           <div className="lib-menu-group lib-menu-danger">
