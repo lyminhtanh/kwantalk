@@ -1,5 +1,6 @@
 import { isSafeImageUrl } from "@/lib/external-tools";
 import { buildHighlightSpans, lessonVisualPair, type Lesson, type SentencePair } from "@/lib/lessons";
+import { useState } from "react";
 
 /** Rich sentence fields (ADR 0163 B4): highlight spans, speaking notes, visual ref/image. */
 export function hasHighlight(pair: SentencePair, target = false): boolean {
@@ -62,15 +63,17 @@ export function TokenNotes({ pair }: { pair: SentencePair }) {
 }
 
 export function SentenceVisual({ pair, variant = "inline" }: { pair: SentencePair; variant?: "inline" | "player" | "card" }) {
+  const [imageFailed, setImageFailed] = useState(false);
   const imageUrl = pair.imageUrl?.trim();
   const validImage = imageUrl && isSafeImageUrl(imageUrl) ? imageUrl : undefined;
   const visualRef = pair.visualRef?.trim();
   if (!validImage && !visualRef) return null;
+  if (imageFailed) return null;
   return (
     <figure className={`sentence-visual${variant === "inline" ? "" : ` sentence-visual-${variant}`}`} data-testid="sentence-visual" data-variant={variant}>
       {validImage && (
         // eslint-disable-next-line @next/next/no-img-element -- external lesson image from any safe host
-        <img className="sentence-visual-img" data-testid="sentence-visual-image" src={validImage} alt={pair.english} loading="lazy" />
+        <img className="sentence-visual-img" data-testid="sentence-visual-image" src={validImage} alt={pair.english} loading="lazy" onError={() => setImageFailed(true)} />
       )}
       {!!visualRef && (
         <figcaption className="sentence-visual-chip" data-testid="sentence-visual-ref">{visualRef}</figcaption>
