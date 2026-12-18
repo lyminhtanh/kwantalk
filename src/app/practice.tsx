@@ -349,7 +349,7 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
           <div className="practice-body">
             <p className="hint">{current.lesson.title}</p>
             {difficultHintPairId && <p className="hint difficult-hint" role="status" data-testid="difficult-hint">{t(uiLang, "difficult.justAdded")}</p>}
-            <h2 className="practice-prompt">{current.pair.vietnamese}</h2>
+            <h2 className="practice-prompt"><HighlightedText pair={current.pair} target /></h2>
 
             {!effectiveSelfGrade && (
               <div className="speaking" data-testid="practice-feedback">

@@ -11,7 +11,7 @@ async function seed(page: Page, rich: boolean) {
       pairs: [{
         id: "p-rich", english: "I would like a cup of coffee.", vietnamese: "Tôi muốn một tách cà phê.", difficult: true,
         review: { step: 1, due: now - 60_000 }, grades: [{ id: "g1", at: new Date(now - 3_600_000).toISOString(), ok: false }],
-        ...(richFlag ? { highlightWords: ["would like"], speakingNotes: { focus: "Stress WOULD", ipaHint: "/wʊd laɪk/", stressCues: ["WOULD", "LIKE"] }, visualRef: "cup-photo" } : {}),
+        ...(richFlag ? { highlightWords: ["would like"], targetHighlightWords: ["một tách cà phê"], speakingNotes: { focus: "Stress WOULD", ipaHint: "/wʊd laɪk/", stressCues: ["WOULD", "LIKE"] }, visualRef: "cup-photo" } : {}),
       }],
       currentIndex: 0, completed: false,
     };
@@ -28,8 +28,9 @@ test("rich fields: highlight + speaking notes render, plain text preserved", asy
   const stage = page.getByRole("dialog");
   await expect(stage.getByTestId("stage-en")).toBeVisible({ timeout: 15_000 });
   const highlights = stage.getByTestId("sentence-highlight");
-  await expect(highlights).toHaveCount(1);
+  await expect(highlights).toHaveCount(2);
   await expect(highlights.first()).toHaveText("would like");
+  await expect(stage.getByTestId("stage-vi").getByTestId("sentence-highlight")).toHaveText("một tách cà phê");
   await expect(stage.getByTestId("stage-en")).toHaveText("I would like a cup of coffee.");
   await expect(stage.getByTestId("speaking-notes-ipa")).toHaveText("/wʊd laɪk/");
   await expect(stage.getByTestId("speaking-notes-focus")).toContainText("Stress WOULD");

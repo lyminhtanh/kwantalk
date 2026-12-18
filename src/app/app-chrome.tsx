@@ -405,7 +405,7 @@ function PlayerStage() {
             learner guesses/speaks; English appears at the model step (timer
             up) and reveal. en-first keeps the English prompt visible. */}
         {!(practiceOrder === "vi-first" && playStepKind === "prompt") && (!promptVisible || promptText !== pair.english) && <div className="stage-en" data-testid="stage-en-listening"><HighlightedText pair={pair} /></div>}
-        {promptVisible && promptText && <p className="stage-prompt" data-testid="prompt-text">{promptText}</p>}
+        {promptVisible && promptText && <p className="stage-prompt" data-testid="prompt-text">{promptText === pair.vietnamese ? <HighlightedText pair={pair} target /> : promptText}</p>}
         <p className="stage-status" role="status">{tx(uiLang, "player.playingNow", { n: index + 1, total: lesson.pairs.length })}</p>
         {/* The model sentence playing here is the "hear the result" moment, so the speaking grade belongs on this screen too, as soon as the attempt has been scored. */}
         <SpeakingFeedback lessonId={lesson.id} index={index} />
@@ -416,7 +416,7 @@ function PlayerStage() {
       <>
         {!(speaking === "off" && speakingPrompt === "off") && speakWindow && <SpeakCountdown key={`${lesson.id}-${index}`} ringKey={`${lesson.id}-${index}`} startedAt={speakWindow.startedAt} deadlineAt={speakWindow.deadlineAt} uiLang={uiLang} />}
         {practiceOrder !== "vi-first" && (!promptVisible || promptText !== pair.english) && <div className="stage-en" data-testid="stage-en-speaking"><HighlightedText pair={pair} /></div>}
-        {promptVisible && promptText && <p className="stage-prompt" data-testid="prompt-text">{promptText}</p>}
+        {promptVisible && promptText && <p className="stage-prompt" data-testid="prompt-text">{promptText === pair.vietnamese ? <HighlightedText pair={pair} target /> : promptText}</p>}
         {speaking === "off" && noSpeechRecognition && <p className="muted" data-testid="no-speech-recognition-note">{t(uiLang, "player.noSpeechSelfGrade")}</p>}
         {speaking === "off" && speakingPrompt === "off" ? <p className="muted speak-phase-label" data-testid="listen-only-phase">{t(uiLang, "player.listenOnlySpeaking")} · {t(uiLang, "player.micOffNote")}</p> : <p className="muted speak-phase-label">{speaking !== "off" && <span className="mic-live-dot" data-testid="mic-live-dot" aria-hidden="true" />}{t(uiLang, "player.speakingNow")}</p>}
         <button type="button" className="btn" style={{ width: "auto", padding: "10px 24px" }} onClick={skipPause}>{t(uiLang, "player.done")}</button>
@@ -457,7 +457,7 @@ function PlayerStage() {
           onContextMenu={(event) => event.preventDefault()}
         >
           <div className="stage-en" data-testid="stage-en"><HighlightedText pair={pair} /></div><SpeakingNotes pair={pair} /><PairNote pair={pair} /><TokenNotes pair={pair} /><SentenceVisual pair={pair} />
-          <div className="stage-vi">{pair.vietnamese.trim() ? pair.vietnamese : <small>{t(uiLang, "library.noTranslation")}</small>}</div>
+          <div className="stage-vi" data-testid="stage-vi">{pair.vietnamese.trim() ? <HighlightedText pair={pair} target /> : <small>{t(uiLang, "library.noTranslation")}</small>}</div>
         </div>
         <SpeakingFeedback lessonId={lesson.id} index={index} />
         {isPlaying && playPhase === "reveal" ? (
