@@ -121,6 +121,7 @@ export const BRAND_SPACE = {
 } as const;
 
 export const BRAND_SIZE = {
+  hairline: "1px",
   touchPrimary: "52px",
   touchMin: "48px",
   fab: "72px",
@@ -142,6 +143,10 @@ export const BRAND_SIZE = {
   // R5: player stage content column widens past 720px on wide screens
   // (readable lines kept: text blocks cap below this in globals.css).
   playerStageColumn: "960px",
+  sentenceImageMaxWidth: "560px",
+  sentenceImageMaxHeight: "320px",
+  sentenceImageAspectRatio: "16 / 9",
+  sentenceCardImage: "96px",
   contentWide: "1180px",
   // Settings r5: closed assistant pill minimum width on wide screens; the
   // outside-column anchor offset derives from it (globals.css ≥720px block).

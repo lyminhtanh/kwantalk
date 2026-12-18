@@ -14,6 +14,7 @@ import { readVaultPrefs, readVaultSelected, vaultPairsOf, VAULTS_EVENT, writeVau
 import { allTextsStored, listClips } from "@/lib/voice-cache";
 import { BrandMark } from "../brand-mark";
 import { Icon } from "../icon-set";
+import { LessonVisualPreview } from "../sentence-rich";
 import { useLessons } from "../providers";
 import { useDialogFocus } from "../use-dialog-focus";
 
@@ -291,6 +292,7 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
           </div>
         </div>
       </div>
+      <LessonVisualPreview lesson={lesson} />
       {menuOpen && (
         <>
         <div ref={menuPanelRef} className="lib-menu" data-testid="lesson-menu">

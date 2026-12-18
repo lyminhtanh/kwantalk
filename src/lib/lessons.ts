@@ -115,6 +115,16 @@ export type Lesson = {
 
 export type LessonStore = { version: 1; lessons: Lesson[] };
 
+export function hasSentenceVisual(pair: SentencePair): boolean {
+  return Boolean(pair.imageUrl?.trim() || pair.visualRef?.trim());
+}
+
+export function lessonVisualPair(lesson: Lesson): SentencePair | undefined {
+  const current = lesson.pairs[lesson.currentIndex];
+  if (current && hasSentenceVisual(current)) return current;
+  return lesson.pairs.find(hasSentenceVisual);
+}
+
 export const STORAGE_KEY = "pimsleur.custom-lessons.v1";
 export const emptyStore: LessonStore = { version: 1, lessons: [] };
 
