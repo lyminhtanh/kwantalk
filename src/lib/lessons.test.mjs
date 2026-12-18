@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { applyLatestTally, buildHighlightSpans, buildSampleLesson, byLastListenedDesc, detectLessonJson, editPairText, isLessonStore, lessonLangPair, parseLines, pauseMs, promptTextForPair, SAMPLE_LESSON_ID, snapPauseScale, stepIsPracticeSentence, stepsForPair, withoutSampleLesson } from "./lessons.ts";
+import { applyLatestTally, buildHighlightSpans, buildSampleLesson, byLastListenedDesc, detectLessonJson, editPairText, isLessonStore, lessonLangPair, lessonVisualPair, parseLines, pauseMs, promptTextForPair, SAMPLE_LESSON_ID, snapPauseScale, stepIsPracticeSentence, stepsForPair, withoutSampleLesson } from "./lessons.ts";
 import { vaultPairsOf } from "./vaults.ts";
 
 const ids = () => {
@@ -310,6 +310,17 @@ test("applyLatestTally: re-speak replaces first attempt, counts sentence once (l
   assert.deepEqual(applyLatestTally(m, "l:p1", true), { correct: 1, total: 1 });
   assert.deepEqual(applyLatestTally(m, "l:p2", false), { correct: 1, total: 2 });
   assert.deepEqual(applyLatestTally(m, "l:p2", true), { correct: 2, total: 2 });
+});
+
+test("lessonVisualPair prefers the current visual sentence and falls back to the first visual sentence", () => {
+  const first = { ...pair("First.", "Đầu."), id: "first", imageUrl: "/first.png" };
+  const plain = { ...pair("Plain.", "Thường."), id: "plain" };
+  const current = { ...pair("Current.", "Hiện tại."), id: "current", visualRef: "current-photo" };
+  const lesson = { id: "lesson", title: "Lesson", createdAt: "", currentIndex: 2, completed: false, pairs: [first, plain, current] };
+  assert.equal(lessonVisualPair(lesson), current);
+  assert.equal(lessonVisualPair({ ...lesson, currentIndex: 1 }), first);
+  assert.equal(lessonVisualPair({ ...lesson, pairs: [plain] }), undefined);
+  assert.equal(lessonVisualPair({ ...lesson, pairs: [{ ...plain, visualRef: "   " }] }), undefined);
 });
 
 test("detectLessonJson: bare, whitespace and fenced lesson JSON detected; plain lines and non-lesson JSON are not", () => {

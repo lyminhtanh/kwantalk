@@ -11,7 +11,7 @@ async function seed(page: Page, rich: boolean) {
       pairs: [{
         id: "p-rich", english: "I would like a cup of coffee.", vietnamese: "Tôi muốn một tách cà phê.", difficult: true,
         review: { step: 1, due: now - 60_000 }, grades: [{ id: "g1", at: new Date(now - 3_600_000).toISOString(), ok: false }],
-        ...(richFlag ? { highlightWords: ["would like"], targetHighlightWords: ["một tách cà phê"], speakingNotes: { focus: "Stress WOULD", ipaHint: "/wʊd laɪk/", stressCues: ["WOULD", "LIKE"] }, visualRef: "cup-photo" } : {}),
+        ...(richFlag ? { highlightWords: ["would like"], targetHighlightWords: ["một tách cà phê"], speakingNotes: { focus: "Stress WOULD", ipaHint: "/wʊd laɪk/", stressCues: ["WOULD", "LIKE"] }, imageUrl: "/icons/icon-192.png", visualRef: "cup-photo" } : {}),
       }],
       currentIndex: 0, completed: false,
     };
@@ -36,6 +36,26 @@ test("rich fields: highlight + speaking notes render, plain text preserved", asy
   await expect(stage.getByTestId("speaking-notes-focus")).toContainText("Stress WOULD");
   await expect(stage.getByTestId("speaking-notes-stress")).toContainText("WOULD");
   await expect(stage.getByTestId("sentence-visual-ref")).toHaveText("cup-photo");
+  await expect(stage.getByTestId("sentence-visual")).toHaveAttribute("data-variant", "player");
+  await expect(stage.getByTestId("sentence-visual-image")).toHaveAttribute("src", "/icons/icon-192.png");
+  await expect(stage.getByTestId("sentence-visual-image")).toHaveAttribute("alt", "I would like a cup of coffee.");
+});
+
+test("image sentences have compact previews on Home and Library lesson cards", async ({ page }) => {
+  await stubSpeech(page);
+  await seed(page, true);
+  await page.goto("/");
+  const homePreview = page.getByTestId("recent-lesson").getByTestId("lesson-sentence-preview");
+  await expect(homePreview).toBeVisible({ timeout: 15_000 });
+  await expect(homePreview).toContainText("I would like a cup of coffee.");
+  await expect(homePreview.getByTestId("sentence-visual")).toHaveAttribute("data-variant", "card");
+  await expect(homePreview.getByTestId("sentence-visual-image")).toHaveAttribute("src", "/icons/icon-192.png");
+
+  await page.goto("/my-lessons");
+  const libraryPreview = page.getByTestId("lesson-Bài giàu").getByTestId("lesson-sentence-preview");
+  await expect(libraryPreview).toBeVisible({ timeout: 15_000 });
+  await expect(libraryPreview.getByTestId("sentence-visual-ref")).toHaveText("cup-photo");
+  await expect(libraryPreview.getByTestId("sentence-visual-image")).toBeVisible();
 });
 
 test("sentence without rich fields renders unchanged, no highlight/notes", async ({ page }) => {

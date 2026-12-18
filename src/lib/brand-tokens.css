@@ -29,6 +29,7 @@
   --kt-radius-banner: 20px;
   --kt-radius-pill: 999px;
   --kt-radius-badge: 12px;
+  --kt-size-hairline: 1px;
   --kt-touch-primary: 52px;
   --kt-touch-min: 48px;
   --kt-size-fab: 72px;
@@ -45,6 +46,10 @@
   --kt-size-assistant-panel-width: 560px;
   --kt-content-column: 720px;
   --kt-player-stage-column: 960px;
+  --kt-size-sentence-image-max-width: 560px;
+  --kt-size-sentence-image-max-height: 320px;
+  --kt-size-sentence-image-aspect-ratio: 16 / 9;
+  --kt-size-sentence-card-image: 96px;
   --kt-size-assistant-panel-height: 640px;
   --kt-size-assistant-pill-width: 120px;
   --kt-font-body: 16px;

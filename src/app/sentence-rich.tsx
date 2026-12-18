@@ -1,4 +1,5 @@
-import { buildHighlightSpans, type SentencePair } from "@/lib/lessons";
+import { isSafeImageUrl } from "@/lib/external-tools";
+import { buildHighlightSpans, lessonVisualPair, type Lesson, type SentencePair } from "@/lib/lessons";
 
 /** Rich sentence fields (ADR 0163 B4): highlight spans, speaking notes, visual ref/image. */
 export function hasHighlight(pair: SentencePair, target = false): boolean {
@@ -60,18 +61,31 @@ export function TokenNotes({ pair }: { pair: SentencePair }) {
   );
 }
 
-export function SentenceVisual({ pair }: { pair: SentencePair }) {
-  const validImage = pair.imageUrl && /^https:\/\//i.test(pair.imageUrl);
-  if (!validImage && !pair.visualRef?.trim()) return null;
+export function SentenceVisual({ pair, variant = "inline" }: { pair: SentencePair; variant?: "inline" | "player" | "card" }) {
+  const imageUrl = pair.imageUrl?.trim();
+  const validImage = imageUrl && isSafeImageUrl(imageUrl) ? imageUrl : undefined;
+  const visualRef = pair.visualRef?.trim();
+  if (!validImage && !visualRef) return null;
   return (
-    <div className="sentence-visual" data-testid="sentence-visual">
+    <figure className={`sentence-visual${variant === "inline" ? "" : ` sentence-visual-${variant}`}`} data-testid="sentence-visual" data-variant={variant}>
       {validImage && (
-        // eslint-disable-next-line @next/next/no-img-element -- external lesson image from any https host
-        <img className="sentence-visual-img" src={pair.imageUrl} alt="" loading="lazy" />
+        // eslint-disable-next-line @next/next/no-img-element -- external lesson image from any safe host
+        <img className="sentence-visual-img" data-testid="sentence-visual-image" src={validImage} alt={pair.english} loading="lazy" />
       )}
-      {!!pair.visualRef?.trim() && (
-        <span className="sentence-visual-chip" data-testid="sentence-visual-ref">{pair.visualRef}</span>
+      {!!visualRef && (
+        <figcaption className="sentence-visual-chip" data-testid="sentence-visual-ref">{visualRef}</figcaption>
       )}
+    </figure>
+  );
+}
+
+export function LessonVisualPreview({ lesson }: { lesson: Lesson }) {
+  const pair = lessonVisualPair(lesson);
+  if (!pair) return null;
+  return (
+    <div className="lesson-sentence-preview" data-testid="lesson-sentence-preview">
+      <span className="lesson-sentence-preview-text">{pair.english}</span>
+      <SentenceVisual pair={pair} variant="card" />
     </div>
   );
 }
