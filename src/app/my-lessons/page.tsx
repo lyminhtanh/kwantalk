@@ -5,6 +5,7 @@ import type { Ref } from "react";
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { deleteAudio, getAudio, listAudio, MAX_TOTAL_BYTES, saveAudio, totalAudioBytes } from "@/lib/audio-store";
 import { buildLessonExport } from "@/lib/backup";
+import { makeShareLink } from "@/lib/share-link";
 import { readCloudConfig } from "@/lib/speech";
 import { playSourceAudio, stopSourceAudio } from "@/lib/source-audio";
 import { duplicateLesson, editPairText, langLabel, lessonLangPair, pairKey, withGrade, type LangPair, type Lesson } from "@/lib/lessons";
@@ -46,6 +47,7 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
   const [canPrefetch, setCanPrefetch] = useState(false);
   const [prefetchProgress, setPrefetchProgress] = useState("");
   const [exportOpen, setExportOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [tagOpen, setTagOpen] = useState(false);
   const [tagDraft, setTagDraft] = useState("");
   const tags = lesson.tags ?? [];
@@ -190,6 +192,20 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
     } catch (error) { console.error("Could not export lesson", error); setNotice(t(uiLang, "card.prefetchFail")); }
   }
 
+  async function copyShareLink() {
+    const link = makeShareLink(window.location.origin, lesson);
+    if (!link) return;
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied(true);
+      setNotice(tx(uiLang, "share.link", {}));
+      setTimeout(() => setCopied(false), 1500);
+    } catch (error) {
+      console.error("Could not copy share link", error);
+      setNotice(t(uiLang, "share.cannotShare"));
+    }
+  }
+
   function resetProgress() {
     if (!window.confirm(t(uiLang, "card.resetConfirm"))) return;
     patchLesson(lesson.id, (item) => ({ ...item, currentIndex: 0, completed: false }));
@@ -322,6 +338,7 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
                 <button type="button" className="lib-menu-item" onClick={() => { closeMenu(); void exportLesson(true); }}>{t(uiLang, "card.exportZip")}</button>
               </span>
             )}
+            <button type="button" className="lib-menu-item" onClick={() => { closeMenu(); void copyShareLink(); }}>{copied ? t(uiLang, "share.copy") + " ✓" : t(uiLang, "share.link")}</button>
           </div>
           </div>
           <div className="lib-menu-group lib-menu-danger">
