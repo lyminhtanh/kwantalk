@@ -21,6 +21,7 @@ export type SentencePair = {
   imageUrl?: string;
   visualRef?: string;
   highlightWords?: string[];
+  targetHighlightWords?: string[];
   tokens?: SentenceToken[];
   speakingNotes?: { focus?: string; ipaHint?: string; stressCues?: string[] };
   audio?: SentenceAudio;
@@ -198,6 +199,7 @@ function isPair(value: unknown): value is SentencePair {
     (pair.imageUrl === undefined || (typeof pair.imageUrl === "string" && pair.imageUrl !== "")) &&
     (pair.visualRef === undefined || typeof pair.visualRef === "string") &&
     (pair.highlightWords === undefined || (Array.isArray(pair.highlightWords) && pair.highlightWords.every((w) => typeof w === "string"))) &&
+    (pair.targetHighlightWords === undefined || (Array.isArray(pair.targetHighlightWords) && pair.targetHighlightWords.every((w) => typeof w === "string"))) &&
     (pair.tokens === undefined || (Array.isArray(pair.tokens) && pair.tokens.every((t) => t && typeof t === "object" && typeof t.text === "string" && Number.isInteger(t.startChar) && Number.isInteger(t.endChar) && t.startChar >= 0 && t.endChar >= t.startChar && (t.startMs === undefined || Number.isFinite(t.startMs)) && (t.endMs === undefined || Number.isFinite(t.endMs)) && (t.highlight === undefined || typeof t.highlight === "boolean") && (t.note === undefined || typeof t.note === "string")))) &&
     (pair.speakingNotes === undefined || (typeof pair.speakingNotes === "object" && pair.speakingNotes !== null && !Array.isArray(pair.speakingNotes) && (pair.speakingNotes.focus === undefined || typeof pair.speakingNotes.focus === "string") && (pair.speakingNotes.ipaHint === undefined || typeof pair.speakingNotes.ipaHint === "string") && (pair.speakingNotes.stressCues === undefined || (Array.isArray(pair.speakingNotes.stressCues) && pair.speakingNotes.stressCues.every((s) => typeof s === "string"))))) &&
     (pair.audio === undefined || (typeof pair.audio === "object" && pair.audio !== null && !Array.isArray(pair.audio) && !("blobUrl" in pair.audio) && (pair.audio.status === undefined || pair.audio.status === "pending" || pair.audio.status === "recorded" || pair.audio.status === "verified") && (pair.audio.durationMs === undefined || Number.isFinite(pair.audio.durationMs)) && (pair.audio.trimStartMs === undefined || Number.isFinite(pair.audio.trimStartMs)) && (pair.audio.trimEndMs === undefined || Number.isFinite(pair.audio.trimEndMs)) && (pair.audio.recordedAt === undefined || typeof pair.audio.recordedAt === "string")))

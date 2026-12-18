@@ -114,6 +114,7 @@ export function buildWebMcpTools(ports: ExternalToolsPorts, confirm: WebMcpConfi
                 visualRef: { type: "string", description: "Non-URL visual tag/caption (e.g. 'image_agent_tag_123'); kept verbatim, never treated as a URL." },
                 id: { anyOf: [{ type: "string", description: "Optional stable sentence id (e.g. 's-01'); kept verbatim." }, { type: "number", description: "Numeric sentence id (e.g. 1); stringified and kept." }] },
                 highlightWords: { type: "array", items: { type: "string" }, description: "Phrases to highlight in the practice text." },
+                targetHighlightWords: { type: "array", items: { type: "string" }, description: "Phrases to highlight in the target-language translation." },
                 speakingNotes: { anyOf: [{ type: "string", description: "Plain-text speaking note; stored as speakingNotes.focus." }, { type: "object", properties: { focus: { type: "string" }, ipaHint: { type: "string" }, stressCues: { type: "array", items: { type: "string" } } }, description: "Pronunciation coaching: focus and/or ipaHint." }] },
               },
               required: ["text"],

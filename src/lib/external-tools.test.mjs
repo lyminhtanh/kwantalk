@@ -353,6 +353,22 @@ test("B1: bad URLs stripped not fail, level/tags sanitized, blobUrl never persis
   assert.ok(!JSON.stringify(l).includes("blob:"));
   assert.equal(isLessonStore(fake.store),true);
 });
+test("targetHighlightWords round-trip through lesson JSON while legacy highlightWords stay unchanged", () => {
+  const legacy = fakeStore();
+  const legacyResult = createLessonFromPairs({ sentences: [{ text: "Hello.", translation: "Xin chào.", highlightWords: ["Hello"] }] }, legacy.ports);
+  assert.equal(legacyResult.ok, true);
+  assert.deepEqual(legacy.store.lessons[0].pairs[0].highlightWords, ["Hello"]);
+  assert.equal(legacy.store.lessons[0].pairs[0].targetHighlightWords, undefined);
+
+  const current = fakeStore();
+  const result = createLessonFromPairs({ sentences: [{ text: "Hello.", translation: "Xin chào.", highlightWords: ["Hello"], targetHighlightWords: ["chào"] }] }, current.ports);
+  assert.equal(result.ok, true);
+  assert.deepEqual(current.store.lessons[0].pairs[0].highlightWords, ["Hello"]);
+  assert.deepEqual(current.store.lessons[0].pairs[0].targetHighlightWords, ["chào"]);
+  assert.deepEqual(JSON.parse(JSON.stringify(current.store)).lessons[0].pairs[0].targetHighlightWords, ["chào"]);
+  assert.equal(isLessonStore(current.store), true);
+});
+
 test("B1: spec aliases mapped, backward compat minimal",()=>{
   const fake=fakeStore();
   const res=createLessonFromPairs({sourceUrl:"https://example.com/src",sourceType:"video",language:"en",targetLanguage:"vi", sentences:[{text:"Only text."}]}, fake.ports);

@@ -126,7 +126,7 @@ function validateText(text: string): { sentences: ExternalSentence[]; error: str
 const JSON_LANGS = new Set(["vi", "en", "ja", "zh", "ko"]);
 export type JsonValidation = { sentences: ExternalSentence[]; title: string; langPair?: { practice: string; meaning: string }; origin?: { url?: string; type?: string; name?: string }; metadata?: ToolState["createMetadata"]; warnings: string[]; error: string };
 const TOP_KEYS = ["title","sentences","langPair","origin","sourceType","sourceName","sourceUrl","language","targetLanguage","metadata","durationMs","level","topicTags","tags","coverImageUrl"];
-const SENT_KEYS = ["text","translation","clip","clipStartMs","clipEndMs","startMs","endMs","index","id","visualRef","highlightWords","speakingNotes","difficult","note","imageUrl","english","vietnamese"];
+const SENT_KEYS = ["text","translation","clip","clipStartMs","clipEndMs","startMs","endMs","index","id","visualRef","highlightWords","targetHighlightWords","speakingNotes","difficult","note","imageUrl","english","vietnamese"];
 export function validateCreateJson(rawInput: string): JsonValidation {
   const raw = detectLessonJson(rawInput) ?? rawInput.trim();
   const empty: JsonValidation = { sentences: [], title: "", warnings: [], error: "" };
@@ -226,6 +226,11 @@ export function validateCreateJson(rawInput: string): JsonValidation {
       if (Array.isArray(c.highlightWords)) { highlightWords = c.highlightWords.filter((x): x is string => typeof x === "string"); if (highlightWords.length !== c.highlightWords.length) warnings.push(`Câu ${n}: bỏ các highlightWords không phải chữ.`); if (!highlightWords.length) highlightWords = undefined; }
       else warnings.push(`Câu ${n}: bỏ qua highlightWords không hợp lệ.`);
     }
+    let targetHighlightWords: string[] | undefined;
+    if (c.targetHighlightWords !== undefined) {
+      if (Array.isArray(c.targetHighlightWords)) { targetHighlightWords = c.targetHighlightWords.filter((x): x is string => typeof x === "string"); if (targetHighlightWords.length !== c.targetHighlightWords.length) warnings.push(`Câu ${n}: bỏ các targetHighlightWords không phải chữ.`); if (!targetHighlightWords.length) targetHighlightWords = undefined; }
+      else warnings.push(`Câu ${n}: bỏ qua targetHighlightWords không hợp lệ.`);
+    }
     let speakingNotes: string | undefined;
     if (typeof c.speakingNotes === "string" && c.speakingNotes.trim()) speakingNotes = c.speakingNotes;
     sentences.push({
@@ -236,6 +241,7 @@ export function validateCreateJson(rawInput: string): JsonValidation {
       ...(c.id !== undefined && (typeof c.id === "string" || typeof c.id === "number") ? { id: c.id } : {}),
       ...(visualRef ? { visualRef } : {}),
       ...(highlightWords ? { highlightWords } : {}),
+      ...(targetHighlightWords ? { targetHighlightWords } : {}),
       ...(speakingNotes ? { speakingNotes } : (c.speakingNotes && typeof c.speakingNotes === "object" ? { speakingNotes: c.speakingNotes as ExternalSentence["speakingNotes"] } : {})),
       ...(typeof c.difficult === "boolean" ? { difficult: c.difficult } : {}),
       ...(typeof c.note === "string" ? { note: c.note } : {}),
