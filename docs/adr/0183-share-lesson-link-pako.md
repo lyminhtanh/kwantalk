@@ -1,4 +1,4 @@
-# ADR 0041: Share lesson link with pako compression
+# ADR 0183: Share lesson link with pako compression
 
 ## Status
 Accepted
@@ -22,6 +22,6 @@ The grill session (Q7, Q8, Q9) confirmed the following decisions for sharing a l
 - No changes to existing lessons; new lessons generated after this ADR carry the compressed format.
 
 ## Acceptance Criteria
-- [ ] ADR markdown file created at `docs/adr/0041-share-lesson-link-pako.md`
+- [ ] ADR markdown file created at `docs/adr/0183-share-lesson-link-pako.md`
 - [ ] Decision documented matches grill Q7‑Q9 outcomes
 - [ ] Accepted by the project maintainer
