@@ -208,3 +208,36 @@ test("guide JSON import (ADR 0162): valid JSON via /import entry -> confirm -> l
   await card.getByRole("link", { name: "Về thư viện" }).click();
   await expect(page.getByText("JSON AI bài thử", { exact: false }).first()).toBeVisible();
 });
+
+test("guide chat imports pasted lesson JSON after confirmation and shows validation errors", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: "Mở trợ lý hướng dẫn" }).click();
+  const panel = page.getByRole("dialog", { name: "Trợ lý hướng dẫn" });
+  const input = panel.getByLabel("Câu hỏi cho trợ lý");
+  const paste = async (json: string) => {
+    await input.fill(json);
+    await input.press("Enter");
+    const confirmation = panel.getByTestId("guide-json-confirm");
+    await expect(confirmation).toBeVisible();
+    await confirmation.getByRole("button", { name: "Xác nhận nhập" }).click();
+  };
+  const lessonHeading = (title: string) => page.getByRole("heading", { name: title, exact: true });
+
+  await paste('{"title":"JSON lỗi","sentences":[{"text":"One"},{"translation":"x"}]}');
+  const card = panel.getByTestId("tool-card");
+  await expect(card).toHaveAttribute("data-step", "collect");
+  await expect(card.getByRole("alert")).toContainText("Câu 2 thiếu phần text");
+  await expect(lessonHeading("JSON lỗi")).toHaveCount(0);
+
+  await paste('{"title":"JSON dán vào chat","sentences":[{"text":"Hello from chat","translation":"Xin chào từ chat"}]}');
+  await expect(card).toHaveAttribute("data-step", "confirm");
+  await expect(card).toContainText("JSON dán vào chat");
+  await expect(lessonHeading("JSON dán vào chat")).toHaveCount(0);
+  await card.getByRole("button", { name: "Xác nhận ghi" }).click();
+  await expect(card).toHaveAttribute("data-step", "done");
+  await expect(lessonHeading("JSON dán vào chat")).toBeVisible();
+});

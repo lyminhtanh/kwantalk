@@ -29,6 +29,7 @@ export type ExternalSentence = {
   imageUrl?: string;
   visualRef?: string;
   highlightWords?: string[];
+  targetHighlightWords?: string[];
   tokens?: SentenceToken[];
   speakingNotes?: string | SentencePair["speakingNotes"];
   audio?: SentenceAudio & { blobUrl?: string };
@@ -188,6 +189,11 @@ export function createLessonFromPairs(input: CreateLessonFromPairsInput, ports: 
       if (!Array.isArray(sentence.highlightWords)) warnings.push(`sentence ${idx+1}: dropped highlightWords`);
       else { highlightWords = sentence.highlightWords.filter((w: unknown)=>typeof w==="string"); if (highlightWords.length!==sentence.highlightWords.length) warnings.push(`sentence ${idx+1}: filtered non-string highlightWords`); if(!highlightWords.length) highlightWords=undefined; }
     }
+    let targetHighlightWords: string[]|undefined;
+    if (sentence.targetHighlightWords!==undefined) {
+      if (!Array.isArray(sentence.targetHighlightWords)) warnings.push(`sentence ${idx+1}: dropped targetHighlightWords`);
+      else { targetHighlightWords = sentence.targetHighlightWords.filter((w: unknown)=>typeof w==="string"); if (targetHighlightWords.length!==sentence.targetHighlightWords.length) warnings.push(`sentence ${idx+1}: filtered non-string targetHighlightWords`); if(!targetHighlightWords.length) targetHighlightWords=undefined; }
+    }
     let tokens: SentenceToken[]|undefined;
     if (sentence.tokens!==undefined) {
       if (!Array.isArray(sentence.tokens)) warnings.push(`sentence ${idx+1}: dropped tokens`);
@@ -232,6 +238,7 @@ export function createLessonFromPairs(input: CreateLessonFromPairsInput, ports: 
       ...(imageUrl?{imageUrl}:{}),
       ...(visualRefFinal?{visualRef:visualRefFinal}:{}),
       ...(highlightWords?{highlightWords}:{}),
+      ...(targetHighlightWords?{targetHighlightWords}:{}),
       ...(tokens?{tokens}:{}),
       ...(speakingNotes&&Object.keys(speakingNotes).length?{speakingNotes}:{}),
       ...(audio?{audio}:{}),

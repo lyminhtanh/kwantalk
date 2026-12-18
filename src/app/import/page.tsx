@@ -624,6 +624,7 @@ export default function ImportPage() {
           ...((pair as unknown as { imageUrl?: string }).imageUrl ? { imageUrl: (pair as unknown as { imageUrl: string }).imageUrl } : {}),
           ...((pair as unknown as { visualRef?: string }).visualRef ? { visualRef: (pair as unknown as { visualRef: string }).visualRef } : {}),
           ...((pair as unknown as { highlightWords?: string[] }).highlightWords ? { highlightWords: (pair as unknown as { highlightWords: string[] }).highlightWords } : {}),
+          ...(pair.targetHighlightWords ? { targetHighlightWords: pair.targetHighlightWords } : {}),
           ...((pair as unknown as { tokens?: unknown }).tokens ? { tokens: (pair as unknown as { tokens: never }).tokens } : {}),
           ...((pair as unknown as { speakingNotes?: unknown }).speakingNotes ? { speakingNotes: (pair as unknown as { speakingNotes: never }).speakingNotes } : {}),
           ...((pair as unknown as { audio?: unknown }).audio ? { audio: (pair as unknown as { audio: never }).audio } : {}),
@@ -807,6 +808,7 @@ export default function ImportPage() {
                 <input aria-label={literalPair ? tx(uiLang, "import.practiceLabel", { n: index + 1 }) : tx(uiLang, "import.sentenceLabel", { n: index + 1 })} value={pair.english} onChange={(event) => updatePair(index, { english: event.target.value })} />
                 {showTranslations && <input aria-label={literalPair ? tx(uiLang, "import.meaningLabel", { n: index + 1 }) : tx(uiLang, "import.meaningGenericLabel", { n: index + 1 })} value={pair.vietnamese} onChange={(event) => updatePair(index, { vietnamese: event.target.value })} placeholder={t(uiLang, "import.translationPlaceholder")} />}
                 {hasHighlight(pair) && <p className="hint" data-testid={`import-highlight-${index + 1}`}><HighlightedText pair={pair} /></p>}
+                {showTranslations && hasHighlight(pair, true) && <p className="hint" data-testid={`import-target-highlight-${index + 1}`}><HighlightedText pair={pair} target /></p>}
                 <SpeakingNotes pair={pair} /><PairNote pair={pair} /><TokenNotes pair={pair} />
                 <SentenceVisual pair={pair} />
               </div>

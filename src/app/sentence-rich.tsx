@@ -2,23 +2,25 @@ import { isSafeImageUrl } from "@/lib/external-tools";
 import { buildHighlightSpans, lessonVisualPair, type Lesson, type SentencePair } from "@/lib/lessons";
 
 /** Rich sentence fields (ADR 0163 B4): highlight spans, speaking notes, visual ref/image. */
-export function hasHighlight(pair: SentencePair): boolean {
-  return buildHighlightSpans(pair.english, {
-    tokens: pair.tokens?.filter((t) => t.highlight !== false),
-    highlightWords: pair.highlightWords,
+export function hasHighlight(pair: SentencePair, target = false): boolean {
+  const text = target ? pair.vietnamese : pair.english;
+  return buildHighlightSpans(text, {
+    tokens: target ? undefined : pair.tokens?.filter((t) => t.highlight !== false),
+    highlightWords: target ? pair.targetHighlightWords : pair.highlightWords,
   }).length > 0;
 }
 
-export function HighlightedText({ pair }: { pair: SentencePair }) {
-  const spans = buildHighlightSpans(pair.english, {
-    tokens: pair.tokens?.filter((t) => t.highlight !== false),
-    highlightWords: pair.highlightWords,
+export function HighlightedText({ pair, target = false }: { pair: SentencePair; target?: boolean }) {
+  const text = target ? pair.vietnamese : pair.english;
+  const spans = buildHighlightSpans(text, {
+    tokens: target ? undefined : pair.tokens?.filter((t) => t.highlight !== false),
+    highlightWords: target ? pair.targetHighlightWords : pair.highlightWords,
   });
-  if (!spans.length) return <>{pair.english}</>;
+  if (!spans.length) return <>{text}</>;
   const parts: React.ReactNode[] = [];
   let cursor = 0;
   spans.forEach((span, i) => {
-    if (span.startChar > cursor) parts.push(pair.english.slice(cursor, span.startChar));
+    if (span.startChar > cursor) parts.push(text.slice(cursor, span.startChar));
     parts.push(
       <mark className="sentence-highlight" data-testid="sentence-highlight" key={`${span.startChar}-${i}`}>
         {span.text}
@@ -26,7 +28,7 @@ export function HighlightedText({ pair }: { pair: SentencePair }) {
     );
     cursor = span.endChar;
   });
-  if (cursor < pair.english.length) parts.push(pair.english.slice(cursor));
+  if (cursor < text.length) parts.push(text.slice(cursor));
   return <>{parts}</>;
 }
 

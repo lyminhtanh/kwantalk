@@ -295,6 +295,15 @@ test("buildHighlightSpans: overlapping spans merged and sorted deterministically
   assert.deepEqual(buildHighlightSpans("abcdef", { highlightWords: ["bcd", "abc", "cde"] }), spans);
 });
 
+test("target-language highlights use the same literal matcher and remain optional in stored JSON", () => {
+  const base = { id: "l1", title: "T", createdAt: "2026-12-05T00:00:00.000Z", currentIndex: 0, completed: false, pairs: [{ id: "p1", english: "Hello.", vietnamese: "Xin chào.", difficult: false }] };
+  assert.equal(isLessonStore({ version: 1, lessons: [base] }), true);
+  const withTarget = { ...base, pairs: [{ ...base.pairs[0], targetHighlightWords: ["chào"] }] };
+  assert.equal(isLessonStore({ version: 1, lessons: [withTarget] }), true);
+  assert.equal(isLessonStore({ version: 1, lessons: [{ ...base, pairs: [{ ...base.pairs[0], targetHighlightWords: [42] }] }] }), false);
+  assert.deepEqual(buildHighlightSpans("Tôi muốn MỘT TÁCH cà phê.", { highlightWords: ["một tách"] }).map((span) => span.text), ["MỘT TÁCH"]);
+});
+
 test("applyLatestTally: re-speak replaces first attempt, counts sentence once (loop/replay)", () => {
   const m = new Map();
   assert.deepEqual(applyLatestTally(m, "l:p1", false), { correct: 0, total: 1 });

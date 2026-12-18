@@ -137,6 +137,13 @@ const vi = {
   "card.duplicate": "Nhân bản bài",
   "card.exportJson": "Xuất bài (JSON)",
   "card.exportZip": "Xuất bài kèm ghi âm (ZIP)",
+  "share.link": "Liên kết bài",
+  "share.copy": "Sao chép liên kết",
+  "share.open": "Mở bài được chia sẻ",
+  "share.saveToLibrary": "Lưu vào thư viện",
+  "share.readOnly": "Chỉ đọc",
+  "share.sizeLimit": "Bài quá lớn — hình ảnh và âm thanh đã bị bỏ.",
+  "share.cannotShare": "Không chia sẻ được bài này.",
   "card.duplicateDone": "Đã nhân bản: {title}",
   "card.duplicateTextOnly": "Đã nhân bản {title} dạng văn bản (thiếu chỗ cho ghi âm)",
   "card.exportDone": "Đã xuất {title}",
@@ -740,6 +747,8 @@ const vi = {
   "practice.micGateTitle": "Xin quyền micro",
   "practice.micGateDesc": "Kiro cần cho phép microphone để nghe bạn nói câu tiếng Anh và app so với câu đúng. Giọng của bạn không được lưu.",
   "practice.micGateOpen": "Mở cài đặt",
+  "practice.micGateRetry": "Thử cấp quyền lại",
+  "practice.micGateSkip": "Tiếp tục không dùng micro",
 } as const;
 
 const en: Record<keyof typeof vi, string> = {
@@ -879,6 +888,13 @@ const en: Record<keyof typeof vi, string> = {
   "card.duplicate": "Duplicate lesson",
   "card.exportJson": "Export lesson (JSON)",
   "card.exportZip": "Export with recording (ZIP)",
+  "share.link": "Share lesson link",
+  "share.copy": "Copy link",
+  "share.open": "Open shared lesson",
+  "share.saveToLibrary": "Save to my library",
+  "share.readOnly": "Read-only",
+  "share.sizeLimit": "Lesson too large — images and audio removed.",
+  "share.cannotShare": "Cannot share this lesson.",
   "card.duplicateDone": "Duplicated: {title}",
   "card.duplicateTextOnly": "Duplicated {title} as text-only (no room for recording)",
   "card.exportDone": "Exported {title}",
@@ -1479,6 +1495,8 @@ const en: Record<keyof typeof vi, string> = {
   "practice.micGateTitle": "Microphone permission needed",
   "practice.micGateDesc": "Kiro needs microphone access to hear your English sentence and compare it with the correct one. Your voice is not stored.",
   "practice.micGateOpen": "Open settings",
+  "practice.micGateRetry": "Retry microphone access",
+  "practice.micGateSkip": "Continue without microphone",
 };
 
 export type TKey = keyof typeof vi;
