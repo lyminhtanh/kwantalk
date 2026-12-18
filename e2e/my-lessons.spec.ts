@@ -2979,6 +2979,35 @@ test("library card menu is grouped, export is one entry, tags stay on the card, 
   await expect(card).toBeVisible();
 });
 
+test("share lesson link copies the URL and shows a toast without closing the menu", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.addInitScript(() => {
+    localStorage.setItem("pimsleur.custom-lessons.v1", JSON.stringify({
+      version: 1,
+      lessons: [{
+        id: "share-test", title: "Share test", createdAt: new Date().toISOString(), currentIndex: 0, completed: false,
+        pairs: [{ id: "share-pair", english: "Hello there.", vietnamese: "Xin chào.", difficult: false }],
+      }],
+    }));
+  });
+  await page.goto("/my-lessons");
+  const card = page.getByTestId("lesson-Share test");
+  await openLessonMenu(card);
+  const copyButton = card.getByTestId("share-link-copy");
+  await expect(copyButton).toBeVisible();
+  await copyButton.click();
+
+  await expect(page.getByTestId("app-toast")).toHaveText(/Đã sao chép liên kết bài/);
+  await expect(card.getByTestId("lesson-menu")).toBeVisible();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toMatch(/^https?:\/\/[^/]+\/#lesson=/);
+  const payload = copied.split("#lesson=")[1];
+  const paddedPayload = payload.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(payload.length / 4) * 4, "=");
+  const decoded = JSON.parse(atob(paddedPayload));
+  expect(decoded).toMatchObject({ id: "share-test", title: "Share test" });
+  expect(decoded.pairs[0]).toMatchObject({ english: "Hello there.", vietnamese: "Xin chào." });
+});
+
 // ADR 0101 (PO S09 point 1): opening delete on a lesson far down the list must
 // scroll the inline confirmation into view and focus the safe cancel button —
 // otherwise the user sees nothing change and thinks the tap missed.
