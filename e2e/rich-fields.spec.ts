@@ -68,3 +68,29 @@ test("sentence without rich fields renders unchanged, no highlight/notes", async
   await expect(stage.getByTestId("sentence-highlight")).toHaveCount(0);
   await expect(stage.getByTestId("speaking-notes")).toHaveCount(0);
 });
+
+test("broken image link hides the whole sentence-visual block", async ({ page }) => {
+  await stubSpeech(page);
+  await page.addInitScript(() => {
+    const now = Date.now();
+    const lesson = {
+      id: "l-broken-img", title: "Bài ảnh lỗi",
+      createdAt: new Date(now - 86_400_000).toISOString(),
+      pairs: [{
+        id: "p-broken-img", english: "I would like a cup of coffee.", vietnamese: "Tôi muốn một tách cà phê.", difficult: true,
+        review: { step: 1, due: now - 60_000 }, grades: [{ id: "g1", at: new Date(now - 3_600_000).toISOString(), ok: false }],
+        imageUrl: "https://example.com/broken.jpg",
+        visualRef: "cup-photo",
+      }],
+      currentIndex: 0, completed: false,
+    };
+    localStorage.setItem("pimsleur.custom-lessons.v1", JSON.stringify({ version: 1, lessons: [lesson] }));
+    localStorage.setItem("kwankii.schedule.v1", JSON.stringify({ enabled: true }));
+  });
+  await page.route("**/broken.jpg", (route) => route.abort());
+  await page.goto("/schedule");
+  await page.getByTestId("schedule-review-now-hero").click();
+  const stage = page.getByRole("dialog");
+  await expect(stage.getByTestId("stage-en")).toBeVisible({ timeout: 15_000 });
+  await expect(stage.getByTestId("sentence-visual")).not.toBeVisible();
+});
