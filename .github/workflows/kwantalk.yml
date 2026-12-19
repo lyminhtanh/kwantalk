@@ -90,7 +90,7 @@ jobs:
 
   cloudflare-pages:
     if: >-
-      github.event_name == 'push' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
       (github.ref == 'refs/heads/main' || github.ref_type == 'tag')
     needs: test
     runs-on: ubuntu-latest
