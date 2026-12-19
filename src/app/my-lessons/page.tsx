@@ -347,8 +347,12 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
           <div className="lib-menu-group lib-menu-danger">
             <span className="lib-menu-heading">{t(uiLang, "card.groupDanger")}</span>
             {hasAudio && <button type="button" className="lib-menu-item danger" onClick={() => { closeMenu(); setConfirmDelete("audio"); }}>{t(uiLang, "card.deleteAudio")}</button>}
-            {lesson.sample && <button type="button" className="lib-menu-item danger" data-testid="sample-remove" onClick={() => { closeMenu(); setConfirmDelete("lesson"); }}>{t(uiLang, "card.removeSample")}</button>}
-            <button type="button" className="lib-menu-item danger" onClick={() => { closeMenu(); setConfirmDelete("lesson"); }}>{t(uiLang, "card.deleteLesson")}</button>
+            {/* R9: sample lessons show ONE removal item — the clearly-labelled
+                sample removal (same persistent deleteLesson confirm as #281/#300),
+                not two near-identical red rows. */}
+            {lesson.sample
+              ? <button type="button" className="lib-menu-item danger" data-testid="sample-remove" onClick={() => { closeMenu(); setConfirmDelete("lesson"); }}>{t(uiLang, "card.removeSample")}</button>
+              : <button type="button" className="lib-menu-item danger" onClick={() => { closeMenu(); setConfirmDelete("lesson"); }}>{t(uiLang, "card.deleteLesson")}</button>}
           </div>
         </div>
         </>

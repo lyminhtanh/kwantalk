@@ -665,7 +665,7 @@ function normalizeRoutePath(pathname: string | null): string {
 export function AppChrome({ children }: { children: ReactNode }) {
   const pathname = normalizeRoutePath(usePathname());
   const onLibrary = pathname === "/my-lessons";
-  const { notice, setNotice, removed, undoRemove, sheetOpen, activeId, store, uiLang, syncStatus, syncNow, syncBackend, syncDirty, eodPending } = useLessons();
+  const { notice, setNotice, removed, undoRemove, sheetOpen, setSheetOpen, activeId, store, uiLang, syncStatus, syncNow, syncBackend, syncDirty, eodPending } = useLessons();
   const online = useOnline();
 
   useEffect(() => {
@@ -745,6 +745,10 @@ export function AppChrome({ children }: { children: ReactNode }) {
               className="tab"
               aria-current={pathname === tab.href ? "page" : undefined}
               aria-label={badgeCount > 0 ? `${tab.label}. ${tx(uiLang, "nav.scheduleBadge", { count: badgeCount })}` : undefined}
+              // ADR 0182: any tab tap while the stage is open collapses it to
+              // the mini-player (playback continues) and navigates — the
+              // Spotify tab-switch. Never stopPlayback here.
+              onClick={() => { if (sheetOpen) setSheetOpen(false); }}
             >
               <span className="tab-icon" aria-hidden="true">
                 {tab.icon}

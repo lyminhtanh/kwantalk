@@ -36,14 +36,15 @@ test("desktop stage fills the viewport width", async ({ page }) => {
   expect(box.x).toBeLessThanOrEqual(1);
 });
 
-test("ADR 0175: grade window is compact and player covers bottom nav", async ({ page }) => {
+test("ADR 0175/0182: grade window is compact and nav stays tappable above the stage", async ({ page }) => {
   await stubSpeech(page);
   await page.goto("/");
   await page.getByTestId("sample-lesson").locator("button.play-fab").click();
   const stage = page.getByRole("dialog");
   await expect(stage).toBeVisible({ timeout: 15_000 });
-  // Bottom nav fully covered/hidden while the stage is open.
-  await expect(page.getByTestId("main-nav")).toBeHidden();
+  // ADR 0182: bottom nav stays visible/tappable above the open stage (was
+  // hidden by ADR 0175) — a tab tap collapses to the mini-player instead.
+  await expect(page.getByTestId("main-nav")).toBeVisible();
   await expect(stage.getByTestId("self-grade")).toBeVisible({ timeout: 25_000 });
   // No long grade hint paragraph during the grade window.
   await expect(stage.getByTestId("self-grade-hint")).toHaveCount(0);

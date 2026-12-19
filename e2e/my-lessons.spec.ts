@@ -2525,7 +2525,9 @@ test("lesson cards keep the primaries on the card and the rest in the overflow m
   await expect(card.getByTestId("sample-remove")).toBeVisible();
   await expect(card.getByRole("button", { name: "+ Nhãn" })).toBeVisible();
   await expect(card.getByRole("button", { name: "Mở trình phát" })).toBeVisible();
-  await expect(card.getByRole("button", { name: "Xóa bài" })).toBeVisible();
+  // R9: sample card shows ONE removal item (Xoá bài mẫu), never also Xóa bài.
+  await expect(card.getByTestId("sample-remove")).toContainText("Xoá bài mẫu");
+  await expect(card.getByRole("button", { name: "Xóa bài" })).toHaveCount(0);
   await expect(card.getByRole("button", { name: "Nghe bản gốc" })).toHaveCount(0);
 
   // Escape closes the menu and returns focus to its button
