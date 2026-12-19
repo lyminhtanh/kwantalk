@@ -45,7 +45,7 @@ export default function SharePage() {
   }
 
   return (
-    <section className="sheet [overflow-wrap:var(--kt-overflow-wrap)]" role="dialog" aria-modal="true" aria-label={lesson.title}>
+    <section className="sheet share-page [overflow-wrap:var(--kt-overflow-wrap)]" role="dialog" aria-modal="true" aria-label={lesson.title}>
       <div className="sheet-inner">
         <div className="sheet-top">
           <button type="button" className="icon-btn" aria-label={t(uiLang, "practice.close")} onClick={() => window.history.back()}>
