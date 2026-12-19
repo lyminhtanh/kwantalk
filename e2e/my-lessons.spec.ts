@@ -2985,13 +2985,13 @@ test("share lesson link copies the URL and shows a toast without closing the men
     localStorage.setItem("pimsleur.custom-lessons.v1", JSON.stringify({
       version: 1,
       lessons: [{
-        id: "share-test", title: "Share test", createdAt: new Date().toISOString(), currentIndex: 0, completed: false,
-        pairs: [{ id: "share-pair", english: "Hello there.", vietnamese: "Xin chào.", difficult: false }],
+        id: "share-test", title: "Share test tiếng Việt", createdAt: new Date().toISOString(), currentIndex: 0, completed: false,
+        pairs: [{ id: "share-pair", english: "Hello there.", vietnamese: "Xin chào. Tiếng Việt đẹp.", difficult: false }],
       }],
     }));
   });
   await page.goto("/my-lessons");
-  const card = page.getByTestId("lesson-Share test");
+  const card = page.getByTestId("lesson-Share test tiếng Việt");
   await openLessonMenu(card);
   const copyButton = card.getByTestId("share-link-copy");
   await expect(copyButton).toBeVisible();
@@ -3001,11 +3001,16 @@ test("share lesson link copies the URL and shows a toast without closing the men
   await expect(card.getByTestId("lesson-menu")).toBeVisible();
   const copied = await page.evaluate(() => navigator.clipboard.readText());
   expect(copied).toMatch(/^https?:\/\/[^/]+\/share#lesson=/);
+  // ADR 0183: payload is pako gzip + base64url, UTF-8 (Vietnamese diacritics must decode).
   const payload = copied.split("#lesson=")[1];
-  const paddedPayload = payload.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(payload.length / 4) * 4, "=");
-  const decoded = JSON.parse(atob(paddedPayload));
-  expect(decoded).toMatchObject({ id: "share-test", title: "Share test" });
-  expect(decoded.pairs[0]).toMatchObject({ english: "Hello there.", vietnamese: "Xin chào." });
+  const { inflate } = await import("pako");
+  const padded = payload.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(payload.length / 4) * 4, "=");
+  const paddedBytes = Buffer.from(padded, "base64");
+  // pako.inflate handles Uint8Array directly
+  const json = new TextDecoder().decode(inflate(paddedBytes));
+  const decoded = JSON.parse(json);
+  expect(decoded).toMatchObject({ id: "share-test", title: "Share test tiếng Việt" });
+  expect(decoded.pairs[0]).toMatchObject({ english: "Hello there.", vietnamese: "Xin chào. Tiếng Việt đẹp." });
 });
 
 // ADR 0101 (PO S09 point 1): opening delete on a lesson far down the list must
