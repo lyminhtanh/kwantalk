@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, startTransition } from "react";
+import { useRouter } from "next/navigation";
 import { t, tx } from "@/lib/i18n";
 import { readShareLink } from "@/lib/share-link";
 import { mergeImport, type Lesson, type SentencePair } from "@/lib/lessons";
@@ -9,6 +10,7 @@ import { Icon } from "../icon-set";
 
 export default function SharePage() {
   const { setStore, setNotice, speakText, uiLang } = useLessons();
+  const router = useRouter();
   const [lesson, setLesson] = useState<Lesson | null>(null);
   const [saved, setSaved] = useState(false);
 
@@ -38,7 +40,7 @@ export default function SharePage() {
         <div className="sheet-inner">
           <h2>{t(uiLang, "share.open")}</h2>
           <p>{t(uiLang, "share.cannotShare")}</p>
-          <button type="button" className="btn" onClick={() => window.history.back()}>{t(uiLang, "practice.close")}</button>
+          <button type="button" className="btn" onClick={() => router.push("/my-lessons")}>{t(uiLang, "practice.close")}</button>
         </div>
       </section>
     );
@@ -48,7 +50,7 @@ export default function SharePage() {
     <section className="sheet share-page [overflow-wrap:var(--kt-overflow-wrap)]" role="dialog" aria-modal="true" aria-label={lesson.title}>
       <div className="sheet-inner">
         <div className="sheet-top">
-          <button type="button" className="icon-btn" aria-label={t(uiLang, "practice.close")} onClick={() => window.history.back()}>
+          <button type="button" className="icon-btn" aria-label={t(uiLang, "practice.close")} onClick={() => router.push("/my-lessons")}>
             <Icon name="close" />
           </button>
           <h2 className="min-w-0">{lesson.title}</h2>
