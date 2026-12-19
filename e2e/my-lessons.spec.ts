@@ -557,7 +557,7 @@ test("cloud voice speaks English through the worker, caches audio, and falls bac
   expect(calls).toBe(0);
 
   await page.getByLabel("Bật giọng đọc trên mạng").check();
-  await expect(page.getByLabel("Giọng tiếng Anh").locator("option")).toHaveCount(3 + 12);
+  await expect(page.getByLabel("Giọng tiếng Anh").locator("optgroup[label='Giọng đám mây'] option")).toHaveCount(12);
   await page.getByRole("button", { name: "Nghe thử", exact: true }).first().click();
   await expect.poll(() => calls).toBe(1);
   expect(auth[0]).toBe("Bearer secret-key");
@@ -1213,7 +1213,7 @@ test("voice store: saves spoken sentences, prefetches a lesson, stops at the quo
   quota = false;
   await openLessonMenu(card);
   await card.getByTestId("lesson-menu-download").click();
-  await expect(page.getByText(/Đã tải 4 câu/)).toBeVisible();
+  await expect(page.getByTestId("app-toast")).toContainText(/Downloaded 4 sentences|Đã tải 4 câu/);
   expect(requested.length - afterQuota).toBe(4); // four distinct sentences, the duplicate is not fetched twice
   // ADR 0090: once fully downloaded the menu item mirrors the card-face button —
   // same label ("Tải xuống" -> "Đã tải"), disabled, so it cannot re-trigger a useless prefetch
@@ -1669,7 +1669,7 @@ test("a phone without a Worker plays stored voice from a zip, even offline, with
   await gotoTab(page, "Thư viện");
   await openLessonMenu(page.getByTestId("lesson-Trip"));
   await page.getByTestId("lesson-Trip").getByTestId("lesson-menu-download").click();
-  await expect(page.getByText(/Đã tải 2 câu/)).toBeVisible();
+  await expect(page.getByTestId("app-toast")).toContainText(/Downloaded 2 sentences|Đã tải 2 câu/);
   expect(desktopCalls).toEqual(["luna", "luna"]);
   await gotoTab(page, "Cài đặt");
   await page.getByLabel("Kèm cả âm thanh giọng đọc đã tải về máy (để nghe không cần mạng)").check();
@@ -3139,7 +3139,7 @@ test("library card tap plays the lesson, rename lives behind the menu (ADR 0050)
 // ADR 0082: a lesson whose every sentence has a prefetched voice clip shows a plain
 // "Đã tải" badge on the card itself (not hidden in the ⋯ menu); a lesson with a missing
 // clip does not. The clip cache is seeded directly in its IndexedDB store, the same
-// place prefetch writes (key aura-1|<speaker>|<sentence>).
+// place prefetch writes (key aura-1|<speaker>|<lang>|<sentence>).
 test("library card shows the Downloaded badge only when every sentence is stored offline (ADR 0082)", async ({ page }) => {
   await stubBrowser(page);
   await page.addInitScript(() => {
@@ -3155,13 +3155,14 @@ test("library card shows the Downloaded badge only when every sentence is stored
   await page.waitForLoadState("networkidle");
   await expect(page.getByTestId("lesson-Stored offline")).toBeVisible();
   await expect(page.getByTestId("lesson-Stored offline").getByTestId("downloaded-badge")).toHaveCount(0);
+  // Imported offline clip uses the cache-key schema model|speaker|language|sentence.
   await page.evaluate(async () => {
     await new Promise<void>((resolve, reject) => {
       const req = indexedDB.open("kwankii-voice", 1);
       req.onupgradeneeded = () => req.result.createObjectStore("clips", { keyPath: "key" });
       req.onsuccess = () => {
         const put = req.result.transaction("clips", "readwrite").objectStore("clips")
-          .put({ key: "aura-1|luna|Hello there.", blob: new Blob(["MP3"], { type: "audio/mpeg" }), size: 3, lastUsed: Date.now() });
+          .put({ key: "aura-1|luna|en|Hello there.", blob: new Blob(["MP3"], { type: "audio/mpeg" }), size: 3, lastUsed: Date.now() });
         put.onsuccess = () => resolve();
         put.onerror = () => reject(put.error);
       };
@@ -3200,13 +3201,14 @@ test("library Downloaded pill filters to fully-stored lessons only and persists 
   });
   await page.goto("/my-lessons");
   await page.waitForLoadState("networkidle");
+  // Imported offline clip uses the cache-key schema model|speaker|language|sentence.
   await page.evaluate(async () => {
     await new Promise<void>((resolve, reject) => {
       const req = indexedDB.open("kwankii-voice", 1);
       req.onupgradeneeded = () => req.result.createObjectStore("clips", { keyPath: "key" });
       req.onsuccess = () => {
         const put = req.result.transaction("clips", "readwrite").objectStore("clips")
-          .put({ key: "aura-1|luna|Hello there.", blob: new Blob(["MP3"], { type: "audio/mpeg" }), size: 3, lastUsed: Date.now() });
+          .put({ key: "aura-1|luna|en|Hello there.", blob: new Blob(["MP3"], { type: "audio/mpeg" }), size: 3, lastUsed: Date.now() });
         put.onsuccess = () => resolve();
         put.onerror = () => reject(put.error);
       };
@@ -3306,13 +3308,14 @@ test("downloaded library card keeps its title readable at 360px (no squeeze regr
   }, longTitle);
   await page.goto("/my-lessons");
   await page.waitForLoadState("networkidle");
+  // Imported offline clip uses the cache-key schema model|speaker|language|sentence.
   await page.evaluate(async () => {
     await new Promise<void>((resolve, reject) => {
       const req = indexedDB.open("kwankii-voice", 1);
       req.onupgradeneeded = () => req.result.createObjectStore("clips", { keyPath: "key" });
       req.onsuccess = () => {
         const put = req.result.transaction("clips", "readwrite").objectStore("clips")
-          .put({ key: "aura-1|luna|Hello there.", blob: new Blob(["MP3"], { type: "audio/mpeg" }), size: 3, lastUsed: Date.now() });
+          .put({ key: "aura-1|luna|en|Hello there.", blob: new Blob(["MP3"], { type: "audio/mpeg" }), size: 3, lastUsed: Date.now() });
         put.onsuccess = () => resolve();
         put.onerror = () => reject(put.error);
       };
