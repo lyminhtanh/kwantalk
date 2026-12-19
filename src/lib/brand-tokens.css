@@ -6,7 +6,7 @@
   --surface: #FFFFFF;
   --chip: #EFEFED;
   --ink: #0B0B0B;
-  --muted: rgba(11, 11, 11, 0.62);
+  --muted: rgba(11, 11, 11, 0.74);
   --line: rgba(11, 11, 11, 0.08);
   --line-strong: #767676;
   --green: #0F766E;
@@ -29,9 +29,12 @@
   --kt-radius-banner: 20px;
   --kt-radius-pill: 999px;
   --kt-radius-badge: 12px;
+  --kt-size-hairline: 1px;
   --kt-touch-primary: 52px;
   --kt-touch-min: 48px;
   --kt-size-fab: 72px;
+  --kt-content-wide: 1180px;
+  --kt-voice-select-width: 260px;
   --kt-nav-height: 72px;
   --kt-nav-bottom-min: 16px;
   --kt-nav-fab-gap: 16px;
@@ -41,7 +44,14 @@
   --kt-icon-md: 20px;
   --kt-icon-lg: 24px;
   --kt-size-assistant-panel-width: 560px;
+  --kt-content-column: 720px;
+  --kt-player-stage-column: 960px;
+  --kt-size-sentence-image-max-width: 560px;
+  --kt-size-sentence-image-max-height: 320px;
+  --kt-size-sentence-image-aspect-ratio: 16 / 9;
+  --kt-size-sentence-card-image: 96px;
   --kt-size-assistant-panel-height: 640px;
+  --kt-size-assistant-pill-width: 120px;
   --kt-font-body: 16px;
   --kt-font-caption: 14px;
   --kt-font-meta: 12px;
@@ -53,6 +63,8 @@
   --kt-space-2: 8px;
   --kt-space-3: 12px;
   --kt-space-6: 24px;
+  --kt-space-8: 32px;
+  --kt-space-14: 56px;
 }
 
 :root[data-theme="dark"] {
@@ -61,7 +73,7 @@
   --surface: #191C1B;
   --chip: #222624;
   --ink: #F4F5F4;
-  --muted: rgba(244, 245, 244, 0.68);
+  --muted: rgba(244, 245, 244, 0.76);
   --line: rgba(244, 245, 244, 0.12);
   --line-strong: #8E9793;
   --green: #6EE7CF;

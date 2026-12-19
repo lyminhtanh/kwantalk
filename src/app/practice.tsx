@@ -4,11 +4,12 @@ import { Icon } from "./icon-set";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { lessonLangPair, SentencePair, ttsLang, withAttempt, withGrade } from "@/lib/lessons";
+import { createAttemptEngine } from "@/lib/attempt-engine";
 import { listen, Listening } from "@/lib/listen";
 import { reviewQueue, SESSION_SIZES, type SessionSize } from "@/lib/review";
 import { readPracticePrefs, writePracticePrefs } from "@/lib/practice-prefs";
 import { SegmentedRadio } from "./segmented-radio";
-import { HighlightedText, SpeakingNotes, SentenceVisual } from "./sentence-rich";
+import { HighlightedText, PairNote, SpeakingNotes, SentenceVisual, TokenNotes } from "./sentence-rich";
 import { Attempt, scoreAttempt } from "@/lib/score";
 import { ENGINES } from "@/lib/speech";
 import { t, tx, type TKey } from "@/lib/i18n";
@@ -16,6 +17,8 @@ import { hasSourceAudio, playClipAwaitable, stopSourceAudio } from "@/lib/source
 import { useLessons } from "./providers";
 import { useKeepAwake } from "./use-keep-awake";
 import { useDialogFocus } from "./use-dialog-focus";
+import { MicPermissionGate } from "./mic-permission-gate";
+import { micPermissionAllowsListening, queryMicPermission } from "@/lib/mic-permission";
 
 const MAX_TRIES = 3;
 const LISTEN_MS = 6000;
@@ -39,12 +42,20 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
   const [last, setLast] = useState<Attempt | null>(null);
   const [tally, setTally] = useState({ correct: 0, total: 0 });
   const [selfGrade, setSelfGrade] = useState(speaking === "off");
+  const [micGateOpen, setMicGateOpen] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(Math.ceil(LISTEN_MS / 1000));
   useKeepAwake(true);
   const run = useRef(0);
   const ear = useRef<Listening | null>(null);
   const readyResolve = useRef<(() => void) | null>(null);
+  const micGateResolve = useRef<((granted: boolean) => void) | null>(null);
   const releaseReady = () => { const resolve = readyResolve.current; readyResolve.current = null; resolve?.(); };
+  const resolveMicGate = (granted: boolean) => {
+    const resolve = micGateResolve.current;
+    micGateResolve.current = null;
+    setMicGateOpen(false);
+    resolve?.(granted);
+  };
   const storeRef = useRef(store);
 
   useEffect(() => {
@@ -86,7 +97,8 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
         console.error("Could not play the recorded clip", error);
       }
     }
-    await speakText(pair.english, lang);
+    const srcLesson = storeRef.current.lessons.find((entry) => entry.id === lessonId);
+    await speakText(pair.english, lang, pair.enAudioKey ? { audioKey: pair.enAudioKey, feedId: srcLesson?.source?.feed } : undefined);
   }
 
   function record(item: Item, change: (pair: SentencePair) => SentencePair) {
@@ -103,6 +115,7 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
   function advance() {
     setLast(null);
     setTries(0);
+    setMicGateOpen(false);
     setPhase("prompt");
     setPosition((value) => value + 1);
   }
@@ -128,7 +141,7 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
 
     void (async () => {
       try {
-        await speakText(found.pair.vietnamese, ttsLang(langPair.meaning));
+        await speakText(found.pair.vietnamese, ttsLang(langPair.meaning), found.pair.viAudioKey ? { audioKey: found.pair.viAudioKey, feedId: found.lesson.source?.feed } : undefined);
       } catch (error) {
         console.error("Could not speak the prompt", error);
       }
@@ -138,6 +151,24 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
         // ADR 0095: never open the mic/count down until the learner taps ready
         // (first try and every retry alike, so a retry pause is user-paced).
         setTries(attempt - 1);
+        const permission = await queryMicPermission();
+        if (!alive()) return;
+        if (!micPermissionAllowsListening(permission)) {
+          setPhase("ready");
+          setMicGateOpen(true);
+          const granted = await new Promise<boolean>((resolve) => { micGateResolve.current = resolve; });
+          if (!alive()) return;
+          if (!granted) {
+            setNotice(t(uiLang, "practice.micFailSwitch"));
+            setPhase("answer");
+            try {
+              await speakModel(found.lesson.id, found.pair, ttsLang(langPair.practice));
+            } catch (error) {
+              console.error("Could not speak the model answer", error);
+            }
+            return;
+          }
+        }
         setPhase("ready");
         await new Promise<void>((resolve) => { readyResolve.current = resolve; });
         readyResolve.current = null;
@@ -150,9 +181,15 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
         ear.current = null;
         if (!alive() || outcome.cancelled) return;
         if (outcome.error) {
-          setNotice(t(uiLang, "practice.micFailSwitch"));
-          setSelfGrade(true);
-          setPhase("prompt");
+          // ADR 0048 via the attempt engine: a failed listen falls back to
+          // self-grading for this Câu and fabricates no machine verdict.
+          const engine = createAttemptEngine(found.pair.english);
+          engine.ingest({ kind: "error" });
+          if (engine.micError().notice === "mic-fallback") {
+            setNotice(t(uiLang, "practice.micFailSwitch"));
+            setSelfGrade(true);
+            setPhase("prompt");
+          }
           return;
         }
         const result = scoreAttempt(found.pair.english, outcome.heard);
@@ -192,6 +229,8 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
     return () => {
       run.current += 1;
       releaseReady();
+      micGateResolve.current?.(false);
+      micGateResolve.current = null;
       ear.current?.cancel();
       cancelSpeech();
       stopSourceAudio();
@@ -308,7 +347,7 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
           <div className="practice-body">
             <p className="hint">{current.lesson.title}</p>
             {difficultHintPairId && <p className="hint difficult-hint" role="status" data-testid="difficult-hint">{t(uiLang, "difficult.justAdded")}</p>}
-            <h2 className="practice-prompt">{current.pair.vietnamese}</h2>
+            <h2 className="practice-prompt"><HighlightedText pair={current.pair} target /></h2>
 
             {!effectiveSelfGrade && (
               <div className="speaking" data-testid="practice-feedback">
@@ -321,7 +360,7 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
                     {last.level !== "correct" && tries < MAX_TRIES && <p className="hint">{t(uiLang, "practice.tryAgain")}</p>}
                   </>
                 )}
-                {last && phase !== "answer" && (last.level === "correct" || tries >= MAX_TRIES) && (<><p className="practice-answer"><HighlightedText pair={current.pair} /></p><SpeakingNotes pair={current.pair} /><SentenceVisual pair={current.pair} /></>)}
+                {last && phase !== "answer" && (last.level === "correct" || tries >= MAX_TRIES) && (<><p className="practice-answer"><HighlightedText pair={current.pair} /></p><SpeakingNotes pair={current.pair} /><PairNote pair={current.pair} /><TokenNotes pair={current.pair} /><SentenceVisual pair={current.pair} /></>)}
               </div>
             )}
 
@@ -331,7 +370,7 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
             {phase === "answer" && (
               <>
                 {!effectiveSelfGrade && <p className="hint" data-testid="practice-mic-override-hint">{t(uiLang, "practice.micOverrideHint")}</p>}
-                <p className="practice-answer"><HighlightedText pair={current.pair} /></p><SpeakingNotes pair={current.pair} /><SentenceVisual pair={current.pair} />
+                <p className="practice-answer"><HighlightedText pair={current.pair} /></p><SpeakingNotes pair={current.pair} /><PairNote pair={current.pair} /><TokenNotes pair={current.pair} /><SentenceVisual pair={current.pair} />
                 <div className="card-actions">
                   <button className="btn primary" data-testid="practice-mic-override-ok" onClick={() => grade(true)}>{t(uiLang, "player.ok")}</button>
                   <button className="btn" data-testid="practice-mic-override-not-ok" onClick={() => grade(false)}>{t(uiLang, "player.notOk")}</button>
@@ -340,8 +379,11 @@ export function PracticeSession({ onClose }: { onClose: () => void }) {
               </>
             )}
             {!effectiveSelfGrade && phase === "listening" && secondsLeft <= 2 && <p className="hint" role="status">{t(uiLang, "practice.almostOutOfTime")}</p>}
-            {!effectiveSelfGrade && phase === "ready" && (
+            {!effectiveSelfGrade && phase === "ready" && !micGateOpen && (
               <button type="button" className="btn primary practice-ready" data-testid="practice-ready" onClick={releaseReady}>{t(uiLang, tries > 0 ? "practice.readyAgain" : "practice.ready")}</button>
+            )}
+            {!effectiveSelfGrade && phase === "ready" && micGateOpen && (
+              <MicPermissionGate uiLang={uiLang} testId="practice-mic-gate" onResolved={resolveMicGate} onOpenSettings={() => router.push("/settings")} />
             )}
             {!effectiveSelfGrade && <p className="hint">{t(uiLang, "practice.sayHint")}</p>}
             <button className="btn practice-skip" data-testid="practice-skip" onClick={skip}>{t(uiLang, "practice.skip")}</button>

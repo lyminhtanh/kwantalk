@@ -163,7 +163,7 @@ async function installFakeGoogle(page: Page) {
 async function askAssistant(page: Page, question: string) {
   await page.getByRole("button", { name: "Mở trợ lý hướng dẫn" }).click();
   await page.getByLabel("Câu hỏi cho trợ lý").fill(question);
-  await page.getByRole("button", { name: "Hỏi" }).click();
+  await page.getByRole("button", { name: "Gửi câu hỏi" }).click();
   return page.getByTestId("drive-card");
 }
 

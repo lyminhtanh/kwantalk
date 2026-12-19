@@ -9,6 +9,7 @@ import { readPracticePrefs } from "@/lib/practice-prefs";
 import { byLastListenedDesc } from "@/lib/lessons";
 import { useLessons } from "./providers";
 import { SkeletonCard } from "./skeleton";
+import { LessonVisualPreview } from "./sentence-rich";
 
 export default function Home() {
   const { store, hydrated, openLesson, playLesson, playDifficult, playReviewItems, uiLang } = useLessons();
@@ -84,6 +85,7 @@ export default function Home() {
           <div className="home-continue-progress-bar" role="progressbar" aria-label={t(uiLang, "home.continueProgressLabel")} aria-valuemin={0} aria-valuemax={resumeLesson.pairs.length} aria-valuenow={resumeLesson.completed ? resumeLesson.pairs.length : resumeLesson.currentIndex} aria-valuetext={tx(uiLang, "home.continueProgress", { n: resumeN, total: resumeLesson.pairs.length })} data-testid="home-continue-progress-bar">
             <span style={{ width: `${resumeLesson.pairs.length ? Math.round(((resumeLesson.completed ? resumeLesson.pairs.length : resumeLesson.currentIndex) / resumeLesson.pairs.length) * 100) : 0}%` }} />
           </div>
+          <LessonVisualPreview lesson={resumeLesson} />
           {resumeLesson.completed && <p className="muted" data-testid="home-continue-done-note">{t(uiLang, "home.continueDoneNote")}</p>}
           <button type="button" className="btn primary home-first-cta" onClick={() => startRecent(resumeLesson)}>{resumeLesson.completed ? t(uiLang, "player.listenAgainFromStart") : t(uiLang, "home.continueLearning")}</button>
         </article>
@@ -115,7 +117,7 @@ export default function Home() {
 
       {hydrated && sample && !sample.completed && !store.lessons.some((lesson) => !lesson.sample) && (
         <p className="home-secondary-line" aria-label={t(uiLang, "home.sample")} data-testid="sample-lesson">
-          <button type="button" className="play-fab play-fab-labelled home-secondary-btn" onClick={startSample} aria-label={t(uiLang, "voice.preview")}><span aria-hidden="true">▶</span><span className="play-fab-word" aria-hidden="true">{t(uiLang, "home.startLearning")}</span></button>{" "}
+          <button type="button" className="play-fab play-fab-wide home-secondary-btn home-sample-play" onClick={startSample} aria-label={t(uiLang, "home.samplePlay")}><span aria-hidden="true">▶</span><span className="play-fab-word" aria-hidden="true">{t(uiLang, "home.samplePlay")}</span></button>{" "}
           <span className="muted">{tx(uiLang, "home.sampleSub", { count: sample.pairs.length })}</span>
         </p>
       )}
@@ -134,11 +136,12 @@ export default function Home() {
       {recent.map((lesson) => (
         <article key={lesson.id} className="card card-row" data-testid="recent-lesson">
           <span className="cover">{lesson.title.trim().charAt(0).toUpperCase() || "K"}</span>
-          <span className="card-main">
+          <div className="card-main">
             <h3 className="lesson-card-title">{lesson.title}</h3>
             <p>{tx(uiLang, "card.sentences", { count: lesson.pairs.length })} · {lesson.completed ? t(uiLang, "card.completed") : tx(uiLang, "home.atSentence", { n: lesson.currentIndex + 1 })}</p>
+            <LessonVisualPreview lesson={lesson} />
             <Link href="/my-lessons" className="muted home-recent-details">{t(uiLang, "home.recentDetails")} ›</Link>
-          </span>
+          </div>
           <button type="button" className="play-fab play-fab-labelled" onClick={() => startRecent(lesson)} aria-label={tx(uiLang, "home.recentPlayAria", { title: lesson.title })}><span aria-hidden="true">▶</span><span className="play-fab-word" aria-hidden="true">{t(uiLang, "player.play")}</span></button>
         </article>
       ))}

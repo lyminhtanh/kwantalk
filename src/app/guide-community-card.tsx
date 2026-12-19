@@ -72,7 +72,7 @@ export function CommunityCard({ state, busy, lessons, onEvent, onSetup }: Props)
         <>
           <p role="alert" className="guide-error">{state.error}</p>
           <div className="card-actions">
-            {flow !== "search" && <button className="btn primary" onClick={onSetup}>Cài Cloudflare từng bước</button>}
+            <button className="btn primary" onClick={onSetup}>Cài Cloudflare từng bước</button>
             {close}
           </div>
         </>

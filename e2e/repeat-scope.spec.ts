@@ -123,7 +123,7 @@ test("repeat scope: mini-player parity — popover, list scope, persisted last s
   await expect(page.getByTestId("mini-repeat-scope-list")).toContainText("Lặp cả bài");
   await page.getByTestId("mini-repeat-scope-list").click();
   await expect(chip).toHaveAttribute("aria-pressed", "true");
-  await expect(chip).toContainText("Đang lặp cả bài");
+  await expect(chip).toHaveAttribute("title", /Đang lặp cả bài/); // ADR 0178: icon-only mini, state in title + aria-pressed
   await expect.poll(() => page.evaluate(() => {
     const raw = localStorage.getItem("kwankii.settings.v1");
     return raw ? (JSON.parse(raw) as { loopScope?: string }).loopScope ?? null : null;

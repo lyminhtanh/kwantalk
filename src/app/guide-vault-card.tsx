@@ -17,9 +17,10 @@ export function VaultCard({ state, busy, onEvent }: { state: VaultState; busy: b
               : "Ngăn bài đang tắt. Bật lên để tách bài theo cặp ngôn ngữ, như Việt–Anh, Việt–Nhật hay Nhật–Trung."}
           </p>
           {state.error && <p role="alert">{state.error}</p>}
+          <p className="guide-note">{state.enabled ? "Áp dụng để tắt. Hủy không đổi gì." : "Áp dụng để bật. Hủy không đổi gì."}</p>
           <div className="card-actions">
             <button type="button" className="btn primary" disabled={busy} onClick={() => onEvent({ type: "TOGGLE" })}>
-              {state.enabled ? "Tắt Ngăn bài" : "Bật Ngăn bài"}
+              {state.enabled ? "Áp dụng: Tắt Ngăn bài" : "Áp dụng: Bật Ngăn bài"}
             </button>
             <button type="button" className="btn" disabled={busy} onClick={() => onEvent({ type: "CANCEL" })}>Hủy, không ghi</button>
           </div>

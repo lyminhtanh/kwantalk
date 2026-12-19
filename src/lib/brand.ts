@@ -47,7 +47,7 @@ export const BRAND_PALETTES: Record<"light" | "dark" | "contrast", BrandPalette>
     surface: "#FFFFFF",
     chip: "#EFEFED",
     ink: "#0B0B0B",
-    muted: "rgba(11, 11, 11, 0.62)",
+    muted: "rgba(11, 11, 11, 0.74)",
     line: "rgba(11, 11, 11, 0.08)",
     lineStrong: "#767676",
     primary: "#0F766E",
@@ -67,7 +67,7 @@ export const BRAND_PALETTES: Record<"light" | "dark" | "contrast", BrandPalette>
     surface: "#191C1B",
     chip: "#222624",
     ink: "#F4F5F4",
-    muted: "rgba(244, 245, 244, 0.68)",
+    muted: "rgba(244, 245, 244, 0.76)",
     line: "rgba(244, 245, 244, 0.12)",
     lineStrong: "#8E9793",
     primary: "#6EE7CF",
@@ -116,9 +116,12 @@ export const BRAND_SPACE = {
   2: "8px",
   3: "12px",
   6: "24px",
+  8: "32px",
+  14: "56px",
 } as const;
 
 export const BRAND_SIZE = {
+  hairline: "1px",
   touchPrimary: "52px",
   touchMin: "48px",
   fab: "72px",
@@ -134,6 +137,21 @@ export const BRAND_SIZE = {
   iconLg: "24px",
   // ADR 0152: assistant sheet is narrower/shorter on desktop, still near-full-height.
   assistantPanelWidth: "560px",
+  // Desktop audit A 2026-12-15 (VĐ-3/VĐ-4): width of the centred content
+  // column (.shell) the assistant pill and panel anchor to on wide screens.
+  contentColumn: "720px",
+  // R5: player stage content column widens past 720px on wide screens
+  // (readable lines kept: text blocks cap below this in globals.css).
+  playerStageColumn: "960px",
+  sentenceImageMaxWidth: "560px",
+  sentenceImageMaxHeight: "320px",
+  sentenceImageAspectRatio: "16 / 9",
+  sentenceCardImage: "96px",
+  contentWide: "1180px",
+  // Settings r5: closed assistant pill minimum width on wide screens; the
+  // outside-column anchor offset derives from it (globals.css ≥720px block).
+  assistantPillWidth: "120px",
+  voiceSelectWidth: "260px",
   assistantPanelHeight: "640px",
 } as const;
 

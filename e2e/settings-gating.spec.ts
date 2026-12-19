@@ -47,7 +47,7 @@ const workerSyncToggle = (page: Page) => page.getByLabel("Bật sao chép bài v
 const driveAudioToggle = (page: Page) => page.getByLabel("Sao chép bản ghi âm và câu giọng đọc trên mạng");
 const driveDisconnect = (page: Page) => page.getByRole("button", { name: "Ngắt kết nối Google Drive" });
 
-test("PO-T1: a fresh profile sees only the core cards", async ({ page }) => {
+test("PO-T1: a fresh profile sees core cards plus core-only rows, no Cloudflare card (ADR 0037/0182)", async ({ page }) => {
   await stubSpeech(page);
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
@@ -56,16 +56,19 @@ test("PO-T1: a fresh profile sees only the core cards", async ({ page }) => {
   await expect(page.getByLabel("Giọng tiếng Anh")).toBeVisible();
   await expect(page.getByRole("radio", { name: "Tối" })).toBeVisible();
   await expect(page.getByTestId("import-file")).toHaveCount(1);
-  await expect(page.getByRole("button", { name: "Xóa các câu giọng đọc đã lưu trên máy này" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Xoá giọng đọc…" })).toBeVisible();
   for (const heading of ["Giọng đọc & phát", "Nhìn cho dễ đọc", "Bài của tôi: đồng bộ & sao lưu", "Nguy hiểm — xoá là mất"]) {
     await expect(page.getByRole("heading", { name: heading })).toBeVisible();
   }
 
-  // nothing feature-specific: no Advanced tier, no Cloudflare card, QR, Worker sync, Drive, feed, or remote-delete row
+  // ADR 0037/0182 (owner decision 2026-12-16): with no valid Worker the Cloudflare
+  // card and Advanced tier are absent entirely; the disabled sync CTA row remains.
   await expect(page.getByRole("heading", { name: "Phần cài thêm — dành cho người muốn thêm thứ khác; không bấm cũng học bình thường" })).toHaveCount(0);
   await expect(cfToggle(page)).toHaveCount(0);
   await expect(qrButton(page)).toHaveCount(0);
-  await expect(workerSyncToggle(page)).toHaveCount(0);
+  await expect(workerSyncToggle(page)).toBeVisible();
+  await expect(workerSyncToggle(page)).toBeDisabled();
+  await expect(workerSyncToggle(page)).not.toBeChecked();
   await expect(driveDisconnect(page)).toHaveCount(0);
   await expect(page.getByTestId("feed-setting")).toHaveCount(0);
   await expect(page.getByText("Xóa bản đã sao chép trên chỗ lưu trên mạng (Worker) của bạn trên Cloudflare")).toHaveCount(0);
@@ -95,10 +98,14 @@ for (const { name, cloud, valid } of cloudCases) {
       await expect(workerSyncToggle(page)).not.toBeChecked();
       await expect(page.getByText("Xóa bản đã sao chép trên chỗ lưu trên mạng (Worker) của bạn trên Cloudflare")).toBeVisible();
     } else {
+      // invalid/absent config: ADR 0037/0182 — no Cloudflare card or Advanced tier,
+      // no QR or remote-delete; the sync CTA toggle stays disabled and unchecked.
       await expect(cfToggle(page)).toHaveCount(0);
       await expect(page.getByRole("heading", { name: "Phần cài thêm — dành cho người muốn thêm thứ khác; không bấm cũng học bình thường" })).toHaveCount(0);
       await expect(qrButton(page)).toHaveCount(0);
-      await expect(workerSyncToggle(page)).toHaveCount(0);
+      await expect(workerSyncToggle(page)).toBeVisible();
+      await expect(workerSyncToggle(page)).toBeDisabled();
+      await expect(workerSyncToggle(page)).not.toBeChecked();
       await expect(page.getByText("Xóa bản đã sao chép trên chỗ lưu trên mạng (Worker) của bạn trên Cloudflare")).toHaveCount(0);
     }
     // Drive stays hidden in every cloud-only case, and the core never changes
@@ -132,18 +139,21 @@ test("PO-T4: backend cloudflare without a saved Worker still shows the broken Wo
 
   await expect(workerSyncToggle(page)).toBeVisible();
   await expect(workerSyncToggle(page)).toBeDisabled();
+  // ADR 0037/0182: no valid Worker, so the Cloudflare card stays hidden even
+  // though the (disabled) Worker-sync block shows because backend is cloudflare.
   await expect(cfToggle(page)).toHaveCount(0);
   await expect(driveDisconnect(page)).toHaveCount(0);
 });
 
-test("PO-T2: a #cloud= link still lands while the Cloudflare card is hidden", async ({ page }) => {
+test("PO-T2: a #cloud= link still lands when the Cloudflare form starts empty", async ({ page }) => {
   await stubSpeech(page);
   const fragment = Buffer.from(JSON.stringify({ u: "https://worker.test", k: "link-key" })).toString("base64url");
-  page.once("dialog", (dialog) => dialog.accept());
   await page.goto(`/settings#cloud=${fragment}`);
   await expect.poll(() => page.evaluate(() => window.location.hash)).toBe("");
+  await page.getByTestId("confirm-dialog-yes").click();
 
   await expect(cfToggle(page)).toBeVisible();
+  await page.getByTestId("cf-toggle").click();
   await expect(page.getByLabel("Địa chỉ chỗ lưu trên mạng (Worker)")).toHaveValue("https://worker.test");
   await expect(page.getByLabel("Mã của app (app key — mã riêng của bạn, đừng chia sẻ)")).toHaveValue("link-key");
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("kwankii.cloudvoice.v1") ?? "null") as { url: string; key: string });
@@ -153,9 +163,9 @@ test("PO-T2: a #cloud= link still lands while the Cloudflare card is hidden", as
 test("PO-T8: a #feed= link still lands while the feed block is hidden", async ({ page }) => {
   await stubSpeech(page);
   const fragment = Buffer.from(JSON.stringify({ u: "https://feed.test", t: "feed-token" })).toString("base64url");
-  page.once("dialog", (dialog) => dialog.accept());
   await page.goto(`/settings#feed=${fragment}`);
   await expect.poll(() => page.evaluate(() => window.location.hash)).toBe("");
+  await page.getByTestId("confirm-dialog-yes").click();
   await expect(page.getByTestId("feed-setting")).toContainText("feed.test");
 });
 
@@ -163,6 +173,7 @@ test("PO-T11: enabling Cloudflare and Drive while Settings is open shows the blo
   await stubSpeech(page);
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
+  // ADR 0037/0182: fresh profile has no Cloudflare card until a Worker is saved.
   await expect(cfToggle(page)).toHaveCount(0);
 
   // the assistant saves the Worker through writeCloudConfig, which dispatches kwankii:cloud-config
@@ -171,6 +182,7 @@ test("PO-T11: enabling Cloudflare and Drive while Settings is open shows the blo
     window.dispatchEvent(new Event("kwankii:cloud-config"));
   });
   await expect(cfToggle(page)).toBeVisible();
+  await page.getByTestId("cf-toggle").click();
   await expect(page.getByLabel("Địa chỉ chỗ lưu trên mạng (Worker)")).toHaveValue("https://worker.test");
   await expect(workerSyncToggle(page)).toBeVisible();
 

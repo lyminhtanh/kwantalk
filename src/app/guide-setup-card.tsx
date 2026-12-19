@@ -49,10 +49,10 @@ async function copyText(text: string): Promise<string> {
 
 const A = ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
 
-type Props = { state: SetupState; busy: boolean; appKey: string; onEvent: (event: SetupEvent) => void };
+type Props = { state: SetupState; busy: boolean; appKey: string; onEvent: (event: SetupEvent) => void; /** r2-C N4: show the cloud-voice guide first instead of jumping into install. */ onGuideFirst?: () => void };
 
 /** The card for the step the learner is on in the "Cài Cloudflare" guide flow. It only shows steps and sends events; the flow decides what happens. */
-export function SetupCard({ state, busy, appKey, onEvent }: Props) {
+export function SetupCard({ state, busy, appKey, onEvent, onGuideFirst }: Props) {
   const [picked, setPicked] = useState<Feature[]>(state.features.length ? state.features : ["voice"]);
   const [url, setUrl] = useState(state.url);
   const [pastedKey, setPastedKey] = useState("");
@@ -97,6 +97,7 @@ export function SetupCard({ state, busy, appKey, onEvent }: Props) {
           <div className="guide-choices">
             <button className="btn primary" disabled={busy} onClick={() => onEvent({ type: "PICK_PATH", path: "script" })}>Cài bằng script trong Terminal</button>
             <button className="btn" disabled={busy} onClick={() => onEvent({ type: "PICK_PATH", path: "manual" })}>Cài tay trên Cloudflare</button>
+            {onGuideFirst && <button type="button" className="btn quiet" disabled={busy} onClick={onGuideFirst}>Xem hướng dẫn trước</button>}
           </div>
           <p className="guide-note">Script chạy trên macOS, Linux hoặc Windows qua WSL2. Cài tay làm ngay trên trang Cloudflare bằng trình duyệt, hợp với điện thoại.</p>
           <div className="card-actions">

@@ -35,5 +35,6 @@ export function unregisterEngine(engineId: string): void {
 }
 
 export * from "./engine.ts";
+export { loadVoices } from "./browser.ts";
 export * from "./prefs.ts";
 export * from "./cloud.ts";

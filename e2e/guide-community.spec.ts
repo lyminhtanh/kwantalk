@@ -159,7 +159,7 @@ async function openChat(page: Page) {
 const card = (page: Page) => page.getByTestId("community-card");
 const say = async (page: Page, text: string) => {
   await page.getByLabel("Câu hỏi cho trợ lý").fill(text);
-  await page.getByRole("button", { name: "Hỏi", exact: true }).click();
+  await page.getByRole("button", { name: "Gửi câu hỏi", exact: true }).click();
 };
 const storedLessons = async (page: Page) => ((await readLessonStore(page)).lessons ?? []) as unknown as { id: string; title: string; published?: { at: string }; source?: { feed: string; item: string }; pairs: { english: string; vietnamese: string }[] }[];
 
@@ -293,6 +293,9 @@ test("searching by typing finds lessons, imports one as an ordinary lesson after
   }
   await page.reload();
   await openAssistant(page);
+  // ADR 0174: after own questions the onboarding chips hide; the quiet beginner link brings them back.
+  const beginnerLink = page.getByTestId("guide-beginner-link");
+  if (await beginnerLink.count()) await beginnerLink.click();
   await page.getByRole("button", { name: "Tìm bài cộng đồng" }).click();
   await expect(page.getByTestId("community-entry").nth(0).getByRole("button", { name: "Đã có trong Thư viện" })).toBeDisabled();
   await page.goto("/my-lessons");
@@ -326,11 +329,14 @@ test("a report asks for a reason, shows the contact address, sends once and hide
   await expect(card(page)).not.toContainText("Lesson 3 nhà hàng");
 });
 
-test("without a Directory address, searching explains it", async ({ page }) => {
+test("without a Directory address, a typed community intent starts the install flow directly (r4-C V1b)", async ({ page }) => {
   await seed(page, { worker: false, directory: false });
   await openChat(page);
-  await say(page, "tìm bài");
-  await expect(card(page).getByRole("alert")).toContainText("Directory");
+  await say(page, "tìm bài cộng đồng");
+  // No offer card detour: one line names why, then the setup flow starts at once.
+  await expect(page.getByRole("dialog", { name: "Trợ lý hướng dẫn" })).toContainText("Chưa có Worker/Directory cộng đồng nào được cấu hình");
+  await expect(page.getByTestId("setup-card")).toHaveAttribute("data-step", "method");
+  await expect(page.getByTestId("community-card")).toHaveCount(0);
 });
 
 test("with the Directory down, searching says so instead of breaking", async ({ page }) => {

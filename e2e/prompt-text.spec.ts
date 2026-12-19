@@ -24,7 +24,7 @@ test("prompt text shows during the speaking pause by default", async ({ page }) 
   // ADR 0057: the transport that shares this screen now labels the loop
   // toggle with a short visible word ("Tự lặp", ADR 0115 amending ADR 0061 so
   // the chip row fits one line at 390px; the full name stays the aria-label).
-  await expect(stage.getByTestId("stage-loop-sentence")).toContainText("Lặp lại"); // ADR 0167: chip opens the scope menu
+  await expect(stage.getByTestId("stage-loop-sentence")).toContainText("Lặp lại: chọn câu này hay cả bài"); // ADR 0167: chip opens the scope menu
   await expect(stage.getByTestId("hold-hint-early")).toHaveCount(0); // ADR 0099: no hold instruction before reveal (nothing to hold, no grade buttons yet)
   // ADR 0070: tapping the stage speed chip opens the direct picker overlay —
   // it must float above this screen without displacing prompt text/countdown,
@@ -34,7 +34,7 @@ test("prompt text shows during the speaking pause by default", async ({ page }) 
   await expect(stage.getByTestId("prompt-text")).toBeVisible();
   await stage.getByTestId("stage-rate-option-1.25").click();
   await expect(stage.getByTestId("stage-rate-picker")).toHaveCount(0);
-  await expect(stage.getByTestId("stage-rate")).toHaveText("Tốc độ: Nhanh · 1.25×");
+  await expect(stage.getByTestId("stage-rate")).toHaveText("1.25× · Nhanh");
   await expect(stage.getByTestId("prompt-text")).toHaveText("Tôi muốn một tách cà phê.");
 });
 
@@ -114,9 +114,10 @@ test("explicitly chosen en-first is kept (ADR 0132)", async ({ page }) => {
   await expect(stage.getByTestId("prompt-text")).toHaveText("I would like a cup of coffee.");
 });
 
-// ADR 0133: with speaking mode on and mic permission still undecided, the
-// first play asks for the microphone up front instead of failing mid-step.
-test("first listen asks for mic permission when speaking is on (ADR 0133)", async ({ page }) => {
+// ADR 0133/R4: with speaking mode on and mic permission still undecided,
+// first play must NOT ask for the microphone (audio starts immediately);
+// permission is asked only when the speak step starts.
+test("mic permission is asked at the speak step, not on first listen (ADR 0133/R4)", async ({ page }) => {
   await stubSpeech(page);
   await page.addInitScript(() => {
     localStorage.setItem("kwankii.settings.v1", JSON.stringify({ speaking: "local" }));
@@ -137,6 +138,6 @@ test("first listen asks for mic permission when speaking is on (ADR 0133)", asyn
   });
   const stage = await playSample(page);
   await expect(stage.getByText("Nói thành lời")).toBeVisible({ timeout: 15_000 });
-  const calls = await page.evaluate(() => (window as unknown as { __micCalls?: number }).__micCalls ?? 0);
-  expect(calls, "getUserMedia calls on first listen").toBeGreaterThanOrEqual(1);
+  // By the speak step the microphone has been asked for.
+  await expect.poll(async () => page.evaluate(() => (window as unknown as { __micCalls?: number }).__micCalls ?? 0), { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
 });

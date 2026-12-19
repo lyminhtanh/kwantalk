@@ -289,7 +289,7 @@ test("create, translate, save, edit, play, pause/resume, complete, export, impor
   await gradeOk(page, 2);
   await expect(sheet(page).getByText("Xong bài!")).toBeVisible({ timeout: 15_000 });
   const log = await spoken(page);
-  expect(log.slice(0, 3)).toEqual(["en-US:Hello there.", "en-US:Hello there.", "vi-VN:Cảm ơn."]);
+  expect(log.slice(0, 3)).toEqual(["en-US@en-a:Hello there.", "en-US@en-a:Hello there.", "vi-VN@vi-a:Cảm ơn."]);
   expect(log).toHaveLength(5);
   await sheet(page).getByRole("button", { name: "Thoát" }).click();
   await expect(first.getByRole("button", { name: /Phát lại/ })).toBeVisible();
@@ -488,7 +488,7 @@ test("cloudflare section disables the toggle whose feature the Worker lacks", as
   await page.goto("/settings");
   await page.waitForLoadState("networkidle");
   await openAdvanced(page);
-  await expect(page.getByText("Chỗ lưu trên mạng của bạn (Cloudflare)", { exact: true })).toBeVisible();
+  await expect(page.locator(".row-title", { hasText: "Chỗ lưu trên mạng của bạn (Cloudflare)" })).toBeVisible();
   await expect(page.getByText(/Giọng đọc trên mạng: chỗ lưu trên mạng chưa có/)).toBeVisible();
   await expect(page.getByText(/Sao chép bài sang máy khác: đã sẵn sàng trên máy chủ/)).toBeVisible();
   await expect(page.getByLabel("Bật giọng đọc trên mạng")).toBeDisabled();
@@ -574,14 +574,14 @@ test("cloud voice speaks English through the worker, caches audio, and falls bac
   // quota error: new sentence falls back to the browser voice and tells the learner
   // another speaker: the sentence stored under the first speaker plays instead of a new request (ADR 0010)
   quota = true;
-  await page.getByLabel("Giọng tiếng Anh").selectOption({ label: "Luna (đám mây) (en-US)" });
+  await page.getByLabel("Giọng tiếng Anh").selectOption({ label: "Luna (Giọng trên mạng) (en-US)" });
   await page.getByRole("button", { name: "Nghe thử", exact: true }).first().click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { __played: number }).__played)).toBe(3);
   expect(calls).toBe(1);
 
   // quota error on a sentence that is not stored: falls back to the browser voice and tells the learner
-  page.once("dialog", (dialog) => dialog.accept());
-  await page.getByRole("button", { name: "Xóa các câu giọng đọc đã lưu trên máy này" }).click();
+  await page.getByRole("button", { name: "Xoá giọng đọc…" }).click();
+  await page.getByTestId("confirm-dialog-yes").click();
   await expect(page.getByTestId("voice-store")).toContainText("Đã lưu 0 câu", { timeout: 10_000 });
   const before = (await spoken(page)).length;
   await page.getByRole("button", { name: "Nghe thử", exact: true }).first().click();
@@ -617,7 +617,7 @@ test("guide chat answers from bundled pages, links to the feature, and admits un
     // The assistant ignores a send while the previous answer is still thinking; retry until the box clears.
     for (let attempt = 0; attempt < 40; attempt += 1) {
       await box.fill(question);
-      await page.getByRole("button", { name: "Hỏi", exact: true }).click();
+      await page.getByRole("button", { name: "Gửi câu hỏi", exact: true }).click();
       if ((await box.inputValue().catch(() => question)) === "") return;
       await page.waitForTimeout(250);
     }
@@ -1193,8 +1193,8 @@ test("voice store: saves spoken sentences, prefetches a lesson, stops at the quo
   await openAdvanced(page);
   await expect(page.getByTestId("voice-store")).toContainText(/Đã lưu \d+ câu/, { timeout: 10_000 });
   if (!(await page.getByTestId("voice-store").innerText()).includes("Đã lưu 0 câu")) {
-    page.once("dialog", (dialog) => dialog.accept());
-    await page.getByRole("button", { name: "Xóa các câu giọng đọc đã lưu trên máy này" }).click();
+    await page.getByRole("button", { name: "Xoá giọng đọc…" }).click();
+    await page.getByTestId("confirm-dialog-yes").click();
     await expect(page.getByTestId("voice-store")).toContainText("Đã lưu 0 câu", { timeout: 10_000 });
   }
   requested.length = 0;
@@ -1230,17 +1230,33 @@ test("voice store: saves spoken sentences, prefetches a lesson, stops at the quo
   expect(readFileSync(zipPath).includes(Buffer.from("audio/voice/00001.mp3"))).toBe(true);
 
   await openAdvanced(page);
-  page.once("dialog", (dialog) => dialog.accept());
-  await page.getByRole("button", { name: "Xóa các câu giọng đọc đã lưu trên máy này" }).click();
+  await page.getByRole("button", { name: "Xoá giọng đọc…" }).click();
+  await page.getByTestId("confirm-dialog-yes").click();
   await expect(page.getByTestId("voice-store")).toContainText("Đã lưu 0 câu", { timeout: 10_000 });
   await page.getByTestId("import-file").setInputFiles(zipPath);
-  await expect(page.getByRole("status").filter({ hasText: /câu giọng đọc trên mạng/ })).toBeVisible();
+  await expect(page.getByTestId("app-toast").filter({ hasText: /câu giọng đọc trên mạng/ })).toBeVisible();
   await expect(page.getByTestId("voice-store")).toContainText(/Đã lưu [1-9]\d* câu/, { timeout: 10_000 });
 });
+
+async function stubMicPermission(page: Page, state: "granted" | "prompt" | "denied" = "granted") {
+  await page.addInitScript((permissionState) => {
+    Object.defineProperty(navigator, "permissions", {
+      configurable: true,
+      value: {
+        query: async () => ({
+          state: permissionState,
+          addEventListener() {},
+          removeEventListener() {},
+        }),
+      },
+    });
+  }, state);
+}
 
 async function speakingSetup(page: Page, heard: string[], recognition: "available" | "unavailable" = "available") {
   await stubBrowser(page);
   await stubRecording(page, { recognition });
+  await stubMicPermission(page);
   await page.addInitScript((phrases) => {
     const w = window as unknown as Record<string, unknown>;
     w.__heard = phrases;
@@ -1251,6 +1267,7 @@ async function speakingSetup(page: Page, heard: string[], recognition: "availabl
 /** Like speakingSetup, but the fake recognition plays a scripted timeline (final phrase, pause, more speech) instead of one phrase per start. */
 async function speakingSetupScripted(page: Page, script: { atMs: number; index: number; final: boolean; text: string }[]) {
   await stubBrowser(page);
+  await stubMicPermission(page);
   await page.addInitScript((events) => {
     navigator.mediaDevices.getUserMedia = async () => new MediaStream();
     class FakeRecognition {
@@ -1633,7 +1650,7 @@ test("a phone without a Worker plays stored voice from a zip, even offline, with
   await page.getByLabel("Địa chỉ chỗ lưu trên mạng (Worker)").fill("https://voice.test");
   await page.getByLabel("Mã của app (app key — mã riêng của bạn, đừng chia sẻ)").fill("secret-key");
   await page.getByLabel("Bật giọng đọc trên mạng").check();
-  await page.getByLabel("Giọng tiếng Anh").selectOption({ label: "Luna (đám mây) (en-US)" });
+  await page.getByLabel("Giọng tiếng Anh").selectOption({ label: "Luna (Giọng trên mạng) (en-US)" });
   await setPauseScale(page, "0.1");
   await createLesson(page, "Trip", "Good morning. | Chào buổi sáng.\nSee you soon. | Hẹn gặp lại.");
   await save(page).click();
@@ -1643,8 +1660,8 @@ test("a phone without a Worker plays stored voice from a zip, even offline, with
   await openAdvanced(page);
   await expect(page.getByTestId("voice-store")).toContainText(/Đã lưu \d+ câu/, { timeout: 10_000 });
   if (!(await page.getByTestId("voice-store").innerText()).includes("Đã lưu 0 câu")) {
-    page.once("dialog", (dialog) => dialog.accept());
-    await page.getByRole("button", { name: "Xóa các câu giọng đọc đã lưu trên máy này" }).click();
+    await page.getByRole("button", { name: "Xoá giọng đọc…" }).click();
+    await page.getByTestId("confirm-dialog-yes").click();
     await expect(page.getByTestId("voice-store")).toContainText("Đã lưu 0 câu", { timeout: 10_000 });
   }
   desktopCalls.length = 0;
@@ -1674,8 +1691,11 @@ test("a phone without a Worker plays stored voice from a zip, even offline, with
   await mobile.goto("/settings");
   await mobile.waitForLoadState("networkidle");
   await expect(mobile.getByLabel("Giọng tiếng Anh")).toHaveValue("cloud:luna", { timeout: 10_000 });
-  // no Worker is saved on the phone, so the Cloudflare card (and its voice toggle) is hidden there
+  // ADR 0037/0182: no valid Worker on the phone, so there is no Cloudflare card
+  // or Advanced tier at all (the imported cloud voice choice still applies).
   await expect(mobile.getByTestId("cf-toggle")).toHaveCount(0);
+  await expect(mobile.locator("#settings-cloud")).toHaveCount(0);
+  await expect(mobile.getByLabel("Bật giọng đọc trên mạng")).toHaveCount(0);
   await setPauseScale(mobile, "0.1");
 
   await phone.setOffline(true);
@@ -1715,15 +1735,17 @@ test("the Worker moves to a phone through a QR link, after asking, and the secre
   const mobile = await phone.newPage();
   await stubBrowser(mobile);
 
-  mobile.once("dialog", (dialog) => dialog.dismiss());
   await mobile.goto(`/settings#cloud=${fragment}`);
   await expect.poll(() => mobile.evaluate(() => window.location.hash)).toBe("");
-  // refused: nothing was saved, so the Cloudflare card stays hidden
+  await mobile.getByTestId("confirm-dialog").getByRole("button", { name: /huỷ|cancel/i }).click();
+  // refused: nothing was saved, so no Cloudflare card renders (ADR 0037/0182)
   await expect(mobile.getByTestId("cf-toggle")).toHaveCount(0);
+  await expect(mobile.locator("#settings-cloud")).toHaveCount(0);
 
-  mobile.once("dialog", (dialog) => dialog.accept());
   await mobile.goto("/");
   await mobile.goto(`/settings#cloud=${fragment}`);
+  await mobile.getByTestId("confirm-dialog-yes").click();
+  await mobile.getByTestId("cf-toggle").click();
   await expect(mobile.getByLabel("Địa chỉ chỗ lưu trên mạng (Worker)")).toHaveValue("https://voice.test");
   await expect(mobile.getByLabel("Mã của app (app key — mã riêng của bạn, đừng chia sẻ)")).toHaveValue("secret-key");
   await expect(mobile.getByLabel("Bật giọng đọc trên mạng")).toBeChecked();
@@ -1751,6 +1773,52 @@ const storedPairs = async (page: Page) => {
   const store = await readLessonStore(page) as { lessons: { sample?: boolean; pairs: { english: string; review?: { step: number; due: number }; stats?: { attempts: number } }[] }[] };
   return (store.lessons ?? []).filter((lesson) => !lesson.sample).flatMap((lesson) => lesson.pairs);
 };
+
+test("practice mic gate retries permission and still waits for ready", async ({ page }) => {
+  await presetSpeakingOn(page);
+  await speakingSetup(page, ["Good morning."]);
+  await stubMicPermission(page, "prompt");
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  await createLesson(page, "Mic gate", "Good morning. | Chào buổi sáng.");
+  await save(page).click();
+  await page.getByRole("button", { name: "Xác nhận lưu" }).click();
+  await gotoTab(page, "Thư viện");
+  await markDifficult(page, "Mic gate", 1);
+  await gotoTab(page, "Cài đặt");
+  await openAdvanced(page);
+  await page.getByRole("button", { name: "Bắt đầu ôn tập" }).click();
+  const session = page.getByRole("dialog", { name: "Ôn tập" });
+  await expect(session.getByTestId("practice-mic-gate")).toBeVisible();
+  await expect(session.getByTestId("practice-ready")).toHaveCount(0);
+  await session.getByTestId("practice-mic-gate-retry").click();
+  await expect(session.getByTestId("practice-mic-gate")).toHaveCount(0);
+  await expect(session.getByTestId("practice-ready")).toBeVisible();
+  await session.getByTestId("practice-ready").click();
+  await expect(session.getByTestId("practice-summary")).toBeVisible({ timeout: 15_000 });
+});
+
+test("practice mic gate skip keeps the model answer without listening", async ({ page }) => {
+  await presetSpeakingOn(page);
+  await speakingSetup(page, []);
+  await stubMicPermission(page, "denied");
+  await page.goto("/settings");
+  await page.waitForLoadState("networkidle");
+  await createLesson(page, "Mic deny", "Good morning. | Chào buổi sáng.");
+  await save(page).click();
+  await page.getByRole("button", { name: "Xác nhận lưu" }).click();
+  await gotoTab(page, "Thư viện");
+  await markDifficult(page, "Mic deny", 1);
+  await gotoTab(page, "Cài đặt");
+  await openAdvanced(page);
+  await page.getByRole("button", { name: "Bắt đầu ôn tập" }).click();
+  const session = page.getByRole("dialog", { name: "Ôn tập" });
+  await expect(session.getByTestId("practice-mic-gate")).toBeVisible();
+  await session.getByTestId("practice-mic-gate-skip").click();
+  await expect(session.getByTestId("practice-mic-override-ok")).toBeVisible();
+  await expect(session.getByTestId("practice-seconds-left")).toHaveCount(0);
+  expect((await spoken(page)).some((line) => line.startsWith("en-US"))).toBe(true);
+});
 
 test("practice with speaking mode: retries, model answer, schedule, and the queue comes back when due", async ({ page }) => {
   // first sentence: wrong, then right; second: wrong three times
@@ -1811,7 +1879,7 @@ test("practice with speaking mode: retries, model answer, schedule, and the queu
 
   // the model answer was spoken after each sentence
   const english = (await spoken(page)).filter((line) => line.startsWith("en-US"));
-  expect(english).toEqual(["en-US:Good morning.", "en-US:See you soon."]);
+  expect(english).toEqual(["en-US@en-a:Good morning.", "en-US@en-a:See you soon."]);
   // ADR 0097: the override click can land before the debounced save flushes the
   // third attempt record — poll the persisted store instead of reading it once.
   await expect.poll(async () => (await storedPairs(page))[1].stats?.attempts, { timeout: 10_000 }).toBe(3);
@@ -1866,7 +1934,7 @@ test("practice without speaking mode: reveal, hear the model, and grade yourself
   await expect(session.getByText("Good night.")).toHaveCount(0);
   await session.getByRole("button", { name: "Xem đáp án" }).click();
   await expect(session.getByText("Good night.")).toBeVisible();
-  await expect.poll(async () => (await spoken(page)).includes("en-US:Good night.")).toBe(true);
+  await expect.poll(async () => (await spoken(page)).includes("en-US@en-a:Good night.")).toBe(true);
   await expect(session.getByTestId("practice-grade-hint")).toHaveText("Ổn: hẹn ôn xa hơn lần trước · Chưa ổn: lùi hai bậc, gặp lại sớm hơn"); // ADR 0084: not permanent, intervals from review.ts
   await session.getByRole("button", { name: "Ổn", exact: true }).click();
 
@@ -2027,14 +2095,14 @@ test("feed: add a source from a link, import lessons by choice, never twice, and
 
   // the link carries address and token in the fragment: refused first, nothing saved, fragment erased
   const fragment = Buffer.from(JSON.stringify({ u: "https://feed.test", t: "feed-token" })).toString("base64url");
-  page.once("dialog", (dialog) => dialog.dismiss());
   await page.goto(`/settings#feed=${fragment}`);
   await expect.poll(() => page.evaluate(() => window.location.hash)).toBe("");
+  await page.getByTestId("confirm-dialog").getByRole("button", { name: /huỷ|cancel/i }).click();
   await expect(page.getByTestId("feed-setting")).toHaveCount(0);
 
   await page.goto("/");
-  page.once("dialog", (dialog) => dialog.accept());
   await page.goto(`/settings#feed=${fragment}`);
+  await page.getByTestId("confirm-dialog-yes").click();
   await expect(page.getByTestId("feed-setting")).toContainText("feed.test");
   expect(await page.evaluate(() => window.location.href)).not.toContain("feed-token");
 
@@ -2104,8 +2172,8 @@ test("feed: imported lessons keep their source in a backup, so a restore does no
   const state: FeedState = { etag: '"v1"', status: 200, requests: [], items: [feedItem("job-9", "Backup me", [{ en: "Hello again.", vi: "Chào lại." }])] };
   await fakeFeed(page, state);
   const fragment = Buffer.from(JSON.stringify({ u: "https://feed.test", t: "feed-token" })).toString("base64url");
-  page.once("dialog", (dialog) => dialog.accept());
   await page.goto(`/settings#feed=${fragment}`);
+  await page.getByTestId("confirm-dialog-yes").click();
   await gotoTab(page, "Nhập");
   await openImportAdvanced(page);
   await page.getByTestId("feed-item-job-9").getByRole("button", { name: "Thêm vào thư viện" }).click();
@@ -2450,9 +2518,11 @@ test("lesson cards keep the primaries on the card and the rest in the overflow m
   await expect(card.getByRole("button", { name: "Sửa câu", exact: true })).toHaveCount(0);
   await expect(card.getByRole("button", { name: "Xóa bài" })).toHaveCount(0);
 
+  await expect(card.getByTestId("sample-remove")).toHaveCount(0);
   await openLessonMenu(card);
   await expect(card.getByRole("button", { name: "Sửa câu" })).toBeVisible();
   await expect(card.getByRole("button", { name: "Quản lý nhãn" })).toHaveCount(0);
+  await expect(card.getByTestId("sample-remove")).toBeVisible();
   await expect(card.getByRole("button", { name: "+ Nhãn" })).toBeVisible();
   await expect(card.getByRole("button", { name: "Mở trình phát" })).toBeVisible();
   await expect(card.getByRole("button", { name: "Xóa bài" })).toBeVisible();
@@ -2639,7 +2709,7 @@ test("library filter notice names the active filters with Show all reset (ADR 00
 // never overflows), chip counts stay relative to the whole library while
 // a no-match search runs, and the subtitle separates the filtered result
 // count from the library total.
-test("mobile filter row scrolls with a hint and chip counts keep the library total while searching", async ({ page }) => {
+test("mobile filter row wraps (R5 sort full-width) and chip counts keep the library total while searching", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await stubBrowser(page, { translator: false });
   await seedTwoLessons(page);
@@ -2647,11 +2717,11 @@ test("mobile filter row scrolls with a hint and chip counts keep the library tot
   await page.waitForLoadState("networkidle");
   await expect(page.getByTestId("count-source-all")).toHaveText("3 bài");
 
-  // L2: the row scrolls inside its own frame; the page does not overflow.
+  // L2/R5: the row wraps with the sort full-width below the pills; the page does not overflow.
   const row = page.locator(".lib-filter-row");
   await expect(row).toBeVisible();
   const overflow = await row.evaluate((el) => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth }));
-  expect(overflow.scrollWidth).toBeGreaterThan(overflow.clientWidth);
+  expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth + 1);
   expect(overflow.pageOverflow).toBeLessThanOrEqual(0);
 
   // L3: a no-match search must not collapse the chip count to "Tất cả 0 bài".
@@ -2723,7 +2793,9 @@ test("a tag added on the card is searchable and removable", async ({ page }) => 
   await page.goto("/my-lessons");
 
   const card = page.getByTestId("lesson-Du lịch");
-  await card.getByRole("button", { name: "+ Nhãn" }).click();
+  await expect(card.getByRole("button", { name: "+ Nhãn" })).toHaveCount(0);
+  await openLessonMenu(card);
+  await card.getByTestId("lesson-menu-add-tag").click();
   await card.getByLabel("Nhãn mới").fill("đi tàu");
   await card.getByLabel("Nhãn mới").press("Enter");
   await expect(card.getByText("đi tàu")).toBeVisible();
@@ -2774,7 +2846,7 @@ test("vault chips filter the library by language pair when vaults are on", async
   await page.getByRole("radio", { name: "Tất cả" }).click();
   await page.getByRole("button", { name: /Đã hoàn thành/ }).click();
   await expect(page.getByTestId("count-vault-all")).toHaveText("1 bài");
-  await expect(page.getByTestId("count-vault-ja|vi")).toHaveText("0 bài");
+  await expect(page.getByTestId("count-vault-ja|vi")).toBeHidden();
   await page.getByRole("button", { name: /Đã hoàn thành/ }).click();
   await expect(page.getByTestId("count-vault-ja|vi")).toHaveText("1 bài");
 
@@ -2838,12 +2910,13 @@ test("library card menu is grouped, export is one entry, tags stay on the card, 
   await page.getByRole("button", { name: "Xác nhận lưu" }).click();
   await gotoTab(page, "Thư viện");
   const card = page.getByTestId("lesson-Grouped");
-  await expect(card.getByRole("button", { name: "+ Nhãn" })).toBeVisible();
+  await expect(card.getByRole("button", { name: "+ Nhãn" })).toHaveCount(0);
   await openLessonMenu(card);
+  await expect(card.getByTestId("lesson-menu-add-tag")).toBeVisible();
   const menu = card.getByTestId("lesson-menu");
   await expect(menu).toBeVisible();
   for (const heading of ["Học & Nghe", "Sửa & Tổ chức", "Chia sẻ", "Nguy hiểm"]) await expect(menu.getByText(heading, { exact: true })).toBeVisible();
-  // manage-tags duplicate removed from menu; the on-card + Nhãn button above is the single tag entry
+  // untagged cards hide the empty on-card + Nhãn button; the overflow entry above is the tag entry (tagged cards keep the on-card button)
   await expect(menu.getByRole("button", { name: "Quản lý nhãn" })).toHaveCount(0);
   // export collapsed to one entry; formats appear only after opening it
   await expect(menu.getByRole("button", { name: "Xuất bài…" })).toBeVisible();
@@ -2904,6 +2977,35 @@ test("library card menu is grouped, export is one entry, tags stay on the card, 
   await confirm.getByRole("button", { name: "Không xoá" }).click();
   await expect(card.getByTestId("delete-confirm")).toHaveCount(0);
   await expect(card).toBeVisible();
+});
+
+test("share lesson link copies the URL and shows a toast without closing the menu", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.addInitScript(() => {
+    localStorage.setItem("pimsleur.custom-lessons.v1", JSON.stringify({
+      version: 1,
+      lessons: [{
+        id: "share-test", title: "Share test", createdAt: new Date().toISOString(), currentIndex: 0, completed: false,
+        pairs: [{ id: "share-pair", english: "Hello there.", vietnamese: "Xin chào.", difficult: false }],
+      }],
+    }));
+  });
+  await page.goto("/my-lessons");
+  const card = page.getByTestId("lesson-Share test");
+  await openLessonMenu(card);
+  const copyButton = card.getByTestId("share-link-copy");
+  await expect(copyButton).toBeVisible();
+  await copyButton.click();
+
+  await expect(page.getByTestId("app-toast")).toHaveText(/Đã sao chép liên kết bài/);
+  await expect(card.getByTestId("lesson-menu")).toBeVisible();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toMatch(/^https?:\/\/[^/]+\/share#lesson=/);
+  const payload = copied.split("#lesson=")[1];
+  const paddedPayload = payload.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(payload.length / 4) * 4, "=");
+  const decoded = JSON.parse(atob(paddedPayload));
+  expect(decoded).toMatchObject({ id: "share-test", title: "Share test" });
+  expect(decoded.pairs[0]).toMatchObject({ english: "Hello there.", vietnamese: "Xin chào." });
 });
 
 // ADR 0101 (PO S09 point 1): opening delete on a lesson far down the list must
@@ -2984,8 +3086,9 @@ test("library renders capped batches over full-store filters, with cheap complet
   await expect(page.getByTestId("count-difficult")).toHaveText("40 bài");
   await expect(page.getByText("Câu khó · 40 câu")).toBeVisible();
   await expect(page.getByTestId("count-source-all")).toHaveText(/6[56] bài/);
-  await expect(page.getByTestId("count-source-recording")).toHaveText("0 bài");
-  await expect(page.getByTestId("count-source-in-progress")).toHaveText("0 bài");
+  // Empty source pills are hidden (not shown as "0 bài"); they reappear at count > 0.
+  await expect(page.getByTestId("count-source-recording")).toBeHidden();
+  await expect(page.getByTestId("count-source-in-progress")).toBeHidden();
   await page.getByRole("button", { name: "Đã hoàn thành" }).click();
   await expect(cards).toHaveCount(5);
   // Facet counts exclude their own pill: completed stays 5 while on, difficult narrows to the 5 completed lessons that have difficult pairs (i<5 ⊂ i<40) — still in lessons (ADR 0079).
@@ -3243,6 +3346,11 @@ test("downloaded library card keeps its title readable at 360px (no squeeze regr
 // sentences just self-graded "Chưa ổn" in that run — not via the global
 // difficult queue. With all-OK grades there is nothing to practise, so no button.
 test("ended screen: practice-not-ok button appears only with not-OK grades and replays exactly those sentences (ADR 0100)", async ({ page }) => {
+  // Three sequential runs = 8 grade cycles. Each cycle waits out a real
+  // listen window (2000ms settle floor in listen-window.ts, unscaled by
+  // pauseScale), so ~3.4s/pair is irreducible app time: 30s default timeout
+  // cannot fit this test even locally (trace: grade clicks at 15.5/18.8/21.7s).
+  test.setTimeout(90_000);
   await page.setViewportSize({ width: 390, height: 844 });
   await stubBrowser(page);
   await page.goto("/settings");
@@ -3256,6 +3364,7 @@ test("ended screen: practice-not-ok button appears only with not-OK grades and r
   await card.getByRole("button", { name: "Phát", exact: true }).click();
   const notOk = sheet(page).getByTestId("self-grade").getByRole("button", { name: "Chưa ổn", exact: true });
   const ok = sheet(page).getByTestId("self-grade").getByRole("button", { name: "Ổn", exact: true });
+  await expect(notOk).toBeVisible({ timeout: 15_000 });
   await notOk.click();
   await notOk.click();
   await ok.click();
@@ -3269,13 +3378,17 @@ test("ended screen: practice-not-ok button appears only with not-OK grades and r
   await ok.click();
   await ok.click();
   await expect.poll(async () => (await spoken(page)).some((line) => line.includes("Bravo two."))).toBe(true);
-  const replayed = (await spoken(page)).filter((line) => line.startsWith("en-US:")).map((line) => line.slice("en-US:".length));
+  const replayed = (await spoken(page)).filter((line) => line.startsWith("en-US")).map((line) => line.slice(line.indexOf(":") + 1));
   const deduped = replayed.filter((line, i) => line !== replayed[i - 1]);
   expect(deduped).toEqual(["Alpha one.", "Bravo two."]);
   await sheet(page).getByRole("button", { name: "Thoát" }).click();
 
-  // all-OK run: no not-OK sentences, so the button must not appear
-  await card.getByRole("button", { name: /Phát lại/ }).click();
+  // all-OK run: no not-OK sentences, so the button must not appear.
+  // Exiting the practice run leaves the one-line mini-player docked over
+  // the card's play button (ADR 0178: no close button; body tap reopens).
+  // Invoke the card button directly — the mini overlays its click point.
+  await expect(page.getByTestId("mini-player")).toBeVisible();
+  await card.getByRole("button", { name: /Phát lại/ }).evaluate((el) => (el as HTMLButtonElement).click());
   await ok.click();
   await ok.click();
   await ok.click();

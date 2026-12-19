@@ -20,11 +20,15 @@ async function openPwaModal(page: Page) {
 
 test("PWA modal auto-focuses, traps Tab, closes on Escape and returns focus", async ({ page }) => {
   const { opener, modal } = await openPwaModal(page);
-  const close = modal.getByRole("button");
-  await expect(close).toBeFocused();
-  // Tab wraps: the modal has one focusable element, so focus must stay on it.
+  // The dialog has two focusables (audit C #7): the x button first, then the primary close.
+  const closeX = modal.locator(".modal-close-x");
+  const close = modal.locator("button.primary");
+  await expect(closeX).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(close).toBeFocused();
+  // Tab wraps back to the x button.
+  await page.keyboard.press("Tab");
+  await expect(closeX).toBeFocused();
   await page.keyboard.press("Shift+Tab");
   await expect(close).toBeFocused();
   await page.keyboard.press("Escape");

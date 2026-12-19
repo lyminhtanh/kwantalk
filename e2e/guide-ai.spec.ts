@@ -45,7 +45,7 @@ const ask = async (page: Page, text: string) => {
   // The assistant ignores a send while the previous answer is still thinking; retry until the box clears.
   for (let attempt = 0; attempt < 40; attempt += 1) {
     await box.fill(text);
-    await page.getByRole("button", { name: "Hỏi", exact: true }).click();
+    await page.getByRole("button", { name: "Gửi câu hỏi", exact: true }).click();
     if ((await box.inputValue().catch(() => text)) === "") return;
     await page.waitForTimeout(250);
   }
@@ -185,18 +185,15 @@ async function stubAudio(page: Page) {
 }
 const chimeStarts = (page: Page) => page.evaluate(() => (window as unknown as { __chimeStarts: { starts: number } }).__chimeStarts.starts);
 
-test("several matches show titles only, a title tap opens that page in full, and the fixed chips leave", async ({ page }) => {
+test("a device-transfer question opens the backup page in full instead of a multi-title list (R3)", async ({ page }) => {
   await open(page, null);
   await ask(page, "Làm sao chuyển bài sang máy khác?");
   const backup = page.getByTestId("guide-backup");
-  await expect(backup).toHaveText("Sao lưu và chuyển bài sang máy khác");
-  await expect(page.getByText("Mình tìm thấy mấy hướng dẫn này. Bấm một tựa để xem:")).toBeVisible();
-  await expect(page.getByTestId("guide-cloud-voice")).toBeVisible();
+  await expect(backup).toContainText("Bản sao bài học của bạn để giữ riêng (sao lưu)");
+  await expect(page.getByText("Mình tìm thấy mấy hướng dẫn này. Bấm một tựa để xem:")).toHaveCount(0);
+  await expect(page.getByTestId("guide-cloud-voice")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Tìm bài cộng đồng" })).toHaveCount(0);
   await expect(page.getByText(/Chủ đề hướng dẫn/)).toHaveCount(0);
-
-  await backup.click();
-  await expect(page.getByTestId("guide-backup").last()).toContainText("Bản sao bài học của bạn để giữ riêng (sao lưu)");
 });
 
 test("related pages appear as follow-up chips under a single-match answer", async ({ page }) => {
@@ -247,8 +244,8 @@ test("the question box is a growing textarea: Enter sends, Shift+Enter makes a n
   await open(page, null);
   const box = page.getByLabel("Câu hỏi cho trợ lý");
   expect(await box.evaluate((element) => element.tagName)).toBe("TEXTAREA");
-  await expect(page.getByRole("button", { name: "Hỏi", exact: true })).toContainText("Gửi");
-  await expect(page.getByRole("button", { name: "Hỏi", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Gửi câu hỏi", exact: true })).toContainText("Gửi");
+  await expect(page.getByRole("button", { name: "Gửi câu hỏi", exact: true })).toBeDisabled();
 
   await box.fill("Làm sao chuyển bài sang máy khác?");
   await box.press("Enter");

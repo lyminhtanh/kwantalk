@@ -329,6 +329,23 @@ test("create JSON (ADR 0162): valid example reaches confirm, writes with clip/la
   assert.equal(l.origin.type, "external-ai");
 });
 
+test("create JSON accepts target-language highlights and legacy practice-only JSON", () => {
+  const legacy = validateCreateJson('{"sentences":[{"text":"Hello.","translation":"Xin chào.","highlightWords":["Hello"]}]}');
+  assert.equal(legacy.error, "");
+  assert.deepEqual(legacy.sentences[0].highlightWords, ["Hello"]);
+  assert.equal(legacy.sentences[0].targetHighlightWords, undefined);
+
+  const current = validateCreateJson('{"sentences":[{"text":"Hello.","translation":"Xin chào.","highlightWords":["Hello"],"targetHighlightWords":["chào"]}]}');
+  assert.equal(current.error, "");
+  assert.deepEqual(current.sentences[0].highlightWords, ["Hello"]);
+  assert.deepEqual(current.sentences[0].targetHighlightWords, ["chào"]);
+
+  const invalid = validateCreateJson('{"sentences":[{"text":"Hello.","translation":"Xin chào.","targetHighlightWords":[42]}]}');
+  assert.equal(invalid.error, "");
+  assert.equal(invalid.sentences[0].targetHighlightWords, undefined);
+  assert.ok(invalid.warnings.some((warning) => warning.includes("targetHighlightWords")));
+});
+
 test("create JSON errors (ADR 0162): first Vietnamese error, right sentence, nothing written", () => {
   assert.match(validateCreateJson("not json").error, /chưa đúng định dạng/);
   assert.match(validateCreateJson('{"sentences":[]}').error, /Chưa có câu nào/);
@@ -369,4 +386,29 @@ test("create JSON FB-Reel (assistant paste): sourceType/metadata/index/visualRef
   assert.deepEqual(l.pairs[0].clip, { startMs: 0, endMs: 7000 });
   assert.equal(l.pairs[1].english, "Typo here."); assert.equal(l.pairs[1].clip, undefined);
   assert.deepEqual(l.pairs[2].clip, { startMs: 343000, endMs: 350000 });
+});
+
+test("regression: bare FB-Reel JSON pasted via SUBMIT_CREATE (text tab/chat) routes to JSON confirm, never line-split", async () => {
+  const { readFileSync } = await import("node:fs");
+  const payload = readFileSync(new URL("../../fixtures/sample-fbreel.json", import.meta.url), "utf8").trim();
+  assert.ok(payload.startsWith("{"), "fixture is bare JSON");
+  const services = fakeServices();
+  // Text-mode create, then the whole fixture as ONE message (fenced + leading ws variant too).
+  let state = await runToolFlow(INITIAL_TOOL, { type: "START_CREATE" }, services);
+  assert.equal(state.createInput, "text");
+  state = await runToolFlow(state, { type: "SUBMIT_CREATE", title: "", text: "```json\n" + payload + "\n```" }, services);
+  assert.equal(state.step, "confirm", state.error);
+  assert.equal(state.createInput, "json");
+  assert.match(state.title, /Friends 16/);
+  const fixture = JSON.parse(payload);
+  assert.equal(state.sentences.length, fixture.sentences.length);
+  assert.notEqual(state.sentences[0].text, "{");
+  assert.ok(state.warnings.some((w) => w.includes("Câu 3")), JSON.stringify(state.warnings)); // s30 typo endMs<startMs (3rd entry)
+  assert.equal(services.getStore().lessons.length, 0, "confirm-before-write");
+  // Plain line paste still creates via text path.
+  let plain = await runToolFlow(INITIAL_TOOL, { type: "START_CREATE" }, services);
+  plain = await runToolFlow(plain, { type: "SUBMIT_CREATE", title: "Plain", text: "Hello. | Chào.\nBye. | Tạm biệt." }, services);
+  assert.equal(plain.step, "confirm", plain.error);
+  assert.equal(plain.createInput, "text");
+  assert.equal(plain.sentences.length, 2);
 });

@@ -272,6 +272,14 @@ for (const scheme of ["light", "dark"] as const) {
         const miniBox = await page.getByTestId("mini-player").boundingBox();
         expect(miniBox, `mini on ${path}`).not.toBeNull();
         expect(miniBox!.y + miniBox!.height).toBeLessThanOrEqual(navBox!.y + 1);
+        // Audit B #4 (2026-12-15): on mobile Settings the guide FAB is hidden
+        // so it cannot cover the "Mở" link rows while scrolling. A hidden FAB
+        // cannot overlap the tabbar; boundingBox() would wait forever for it
+        // to become visible, so assert hidden instead and skip FAB/panel.
+        if (path === "/settings") {
+          await expect(fab, `guide fab hidden on ${path}`).toBeHidden();
+          continue;
+        }
         const fabBox = await fab.boundingBox();
         expect(fabBox, `guide fab on ${path}`).not.toBeNull();
         expect(fabBox!.y + fabBox!.height).toBeLessThanOrEqual(navBox!.y + 1);

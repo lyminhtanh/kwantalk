@@ -1,14 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { HighlightedText, SpeakingNotes, SentenceVisual, hasHighlight } from "../sentence-rich";
+import { HighlightedText, SpeakingNotes, SentenceVisual, hasHighlight, PairNote, TokenNotes } from "../sentence-rich";
 import { Component, FormEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { hasAudioStorage, MAX_TOTAL_BYTES, requestPersistence, saveAudio, totalAudioBytes } from "@/lib/audio-store";
 import { aiReviewAvailable, REVIEW_MESSAGES, reviewLines, Suggestion } from "@/lib/ai-review";
 import { createBrowserTranslator, TranslatorInstance, translatorApiPresent, translatorAvailability, translatorSecure } from "@/lib/browser-translate";
 import { cleanPaste, stripSubtitleCues } from "@/lib/clean";
 import { findNonEnglish } from "@/lib/language";
-import { DEFAULT_LANG_PAIR, langLabel, LANGS, parseLines, pairKey, sameLangPair, ttsLang, type LangCode, type LangPair, type ParseError, type SentencePair } from "@/lib/lessons";
+import { DEFAULT_LANG_PAIR, detectLessonJson, langLabel, LANGS, parseLines, pairKey, sameLangPair, ttsLang, type LangCode, type LangPair, type ParseError, type SentencePair } from "@/lib/lessons";
 import { createLessonFromPairs } from "@/lib/external-tools";
 import { chunkTexts, clipsForPairs, clipsForRefined, pipeLeftTexts, readStripFillers, refineAvailable, refineChunk, smartSplitText, writeStripFillers, type RefineStatus } from "@/lib/refine";
 import { splitLongSentence, TimedSentence } from "@/lib/sentences";
@@ -232,6 +232,15 @@ export default function ImportPage() {
 
   /** Builds the no-AI preview from `text` and shows it. `autoTranslate` is off on the smart-split path, which decides translation itself. */
   function buildPreview(text: string, autoTranslate: boolean): SentencePair[] {
+    // JSON pasted into the text tab must never line-split into garbage sentences:
+    // hand it to the assistant's JSON import flow instead.
+    const jsonPayload = detectLessonJson(text);
+    if (jsonPayload) {
+      setNotice("Đây là JSON bài học, không phải các dòng văn bản. Mình chuyển sang luồng nhập JSON — dán lại ở đó để xem bản nháp.");
+      setPreviewPairs([]); setErrors([{ line: 0, kind: "needOne" }]);
+      window.dispatchEvent(new CustomEvent("kwankii:guide", { detail: { flow: "create-json", json: jsonPayload } }));
+      return [];
+    }
     setNotice("");
     // Rule-based cleanup first: it drops headings and splits "English. Vietnamese." lines, with no model involved.
     // It only understands the English–Vietnamese pair, so other vaults paste as written.
@@ -615,6 +624,7 @@ export default function ImportPage() {
           ...((pair as unknown as { imageUrl?: string }).imageUrl ? { imageUrl: (pair as unknown as { imageUrl: string }).imageUrl } : {}),
           ...((pair as unknown as { visualRef?: string }).visualRef ? { visualRef: (pair as unknown as { visualRef: string }).visualRef } : {}),
           ...((pair as unknown as { highlightWords?: string[] }).highlightWords ? { highlightWords: (pair as unknown as { highlightWords: string[] }).highlightWords } : {}),
+          ...(pair.targetHighlightWords ? { targetHighlightWords: pair.targetHighlightWords } : {}),
           ...((pair as unknown as { tokens?: unknown }).tokens ? { tokens: (pair as unknown as { tokens: never }).tokens } : {}),
           ...((pair as unknown as { speakingNotes?: unknown }).speakingNotes ? { speakingNotes: (pair as unknown as { speakingNotes: never }).speakingNotes } : {}),
           ...((pair as unknown as { audio?: unknown }).audio ? { audio: (pair as unknown as { audio: never }).audio } : {}),
@@ -798,7 +808,8 @@ export default function ImportPage() {
                 <input aria-label={literalPair ? tx(uiLang, "import.practiceLabel", { n: index + 1 }) : tx(uiLang, "import.sentenceLabel", { n: index + 1 })} value={pair.english} onChange={(event) => updatePair(index, { english: event.target.value })} />
                 {showTranslations && <input aria-label={literalPair ? tx(uiLang, "import.meaningLabel", { n: index + 1 }) : tx(uiLang, "import.meaningGenericLabel", { n: index + 1 })} value={pair.vietnamese} onChange={(event) => updatePair(index, { vietnamese: event.target.value })} placeholder={t(uiLang, "import.translationPlaceholder")} />}
                 {hasHighlight(pair) && <p className="hint" data-testid={`import-highlight-${index + 1}`}><HighlightedText pair={pair} /></p>}
-                <SpeakingNotes pair={pair} />
+                {showTranslations && hasHighlight(pair, true) && <p className="hint" data-testid={`import-target-highlight-${index + 1}`}><HighlightedText pair={pair} target /></p>}
+                <SpeakingNotes pair={pair} /><PairNote pair={pair} /><TokenNotes pair={pair} />
                 <SentenceVisual pair={pair} />
               </div>
               <div className="card-actions">

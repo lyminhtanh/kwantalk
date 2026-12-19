@@ -3,7 +3,7 @@ import { stripFillersAndStutters } from "../../refine-core.ts";
 import { INITIAL_TOOL, TOOL_STEPS } from "./tool-storage.ts";
 
 export { INITIAL_TOOL, TOOL_STEPS };
-import { parseLines } from "../../lessons.ts";
+import { detectLessonJson, parseLines } from "../../lessons.ts";
 
 export type ToolStep = (typeof TOOL_STEPS)[number];
 export type ToolMode = "create" | "resegment" | "enrich" | "clean";
@@ -68,7 +68,7 @@ export type ToolState = {
 };
 
 export type ToolEvent =
-  | { type: "START_CREATE"; source?: "json" }
+  | { type: "START_CREATE"; source?: "json" | "video" | "language-reactor" }
   | { type: "START_RESEGMENT" }
   | { type: "START_ENRICH" }
   | { type: "START_CLEAN" }
@@ -126,8 +126,9 @@ function validateText(text: string): { sentences: ExternalSentence[]; error: str
 const JSON_LANGS = new Set(["vi", "en", "ja", "zh", "ko"]);
 export type JsonValidation = { sentences: ExternalSentence[]; title: string; langPair?: { practice: string; meaning: string }; origin?: { url?: string; type?: string; name?: string }; metadata?: ToolState["createMetadata"]; warnings: string[]; error: string };
 const TOP_KEYS = ["title","sentences","langPair","origin","sourceType","sourceName","sourceUrl","language","targetLanguage","metadata","durationMs","level","topicTags","tags","coverImageUrl"];
-const SENT_KEYS = ["text","translation","clip","clipStartMs","clipEndMs","startMs","endMs","index","id","visualRef","highlightWords","speakingNotes","difficult","note","imageUrl","english","vietnamese"];
-export function validateCreateJson(raw: string): JsonValidation {
+const SENT_KEYS = ["text","translation","clip","clipStartMs","clipEndMs","startMs","endMs","index","id","visualRef","highlightWords","targetHighlightWords","speakingNotes","difficult","note","imageUrl","english","vietnamese"];
+export function validateCreateJson(rawInput: string): JsonValidation {
+  const raw = detectLessonJson(rawInput) ?? rawInput.trim();
   const empty: JsonValidation = { sentences: [], title: "", warnings: [], error: "" };
   const warnings: string[] = [];
   let v: unknown;
@@ -225,6 +226,11 @@ export function validateCreateJson(raw: string): JsonValidation {
       if (Array.isArray(c.highlightWords)) { highlightWords = c.highlightWords.filter((x): x is string => typeof x === "string"); if (highlightWords.length !== c.highlightWords.length) warnings.push(`Câu ${n}: bỏ các highlightWords không phải chữ.`); if (!highlightWords.length) highlightWords = undefined; }
       else warnings.push(`Câu ${n}: bỏ qua highlightWords không hợp lệ.`);
     }
+    let targetHighlightWords: string[] | undefined;
+    if (c.targetHighlightWords !== undefined) {
+      if (Array.isArray(c.targetHighlightWords)) { targetHighlightWords = c.targetHighlightWords.filter((x): x is string => typeof x === "string"); if (targetHighlightWords.length !== c.targetHighlightWords.length) warnings.push(`Câu ${n}: bỏ các targetHighlightWords không phải chữ.`); if (!targetHighlightWords.length) targetHighlightWords = undefined; }
+      else warnings.push(`Câu ${n}: bỏ qua targetHighlightWords không hợp lệ.`);
+    }
     let speakingNotes: string | undefined;
     if (typeof c.speakingNotes === "string" && c.speakingNotes.trim()) speakingNotes = c.speakingNotes;
     sentences.push({
@@ -235,6 +241,7 @@ export function validateCreateJson(raw: string): JsonValidation {
       ...(c.id !== undefined && (typeof c.id === "string" || typeof c.id === "number") ? { id: c.id } : {}),
       ...(visualRef ? { visualRef } : {}),
       ...(highlightWords ? { highlightWords } : {}),
+      ...(targetHighlightWords ? { targetHighlightWords } : {}),
       ...(speakingNotes ? { speakingNotes } : (c.speakingNotes && typeof c.speakingNotes === "object" ? { speakingNotes: c.speakingNotes as ExternalSentence["speakingNotes"] } : {})),
       ...(typeof c.difficult === "boolean" ? { difficult: c.difficult } : {}),
       ...(typeof c.note === "string" ? { note: c.note } : {}),
@@ -357,7 +364,7 @@ async function buildCleanDrafts(state: ToolState, services: ToolServices, number
 export async function runToolFlow(state: ToolState, event: ToolEvent, services: ToolServices): Promise<ToolState> {
   switch (event.type) {
     case "START_CREATE":
-      return { ...INITIAL_TOOL, step: "collect", mode: "create", createInput: event.source === "json" ? "json" : "text" };
+      return { ...INITIAL_TOOL, step: "collect", mode: "create", createInput: event.source === "json" ? "json" : "text", ...(event.source === "video" || event.source === "language-reactor" ? { createOrigin: { type: event.source, name: event.source === "video" ? "video/âm thanh" : "Language Reactor/phụ đề" } } : {}) };
     case "START_RESEGMENT":
       return { ...INITIAL_TOOL, step: "collect", mode: "resegment" };
     case "START_ENRICH":
@@ -379,6 +386,10 @@ export async function runToolFlow(state: ToolState, event: ToolEvent, services: 
     }
     case "SUBMIT_CREATE": {
       if (state.step !== "collect" || state.mode !== "create") return state;
+      // Bare JSON pasted into the text tab must never line-split (#252 regression):
+      // route lesson-shape JSON to the JSON validator/confirm flow.
+      const json = detectLessonJson(event.text);
+      if (json) return runToolFlow({ ...state, createInput: "json" }, { type: "SUBMIT_CREATE_JSON", json }, services);
       const v = validateText(event.text);
       if (v.error) return { ...state, title: event.title, draftText: event.text, error: v.error };
       return { ...state, step: "confirm", title: event.title, draftText: event.text, sentences: v.sentences, error: "" };

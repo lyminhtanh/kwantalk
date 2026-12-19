@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ClipMissError, speakWithFallback } from "./engine.ts";
+import { ClipMissError, speakChunksPinned, speakWithFallback } from "./engine.ts";
 import { ENGINES, registerEngine, unregisterEngine } from "./index.ts";
 
 function fakeEngine(id, speak) {
@@ -97,4 +97,23 @@ test("ADR 0157: a throwing supports() counts as unsupported and a throwing onFal
   const next = fakeEngine("next");
   await speakWithFallback([failing, next], "hello", options, () => true, () => { throw new Error("notify boom"); });
   assert.deepEqual(next.calls, ["hello"]);
+});
+
+test("speakChunksPinned: engine list mutating mid-step does not switch engine/voice between chunks", async () => {
+  const engines = [fakeEngine("browser")];
+  const late = fakeEngine("cloud-late");
+  const first = engines[0];
+  first.speak = async (text) => { first.calls.push(text); engines.unshift(late); };
+  await speakChunksPinned(engines, ["chunk one here", "chunk two here"], options);
+  assert.deepEqual(first.calls, ["chunk one here", "chunk two here"]);
+  assert.deepEqual(late.calls, []);
+});
+
+test("speakChunksPinned: pinned engine failing mid-step falls back once and stays on the new engine", async () => {
+  let n = 0;
+  const cloud = fakeEngine("cloud", () => { n += 1; if (n === 2) throw new Error("quota mid-step"); });
+  const browser = fakeEngine("browser");
+  await speakChunksPinned([cloud, browser], ["one two", "three four", "five six"], options);
+  assert.deepEqual(cloud.calls, ["one two", "three four"]);
+  assert.deepEqual(browser.calls, ["three four", "five six"]);
 });

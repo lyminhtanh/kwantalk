@@ -21,9 +21,13 @@ export type SentencePair = {
   imageUrl?: string;
   visualRef?: string;
   highlightWords?: string[];
+  targetHighlightWords?: string[];
   tokens?: SentenceToken[];
   speakingNotes?: { focus?: string; ipaHint?: string; stressCues?: string[] };
   audio?: SentenceAudio;
+  /** System-feed pre-generated mp3 keys (ADR 0169): `tts:<lang>:<sha256>` of this sentence, absent on older/imported lessons. */
+  enAudioKey?: string;
+  viAudioKey?: string;
 };
 
 export type LessonLevel = "beginner" | "intermediate" | "advanced";
@@ -112,6 +116,16 @@ export type Lesson = {
 
 export type LessonStore = { version: 1; lessons: Lesson[] };
 
+export function hasSentenceVisual(pair: SentencePair): boolean {
+  return Boolean(pair.imageUrl?.trim() || pair.visualRef?.trim());
+}
+
+export function lessonVisualPair(lesson: Lesson): SentencePair | undefined {
+  const current = lesson.pairs[lesson.currentIndex];
+  if (current && hasSentenceVisual(current)) return current;
+  return lesson.pairs.find(hasSentenceVisual);
+}
+
 export const STORAGE_KEY = "pimsleur.custom-lessons.v1";
 export const emptyStore: LessonStore = { version: 1, lessons: [] };
 
@@ -137,6 +151,28 @@ export function parseLines(input: string, makeId: () => string = () => crypto.ra
     pairs.push({ id: makeId(), english, vietnamese, difficult: false });
   });
   return { pairs, errors };
+}
+
+/**
+ * Extracts a lesson-JSON payload from pasted text (bare, leading whitespace, or a
+ * ```json fenced block). Returns the JSON substring, or null when the text is not a
+ * JSON object with a non-empty `sentences` array. Cheap gate first: only texts whose
+ * first non-space char is `{` (or a code fence) are parsed, so plain line pastes cost
+ * nothing. Used by the assistant chat and the /import text tab so a JSON paste is
+ * never line-split into garbage (`{` as sentence 1).
+ */
+export function detectLessonJson(input: string): string | null {
+  let text = input.trim();
+  const fence = /^```(?:json)?\s*\n?([\s\S]*?)\n?```\s*$/.exec(text);
+  if (fence) text = fence[1].trim();
+  if (!text.startsWith("{")) return null;
+  try {
+    const v: unknown = JSON.parse(text);
+    if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+    const sentences = (v as Record<string, unknown>).sentences;
+    if (!Array.isArray(sentences) || sentences.length === 0) return null;
+    return text;
+  } catch { return null; }
 }
 
 /** Returns the title unchanged, or with " (n)" appended so it is unique. */
@@ -168,9 +204,12 @@ function isPair(value: unknown): value is SentencePair {
       typeof grade.id === "string" && grade.id !== "" && typeof grade.at === "string" && Number.isFinite(Date.parse(grade.at)) && typeof grade.ok === "boolean"))) &&
     (pair.review === undefined || (typeof pair.review === "object" && pair.review !== null && Number.isInteger(pair.review.step) && Number.isFinite(pair.review.due))) &&
     (pair.note === undefined || (typeof pair.note === "string" && pair.note.length < 241)) &&
+    (pair.enAudioKey === undefined || (typeof pair.enAudioKey === "string" && /^tts:en:[0-9a-f]{64}$/.test(pair.enAudioKey))) &&
+    (pair.viAudioKey === undefined || (typeof pair.viAudioKey === "string" && /^tts:vi:[0-9a-f]{64}$/.test(pair.viAudioKey))) &&
     (pair.imageUrl === undefined || (typeof pair.imageUrl === "string" && pair.imageUrl !== "")) &&
     (pair.visualRef === undefined || typeof pair.visualRef === "string") &&
     (pair.highlightWords === undefined || (Array.isArray(pair.highlightWords) && pair.highlightWords.every((w) => typeof w === "string"))) &&
+    (pair.targetHighlightWords === undefined || (Array.isArray(pair.targetHighlightWords) && pair.targetHighlightWords.every((w) => typeof w === "string"))) &&
     (pair.tokens === undefined || (Array.isArray(pair.tokens) && pair.tokens.every((t) => t && typeof t === "object" && typeof t.text === "string" && Number.isInteger(t.startChar) && Number.isInteger(t.endChar) && t.startChar >= 0 && t.endChar >= t.startChar && (t.startMs === undefined || Number.isFinite(t.startMs)) && (t.endMs === undefined || Number.isFinite(t.endMs)) && (t.highlight === undefined || typeof t.highlight === "boolean") && (t.note === undefined || typeof t.note === "string")))) &&
     (pair.speakingNotes === undefined || (typeof pair.speakingNotes === "object" && pair.speakingNotes !== null && !Array.isArray(pair.speakingNotes) && (pair.speakingNotes.focus === undefined || typeof pair.speakingNotes.focus === "string") && (pair.speakingNotes.ipaHint === undefined || typeof pair.speakingNotes.ipaHint === "string") && (pair.speakingNotes.stressCues === undefined || (Array.isArray(pair.speakingNotes.stressCues) && pair.speakingNotes.stressCues.every((s) => typeof s === "string"))))) &&
     (pair.audio === undefined || (typeof pair.audio === "object" && pair.audio !== null && !Array.isArray(pair.audio) && !("blobUrl" in pair.audio) && (pair.audio.status === undefined || pair.audio.status === "pending" || pair.audio.status === "recorded" || pair.audio.status === "verified") && (pair.audio.durationMs === undefined || Number.isFinite(pair.audio.durationMs)) && (pair.audio.trimStartMs === undefined || Number.isFinite(pair.audio.trimStartMs)) && (pair.audio.trimEndMs === undefined || Number.isFinite(pair.audio.trimEndMs)) && (pair.audio.recordedAt === undefined || typeof pair.audio.recordedAt === "string")))
@@ -302,6 +341,11 @@ export function buildSampleLesson(makeId: () => string = () => crypto.randomUUID
   };
 }
 
+/** A dismissed sample lesson never reappears (reload or sync merge re-adding it). */
+export function withoutSampleLesson(lessons: Lesson[]): Lesson[] {
+  return lessons.filter((lesson) => lesson.id !== SAMPLE_LESSON_ID && lesson.sample !== true);
+}
+
 export function pauseMs(text: string, scale: number): number {
   const trimmed = text.trim();
   const words = trimmed.split(/\s+/).filter(Boolean).length;
@@ -363,6 +407,9 @@ export function editPairText(pair: SentencePair, field: "english" | "vietnamese"
   delete edited.review;
   delete edited.attempts;
   if (field === "english") delete edited.clip;
+  // The system key is a hash of the sentence text (ADR 0169): editing the text orphans it.
+  if (field === "english") delete edited.enAudioKey;
+  else delete edited.viAudioKey;
   return edited;
 }
 
@@ -419,6 +466,8 @@ export function duplicateLesson(lesson: Lesson, existingTitles: string[], makeId
       vietnamese: pair.vietnamese,
       difficult: false,
       ...(pair.clip ? { clip: { ...pair.clip } } : {}),
+      ...(pair.enAudioKey ? { enAudioKey: pair.enAudioKey } : {}),
+      ...(pair.viAudioKey ? { viAudioKey: pair.viAudioKey } : {}),
     })),
     currentIndex: 0,
     completed: false,

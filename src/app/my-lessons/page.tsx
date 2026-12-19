@@ -5,6 +5,7 @@ import type { Ref } from "react";
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { deleteAudio, getAudio, listAudio, MAX_TOTAL_BYTES, saveAudio, totalAudioBytes } from "@/lib/audio-store";
 import { buildLessonExport } from "@/lib/backup";
+import { makeShareLink } from "@/lib/share-link";
 import { readCloudConfig } from "@/lib/speech";
 import { playSourceAudio, stopSourceAudio } from "@/lib/source-audio";
 import { duplicateLesson, editPairText, langLabel, lessonLangPair, pairKey, withGrade, type LangPair, type Lesson } from "@/lib/lessons";
@@ -14,6 +15,7 @@ import { readVaultPrefs, readVaultSelected, vaultPairsOf, VAULTS_EVENT, writeVau
 import { allTextsStored, listClips } from "@/lib/voice-cache";
 import { BrandMark } from "../brand-mark";
 import { Icon } from "../icon-set";
+import { LessonVisualPreview } from "../sentence-rich";
 import { useLessons } from "../providers";
 import { useDialogFocus } from "../use-dialog-focus";
 
@@ -45,6 +47,7 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
   const [canPrefetch, setCanPrefetch] = useState(false);
   const [prefetchProgress, setPrefetchProgress] = useState("");
   const [exportOpen, setExportOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [tagOpen, setTagOpen] = useState(false);
   const [tagDraft, setTagDraft] = useState("");
   const tags = lesson.tags ?? [];
@@ -204,6 +207,23 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
     } catch (error) { console.error("Could not export lesson", error); setNotice(t(uiLang, "card.prefetchFail")); }
   }
 
+  async function copyShareLink() {
+    const link = makeShareLink(window.location.origin, lesson);
+    if (!link) {
+      setNotice(t(uiLang, "share.cannotShare"));
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied(true);
+      setNotice(t(uiLang, "share.copied"));
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch (error) {
+      console.error("Could not copy share link", error);
+      setNotice(t(uiLang, "share.cannotShare"));
+    }
+  }
+
   function resetProgress() {
     if (!window.confirm(t(uiLang, "card.resetConfirm"))) return;
     patchLesson(lesson.id, (item) => ({ ...item, currentIndex: 0, completed: false }));
@@ -300,12 +320,13 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
                 />
                 <button type="button" className="lib-tag-ok" onPointerDown={(event) => { event.preventDefault(); addTag(); }}>OK</button>
               </span>
-            ) : (
+            ) : tags.length > 0 ? (
               <button type="button" className="lib-add-tag" onClick={() => setTagOpen(true)}>{t(uiLang, "card.addTag")}</button>
-            )}
+            ) : null}
           </div>
         </div>
       </div>
+      <LessonVisualPreview lesson={lesson} />
       {menuOpen && (
         <>
         <div ref={menuPanelRef} className="lib-menu" data-testid="lesson-menu">
@@ -324,6 +345,7 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
             <button type="button" className="lib-menu-item" aria-expanded={editing} onClick={() => { closeMenu(); setEditing((value) => !value); }}>{editing ? t(uiLang, "card.done") : t(uiLang, "card.edit")}</button>
             <button type="button" className="lib-menu-item" onClick={() => { closeMenu(); void duplicate(); }}>{t(uiLang, "card.duplicate")}</button>
             {started && !active && <button type="button" className="lib-menu-item" onClick={() => { closeMenu(); resetProgress(); }}>{t(uiLang, "card.resetProgress")}</button>}
+            {tags.length === 0 && <button type="button" className="lib-menu-item" data-testid="lesson-menu-add-tag" onClick={() => { closeMenu(); setTagOpen(true); }}>{t(uiLang, "card.addTag")}</button>}
           </div>
           <div className="lib-menu-group">
             <span className="lib-menu-heading">{t(uiLang, "card.groupShare")}</span>
@@ -334,11 +356,13 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
                 <button type="button" className="lib-menu-item" onClick={() => { closeMenu(); void exportLesson(true); }}>{t(uiLang, "card.exportZip")}</button>
               </span>
             )}
+            <button type="button" className="lib-menu-item" data-testid="share-link-copy" onClick={() => { void copyShareLink(); }}>{copied ? t(uiLang, "share.copy") + " ✓" : t(uiLang, "share.link")}</button>
           </div>
           </div>
           <div className="lib-menu-group lib-menu-danger">
             <span className="lib-menu-heading">{t(uiLang, "card.groupDanger")}</span>
             {hasAudio && <button type="button" className="lib-menu-item danger" onClick={() => { closeMenu(); setConfirmDelete("audio"); }}>{t(uiLang, "card.deleteAudio")}</button>}
+            {lesson.sample && <button type="button" className="lib-menu-item danger" data-testid="sample-remove" onClick={() => { closeMenu(); setConfirmDelete("lesson"); }}>{t(uiLang, "card.removeSample")}</button>}
             <button type="button" className="lib-menu-item danger" onClick={() => { closeMenu(); setConfirmDelete("lesson"); }}>{t(uiLang, "card.deleteLesson")}</button>
           </div>
         </div>
@@ -534,8 +558,13 @@ export default function LibraryPage() {
     [store.lessons, searching, vaultOn, vaultKeySel, sourceFilter, audioIds, completedOnly, downloadedOnly, downloadedIds],
   );
 
-  const [difficultExplainSeen] = useState<boolean | null>(() =>
-    typeof window === "undefined" ? null : window.localStorage.getItem("kwankii.difficultHintSeen") === "1");
+  // localStorage is client-only: read it after mount so the first client
+  // render matches SSR (null) instead of flashing/mismatching the hint.
+  const [difficultExplainSeen, setDifficultExplainSeen] = useState<boolean | null>(null);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage is only known on the client
+    setDifficultExplainSeen(window.localStorage.getItem("kwankii.difficultHintSeen") === "1");
+  }, []);
   useEffect(() => {
     if (difficult.length > 0 && difficultExplainSeen === false) {
       try { window.localStorage.setItem("kwankii.difficultHintSeen", "1"); } catch { /* the line simply shows again next time */ }
@@ -629,15 +658,15 @@ export default function LibraryPage() {
             {vaultOn && pairs.length > 0 && (
               <div className="lib-pills" role="radiogroup" aria-label={t(uiLang, "library.allVaults")}>
                 <button type="button" role="radio" aria-checked={vaultKeySel === "all"} className="lib-pill" onClick={() => chooseVault("all")}>{t(uiLang, "library.allVaults")}<span className="lib-pill-count" data-testid="count-vault-all">{tx(uiLang, "library.sourceCount", { count: vaultCount("all") })}</span></button>
-                {pairs.map((pair) => (
+                {pairs.filter((pair) => vaultCount(pairKey(pair)) > 0 || vaultKeySel === pairKey(pair)).map((pair) => (
                   <button key={pairKey(pair)} type="button" role="radio" aria-checked={vaultKeySel === pairKey(pair)} className={vaultCount(pairKey(pair)) === 0 && vaultKeySel !== pairKey(pair) ? "lib-pill is-empty" : "lib-pill"} title={vaultCount(pairKey(pair)) === 0 ? t(uiLang, "library.noLessonsInFilter") : undefined} onClick={() => chooseVault(pairKey(pair))}>{pairLabel(pair)}<span className="lib-pill-count" data-testid={`count-vault-${pairKey(pair)}`}>{tx(uiLang, "library.sourceCount", { count: vaultCount(pairKey(pair)) })}</span></button>
                 ))}
               </div>
             )}
             <div className="lib-pills" role="radiogroup" aria-label={t(uiLang, "library.sourceFilterLabel")}>
               <button type="button" role="radio" aria-label={t(uiLang, "library.filterAllAria")} aria-checked={sourceFilter === "all"} className="lib-pill" onClick={() => { setSourceFilter("all"); persistPrefs({ sourceFilter: "all" }); }}>{t(uiLang, "library.filterAll")}<span className="lib-pill-count" data-testid="count-source-all">{tx(uiLang, "library.sourceCount", { count: sourceCount("all") })}</span></button>
-              <button type="button" role="radio" aria-checked={sourceFilter === "recording"} className={sourceCount("recording") === 0 && sourceFilter !== "recording" ? "lib-pill is-empty" : "lib-pill"} title={sourceCount("recording") === 0 ? t(uiLang, "library.noLessonsInFilter") : undefined} onClick={() => { setSourceFilter("recording"); persistPrefs({ sourceFilter: "recording" }); }}>{t(uiLang, "library.filterRecording")}<span className="lib-pill-count" data-testid="count-source-recording">{tx(uiLang, "library.sourceCount", { count: sourceCount("recording") })}</span></button>
-              <button type="button" role="radio" aria-checked={sourceFilter === "in-progress"} className={sourceCount("in-progress") === 0 && sourceFilter !== "in-progress" ? "lib-pill is-empty" : "lib-pill"} title={sourceCount("in-progress") === 0 ? t(uiLang, "library.noLessonsInFilter") : undefined} onClick={() => { setSourceFilter("in-progress"); persistPrefs({ sourceFilter: "in-progress" }); }}>{t(uiLang, "library.filterInProgress")}<span className="lib-pill-count" data-testid="count-source-in-progress">{tx(uiLang, "library.sourceCount", { count: sourceCount("in-progress") })}</span></button>
+              {(sourceCount("recording") > 0 || sourceFilter === "recording") && <button type="button" role="radio" aria-checked={sourceFilter === "recording"} className="lib-pill" onClick={() => { setSourceFilter("recording"); persistPrefs({ sourceFilter: "recording" }); }}>{t(uiLang, "library.filterRecording")}<span className="lib-pill-count" data-testid="count-source-recording">{tx(uiLang, "library.sourceCount", { count: sourceCount("recording") })}</span></button>}
+              {(sourceCount("in-progress") > 0 || sourceFilter === "in-progress") && <button type="button" role="radio" aria-checked={sourceFilter === "in-progress"} className="lib-pill" onClick={() => { setSourceFilter("in-progress"); persistPrefs({ sourceFilter: "in-progress" }); }}>{t(uiLang, "library.filterInProgress")}<span className="lib-pill-count" data-testid="count-source-in-progress">{tx(uiLang, "library.sourceCount", { count: sourceCount("in-progress") })}</span></button>}
             </div>
             {togglePills.length > 0 && (
             <div className="lib-pills" role="group" aria-label={t(uiLang, "library.extraFiltersLabel")}>

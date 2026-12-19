@@ -119,3 +119,8 @@ export async function playBlobClipAwaitable(blob: Blob, clip: Clip, rate = 1): P
   await done;
   return true;
 }
+
+/** Plays a whole in-memory blob (system-feed mp3, ADR 0169) and resolves when it ends or is stopped. */
+export async function playBlobFullAwaitable(blob: Blob, rate = 1): Promise<boolean> {
+  return playBlobClipAwaitable(blob, { startMs: 0, endMs: 600_000 }, rate);
+}

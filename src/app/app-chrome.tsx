@@ -3,21 +3,21 @@
 import { Icon } from "./icon-set";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ReactNode, memo, useEffect, useRef, useState } from "react";
+import { ReactNode, memo, useEffect, useMemo, useRef, useState } from "react";
 import { useOnline } from "@/lib/online";
 import { langLabel, lessonLangPair, neighbourPauseScale, pauseMs as pauseMsForText, PAUSE_PRESETS } from "@/lib/lessons";
 import { t, tx, type TKey, type UiLang } from "@/lib/i18n";
-import { GuideChat } from "./guide-chat";
-import { PlayerTour } from "./player-tour";
-import { requestTourReplay } from "@/lib/guide/flow/player-tour-storage";
-import { PomodoroHost } from "./pomodoro-host";
+import { PomodoroHost, usePomodoroController, usePomodoroOpen } from "./pomodoro-host";
 import { SegmentedRadio } from "./segmented-radio";
-import { HighlightedText, SpeakingNotes, SentenceVisual } from "./sentence-rich";
+import { HighlightedText, PairNote, SpeakingNotes, SentenceVisual, TokenNotes } from "./sentence-rich";
 import { useDialogFocus } from "./use-dialog-focus";
 import { GRADE_WINDOW_MS, RATES, useLessons, type SleepTimerOption } from "./providers";
 import dynamic from "next/dynamic";
+import { PlayerTour } from "./player-tour";
+import { requestTourReplay } from "@/lib/guide/flow/player-tour-storage";
 import { dueCount } from "@/lib/review-schedule";
 import { BRAND_NAME } from "@/lib/brand";
+import { createDeadline } from "@/lib/attempt-engine";
 
 const LEVEL_LABEL: Record<string, TKey> = { correct: "level.correct", close: "level.close", wrong: "level.wrong", silent: "level.silent" };
 
@@ -68,66 +68,62 @@ function SpeakingFeedback({ lessonId, index }: { lessonId: string; index: number
 // The tick only writes to the DOM when the displayed second changes; the
 // ring offset is a direct style write. Deadline extensions still arrive as
 // new props and re-render the (memoized) component.
-// Audit B #1: same ref-driven pattern as SpeakCountdown, rendered as a
-// shrinking bar + seconds label on the grade row so the deadline is visible
-// without re-rendering the stage every tick.
-const GradeCountdown = memo(function GradeCountdown({ startedAt, deadlineAt, uiLang }: { startedAt: number; deadlineAt: number; uiLang: UiLang }) {
-  const barRef = useRef<HTMLDivElement | null>(null);
-  const secondsRef = useRef<HTMLSpanElement | null>(null);
+/** One deadline countdown module (ADR 0179): the ref-driven 200ms tick both
+ * countdowns share. `paint` writes the remaining fraction (0..1) to its own
+ * DOM node; the seconds label is owned here. Deadline math comes from the
+ * attempt-engine deadline module, so display and freeze/resume agree. */
+function useDeadlineCountdown(startedAt: number, deadlineAt: number, uiLang: UiLang, paint: (fraction: number) => void) {
+  const deadline = useMemo(() => createDeadline(Math.max(0, deadlineAt - startedAt), startedAt), [startedAt, deadlineAt]);
+  const paintRef = useRef(paint);
+  useEffect(() => { paintRef.current = paint; });
+  const secondsRef = useRef<HTMLElement | null>(null);
   const shownSeconds = useRef(-1);
   useEffect(() => {
-    const windowTotal = deadlineAt - startedAt;
-    const paint = () => {
+    const paintNow = () => {
       const now = Date.now();
-      const remaining = windowTotal <= 0 ? 0 : Math.min(1, Math.max(0, (deadlineAt - now) / windowTotal));
-      if (barRef.current) barRef.current.style.transform = `scaleX(${remaining})`;
+      paintRef.current(deadline.freeze(now).fraction);
       const seconds = Math.max(0, Math.ceil((deadlineAt - now) / 1000));
       if (seconds !== shownSeconds.current && secondsRef.current) {
         shownSeconds.current = seconds;
         secondsRef.current.textContent = tx(uiLang, "player.secondsLeft", { n: seconds });
       }
     };
-    paint();
-    const id = window.setInterval(paint, 200);
+    paintNow();
+    const id = window.setInterval(paintNow, 200);
     return () => window.clearInterval(id);
-  }, [startedAt, deadlineAt, uiLang]);
+  }, [deadline, deadlineAt, uiLang]);
   const [initialSeconds] = useState(() => Math.max(0, Math.ceil((deadlineAt - Date.now()) / 1000)));
+  return { secondsRef, initialSeconds };
+}
+
+// Audit B #1: same ref-driven pattern as SpeakCountdown, rendered as a
+// shrinking bar + seconds label on the grade row so the deadline is visible
+// without re-rendering the stage every tick.
+const GradeCountdown = memo(function GradeCountdown({ startedAt, deadlineAt, uiLang }: { startedAt: number; deadlineAt: number; uiLang: UiLang }) {
+  const barRef = useRef<HTMLDivElement | null>(null);
+  const { secondsRef, initialSeconds } = useDeadlineCountdown(startedAt, deadlineAt, uiLang, (fraction) => {
+    if (barRef.current) barRef.current.style.transform = `scaleX(${fraction})`;
+  });
   return (
     <div className="grade-countdown" data-testid="grade-countdown">
       <div className="grade-countdown-track" aria-hidden="true"><div ref={barRef} className="grade-countdown-bar" /></div>
-      <span ref={secondsRef} className="grade-countdown-seconds" data-testid="grade-seconds-left" role="status">{tx(uiLang, "player.secondsLeft", { n: initialSeconds })}</span>
+      <span ref={secondsRef as React.RefObject<HTMLSpanElement>} className="grade-countdown-seconds" data-testid="grade-seconds-left" role="status">{tx(uiLang, "player.secondsLeft", { n: initialSeconds })}</span>
     </div>
   );
 });
 
 const SpeakCountdown = memo(function SpeakCountdown({ startedAt, deadlineAt, ringKey, uiLang }: { startedAt: number; deadlineAt: number; ringKey: string; uiLang: UiLang }) {
   const ringRef = useRef<SVGCircleElement | null>(null);
-  const secondsRef = useRef<HTMLParagraphElement | null>(null);
-  const shownSeconds = useRef(-1);
-  useEffect(() => {
-    const windowTotal = deadlineAt - startedAt;
-    const paint = () => {
-      const now = Date.now();
-      const remaining = windowTotal <= 0 ? 0 : Math.min(1, Math.max(0, (deadlineAt - now) / windowTotal));
-      if (ringRef.current) ringRef.current.style.strokeDashoffset = String(327 * (1 - remaining));
-      const seconds = Math.max(0, Math.ceil((deadlineAt - now) / 1000));
-      if (seconds !== shownSeconds.current && secondsRef.current) {
-        shownSeconds.current = seconds;
-        secondsRef.current.textContent = tx(uiLang, "player.secondsLeft", { n: seconds });
-      }
-    };
-    paint();
-    const id = window.setInterval(paint, 200);
-    return () => window.clearInterval(id);
-  }, [startedAt, deadlineAt, uiLang]);
-  const [initialSeconds] = useState(() => Math.max(0, Math.ceil((deadlineAt - Date.now()) / 1000)));
+  const { secondsRef, initialSeconds } = useDeadlineCountdown(startedAt, deadlineAt, uiLang, (fraction) => {
+    if (ringRef.current) ringRef.current.style.strokeDashoffset = String(327 * (1 - fraction));
+  });
   return (
     <div className="countdown-wrap">
       <svg key={ringKey} className="countdown-ring" viewBox="0 0 120 120" aria-hidden="true">
         <circle className="trk" cx="60" cy="60" r="52" />
         <circle ref={ringRef} className="prg prg-driven" cx="60" cy="60" r="52" style={{ strokeDashoffset: 327 }} />
       </svg>
-      <p ref={secondsRef} className="countdown-seconds" data-testid="speak-seconds-left" role="status">{tx(uiLang, "player.secondsLeft", { n: initialSeconds })}</p>
+      <p ref={secondsRef as React.RefObject<HTMLParagraphElement>} className="countdown-seconds" data-testid="speak-seconds-left" role="status">{tx(uiLang, "player.secondsLeft", { n: initialSeconds })}</p>
     </div>
   );
 });
@@ -138,10 +134,15 @@ const SpeakCountdown = memo(function SpeakCountdown({ startedAt, deadlineAt, rin
 function SentenceSeek({ index, total, disabled, onSeek, testId }: { index: number; total: number; disabled?: boolean; onSeek: (index: number) => void; testId?: string }) {
   const { uiLang } = useLessons();
   const [preview, setPreview] = useState<number | null>(null);
+  // r7 A-desktop #2: pointer release fires before `change`; committing on
+  // pointer-up makes the target sentence land in the same frame instead of
+  // waiting for the change event (which the preview-clear used to swallow).
+  const committedRef = useRef<{ value: number; at: number } | null>(null);
+  const commit = (value: number) => { committedRef.current = { value, at: Date.now() }; setPreview(null); onSeek(value - 1); };
   if (total <= 0) return null;
   const shown = preview ?? index;
   return (
-    <div className="sentence-seek">
+    <div className="sentence-seek" onClick={(e) => e.stopPropagation()}>
       <input
         type="range"
         className="sentence-seek-input"
@@ -154,8 +155,8 @@ function SentenceSeek({ index, total, disabled, onSeek, testId }: { index: numbe
         value={shown + 1}
         disabled={disabled}
         onInput={(event) => setPreview(Number(event.currentTarget.value) - 1)}
-        onChange={(event) => { const next = Number(event.currentTarget.value) - 1; setPreview(null); onSeek(next); }}
-        onPointerUp={(event) => setPreview(null)}
+        onPointerUp={(event) => commit(Number(event.currentTarget.value))}
+        onChange={(event) => { const v = Number(event.currentTarget.value); const c = committedRef.current; if (c && c.value === v && Date.now() - c.at < 500) return; commit(v); }}
       />
     </div>
   );
@@ -166,7 +167,13 @@ function SentenceSeek({ index, total, disabled, onSeek, testId }: { index: numbe
 // RATES cycle itself (0.75/1/1.25 in providers.tsx) is unchanged.
 const RATE_WORDS: Record<number, TKey> = { 0.75: "player.rateSlow", 1: "player.rateNormal", 1.25: "player.rateFast" };
 function rateLabel(uiLang: UiLang, rate: number) {
-  return `${tx(uiLang, "player.rateSpeedWord", { word: t(uiLang, RATE_WORDS[rate] ?? "player.rateNormal") })} · ${rate}×`;
+  // R6 (R5 point 1): a bare "1×" meant nothing to a first-time reader — the
+  // chip now carries its plain word ("1× · Vừa" / "1× · Normal") on its face,
+  // matching the picker options (rateOptionLabel). aria-label stays player.rateLabel.
+  return `${rate}× · ${t(uiLang, RATE_WORDS[rate] ?? "player.rateNormal")}`;
+}
+function rateOptionLabel(uiLang: UiLang, rate: number) {
+  return `${rate}× (${t(uiLang, RATE_WORDS[rate] ?? "player.rateNormal")})`;
 }
 
 // ADR 0061: visible sleep-timer status on the stage with an immediate cancel.
@@ -197,20 +204,22 @@ function SleepTimerStatus() {
 
 
 const SpeakingSettingsGroup = dynamic(() => import("./speaking-settings-group").then((m) => m.SpeakingSettingsGroup), { ssr: false });
+// Lazy: the assistant chunk loads after first paint so home stays under the perf gate (audit B-mobile, budget 283776 B).
+const GuideChat = dynamic(() => import("./guide-chat").then((m) => m.GuideChat), { ssr: false });
 
 // ADR 0168: the Repeat (loop) chip opens a scope popover instead of toggling
 // directly — [repeat this sentence] / [repeat whole lesson|session] (+ stop
 // when on). Reuses the sleep/rate picker pattern (>=48px token options);
 // Esc/outside tap closes unchanged. Stage and mini share this control.
-function RepeatScopeButton({ testIdPrefix, open, onToggleOpen }: { testIdPrefix: "stage" | "mini"; open: boolean; onToggleOpen: () => void }) {
+function RepeatScopeButton({ testIdPrefix, open, onToggleOpen, iconOnly = false }: { testIdPrefix: "stage" | "mini"; open: boolean; onToggleOpen: () => void; iconOnly?: boolean }) {
   const { loopCurrent, loopScope, lastLoopScope, setLoopScope, playSession, uiLang } = useLessons();
   const isSubset = Boolean(playSession && playSession.kind !== "lesson");
   const onLabelKey = loopScope === "list" ? (isSubset ? "player.loopVisibleOnSession" : "player.loopVisibleOnList") : "player.loopVisibleOn";
-  const visible = loopCurrent ? t(uiLang, onLabelKey) : t(uiLang, "player.repeatOff");
+  const visible = loopCurrent ? t(uiLang, onLabelKey) : t(uiLang, testIdPrefix === "mini" ? "player.repeatOff" : "player.repeatScopeLabel"); // R4: stage label explains scope; mini keeps short label to avoid wrapping (ADR 0072)
   const choose = (scope: "sentence" | "list" | null) => { setLoopScope(scope); onToggleOpen(); };
   return (
-    <span className="rate-picker-wrap">
-      <button type="button" className="chip loop-btn" data-testid={`${testIdPrefix}-loop-sentence`} aria-label={t(uiLang, "player.loopSentence")} aria-haspopup="menu" aria-expanded={open} aria-pressed={loopCurrent} onClick={onToggleOpen}><Icon name="loop" size={16} /><span>{visible}</span></button>
+    <span className="rate-picker-wrap" onClick={(e) => e.stopPropagation()}>
+      <button type="button" className={iconOnly ? "icon-btn mini-repeat" : "chip loop-btn"} data-testid={`${testIdPrefix}-loop-sentence`} aria-label={t(uiLang, "player.loopSentence")} title={iconOnly ? visible : undefined} aria-haspopup="menu" aria-expanded={open} aria-pressed={loopCurrent} onClick={(e) => { e.stopPropagation(); onToggleOpen(); }}><Icon name="loop" size={16} />{!iconOnly && <span>{visible}</span>}</button>
       {open && (
         <>
           <button type="button" className="rate-picker-backdrop" data-testid={`${testIdPrefix}-repeat-scope-backdrop`} aria-label={t(uiLang, "player.rateClose")} onClick={onToggleOpen} />
@@ -227,7 +236,7 @@ function RepeatScopeButton({ testIdPrefix, open, onToggleOpen }: { testIdPrefix:
 }
 
 function PlayerStage() {
-  const { store, activeId, playing, playPhase, playStepKind, speakWindow, speaking, speakingPrompt, playEnded, playSession, gradeCurrent, stoppedGradeTarget, gradeStoppedCurrent, gradeHeld, gradeCycle, gradeWindow, holdGrade, skipPause, replayCurrent, loopCurrent, setSheetOpen, playLesson, playOne, playReviewItems, stopPlayback, goTo, rate, setRate, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, pauseScale, setPauseScale, sleepTimer, setSleepTimer, uiLang, difficultHintPairId, notice } = useLessons();
+  const { store, activeId, playing, playPhase, playStepKind, speakWindow, speaking, speakingPrompt, playEnded, playSession, gradeCurrent, stoppedGradeTarget, gradeStoppedCurrent, gradeHeld, gradeFrozen, gradeCycle, gradeWindow, holdGrade, resumeGrade, skipPause, replayCurrent, loopCurrent, setSheetOpen, playLesson, playOne, playReviewItems, stopPlayback, goTo, rate, setRate, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, pauseScale, setPauseScale, sleepTimer, setSleepTimer, uiLang, difficultHintPairId, notice } = useLessons();
   const holdTimer = useRef<number | null>(null);
   const [ratePickerOpen, setRatePickerOpen] = useState(false);
   const [sleepPickerOpen, setSleepPickerOpen] = useState(false);
@@ -236,17 +245,6 @@ function PlayerStage() {
   const settingsButtonRef = useRef<HTMLButtonElement | null>(null);
   const dragStartY = useRef<number | null>(null);
   const closeSettings = () => { setSettingsOpen(false); settingsButtonRef.current?.focus(); };
-  // ADR 0074: no existing pointer-type helper in the app; use the real
-  // primary pointer via matchMedia("(pointer: fine)") — mouse/trackpad on
-  // desktop keeps "chuột" wording, touch devices keep the finger wording.
-  const [finePointer, setFinePointer] = useState(false);
-  useEffect(() => {
-    const query = window.matchMedia("(pointer: fine)");
-    const sync = () => setFinePointer(query.matches);
-    sync();
-    query.addEventListener("change", sync);
-    return () => query.removeEventListener("change", sync);
-  }, []);
   useEffect(() => {
     if (!ratePickerOpen && !sleepPickerOpen && !repeatPickerOpen && !settingsOpen) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setRatePickerOpen(false); setSleepPickerOpen(false); setRepeatPickerOpen(false); if (settingsOpen) closeSettings(); } };
@@ -269,6 +267,7 @@ function PlayerStage() {
   const hardLeft = store.lessons.reduce((total, item) => total + item.pairs.filter((itemPair) => itemPair.difficult).length, 0);
   const langPair = lessonLangPair(lesson);
   const seekable = !playing || playing.kind === "lesson" || sessionActive;
+  const noSpeechRecognition = typeof window !== "undefined" && !(window as unknown as Record<string, unknown>).SpeechRecognition && !(window as unknown as Record<string, unknown>).webkitSpeechRecognition;
   // Nearest unfinished lesson (newest first) other than this one — the single
   // primary action on the end screen. No streak/XP is shown: no real streak
   // data exists, so nothing is invented (ADR 0049).
@@ -292,10 +291,10 @@ function PlayerStage() {
   const navIndex = inSession && sessionPos >= 0 ? sessionPos : index;
   const navTotal = inSession ? playSession!.items.length : lesson.pairs.length;
   const prevButton = (
-    <button type="button" className="icon-btn" data-testid="stage-prev" aria-label={t(uiLang, "player.prev")} disabled={!seekable || navIndex <= 0} onClick={() => goTo(navIndex - 1)}><Icon name="prev" /></button>
+    <button type="button" className="icon-btn transport-nav-btn" data-testid="stage-prev" aria-label={t(uiLang, "player.prev")} disabled={!seekable || navIndex <= 0} onClick={() => goTo(navIndex - 1)}><Icon name="prev" /><span className="transport-nav-label">{t(uiLang, "player.prevShort")}</span></button>
   );
   const nextButton = (
-    <button type="button" className="icon-btn" data-testid="stage-next" aria-label={t(uiLang, "player.next")} disabled={!seekable || navIndex >= navTotal - 1} onClick={() => goTo(navIndex + 1)}><Icon name="next" /></button>
+    <button type="button" className="icon-btn transport-nav-btn" data-testid="stage-next" aria-label={t(uiLang, "player.next")} disabled={!seekable || navIndex >= navTotal - 1} onClick={() => goTo(navIndex + 1)}><Icon name="next" /><span className="transport-nav-label">{t(uiLang, "player.nextShort")}</span></button>
   );
   // ADR 0051: speed chip lives on the stage transport beside play (like the
   // mini's mini-rate), always visible; the settings sheet keeps its copy.
@@ -305,7 +304,7 @@ function PlayerStage() {
   // at the current rate/mode without moving the index (replayCurrent); stopped
   // it plays just this pair via playOne. No auto-loop toggle/state.
   const replaySentenceButton = (
-    <button type="button" className="icon-btn" data-testid="stage-replay-sentence" aria-label={t(uiLang, "player.replaySentence")} onClick={() => (playing ? replayCurrent() : playOne(lesson, index))}><Icon name="replay" /></button>
+    <button type="button" className="chip transport-replay-btn" data-testid="stage-replay-sentence" aria-label={t(uiLang, "player.replaySentence")} onClick={() => (playing ? replayCurrent() : playOne(lesson, index))}><Icon name="replay" size={16} /><span>{t(uiLang, "player.replayShort")}</span></button>
   );
   // ADR 0054/0057: auto-loop toggle beside replay, now with a short visible
   // word next to the glyph ("Tự lặp" / "Đang lặp") so it is recognisable at a
@@ -356,7 +355,7 @@ function PlayerStage() {
           <button type="button" className="rate-picker-backdrop" data-testid="stage-rate-backdrop" aria-label={t(uiLang, "player.rateClose")} onClick={() => setRatePickerOpen(false)} />
           <div className="rate-picker" data-testid="stage-rate-picker" role="group" aria-label={t(uiLang, "player.ratePick")}>
             {RATES.map((r) => (
-              <button key={r} type="button" className="chip rate-picker-option" data-testid={`stage-rate-option-${r}`} aria-pressed={r === rate} onClick={() => { setRate(r); setRatePickerOpen(false); }}>{rateLabel(uiLang, r)}</button>
+              <button key={r} type="button" className="chip rate-picker-option" data-testid={`stage-rate-option-${r}`} aria-pressed={r === rate} onClick={() => { setRate(r); setRatePickerOpen(false); }}>{rateOptionLabel(uiLang, r)}</button>
             ))}
           </div>
         </>
@@ -376,11 +375,13 @@ function PlayerStage() {
       holdTimer.current = null;
     }
   }
+  // ADR 0176: keep-to-pause toggles both ways from the sentence body —
+  // hold ~500ms pauses the grade countdown, holding again resumes it.
   function beginHold() {
     clearHoldTimer();
     holdTimer.current = window.setTimeout(() => {
       holdTimer.current = null;
-      holdGrade();
+      if (gradeHeld) resumeGrade(); else holdGrade();
     }, 500);
   }
 
@@ -404,7 +405,8 @@ function PlayerStage() {
             learner guesses/speaks; English appears at the model step (timer
             up) and reveal. en-first keeps the English prompt visible. */}
         {!(practiceOrder === "vi-first" && playStepKind === "prompt") && (!promptVisible || promptText !== pair.english) && <div className="stage-en" data-testid="stage-en-listening"><HighlightedText pair={pair} /></div>}
-        {promptVisible && promptText && <p className="stage-prompt" data-testid="prompt-text">{promptText}</p>}
+        {promptVisible && promptText && <p className="stage-prompt" data-testid="prompt-text">{promptText === pair.vietnamese ? <HighlightedText pair={pair} target /> : promptText}</p>}
+        <SentenceVisual pair={pair} variant="player" />
         <p className="stage-status" role="status">{tx(uiLang, "player.playingNow", { n: index + 1, total: lesson.pairs.length })}</p>
         {/* The model sentence playing here is the "hear the result" moment, so the speaking grade belongs on this screen too, as soon as the attempt has been scored. */}
         <SpeakingFeedback lessonId={lesson.id} index={index} />
@@ -415,7 +417,9 @@ function PlayerStage() {
       <>
         {!(speaking === "off" && speakingPrompt === "off") && speakWindow && <SpeakCountdown key={`${lesson.id}-${index}`} ringKey={`${lesson.id}-${index}`} startedAt={speakWindow.startedAt} deadlineAt={speakWindow.deadlineAt} uiLang={uiLang} />}
         {practiceOrder !== "vi-first" && (!promptVisible || promptText !== pair.english) && <div className="stage-en" data-testid="stage-en-speaking"><HighlightedText pair={pair} /></div>}
-        {promptVisible && promptText && <p className="stage-prompt" data-testid="prompt-text">{promptText}</p>}
+        {promptVisible && promptText && <p className="stage-prompt" data-testid="prompt-text">{promptText === pair.vietnamese ? <HighlightedText pair={pair} target /> : promptText}</p>}
+        <SentenceVisual pair={pair} variant="player" />
+        {speaking === "off" && noSpeechRecognition && <p className="muted" data-testid="no-speech-recognition-note">{t(uiLang, "player.noSpeechSelfGrade")}</p>}
         {speaking === "off" && speakingPrompt === "off" ? <p className="muted speak-phase-label" data-testid="listen-only-phase">{t(uiLang, "player.listenOnlySpeaking")} · {t(uiLang, "player.micOffNote")}</p> : <p className="muted speak-phase-label">{speaking !== "off" && <span className="mic-live-dot" data-testid="mic-live-dot" aria-hidden="true" />}{t(uiLang, "player.speakingNow")}</p>}
         <button type="button" className="btn" style={{ width: "auto", padding: "10px 24px" }} onClick={skipPause}>{t(uiLang, "player.done")}</button>
       </>
@@ -424,30 +428,29 @@ function PlayerStage() {
     revealControls = isPlaying && playPhase === "reveal" ? (
       <>
         <div className="player-transport" data-testid="reveal-transport">
-          <div className="player-transport-row">
+          <div className="player-transport-row reveal-transport-row">
             {prevButton}
             {replaySentenceButton}
-            {!gradeHeld && <button type="button" className="btn primary self-grade-tap" data-testid="self-grade-tap" onClick={holdGrade}>{t(uiLang, "player.selfGrade")}</button>}
             {nextButton}
           </div>
-          <div className="player-transport-chips">
-            {loopSentenceButton}
-            {rateButton}
-            {sleepButton}
-          </div>
         </div>
+        {gradeHeld && gradeFrozen && (
+          <div className="grade-countdown grade-countdown-frozen" data-testid="grade-countdown-frozen">
+            <div className="grade-countdown-track" aria-hidden="true"><div className="grade-countdown-bar" style={{ transform: `scaleX(${gradeFrozen.fraction})` }} /></div>
+            <span className="grade-countdown-seconds" data-testid="grade-seconds-left-frozen" role="status">{tx(uiLang, "player.secondsLeftPaused", { n: gradeFrozen.seconds })}</span>
+          </div>
+        )}
         {!gradeHeld && gradeWindow && <GradeCountdown key={`${lesson.id}-${index}-${gradeCycle}`} startedAt={gradeWindow.startedAt} deadlineAt={gradeWindow.deadlineAt} uiLang={uiLang} />}
         <div className="card-actions self-grade-row" data-testid="self-grade">
           <button type="button" className="btn" onClick={() => gradeCurrent(false)}>{t(uiLang, "player.notOk")}</button>
           <button type="button" className="btn primary" onClick={() => gradeCurrent(true)}>{t(uiLang, "player.ok")}</button>
         </div>
-        <p className="hint self-grade-hint" data-testid="self-grade-hint">{t(uiLang, "player.gradeHint")}</p>
       </>
     ) : null;
     body = (
       <>
         <div
-          className={isPlaying && playPhase === "reveal" && !gradeHeld ? "holdable holdable-reveal" : "holdable"}
+          className="holdable"
           data-testid="hold-to-read"
           onPointerDown={beginHold}
           onPointerUp={clearHoldTimer}
@@ -455,11 +458,9 @@ function PlayerStage() {
           onPointerCancel={clearHoldTimer}
           onContextMenu={(event) => event.preventDefault()}
         >
-          <div className="stage-en" data-testid="stage-en"><HighlightedText pair={pair} /></div><SpeakingNotes pair={pair} /><SentenceVisual pair={pair} />
-          <div className="stage-vi">{pair.vietnamese.trim() ? pair.vietnamese : <small>{t(uiLang, "library.noTranslation")}</small>}</div>
-          {isPlaying && playPhase === "reveal" && !gradeHeld && <span className="hold-chip" data-testid="hold-chip">{t(uiLang, "player.holdChip")}</span>}
+          <div className="stage-en" data-testid="stage-en"><HighlightedText pair={pair} /></div><SpeakingNotes pair={pair} /><PairNote pair={pair} /><TokenNotes pair={pair} /><SentenceVisual pair={pair} variant="player" />
+          <div className="stage-vi" data-testid="stage-vi">{pair.vietnamese.trim() ? <HighlightedText pair={pair} target /> : <small>{t(uiLang, "library.noTranslation")}</small>}</div>
         </div>
-        {isPlaying && playPhase === "reveal" && <p className="hold-hint" data-testid="hold-hint">{t(uiLang, finePointer ? "player.holdHintMouse" : "player.holdHint")}</p>}
         <SpeakingFeedback lessonId={lesson.id} index={index} />
         {isPlaying && playPhase === "reveal" ? (
           // ADR 0129: ring stays with the text; transport + grade are pinned below.
@@ -480,16 +481,16 @@ function PlayerStage() {
         )}
         {!(isPlaying && playPhase === "reveal") && (
           <div className="player-transport" data-testid="player-transport">
+            <div className="player-transport-chips">
+              {loopSentenceButton}
+              {rateButton}
+              {sleepButton}
+            </div>
             <div className="player-transport-row">
               {prevButton}
               <button type="button" className="play-fab" aria-label={lesson.completed ? t(uiLang, "card.playAgain") : t(uiLang, "player.play")} onClick={() => playLesson(lesson)}><Icon name="play" /></button>
               {nextButton}
               {replaySentenceButton}
-            </div>
-            <div className="player-transport-chips">
-              {loopSentenceButton}
-              {rateButton}
-              {sleepButton}
             </div>
           </div>
         )}
@@ -513,16 +514,16 @@ function PlayerStage() {
       {revealControls && <div className="reveal-controls">{revealControls}</div>}
       {isPlaying && !ended && pair && playPhase !== "reveal" && (
         <div className="player-transport" data-testid="player-transport">
-          <div className="player-transport-row">
-            {prevButton}
-            <button type="button" className="icon-btn" aria-label={t(uiLang, "player.quickPause")} onClick={stopPlayback}><Icon name="pause" /></button>
-            {nextButton}
-            {replaySentenceButton}
-          </div>
           <div className="player-transport-chips">
             {loopSentenceButton}
             {rateButton}
             {sleepButton}
+          </div>
+          <div className="player-transport-row">
+            {prevButton}
+            <button type="button" className="icon-btn transport-nav-btn" aria-label={t(uiLang, "player.quickPause")} onClick={stopPlayback}><Icon name="pause" /><span className="transport-nav-label">{t(uiLang, "player.pauseBtn")}</span></button>
+            {nextButton}
+            {replaySentenceButton}
           </div>
         </div>
       )}
@@ -549,7 +550,7 @@ function PlayerStage() {
       ) : ended ? (
         <button type="button" className="btn primary" onClick={exit}>{t(uiLang, "player.backHome")}</button>
       ) : null}
-      <PlayerTour uiLang={uiLang} active={!ended && !settingsOpen} />
+      <PlayerTour uiLang={uiLang} active={!ended && !settingsOpen && !isPlaying && !gradeWindow && !gradeHeld} />
       {!ended && !isPlaying && (
         <div className="playback-settings-wrap">
           <button ref={settingsButtonRef} type="button" className="chip playback-settings-toggle" data-testid="stage-settings" aria-expanded={settingsOpen} onClick={() => (settingsOpen ? closeSettings() : setSettingsOpen(true))}>{settingsOpen ? t(uiLang, "player.settingsCollapse") : t(uiLang, "player.settings")}</button>
@@ -586,6 +587,7 @@ function PlayerStage() {
               </div>
             </div>
             <SpeakingSettingsGroup />
+            <PomodoroSettingsEntry />
             <div className="playback-settings-group">
               <button type="button" className="chip" data-testid="stage-tour-replay" onClick={() => { closeSettings(); requestTourReplay(); }}>{t(uiLang, "player.tourReplay")}</button>
             </div>
@@ -598,94 +600,50 @@ function PlayerStage() {
   );
 }
 
+
+// ADR 0178: Pomodoro entry lives only in the full player playback settings.
+function PomodoroSettingsEntry() {
+  const { uiLang } = useLessons();
+  const controller = usePomodoroController();
+  const openPomodoro = usePomodoroOpen();
+  if (!controller || !openPomodoro) return null;
+  return (
+    <div className="playback-settings-group">
+      <p className="playback-settings-label">{t(uiLang, "player.pomodoroChipIdle")}</p>
+      <button type="button" className="chip" data-testid="stage-pomodoro" onClick={openPomodoro}>{t(uiLang, "player.pomodoroChipIdle")}</button>
+    </div>
+  );
+}
+
 function MiniPlayer() {
-  const { store, activeId, playing, sheetOpen, setSheetOpen, playLesson, playOne, replayCurrent, stopPlayback, closeActiveLesson, goTo, rate, setRate, sleepTimer, setSleepTimer, uiLang } = useLessons();
-  // ADR 0070: tap only opens the direct picker on mini too; no hold gesture.
-  const [miniRatePickerOpen, setMiniRatePickerOpen] = useState(false);
-  // ADR 0065: sleep chip on the mini beside speed/loop — same presets as the
-  // stage (ADR 0062); a tap opens the picker, a choice applies immediately,
-  // Esc or an outside tap closes. Mechanism (sentence-boundary stop) unchanged.
-  const [miniSleepPickerOpen, setMiniSleepPickerOpen] = useState(false);
+  // ADR 0178: exactly one row — thumbnail, title, play/pause, repeat (icon-only).
+  // Tapping anywhere on the body (except buttons) reopens the full player.
+  const { store, activeId, playing, sheetOpen, setSheetOpen, playLesson, goTo, stopPlayback, uiLang } = useLessons();
   const [miniRepeatPickerOpen, setMiniRepeatPickerOpen] = useState(false);
-  const miniSleepOptions: { value: SleepTimerOption; label: string }[] = [
-    { value: "off", label: t(uiLang, "player.sleepOff") },
-    { value: "5", label: tx(uiLang, "player.sleepMinutes", { n: 5 }) },
-    { value: "10", label: tx(uiLang, "player.sleepMinutes", { n: 10 }) },
-    { value: "20", label: tx(uiLang, "player.sleepMinutes", { n: 20 }) },
-    { value: "sentence-end", label: t(uiLang, "player.sleepEndSentence") },
-  ];
-  // ADR 0064/0070: session-only hint that tapping the speed chip opens the picker;
-  // hidden for good once the picker has opened once this session (no storage).
-  const [miniRateHintSeen, setMiniRateHintSeen] = useState(false);
   useEffect(() => {
-    if (!miniRatePickerOpen && !miniSleepPickerOpen && !miniRepeatPickerOpen) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setMiniRatePickerOpen(false); setMiniSleepPickerOpen(false); setMiniRepeatPickerOpen(false); } };
+    if (!miniRepeatPickerOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setMiniRepeatPickerOpen(false); } };
     window.addEventListener("keydown", onKey, true);
-    // ADR 0063: the picker opens upward from the mini chip, into the guide
-    // FAB's zone — lift the FAB by the picker height while it is open
-    // (globals.css `.mini-rate-picker-open .guide-fab`, PR73-style offset).
-    // ADR 0065: the sleep picker is taller (5 presets), so it uses its own
-    // taller FAB lift and the two pickers never open together.
-    if (miniRatePickerOpen || miniRepeatPickerOpen) document.body.classList.add("mini-rate-picker-open");
-    if (miniSleepPickerOpen) document.body.classList.add("mini-sleep-picker-open");
-    return () => { window.removeEventListener("keydown", onKey, true); document.body.classList.remove("mini-rate-picker-open", "mini-sleep-picker-open"); };
-  }, [miniRatePickerOpen, miniSleepPickerOpen, miniRepeatPickerOpen]);
+    document.body.classList.add("mini-rate-picker-open");
+    return () => { window.removeEventListener("keydown", onKey, true); document.body.classList.remove("mini-rate-picker-open"); };
+  }, [miniRepeatPickerOpen]);
   const lesson = store.lessons.find((item) => item.id === activeId);
   if (!lesson || sheetOpen) return null;
   const isPlaying = playing?.kind === "lesson" && playing.lessonId === lesson.id;
   const index = isPlaying ? playing.pairIndex : lesson.currentIndex;
   const total = lesson.pairs.length;
   return (
-    <div className="mini" data-testid="mini-player">
-      <button className="mini-open" aria-label={tx(uiLang, "player.openPlayerLabel", { title: lesson.title })} onClick={() => setSheetOpen(true)}>
-        <span className="cover">{lesson.title.trim().charAt(0).toUpperCase() || "K"}</span>
+    <div className="mini" data-testid="mini-player" onClick={() => setSheetOpen(true)}>
+      <SentenceSeek index={index} total={total} onSeek={(i) => goTo(i)} testId="mini-seek" />
+      <button className="mini-open" aria-label={tx(uiLang, "player.openPlayerLabel", { title: lesson.title })} onClick={(e) => { e.stopPropagation(); setSheetOpen(true); }}>
+        <span className="cover" aria-hidden="true">{lesson.title.trim().charAt(0).toUpperCase() || "K"}</span>
         <span className="mini-text"><strong>{lesson.title}</strong><small>{tx(uiLang, "media.detail", { n: index + 1, total })}</small></span>
       </button>
-      <SentenceSeek index={index} total={total} onSeek={goTo} testId="mini-seek" />
-      <button type="button" className="icon-btn" data-testid="mini-prev" aria-label={t(uiLang, "player.prev")} disabled={index <= 0} onClick={() => goTo(index - 1)}><Icon name="prev" /></button>
-      <button type="button" className="icon-btn" data-testid="mini-next" aria-label={t(uiLang, "player.next")} disabled={index >= total - 1} onClick={() => goTo(index + 1)}><Icon name="next" /></button>
+      {/* ADR 0178 (refined 2026-12-16 vs owner reference): repeat icon, then play/pause last. */}
+      <RepeatScopeButton testIdPrefix="mini" iconOnly open={miniRepeatPickerOpen} onToggleOpen={() => setMiniRepeatPickerOpen((v) => !v)} />
       {isPlaying
-        ? <button className="icon-btn" aria-label={t(uiLang, "player.quickPause")} onClick={stopPlayback}><Icon name="pause" /></button>
-        : <button className="icon-btn" aria-label={t(uiLang, "player.quickPlay")} onClick={() => playLesson(lesson)}><Icon name="play" /></button>}
-      {/* Media-standard mini (ADR 0050): play/pause + sentence step + speed only.
-          Pause-length steppers live on the full stage and in its settings sheet. */}
-      <button type="button" className="icon-btn" data-testid="mini-replay-sentence" aria-label={t(uiLang, "player.replaySentence")} onClick={() => (isPlaying ? replayCurrent() : playOne(lesson, index))}><Icon name="replay" /></button>
-      {/* ADR 0057: same labelled loop toggle as the stage; the mini wraps, so
-          it stays within the 390px width measured in player-mini.spec.
-          ADR 0065: sleep chip beside loop/speed (supersedes ADR 0062's mini
-          omission); the mini wraps to another row at 390px instead of
-          overflowing — measured in player-mini.spec. */}
-      <RepeatScopeButton testIdPrefix="mini" open={miniRepeatPickerOpen} onToggleOpen={() => { setMiniRepeatPickerOpen((v) => !v); setMiniRatePickerOpen(false); setMiniSleepPickerOpen(false); }} />
-      <span className="rate-picker-wrap mini-sleep-picker-wrap">
-        <button type="button" className="chip mini-sleep" data-testid="mini-sleep" aria-haspopup="true" aria-expanded={miniSleepPickerOpen} aria-label={tx(uiLang, "player.sleepChip", { state: miniSleepOptions.find((o) => o.value === sleepTimer)?.label ?? "" })} onClick={() => { setMiniSleepPickerOpen((v) => !v); setMiniRatePickerOpen(false); setMiniRepeatPickerOpen(false); }}><Icon name="moon" size={16} /><span>{tx(uiLang, "player.sleepChip", { state: miniSleepOptions.find((o) => o.value === sleepTimer)?.label ?? "" })}</span></button>
-        {miniSleepPickerOpen && (
-          <>
-            <button type="button" className="rate-picker-backdrop" data-testid="mini-sleep-backdrop" aria-label={t(uiLang, "player.rateClose")} onClick={() => setMiniSleepPickerOpen(false)} />
-            <div className="rate-picker mini-sleep-picker" data-testid="mini-sleep-picker" role="group" aria-label={t(uiLang, "player.sleepPick")}>
-              {miniSleepOptions.map((o) => (
-                <button key={o.value} type="button" className="chip rate-picker-option" data-testid={`mini-sleep-option-${o.value}`} aria-pressed={o.value === sleepTimer} onClick={() => { setSleepTimer(o.value); setMiniSleepPickerOpen(false); }}>{o.label}</button>
-              ))}
-            </div>
-          </>
-        )}
-      </span>
-      {!miniRateHintSeen && <span className="mini-rate-hint" data-testid="mini-rate-hint">{t(uiLang, "player.rateHoldHint")}</span>}
-      <span className="rate-picker-wrap mini-rate-picker-wrap">
-        <button type="button" className="chip mini-rate" data-testid="mini-rate" aria-haspopup="true" aria-expanded={miniRatePickerOpen} aria-label={tx(uiLang, "player.rateLabel", { rate })} title={tx(uiLang, "player.rateLabel", { rate })}
-          onContextMenu={(e) => e.preventDefault()}
-          onClick={() => { setMiniRateHintSeen(true); setMiniRatePickerOpen((v) => !v); setMiniSleepPickerOpen(false); setMiniRepeatPickerOpen(false); }}>{tx(uiLang, "player.rateSpeedWord", { word: t(uiLang, RATE_WORDS[rate] ?? "player.rateNormal") })}</button>
-        {miniRatePickerOpen && (
-          <>
-            <button type="button" className="rate-picker-backdrop" data-testid="mini-rate-backdrop" aria-label={t(uiLang, "player.rateClose")} onClick={() => setMiniRatePickerOpen(false)} />
-            <div className="rate-picker mini-rate-picker" data-testid="mini-rate-picker" role="group" aria-label={t(uiLang, "player.ratePick")}>
-              {RATES.map((r) => (
-                <button key={r} type="button" className="chip rate-picker-option" data-testid={`mini-rate-option-${r}`} aria-pressed={r === rate} onClick={() => { setRate(r); setMiniRatePickerOpen(false); }}>{rateLabel(uiLang, r)}</button>
-              ))}
-            </div>
-          </>
-        )}
-      </span>
-      <button type="button" className="icon-btn mini-close" data-testid="mini-close" aria-label={t(uiLang, "player.closeMini")} onClick={closeActiveLesson}><Icon name="close" /></button>
+        ? <button className="icon-btn transport-nav-btn" aria-label={t(uiLang, "player.quickPause")} onClick={(e) => { e.stopPropagation(); stopPlayback(); }}><Icon name="pause" /></button>
+        : <button className="icon-btn" aria-label={t(uiLang, "player.quickPlay")} onClick={(e) => { e.stopPropagation(); playLesson(lesson); }}><Icon name="play" /></button>}
     </div>
   );
 }
@@ -707,7 +665,7 @@ function normalizeRoutePath(pathname: string | null): string {
 export function AppChrome({ children }: { children: ReactNode }) {
   const pathname = normalizeRoutePath(usePathname());
   const onLibrary = pathname === "/my-lessons";
-  const { notice, removed, undoRemove, sheetOpen, activeId, store, uiLang, syncStatus, syncNow, syncBackend, syncDirty, eodPending } = useLessons();
+  const { notice, setNotice, removed, undoRemove, sheetOpen, activeId, store, uiLang, syncStatus, syncNow, syncBackend, syncDirty, eodPending } = useLessons();
   const online = useOnline();
 
   useEffect(() => {
@@ -801,7 +759,7 @@ export function AppChrome({ children }: { children: ReactNode }) {
       </nav>
       {sheetOpen && activeId && <PlayerStage />}
       {removed && <div className={`toast second${miniOpen ? " above-mini" : ""}`} role="status">{t(uiLang, "toast.pairRemoved")} <button className="toast-undo" onClick={undoRemove}>{t(uiLang, "toast.undo")}</button></div>}
-      {notice && !sheetOpen && <div className={`toast${miniOpen ? " above-mini" : ""}`} role="status">{notice}</div>}
+      {notice && !sheetOpen && <div className={`toast${miniOpen ? " above-mini" : ""}`} aria-live="polite" data-testid="app-toast"><span className="toast-text">{notice}</span><button type="button" className="toast-close" aria-label={t(uiLang, "settings.closeModal")} onClick={() => setNotice("")}>×</button></div>}
     </PomodoroHost>
   );
 }

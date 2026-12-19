@@ -8,8 +8,11 @@ export async function cleanDraftForSentence(text: string, langPair: () => { prac
   const config = readCloudConfig();
   if (!refineAvailable(config)) return null;
   const pair = langPair() ?? { practice: "en", meaning: "vi" };
-  const outcome = await refineChunk(config, [text], { stripFillers: true, langs: { practice: pair.practice, meaning: pair.meaning, reason: pair.meaning } });
-  if (outcome.status !== "ok" || outcome.items.length !== 1) return null;
+  const outcome = await Promise.race([
+    refineChunk(config, [text], { stripFillers: true, langs: { practice: pair.practice, meaning: pair.meaning, reason: pair.meaning } }),
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), 20000)),
+  ]);
+  if (!outcome || outcome.status !== "ok" || outcome.items.length !== 1) return null;
   const en = outcome.items[0].en.trim();
   return en || null;
 }

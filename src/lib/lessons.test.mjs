@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { applyLatestTally, buildHighlightSpans, buildSampleLesson, byLastListenedDesc, editPairText, isLessonStore, lessonLangPair, parseLines, pauseMs, promptTextForPair, SAMPLE_LESSON_ID, snapPauseScale, stepIsPracticeSentence, stepsForPair } from "./lessons.ts";
+import { applyLatestTally, buildHighlightSpans, buildSampleLesson, byLastListenedDesc, detectLessonJson, editPairText, isLessonStore, lessonLangPair, lessonVisualPair, parseLines, pauseMs, promptTextForPair, SAMPLE_LESSON_ID, snapPauseScale, stepIsPracticeSentence, stepsForPair, withoutSampleLesson } from "./lessons.ts";
 import { vaultPairsOf } from "./vaults.ts";
 
 const ids = () => {
@@ -54,6 +54,9 @@ test("the sample lesson is an ordinary four-pair lesson with a stable id", () =>
   assert.equal(lesson.pairs.length, 4);
   assert.equal(lesson.pairs[0].english, "I would like a cup of coffee.");
   assert.equal(isLessonStore({ version: 1, lessons: [lesson] }), true);
+  const own = { ...lesson, id: "own-1", sample: false, title: "Bài thật" };
+  assert.deepEqual(withoutSampleLesson([lesson, own]).map((item) => item.id), ["own-1"]);
+  assert.deepEqual(withoutSampleLesson([own]).map((item) => item.id), ["own-1"]);
 });
 
 const pair = (english, vietnamese) => ({ id: "p", english, vietnamese, difficult: false });
@@ -292,10 +295,41 @@ test("buildHighlightSpans: overlapping spans merged and sorted deterministically
   assert.deepEqual(buildHighlightSpans("abcdef", { highlightWords: ["bcd", "abc", "cde"] }), spans);
 });
 
+test("target-language highlights use the same literal matcher and remain optional in stored JSON", () => {
+  const base = { id: "l1", title: "T", createdAt: "2026-12-05T00:00:00.000Z", currentIndex: 0, completed: false, pairs: [{ id: "p1", english: "Hello.", vietnamese: "Xin chào.", difficult: false }] };
+  assert.equal(isLessonStore({ version: 1, lessons: [base] }), true);
+  const withTarget = { ...base, pairs: [{ ...base.pairs[0], targetHighlightWords: ["chào"] }] };
+  assert.equal(isLessonStore({ version: 1, lessons: [withTarget] }), true);
+  assert.equal(isLessonStore({ version: 1, lessons: [{ ...base, pairs: [{ ...base.pairs[0], targetHighlightWords: [42] }] }] }), false);
+  assert.deepEqual(buildHighlightSpans("Tôi muốn MỘT TÁCH cà phê.", { highlightWords: ["một tách"] }).map((span) => span.text), ["MỘT TÁCH"]);
+});
+
 test("applyLatestTally: re-speak replaces first attempt, counts sentence once (loop/replay)", () => {
   const m = new Map();
   assert.deepEqual(applyLatestTally(m, "l:p1", false), { correct: 0, total: 1 });
   assert.deepEqual(applyLatestTally(m, "l:p1", true), { correct: 1, total: 1 });
   assert.deepEqual(applyLatestTally(m, "l:p2", false), { correct: 1, total: 2 });
   assert.deepEqual(applyLatestTally(m, "l:p2", true), { correct: 2, total: 2 });
+});
+
+test("lessonVisualPair prefers the current visual sentence and falls back to the first visual sentence", () => {
+  const first = { ...pair("First.", "Đầu."), id: "first", imageUrl: "/first.png" };
+  const plain = { ...pair("Plain.", "Thường."), id: "plain" };
+  const current = { ...pair("Current.", "Hiện tại."), id: "current", visualRef: "current-photo" };
+  const lesson = { id: "lesson", title: "Lesson", createdAt: "", currentIndex: 2, completed: false, pairs: [first, plain, current] };
+  assert.equal(lessonVisualPair(lesson), current);
+  assert.equal(lessonVisualPair({ ...lesson, currentIndex: 1 }), first);
+  assert.equal(lessonVisualPair({ ...lesson, pairs: [plain] }), undefined);
+  assert.equal(lessonVisualPair({ ...lesson, pairs: [{ ...plain, visualRef: "   " }] }), undefined);
+});
+
+test("detectLessonJson: bare, whitespace and fenced lesson JSON detected; plain lines and non-lesson JSON are not", () => {
+  const payload = JSON.stringify({ title: "Friends 16", sentences: [{ text: "Hi.", translation: "Chào." }] });
+  assert.equal(detectLessonJson(payload), payload);
+  assert.equal(detectLessonJson("  \n" + payload), payload);
+  assert.equal(detectLessonJson("```json\n" + payload + "\n```"), payload);
+  assert.equal(detectLessonJson("Hello world.\nGoodbye. | Tạm biệt."), null);
+  assert.equal(detectLessonJson('{"foo":1}'), null);
+  assert.equal(detectLessonJson('{"sentences":[]}'), null);
+  assert.equal(detectLessonJson("{not json"), null);
 });

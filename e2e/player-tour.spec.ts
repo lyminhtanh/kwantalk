@@ -18,9 +18,9 @@ test("player tour: first visit shows coachmarks, skip persists and never reshows
   const stage = await openStoppedStage(page);
   const tour = page.getByTestId("player-tour");
   await expect(tour).toBeVisible({ timeout: 15_000 });
-  await expect(tour).toContainText("nghe câu này");
+  await expect(tour).toContainText("Bấm nút Phát"); // ADR 0176 corrected: no stale "round middle button" copy
   await page.getByTestId("player-tour-next").click();
-  await expect(tour).toContainText("Nghe lại");
+  await expect(tour).toContainText("Ổn hoặc Chưa ổn"); // ADR 0176: real controls, no hold wording anywhere
   await page.getByTestId("player-tour-next").click();
   await expect(tour).toContainText("Cài đặt phát");
   await page.getByTestId("player-tour-skip").click();
@@ -55,5 +55,18 @@ test("player tour: done path and both replay entries (Cài đặt phát + trợ 
   await page.getByRole("button", { name: "Mở trợ lý hướng dẫn" }).click();
   await page.getByTestId("guide-player-tour-replay").click();
   await expect(page.getByTestId("player-tour")).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByTestId("player-tour")).toContainText("nghe câu này");
+  await expect(page.getByTestId("player-tour")).toContainText("Bấm nút Phát");
+});
+
+test("tour shows only before first play and never during the grade window (ADR 0176)", async ({ page }) => {
+  await stubSpeech(page);
+  const stage = await openStoppedStage(page);
+  const tour = page.getByTestId("player-tour");
+  await expect(tour).toBeVisible({ timeout: 15_000 });
+  await expect(tour).toContainText("Bấm nút Phát");
+  // Start playback: the tour hides immediately and stays hidden in grade.
+  await stage.locator(".play-fab").first().click();
+  await expect(tour).toBeHidden({ timeout: 15_000 });
+  await expect(stage.getByTestId("self-grade")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("player-tour")).toHaveCount(0);
 });
