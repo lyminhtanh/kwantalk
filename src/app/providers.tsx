@@ -587,7 +587,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
       try {
         if (hasVoiceStorage() && (await hasAnyClip())) {
           const speakers = await storedSpeakers().catch(() => [] as string[]);
-          const cached = speakers.length ? await findClip(text, speakers).catch(() => undefined) : undefined;
+          const cached = speakers.length ? await findClip(text, speakers, lang).catch(() => undefined) : undefined;
           if (cached) {
             if (!stillRunning()) return true;
             await playBlobFullAwaitable(cached, rateRef.current).catch(() => undefined);

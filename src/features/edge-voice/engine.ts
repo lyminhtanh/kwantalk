@@ -24,7 +24,7 @@ type CloudConfig = ReturnType<FeaturePorts["config"]["get"]>;
 
 const usable = (ports: FeaturePorts, config: CloudConfig) => Boolean(ports.config.workerOrigin()) && config.key.length > 0;
 
-const speakerOf = (voiceId?: string, lang: string) => {
+const speakerOf = (lang: string, voiceId?: string) => {
   if (typeof voiceId === "string" && voiceId.startsWith(PREFIX)) return voiceId.slice(PREFIX.length);
   if (typeof voiceId === "string" && voiceId) return voiceId;
   return DEFAULT_VOICE_BY_LANG[langBase(lang)] ?? DEFAULT_VOICE_BY_LANG.vi;
@@ -92,7 +92,7 @@ export async function prefetchSentences(
 ): Promise<PrefetchResult> {
   const config = ports.config.get();
   if (!usable(ports, config) || !config.storeClips || !ports.clipStore.hasStorage()) throw new Error("edge voice storage is off");
-  const speaker = speakerOf(speakerId, lang);
+  const speaker = speakerOf(lang, speakerId);
   const unique = [...new Map(sentences.map((text) => [ports.clipStore.clipKey(speaker, text.trim(), lang), text.trim()])).entries()].filter(([, text]) => text);
   const result: PrefetchResult = { total: unique.length, fetched: 0, alreadyStored: 0, stoppedBy: null };
   onProgress(0, unique.length);
@@ -130,7 +130,7 @@ export function createEdgeVoiceEngine(ports: FeaturePorts): SpeechEngine {
       const config = ports.config.get();
       return usable(ports, config) || (config.storeClips && ports.clipStore.hasStorage());
     },
-    listVoices: (lang: string): VoiceInfo[] => {
+    listVoices: async (lang: string): Promise<VoiceInfo[]> => {
       if (!engine.supports(lang)) return [];
       const config = ports.config.get();
       const voices: VoiceInfo[] = [];
@@ -138,7 +138,7 @@ export function createEdgeVoiceEngine(ports: FeaturePorts): SpeechEngine {
         if (usable(ports, config)) {
           const def = DEFAULT_VOICE_BY_LANG[langBase(lang)];
           if (def) voices.push(speakerVoice(lang, def));
-        } else if (config.storeClips && ports.clipStore.hasAny()) {
+        } else if (config.storeClips && await ports.clipStore.hasAny()) {
           const stored = await ports.clipStore.storedSpeakers();
           for (const speaker of stored) voices.push(speakerVoice(lang, speaker));
         }
@@ -149,7 +149,7 @@ export function createEdgeVoiceEngine(ports: FeaturePorts): SpeechEngine {
     },
     async speak(text: string, options: SpeakOptions): Promise<void> {
       const config = ports.config.get();
-      const speaker = speakerOf(options.voiceId, options.lang);
+      const speaker = speakerOf(options.lang, options.voiceId);
       engine.cancel();
       const mine = new AbortController();
       controller = mine;

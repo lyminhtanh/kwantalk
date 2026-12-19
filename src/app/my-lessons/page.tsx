@@ -70,7 +70,7 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
       for (const [texts, lang, speakerId] of [
         [practiceTexts, pairLang.practice, voices.en],
         [meaningTexts, pairLang.meaning, voices.vi],
-      ]) {
+      ] as [string[], string, string | undefined][]) {
         const result = await prefetchVoiceClips(texts, lang, speakerId, (done, total) => setPrefetchProgress(`${done}/${total}`));
         fetched += result.fetched;
         if (result.stoppedBy) {
