@@ -3000,7 +3000,7 @@ test("share lesson link copies the URL and shows a toast without closing the men
   await expect(page.getByTestId("app-toast")).toHaveText(/Đã sao chép liên kết bài/);
   await expect(card.getByTestId("lesson-menu")).toBeVisible();
   const copied = await page.evaluate(() => navigator.clipboard.readText());
-  expect(copied).toMatch(/^https?:\/\/[^/]+\/#lesson=/);
+  expect(copied).toMatch(/^https?:\/\/[^/]+\/share#lesson=/);
   const payload = copied.split("#lesson=")[1];
   const paddedPayload = payload.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(payload.length / 4) * 4, "=");
   const decoded = JSON.parse(atob(paddedPayload));
