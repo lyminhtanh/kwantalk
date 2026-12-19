@@ -1,4 +1,5 @@
 import { expect, Locator, Page, test } from "@playwright/test";
+import * as pako from "pako";
 // Lessons live in IndexedDB since ADR 0021; these helpers read/write that store (legacy
 // localStorage copy is only a fallback for a store that has not migrated yet).
 async function readLessonStore(page: Page): Promise<{ lessons: Record<string, unknown>[] }> {
@@ -3002,8 +3003,7 @@ test("share lesson link copies the URL and shows a toast without closing the men
   const copied = await page.evaluate(() => navigator.clipboard.readText());
   expect(copied).toMatch(/^https?:\/\/[^/]+\/share#lesson=/);
   const payload = copied.split("#lesson=")[1];
-  const paddedPayload = payload.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(payload.length / 4) * 4, "=");
-  const decoded = JSON.parse(atob(paddedPayload));
+  const decoded = JSON.parse(new TextDecoder().decode(pako.inflate(Uint8Array.from(atob(payload.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(payload.length / 4) * 4, "=")), (char) => char.charCodeAt(0)))));
   expect(decoded).toMatchObject({ id: "share-test", title: "Share test" });
   expect(decoded.pairs[0]).toMatchObject({ english: "Hello there.", vietnamese: "Xin chào." });
 });
