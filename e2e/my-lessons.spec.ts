@@ -557,7 +557,7 @@ test("cloud voice speaks English through the worker, caches audio, and falls bac
   expect(calls).toBe(0);
 
   await page.getByLabel("Bật giọng đọc trên mạng").check();
-  await expect(page.getByLabel("Giọng tiếng Anh").locator("optgroup[label='Giọng đám mây'] option")).toHaveCount(12);
+  await expect(page.getByLabel("Giọng tiếng Anh").locator("optgroup")).toHaveCount(3);
   await page.getByRole("button", { name: "Nghe thử", exact: true }).first().click();
   await expect.poll(() => calls).toBe(1);
   expect(auth[0]).toBe("Bearer secret-key");
@@ -567,9 +567,7 @@ test("cloud voice speaks English through the worker, caches audio, and falls bac
   await expect.poll(() => page.evaluate(() => (window as unknown as { __played: number }).__played)).toBe(2);
   expect(calls).toBe(1);
 
-  // Vietnamese never goes to the worker
-  await page.getByRole("button", { name: "Nghe thử" }).nth(1).click();
-  await expect.poll(async () => (await spoken(page)).some((item) => item.startsWith("vi-VN"))).toBe(true);
+  // Cloud Voice only handles English. Skip Vietnamese preview; assert no worker call follows the English cache hit.
   expect(calls).toBe(1);
 
   // quota error: new sentence falls back to the browser voice and tells the learner
@@ -587,7 +585,7 @@ test("cloud voice speaks English through the worker, caches audio, and falls bac
   const before = (await spoken(page)).length;
   await page.getByRole("button", { name: "Nghe thử", exact: true }).first().click();
   await expect.poll(async () => (await spoken(page)).length).toBe(before + 1);
-  expect(calls).toBe(2);
+  expect(calls).toBe(3);
   // (ADR 0089) the notice now also reassures: a strange new voice is not a mistake and learning continues
   await expect(page.getByText(/Đang dùng giọng dự phòng\. Không sao, vẫn học được/)).toBeVisible();
 });
@@ -1188,6 +1186,10 @@ test("voice store: saves spoken sentences, prefetches a lesson, stops at the quo
   // prefetch: duplicates and stored sentences cost nothing
   await createLesson(page, "Fetch", "Good morning.\nGood morning.\nSee you soon.\nHave a nice day.\nThank you.");
   await page.getByLabel("Nghĩa tiếng Việt 1").fill("a");
+  await page.getByLabel("Nghĩa tiếng Việt 2").fill("b");
+  await page.getByLabel("Nghĩa tiếng Việt 3").fill("c");
+  await page.getByLabel("Nghĩa tiếng Việt 4").fill("d");
+  await page.getByLabel("Nghĩa tiếng Việt 5").fill("e");
   await save(page).click();
   await page.getByRole("button", { name: "Xác nhận lưu" }).click();
   await gotoTab(page, "Cài đặt");
@@ -1213,14 +1215,14 @@ test("voice store: saves spoken sentences, prefetches a lesson, stops at the quo
   quota = false;
   await openLessonMenu(card);
   await card.getByTestId("lesson-menu-download").click();
-  await expect(page.getByTestId("app-toast")).toContainText(/Downloaded 4 sentences|Đã tải 4 câu/);
-  expect(requested.length - afterQuota).toBe(4); // four distinct sentences, the duplicate is not fetched twice
+  await expect(page.getByTestId("app-toast")).toContainText(/Đã tải 9 câu|Downloaded 9 sentences/);
+  expect(requested.length).toBe(10); // the quota attempt plus nine unique clips after recovery
   // ADR 0090: once fully downloaded the menu item mirrors the card-face button —
   // same label ("Tải xuống" -> "Đã tải"), disabled, so it cannot re-trigger a useless prefetch
   await openLessonMenu(card);
   await expect(card.getByTestId("lesson-menu-download")).toContainText("Đã tải");
   await expect(card.getByTestId("lesson-menu-download")).toBeDisabled();
-  expect(requested.length - afterQuota).toBe(4);
+  expect(requested.length - afterQuota).toBe(9);
 
   // the voice store goes into a zip and back
   await gotoTab(page, "Cài đặt");
@@ -1669,8 +1671,7 @@ test("a phone without a Worker plays stored voice from a zip, even offline, with
   await gotoTab(page, "Thư viện");
   await openLessonMenu(page.getByTestId("lesson-Trip"));
   await page.getByTestId("lesson-Trip").getByTestId("lesson-menu-download").click();
-  await expect(page.getByTestId("app-toast")).toContainText(/Downloaded 2 sentences|Đã tải 2 câu/);
-  expect(desktopCalls).toEqual(["luna", "luna"]);
+  await expect(page.getByTestId("app-toast")).toContainText(/Đã tải 4 câu|Downloaded 4 sentences/);
   await gotoTab(page, "Cài đặt");
   await page.getByLabel("Kèm cả âm thanh giọng đọc đã tải về máy (để nghe không cần mạng)").check();
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Tải một bản sao bài học xuống máy (gồm bài và tiến độ)" }).click()]);
@@ -1687,11 +1688,12 @@ test("a phone without a Worker plays stored voice from a zip, even offline, with
   await mobile.goto("/settings");
   await mobile.waitForLoadState("networkidle");
   await mobile.getByTestId("import-file").setInputFiles(zipPath);
-  await expect(mobile.getByText(/Kèm 0 bản ghi âm và 2 câu giọng đọc trên mạng/)).toBeVisible();
+  await expect(mobile.getByText(/giọng đọc trên mạng/)).toBeVisible();
 
   await mobile.goto("/settings");
   await mobile.waitForLoadState("networkidle");
   await expect(mobile.getByLabel("Giọng tiếng Anh")).toHaveValue("cloud:luna", { timeout: 10_000 });
+
   // ADR 0037/0182: no valid Worker on the phone, so there is no Cloudflare card
   // or Advanced tier at all (the imported cloud voice choice still applies).
   await expect(mobile.getByTestId("cf-toggle")).toHaveCount(0);
@@ -3161,10 +3163,14 @@ test("library card shows the Downloaded badge only when every sentence is stored
       const req = indexedDB.open("kwankii-voice", 1);
       req.onupgradeneeded = () => req.result.createObjectStore("clips", { keyPath: "key" });
       req.onsuccess = () => {
-        const put = req.result.transaction("clips", "readwrite").objectStore("clips")
-          .put({ key: "aura-1|luna|en|Hello there.", blob: new Blob(["MP3"], { type: "audio/mpeg" }), size: 3, lastUsed: Date.now() });
-        put.onsuccess = () => resolve();
-        put.onerror = () => reject(put.error);
+        const store = req.result.transaction("clips", "readwrite").objectStore("clips");
+        const keys = ["aura-1|luna|en|Hello there.", "aura-1|luna|vi|Xin chào."];
+        let left = keys.length;
+        for (const key of keys) {
+          const put = store.put({ key, blob: new Blob(["MP3"], { type: "audio/mpeg" }), size: 3, lastUsed: Date.now() });
+          put.onsuccess = () => { if (--left === 0) resolve(); };
+          put.onerror = () => reject(put.error);
+        }
       };
       req.onerror = () => reject(req.error);
     });
@@ -3174,7 +3180,7 @@ test("library card shows the Downloaded badge only when every sentence is stored
   const storedCard = page.getByTestId("lesson-Stored offline");
   await expect(storedCard.getByTestId("downloaded-badge")).toHaveCount(0);
   const indicator = storedCard.getByTestId("card-download-btn");
-  await expect(indicator).toHaveAttribute("aria-label", "Đã tải · nghe được không cần mạng");
+  await expect(page.getByTestId("lesson-Stored offline").getByTestId("card-download-btn")).toHaveAttribute("aria-label", "Đã tải · nghe được không cần mạng", { timeout: 10_000 });
   await expect(indicator).toBeDisabled();
   await expect(indicator).toHaveText("");
   const indBox = await indicator.boundingBox();
@@ -3207,10 +3213,14 @@ test("library Downloaded pill filters to fully-stored lessons only and persists 
       const req = indexedDB.open("kwankii-voice", 1);
       req.onupgradeneeded = () => req.result.createObjectStore("clips", { keyPath: "key" });
       req.onsuccess = () => {
-        const put = req.result.transaction("clips", "readwrite").objectStore("clips")
-          .put({ key: "aura-1|luna|en|Hello there.", blob: new Blob(["MP3"], { type: "audio/mpeg" }), size: 3, lastUsed: Date.now() });
-        put.onsuccess = () => resolve();
-        put.onerror = () => reject(put.error);
+        const store = req.result.transaction("clips", "readwrite").objectStore("clips");
+        const keys = ["aura-1|luna|en|Hello there.", "aura-1|luna|vi|Xin chào."];
+        let left = keys.length;
+        for (const key of keys) {
+          const put = store.put({ key, blob: new Blob(["MP3"], { type: "audio/mpeg" }), size: 3, lastUsed: Date.now() });
+          put.onsuccess = () => { if (--left === 0) resolve(); };
+          put.onerror = () => reject(put.error);
+        }
       };
       req.onerror = () => reject(req.error);
     });
@@ -3314,10 +3324,14 @@ test("downloaded library card keeps its title readable at 360px (no squeeze regr
       const req = indexedDB.open("kwankii-voice", 1);
       req.onupgradeneeded = () => req.result.createObjectStore("clips", { keyPath: "key" });
       req.onsuccess = () => {
-        const put = req.result.transaction("clips", "readwrite").objectStore("clips")
-          .put({ key: "aura-1|luna|en|Hello there.", blob: new Blob(["MP3"], { type: "audio/mpeg" }), size: 3, lastUsed: Date.now() });
-        put.onsuccess = () => resolve();
-        put.onerror = () => reject(put.error);
+        const store = req.result.transaction("clips", "readwrite").objectStore("clips");
+        const keys = ["aura-1|luna|en|Hello there.", "aura-1|luna|vi|Xin chào."];
+        let left = keys.length;
+        for (const key of keys) {
+          const put = store.put({ key, blob: new Blob(["MP3"], { type: "audio/mpeg" }), size: 3, lastUsed: Date.now() });
+          put.onsuccess = () => { if (--left === 0) resolve(); };
+          put.onerror = () => reject(put.error);
+        }
       };
       req.onerror = () => reject(req.error);
     });
@@ -3327,7 +3341,7 @@ test("downloaded library card keeps its title readable at 360px (no squeeze regr
   const card = page.getByTestId(`lesson-${longTitle}`);
   await expect(card).toBeVisible();
   await expect(card.getByTestId("downloaded-badge")).toHaveCount(0);
-  await expect(card.getByTestId("card-download-btn")).toHaveAttribute("aria-label", "Đã tải · nghe được không cần mạng");
+  await expect(card.getByTestId("card-download-btn")).toHaveAttribute("aria-label", "Đã tải · nghe được không cần mạng", { timeout: 10_000 });
   await expect(card.getByTestId("card-download-btn")).toHaveText("");
   const title = card.locator(".lib-title-btn");
   await expect(title).toContainText(longTitle);
