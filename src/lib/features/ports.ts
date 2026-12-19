@@ -28,10 +28,10 @@ export interface FeaturePorts {
     workerOrigin(): string;
   };
   clipStore: {
-    /** Storage key for one speaker+sentence pair (voice-cache format). */
-    clipKey(speaker: string, text: string): string;
+    /** Storage key for one speaker+language+sentence pair (voice-cache format). */
+    clipKey(speaker: string, text: string, lang: string): string;
     /** Stored clip for the sentence: chosen speaker first, then the others. */
-    find(text: string, speakers: string[]): Promise<Blob | undefined>;
+    find(text: string, speakers: string[], lang: string): Promise<Blob | undefined>;
     put(key: string, blob: Blob): Promise<void>;
     has(key: string): Promise<boolean>;
     hasStorage(): boolean;
@@ -50,10 +50,11 @@ export interface FeatureHandle {
   /** Cancel any in-flight speech and unregister the package's engine.
    * Stored config and clips are untouched. */
   dispose(): void;
-  /** Fetch and store missing sentence clips (cloud-voice package). */
+  /** Fetch and store missing sentence clips (cloud-voice: English; edge-voice: every language). */
   prefetchSentences?: (
     sentences: string[],
-    speakerId: string | undefined,
+    lang: string,
+    speakerId?: string,
     onProgress: (done: number, total: number) => void,
     signal?: AbortSignal,
   ) => Promise<import("../speech/engine").PrefetchResult>;

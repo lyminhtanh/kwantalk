@@ -8,9 +8,9 @@ export const VOICE_MODEL = "aura-1";
 
 export type Clip = { key: string; blob: Blob; size: number; lastUsed: number };
 
-/** One clip per model, speaker and sentence. Extra spaces never make a second copy. */
-export function clipKey(speaker: string, text: string): string {
-  return `${VOICE_MODEL}|${speaker}|${text.replace(/\s+/g, " ").trim()}`;
+/** One clip per model, speaker, language and sentence. Extra spaces never make a second copy. */
+export function clipKey(speaker: string, text: string, lang: string): string {
+  return `${VOICE_MODEL}|${speaker}|${lang}|${text.replace(/\s+/g, " ").trim()}`;
 }
 
 function open(): Promise<IDBDatabase> {
@@ -61,10 +61,10 @@ export async function storedSpeakers(): Promise<string[]> {
  * Finds a stored clip for the sentence: the chosen speaker first, then any other speaker.
  * A backup from another device may have used a different speaker, and any recorded voice beats none.
  */
-export async function findClip(text: string, speakers: string[]): Promise<Blob | undefined> {
+export async function findClip(text: string, speakers: string[], lang: string): Promise<Blob | undefined> {
   if (!(await hasAnyClip())) return undefined;
   for (const speaker of speakers) {
-    const blob = await getClip(clipKey(speaker, text));
+    const blob = await getClip(clipKey(speaker, text, lang));
     if (blob) return blob;
   }
   return undefined;
@@ -95,13 +95,14 @@ export async function listClips(): Promise<Clip[]> {
 }
 
 /** True when every non-empty sentence has a stored clip (any speaker — playback accepts any, ADR 0010). */
-export function allTextsStored(texts: string[], clips: Pick<Clip, "key">[]): boolean {
+export function allTextsStored(texts: string[], clips: Pick<Clip, "key">[], lang: string): boolean {
   const wanted = [...new Set(texts.map((text) => text.replace(/\s+/g, " ").trim()).filter(Boolean))];
   if (!wanted.length) return false;
   const stored = new Set(clips.map((clip) => {
-    const first = clip.key.indexOf("|");
-    const second = first < 0 ? -1 : clip.key.indexOf("|", first + 1);
-    return second < 0 ? "" : clip.key.slice(second + 1);
+    const parts = clip.key.split("|");
+    // Key format: model|speaker|lang|text. Older keys (model|speaker|text) no
+    // longer match and are simply regenerated (the cache is regenerable).
+    return parts.length >= 4 && parts[2] === lang ? parts.slice(3).join("|") : "";
   }));
   return wanted.every((text) => stored.has(text));
 }

@@ -55,18 +55,33 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
   useEffect(() => {
     const config = readCloudConfig();
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the setting is only known on the client
-    setCanPrefetch(config.enabled && config.storeClips && Boolean(config.url) && Boolean(config.key) && lessonLangPair(lesson).practice === "en");
+    setCanPrefetch(config.enabled && config.storeClips && Boolean(config.url) && Boolean(config.key));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the lesson pair does not change while this card is open
   }, []);
 
   async function prefetchVoice() {
     setPrefetchProgress("0/…");
     try {
-      const result = await prefetchVoiceClips(lesson.pairs.map((pair) => pair.english), voices.en, (done, total) => setPrefetchProgress(`${done}/${total}`));
-      if (result.stoppedBy === "quota") setNotice(tx(uiLang, "card.prefetchQuota", { fetched: result.fetched, reset: formatQuotaReset(uiLang) }));
-      else if (result.stoppedBy === "offline") setNotice(tx(uiLang, "card.prefetchOffline", { fetched: result.fetched }));
-      else if (result.stoppedBy === "error") setNotice(tx(uiLang, "card.prefetchError", { fetched: result.fetched }));
-      else setNotice(result.fetched ? tx(uiLang, "card.prefetchDone", { fetched: result.fetched }) : t(uiLang, "card.prefetchAllStored"));
+      const pairLang = lessonLangPair(lesson);
+      const practiceTexts = lesson.pairs.map((pair) => pair.english);
+      const meaningTexts = lesson.pairs.map((pair) => pair.vietnamese);
+      let fetched = 0;
+      let stoppedBy: "quota" | "offline" | "error" | "cancelled" | null = null;
+      for (const [texts, lang, speakerId] of [
+        [practiceTexts, pairLang.practice, voices.en],
+        [meaningTexts, pairLang.meaning, voices.vi],
+      ]) {
+        const result = await prefetchVoiceClips(texts, lang, speakerId, (done, total) => setPrefetchProgress(`${done}/${total}`));
+        fetched += result.fetched;
+        if (result.stoppedBy) {
+          stoppedBy = result.stoppedBy;
+          break;
+        }
+      }
+      if (stoppedBy === "quota") setNotice(tx(uiLang, "card.prefetchQuota", { fetched, reset: formatQuotaReset(uiLang) }));
+      else if (stoppedBy === "offline") setNotice(tx(uiLang, "card.prefetchOffline", { fetched }));
+      else if (stoppedBy === "error") setNotice(tx(uiLang, "card.prefetchError", { fetched }));
+      else setNotice(fetched ? tx(uiLang, "card.prefetchDone", { fetched }) : t(uiLang, "card.prefetchAllStored"));
     } catch (error) {
       console.error("Could not prefetch the voice", error);
       setNotice(t(uiLang, "card.prefetchFail"));
@@ -427,7 +442,11 @@ export default function LibraryPage() {
   const refreshDownloaded = useCallback(async () => {
     try {
       const clips = await listClips();
-      setDownloadedIds(new Set(store.lessons.filter((lesson) => allTextsStored(lesson.pairs.map((pair) => pair.english), clips)).map((lesson) => lesson.id)));
+      setDownloadedIds(new Set(store.lessons.filter((lesson) => {
+        const pl = lessonLangPair(lesson);
+        return allTextsStored(lesson.pairs.map((pair) => pair.english), clips, pl.practice)
+          && allTextsStored(lesson.pairs.map((pair) => pair.vietnamese), clips, pl.meaning);
+      }).map((lesson) => lesson.id)));
     } catch (error) { console.error("Could not check downloaded lessons", error); }
   }, [store.lessons]);
   // eslint-disable-next-line react-hooks/set-state-in-effect -- downloaded state comes from IndexedDB on mount
