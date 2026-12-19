@@ -54,7 +54,7 @@ export interface FeatureHandle {
   prefetchSentences?: (
     sentences: string[],
     lang: string,
-    speakerId?: string,
+    speakerId: string | undefined,
     onProgress: (done: number, total: number) => void,
     signal?: AbortSignal,
   ) => Promise<import("../speech/engine").PrefetchResult>;
