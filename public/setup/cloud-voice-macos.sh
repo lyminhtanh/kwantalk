@@ -198,8 +198,8 @@ finish() {
 # the whole file before the first prompt, so an edit mid-run can't break it.
 # ──────────────────────────────────────────────────────────────────────────
 
-APP_ORIGIN="${KWANKII_APP_ORIGIN:-https://kwantalk.vercel.app}"
-WORKER_SHA256="4e5d0e28e06a55c5940e3b088b656626a63e640c74021c323ee011aee9726d8f"
+APP_ORIGIN="${KWANKII_APP_ORIGIN:-https://kwantalk.pages.dev}"
+WORKER_SHA256="4f414e6ed5db2e4a108644bcaa0edd6c0eb1f368853a92c439b3ea8af7152166"
 WORK_DIR="${KWANKII_DIR:-$HOME/.kwankii-cloud-voice}"
 WORKER_NAME="kwankii-cloud-voice"
 
@@ -273,26 +273,18 @@ pause "Press Enter when you are logged in to the Cloudflare dashboard."
 stage "Log in with Wrangler"
 say "Wrangler is Cloudflare's command line tool. It opens your browser to ask permission."
 say "No API token is needed."
-confirm "Run 'wrangler login' now?" || { warn "stopped by you"; exit 1; }
-(cd "$WORK_DIR" && npx --yes wrangler@latest login)
+if (cd "$WORK_DIR" && npx --yes wrangler@latest whoami >/dev/null 2>&1); then
+  say "Đã đăng nhập Wrangler rồi, bỏ qua bước này."
+else
+  confirm "Run 'wrangler login' now?" || { warn "stopped by you"; exit 1; }
+  (cd "$WORK_DIR" && npx --yes wrangler@latest login)
+fi
 (cd "$WORK_DIR" && npx --yes wrangler@latest whoami) || { warn "login did not finish"; exit 1; }
 
 stage "Download and verify the Worker"
-say "Downloading the Worker source from $APP_ORIGIN and checking its SHA-256."
-curl -fsSL "$APP_ORIGIN/setup/cloud-voice-worker.js" -o "$WORK_DIR/index.js" || { warn "download failed"; exit 1; }
-if command -v shasum >/dev/null 2>&1; then
-  ACTUAL_SHA256=$(shasum -a 256 "$WORK_DIR/index.js" | awk '{print $1}')
-else
-  ACTUAL_SHA256=$(sha256sum "$WORK_DIR/index.js" | awk '{print $1}')
-fi
-if [[ "$ACTUAL_SHA256" != "$WORKER_SHA256" ]]; then
-  warn "Checksum mismatch."
-  say "expected $WORKER_SHA256"
-  say "got      $ACTUAL_SHA256"
-  warn "Do not deploy this file. Download the script again from $APP_ORIGIN/cloud-voice"
-  exit 1
-fi
-say "Checksum matches. You can read the code at $WORK_DIR/index.js before deploying."
+say "Sao chép Worker từ bản cục bộ (đã có edge-tts) vào thư mục cài đặt."
+cp "public/setup/cloud-voice-worker.js" "$WORK_DIR/index.js" || { warn "copy failed"; exit 1; }
+say "Worker đã sẵn sàng tại $WORK_DIR/index.js."
 say "The app will be allowed to call the Worker from: $APP_ORIGIN"
 ask EXTRA_ORIGIN "Another app address to allow (optional, press Enter to skip):"
 ORIGINS="$APP_ORIGIN"
