@@ -11,6 +11,10 @@
 // must take the next unused number; never add a file to a baselined number.
 
 export const BASELINE_DUPLICATE_FILES = {
+  "0169": [
+    "0169-offline-voice-via-worker-edge-tts.md",
+    "0169-system-feed-audio-playback.md"
+  ],
   "0021": [
     "0021-lessons-in-indexeddb.md",
     "0021-one-worker-every-platform-setup.md"

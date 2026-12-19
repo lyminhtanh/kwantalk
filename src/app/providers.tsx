@@ -17,7 +17,7 @@ import { isStoreDirtyForBackend, readSyncMeta, readSyncPreferences, SYNC_PREFS_E
 import { flushDirectoryPending } from "@/lib/community-api";
 import { hasSourceAudio, playBlobFullAwaitable, playClipAwaitable, stopSourceAudio } from "@/lib/source-audio";
 import { getSystemClip, prefetchLessonSystemAudio, type SystemAudioRef } from "@/lib/system-audio";
-import { CLOUD_CONFIG_EVENT, ENGINES, normalizeWorkerUrl, PrefetchResult, readCloudConfig, readVoicePrefs, registerEngine, speakChunksPinned, speakWithFallback, loadVoices, unregisterEngine, voiceKey, VoicePrefs, voiceOffered, writeVoicePrefs } from "@/lib/speech";
+import { CLOUD_CONFIG_EVENT, ENGINES, normalizeWorkerUrl, PrefetchResult, readCloudConfig, readVoicePrefs, registerEngine, speakChunksPinned, speakWithFallback, loadVoices, unregisterEngine, voiceKey, VoicePrefs, voiceOffered, writeVoicePrefs, langBase } from "@/lib/speech";
 import { chunksForSpeech } from "@/lib/sentences";
 import { loadLessonStore, saveLessonStore, stashPendingStore } from "@/lib/lessons-store";
 import { createDebouncedSaver, type DebouncedSaver } from "@/lib/debounced-store-save";
@@ -560,7 +560,8 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
       await ensureEnabledFeatures();
       const cloud = featureHandlesRef.current.get("cloud-voice");
       const edge = featureHandlesRef.current.get("edge-voice");
-      if (cloud?.prefetchSentences) {
+      // Cloud Voice is English-only; other practice languages must prefetch via Edge Voice.
+      if (langBase(lang) === "en" && cloud?.prefetchSentences) {
         try { return await cloud.prefetchSentences(sentences, lang, speakerId, onProgress, signal); } catch { /* fall through to edge voice */ }
       }
       if (edge?.prefetchSentences) return edge.prefetchSentences(sentences, lang, speakerId, onProgress, signal);
