@@ -1,0 +1,8 @@
+{
+  "name": "kwankii-cloud-voice",
+  "private": true,
+  "main": "index.js",
+  "dependencies": {
+    "edge-tts-universal": "^1.4.0"
+  }
+}

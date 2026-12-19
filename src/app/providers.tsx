@@ -129,7 +129,7 @@ type Api = {
   voices: VoicePrefs;
   setVoice: (lang: string, voiceId: string | undefined) => void;
   speakText: (text: string, lang: string) => Promise<void>;
-  prefetchVoiceClips: (sentences: string[], speakerId: string | undefined, onProgress: (done: number, total: number) => void, signal?: AbortSignal) => Promise<PrefetchResult>;
+  prefetchVoiceClips: (sentences: string[], lang: string, speakerId: string | undefined, onProgress: (done: number, total: number) => void, signal?: AbortSignal) => Promise<PrefetchResult>;
   playLesson: (lesson: Lesson, from?: number) => void;
   openLesson: (lesson: Lesson) => void;
   stopPlayback: () => void;
@@ -454,8 +454,8 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         workerOrigin: () => normalizeWorkerUrl(readCloudConfig().url),
       },
       clipStore: {
-        clipKey: (speaker, text) => clipKey(speaker, text),
-        find: (text, speakers) => findClip(text, speakers),
+        clipKey: (speaker, text, lang) => clipKey(speaker, text, lang),
+        find: (text, speakers, lang) => findClip(text, speakers, lang),
         put: (key, blob) => putClip(key, blob),
         has: (key) => hasClip(key),
         hasStorage: () => hasVoiceStorage(),
@@ -536,11 +536,15 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   }, [evaluateFeatures, disposeFeature]);
 
   const prefetchVoiceClips = useCallback(
-    async (sentences: string[], speakerId: string | undefined, onProgress: (done: number, total: number) => void, signal?: AbortSignal): Promise<PrefetchResult> => {
+    async (sentences: string[], lang: string, speakerId: string | undefined, onProgress: (done: number, total: number) => void, signal?: AbortSignal): Promise<PrefetchResult> => {
       await ensureEnabledFeatures();
-      const handle = featureHandlesRef.current.get("cloud-voice");
-      if (!handle?.prefetchSentences) throw new Error("cloud voice storage is off");
-      return handle.prefetchSentences(sentences, speakerId, onProgress, signal);
+      const cloud = featureHandlesRef.current.get("cloud-voice");
+      const edge = featureHandlesRef.current.get("edge-voice");
+      if (cloud?.prefetchSentences) {
+        try { return await cloud.prefetchSentences(sentences, lang, speakerId, onProgress, signal); } catch { /* fall through to edge voice */ }
+      }
+      if (edge?.prefetchSentences) return edge.prefetchSentences(sentences, lang, speakerId, onProgress, signal);
+      throw new Error("voice storage is off");
     },
     [ensureEnabledFeatures],
   );
