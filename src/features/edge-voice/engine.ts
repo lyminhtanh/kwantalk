@@ -154,13 +154,7 @@ export function createEdgeVoiceEngine(ports: FeaturePorts): SpeechEngine {
       engine.cancel();
       const mine = new AbortController();
       controller = mine;
-      let blob: Blob;
-      try {
-        blob = await fetchAudio(ports, config, text, options.lang, speaker, mine.signal);
-      } catch (error) {
-        if (!(error instanceof ClipMissError) && !mine.signal.aborted) ports.notify("notice.playbackFail");
-        throw error;
-      }
+      const blob = await fetchAudio(ports, config, text, options.lang, speaker, mine.signal);
       if (mine.signal.aborted) throw new Error("cancelled");
       const url = URL.createObjectURL(blob);
       await new Promise<void>((resolve, reject) => {
