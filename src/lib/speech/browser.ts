@@ -18,7 +18,7 @@ export function pickBrowserVoice<T extends { voiceURI: string; name: string; lan
   lang: string,
 ): T | undefined {
   const exact = voiceId?.startsWith(PREFIX) ? voices.find((voice) => voice.voiceURI === voiceId.slice(PREFIX.length)) : undefined;
-  if (exact && langBase(exact.lang) === langBase(lang)) return exact;
+  if (exact) return exact;
   // No (usable) stored choice: still return a same-language voice. A lang-only
   // utterance with no voice assigned is silently dropped or mis-voiced by
   // cold-start Chrome (first play from Library) -- the first-prompt-mute defect.
@@ -61,10 +61,9 @@ function safeGetVoices(synth: VoiceSource): SpeechSynthesisVoice[] {
 
 /** Resolve with the voices once any exist, or with whatever is there when the wait expires. */
 export function loadVoices(synth: VoiceSource, timeoutMs: number = VOICES_WAIT_MS): Promise<SpeechSynthesisVoice[]> {
-  // A cloud request can outlast the initial English-only voice list.
-  const now = safeGetVoices(synth);
   const cached = loadedVoices.get(synth);
-  if (!now.length && cached?.length) return Promise.resolve(cached);
+  if (cached?.length) return Promise.resolve(cached);
+  const now = safeGetVoices(synth);
   const wait = now.length
     ? Promise.resolve(now)
     : new Promise<SpeechSynthesisVoice[]>((resolve) => {
@@ -115,14 +114,12 @@ export const browserEngine: SpeechEngine = {
     // Wait for voices before judging the engine: an empty first getVoices()
     // is normal on Chrome Android and must not fail (or voiceless-speak) yet.
     const voices = await loadVoices(synth);
-    const voice = pickBrowserVoice(voices, options.voiceId, options.lang);
-    const play = (selected?: SpeechSynthesisVoice): Promise<void> => new Promise((resolve, reject) => {
+    return new Promise((resolve, reject) => {
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = options.lang;
       utterance.rate = options.rate;
-      if (selected) utterance.voice = selected;
-      let started = false;
-      utterance.onstart = () => { started = true; };
+      const voice = pickBrowserVoice(voices, options.voiceId, options.lang);
+      if (voice) utterance.voice = voice;
       let settled = false;
       const settle = (finish: () => void) => {
         if (settled) return;
@@ -141,14 +138,7 @@ export const browserEngine: SpeechEngine = {
         });
       }, utteranceWatchdogMs(text, options.rate));
       utterance.onend = () => settle(resolve);
-      utterance.onerror = (event) => settle(() => {
-        // A listed voice can be unavailable. Keep lang and let the OS choose once.
-        if (selected && !started && ["voice-unavailable", "language-unavailable", "synthesis-failed", "network"].includes(event?.error)) {
-          resolve(play());
-          return;
-        }
-        reject(new Error(event?.error ? `speech failed: ${event.error}` : "speech failed"));
-      });
+      utterance.onerror = (event) => settle(() => reject(new Error(event?.error ? `speech failed: ${event.error}` : "speech failed")));
       // A synchronous throw here (broken headless backend, ADR 0157) becomes a
       // normal engine failure the fallback chain downgrades from.
       try {
@@ -162,7 +152,6 @@ export const browserEngine: SpeechEngine = {
         settle(() => reject(error instanceof Error ? error : new Error("speech failed")));
       }
     });
-    return play(voice);
   },
   cancel() {
     try {
