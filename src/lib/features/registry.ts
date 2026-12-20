@@ -98,7 +98,7 @@ export const FEATURES: FeatureManifest[] = [
     enabledWhen: async () => {
       const config = readCloudConfig();
       if (config.enabled) return true;
-      return config.storeClips && hasVoiceStorage() && (await hasAnyClip());
+      return config.storeClips && hasVoiceStorage();
     },
   },
   {
