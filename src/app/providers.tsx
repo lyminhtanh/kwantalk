@@ -2,6 +2,7 @@
 
 import { createContext, lazy, ReactNode, Suspense, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { Listening } from "@/lib/listen";
+import { linkedDevice, lmtClip } from "@/lib/lmt-voice";
 import { Attempt, scoreAttempt } from "@/lib/score";
 import { createAttemptEngine, createDeadline } from "@/lib/attempt-engine";
 import { useHoldAwake } from "@/lib/use-hold-awake";
@@ -591,7 +592,22 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
           }
         }
       } catch { /* fall through to the system clip / engines */ }
-      if (!systemRef?.audioKey) return false;
+      const local = await lmtClip(text, lang, true).catch(() => undefined);
+      if (local && stillRunning()) {
+        await playBlobFullAwaitable(local, rateRef.current);
+        return true;
+      }
+      if (!systemRef?.audioKey) {
+        if (!linkedDevice()) return false;
+        const generated = await Promise.race([
+          lmtClip(text, lang).catch(() => undefined),
+          new Promise<undefined>(resolve => setTimeout(resolve, 3500)),
+        ]);
+        if (!stillRunning()) return true;
+        if (!generated) return false;
+        await playBlobFullAwaitable(generated, rateRef.current);
+        return true;
+      }
       const blob = await getSystemClip(systemRef).catch(() => undefined);
       if (!blob || !stillRunning()) return false;
       await playBlobFullAwaitable(blob, rateRef.current).catch(() => undefined);
@@ -1418,6 +1434,12 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     void prefetchLessonSystemAudio(lesson).catch(() => undefined);
     downloadRecording(lesson.id);
     const langPair = lessonLangPair(lesson);
+    if (linkedDevice()) {
+      for (const pair of lesson.pairs.slice(0, 3)) {
+        void lmtClip(pair.english, langPair.practice).catch(() => undefined);
+        void lmtClip(pair.vietnamese, langPair.meaning).catch(() => undefined);
+      }
+    }
     const items = lesson.pairs.map((pair, index) => ({ pair, index, lessonId: lesson.id, langPair }));
     if (!items.length || items.some(({ pair }) => !pair.english.trim())) {
       setNotice(tx(uiLangRef.current, "notice.noPracticeSentence", {}));

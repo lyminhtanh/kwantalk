@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { connectDevice, linkedDevice } from "@/lib/lmt-voice";
 import { ChangeEvent, useEffect, useRef, useState } from "react";
 import { renderSVG } from "uqr";
 import { FeedSource, readFeedLink, readSources, sourceIdFor, writeSources } from "@/lib/feeds";
@@ -824,6 +825,33 @@ function PomodoroSettings() {
 }
 
 
+function EdgeConnection({ vi }: { vi: boolean }) {
+  const [code, setCode] = useState("");
+  const [device, setDevice] = useState("");
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const value = new URLSearchParams(location.hash.slice(1)).get("edge-voice");
+    if (value) history.replaceState(history.state, "", location.pathname + location.search);
+    queueMicrotask(() => {
+      if (value) setCode(value);
+      setDevice(linkedDevice()?.device ?? "");
+    });
+  }, []);
+  if (failed) return <p role="alert">{vi ? "Hãy lấy link /edge-voice mới." : "Get a new /edge-voice link."}</p>;
+  if (!code) return device ? <p>Edge Voice · {device}</p> : null;
+  return <section>
+    <p>{vi ? "Khi học hoặc tải bài, câu riêng tư có thể được gửi đến LMT và Microsoft Edge TTS." : "Practice and downloads can send private sentences to LMT and Microsoft Edge TTS."}</p>
+    <button className="btn" onClick={async () => {
+      setCode("");
+      try {
+        await connectDevice(code);
+        setDevice(linkedDevice()?.device ?? "");
+      } catch { setFailed(true); }
+    }}>{vi ? "Kết nối Edge Voice" : "Connect Edge Voice"}</button>
+    <button className="btn" onClick={() => setCode("")}>{vi ? "Hủy" : "Cancel"}</button>
+  </section>;
+}
+
 export default function SettingsPage() {
   const { speechSupported, stopPlayback, uiLang, setUiLang, setNotice } = useLessons();
   const [practiceOpen, setPracticeOpen] = useState(false);
@@ -949,6 +977,7 @@ export default function SettingsPage() {
     <>
       <ConfirmHost uiLang={uiLang} />
       <h1 className="page-title">{t(uiLang, "settings.title")}</h1>
+      <EdgeConnection vi={uiLang === "vi"} />
       <label className="visually-hidden" htmlFor="settings-search">{t(uiLang, "settings.searchLabel")}</label>
       <input id="settings-search" data-testid="settings-search" className="settings-search input" type="search" autoComplete="off" placeholder={t(uiLang, "settings.searchPlaceholder")} value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} />
       <nav className="settings-toc" aria-label={t(uiLang, "settings.title")}>

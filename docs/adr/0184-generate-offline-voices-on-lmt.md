@@ -32,3 +32,12 @@ This adds a hosted voice source alongside the personal Worker described in ADR 0
 - Link each device separately. Tamu Bot can revoke individual devices.
 - LMT queues requests and limits concurrent generation across users.
 - Combine matching pending requests within the same cache privacy scope.
+
+## Updates, access and monitoring
+
+- Reuse audio by language, voice and text. Regenerate only edited sentences.
+- Validate each neural MP3 before saving it.
+- Exchange each single-use link within ten minutes. Device access lasts until revoked.
+- Queue multiple selected library lessons together.
+- Offer Wi-Fi-only full downloads. Keep the three-pair preview.
+- Track duration, hits, failures and retries in Prefect. Keep private text out of logs.
