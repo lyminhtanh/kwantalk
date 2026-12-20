@@ -1,0 +1,21 @@
+# 0184 — Generate offline voices on LMT
+
+Status: accepted
+
+Tamu Bot issues a KwanTalk connection link through /edge-voice, following /kwankii. The device stays linked until revoked. Voice access has its own scope.
+
+Once linked, LMT is the default generated voice source for English and Vietnamese. Cloudflare remains optional and browser voices are the final fallback. Original recordings take priority. This applies to imported, recorded, shared and Kwankii lessons. The initial voices are en-US-AriaNeural and vi-VN-HoaiMyNeural. Voice selection can come later.
+
+## Download behavior
+
+- Opening a lesson prefetches missing audio for its first three sentence pairs.
+- Download from the library or lesson saves the full lesson for offline playback.
+- Explicit downloads survive automatic cache cleanup. Interrupted downloads resume from saved clips.
+
+## Generation and privacy
+
+A dedicated LangGraph on LMT reuses the video pipeline’s Edge TTS approach. It validates input, checks the cache, generates missing clips, verifies audio, saves it and returns it. Failed clips retry independently.
+
+Public lesson clips can be reused across users. Private lesson clips stay scoped to their owner. Linking must disclose that prefetch sends eligible private sentence text to LMT and Microsoft Edge TTS.
+
+This adds a hosted voice source alongside the personal Worker described in ADR 0169.
