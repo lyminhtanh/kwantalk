@@ -186,3 +186,18 @@ test("quota fallback uses each sentence's language after a partial voice warmup"
   assert.deepEqual(mock.state.spoken.map(u => u.voice?.lang), ["vi-VN", "en-US"]);
   assert.equal(pickBrowserVoice(voices, "browser:greet-en", "vi-VN"), voices[2]);
 });
+
+test("after quota and voice-unavailable, retry with the device language default", async () => {
+  const { browserEngine } = await import("./browser.ts");
+  const { speakChunksPinned } = await import("./engine.ts");
+  const mock = installMock();
+  mock.emitVoices(voices);
+  window.speechSynthesis.speak = u => {
+    mock.state.spoken.push([u.lang, u.voice?.lang]);
+    if (u.voice) u.onerror({ error: "voice-unavailable" });
+    else u.onend();
+  };
+  const cloud = { supports: () => true, async speak() { throw new Error("429"); } };
+  await speakChunksPinned([cloud, browserEngine], ["Xin chào"], { lang: "vi-VN", rate: 1 });
+  assert.deepEqual(mock.state.spoken, [["vi-VN", "vi-VN"], ["vi-VN", undefined]]);
+});
