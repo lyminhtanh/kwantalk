@@ -22,7 +22,8 @@ class EdgeVoiceError extends Error {
 
 type CloudConfig = ReturnType<FeaturePorts["config"]["get"]>;
 
-const usable = (ports: FeaturePorts, config: CloudConfig) => Boolean(ports.config.workerOrigin()) && config.key.length > 0;
+const usable = (ports: FeaturePorts, config: CloudConfig) =>
+  config.enabled && Boolean(ports.config.workerOrigin()) && config.key.length > 0;
 
 const speakerOf = (lang: string, voiceId?: string) => {
   if (typeof voiceId === "string" && voiceId.startsWith(PREFIX)) return voiceId.slice(PREFIX.length);
