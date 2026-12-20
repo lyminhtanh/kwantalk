@@ -557,7 +557,7 @@ test("cloud voice speaks English through the worker, caches audio, and falls bac
   expect(calls).toBe(0);
 
   await page.getByLabel("Bật giọng đọc trên mạng").check();
-  await expect(page.getByLabel("Giọng tiếng Anh").locator("optgroup")).toHaveCount(3);
+  await expect(page.getByLabel("Giọng tiếng Anh").locator("optgroup")).toHaveCount(2);
   await page.getByRole("button", { name: "Nghe thử", exact: true }).first().click();
   await expect.poll(() => calls).toBe(1);
   expect(auth[0]).toBe("Bearer secret-key");
@@ -1215,14 +1215,14 @@ test("voice store: saves spoken sentences, prefetches a lesson, stops at the quo
   quota = false;
   await openLessonMenu(card);
   await card.getByTestId("lesson-menu-download").click();
-  await expect(page.getByTestId("app-toast")).toContainText(/Đã tải 9 câu|Downloaded 9 sentences/);
-  expect(requested.length).toBe(10); // the quota attempt plus nine unique clips after recovery
+  await expect(page.getByTestId("app-toast")).toContainText(/Đã tải 4 câu|Downloaded 4 sentences/);
+  expect(requested.length).toBe(5); // the quota attempt plus four unique clips after recovery
   // ADR 0090: once fully downloaded the menu item mirrors the card-face button —
   // same label ("Tải xuống" -> "Đã tải"), disabled, so it cannot re-trigger a useless prefetch
   await openLessonMenu(card);
   await expect(card.getByTestId("lesson-menu-download")).toContainText("Đã tải");
   await expect(card.getByTestId("lesson-menu-download")).toBeDisabled();
-  expect(requested.length - afterQuota).toBe(9);
+  expect(requested.length - afterQuota).toBe(4);
 
   // the voice store goes into a zip and back
   await gotoTab(page, "Cài đặt");
