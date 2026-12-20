@@ -166,3 +166,23 @@ test("browser speak resumes a paused synthesis before speaking (cold-start silen
   assert.ok(mock.state.resumed >= 1);
   assert.equal(mock.state.spoken[0].voice?.voiceURI, "greet-vi");
 });
+
+test("quota fallback uses each sentence's language after a partial voice warmup", async () => {
+  const { browserEngine } = await import("./browser.ts");
+  const { speakChunksPinned } = await import("./engine.ts");
+  const mock = installMock();
+  mock.emitVoices([voices[0]]);
+  await loadVoices(window.speechSynthesis);
+  const cloud = {
+    supports: () => true,
+    async speak() {
+      mock.emitVoices(voices);
+      throw new Error("429");
+    },
+  };
+  for (const [text, lang] of [["Xin chào", "vi-VN"], ["Hello", "en-US"]]) {
+    await speakChunksPinned([cloud, browserEngine], [text], { lang, rate: 1 });
+  }
+  assert.deepEqual(mock.state.spoken.map(u => u.voice?.lang), ["vi-VN", "en-US"]);
+  assert.equal(pickBrowserVoice(voices, "browser:greet-en", "vi-VN"), voices[2]);
+});

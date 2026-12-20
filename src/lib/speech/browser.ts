@@ -18,7 +18,7 @@ export function pickBrowserVoice<T extends { voiceURI: string; name: string; lan
   lang: string,
 ): T | undefined {
   const exact = voiceId?.startsWith(PREFIX) ? voices.find((voice) => voice.voiceURI === voiceId.slice(PREFIX.length)) : undefined;
-  if (exact) return exact;
+  if (exact && langBase(exact.lang) === langBase(lang)) return exact;
   // No (usable) stored choice: still return a same-language voice. A lang-only
   // utterance with no voice assigned is silently dropped or mis-voiced by
   // cold-start Chrome (first play from Library) -- the first-prompt-mute defect.
@@ -61,9 +61,10 @@ function safeGetVoices(synth: VoiceSource): SpeechSynthesisVoice[] {
 
 /** Resolve with the voices once any exist, or with whatever is there when the wait expires. */
 export function loadVoices(synth: VoiceSource, timeoutMs: number = VOICES_WAIT_MS): Promise<SpeechSynthesisVoice[]> {
-  const cached = loadedVoices.get(synth);
-  if (cached?.length) return Promise.resolve(cached);
+  // A cloud request can outlast the initial English-only voice list.
   const now = safeGetVoices(synth);
+  const cached = loadedVoices.get(synth);
+  if (!now.length && cached?.length) return Promise.resolve(cached);
   const wait = now.length
     ? Promise.resolve(now)
     : new Promise<SpeechSynthesisVoice[]>((resolve) => {
