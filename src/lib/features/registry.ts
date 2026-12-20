@@ -67,41 +67,6 @@ export const FEATURES: FeatureManifest[] = [
     },
   },
   {
-    // Edge-voice package: neural voices for every language through the same
-    // Worker (/tts?engine=edge). Reuses the cloud-voice on/off signal so no
-    // new storage key is needed. Off by default; loads only when the Worker
-    // is configured or cached clips exist.
-    id: "edge-voice",
-    version: "1.0.0",
-    apiVersion: "1",
-    name: { vi: "Giọng đọc mọi ngôn ngữ", en: "Edge voice (every language)" },
-    loader: () =>
-      import(
-        /* webpackChunkName: "feature-edge-voice" */
-        "../../features/edge-voice"
-      ).then((m) => m.default),
-    ports: [
-      "speech.registerEngine",
-      "speech.unregisterEngine",
-      "config.get",
-      "config.workerOrigin",
-      "clipStore.clipKey",
-      "clipStore.find",
-      "clipStore.put",
-      "clipStore.has",
-      "clipStore.hasStorage",
-      "clipStore.hasAny",
-      "clipStore.storedSpeakers",
-      "notify",
-    ],
-    storageNamespace: "kwankii.cloudvoice.v1",
-    enabledWhen: async () => {
-      const config = readCloudConfig();
-      if (config.enabled) return true;
-      return config.storeClips && hasVoiceStorage();
-    },
-  },
-  {
     // Second package (ADR 0042, PO-O1): opt-in, off by default, chunk loads
     // only when the always-visible Settings toggle is on (PO-O5 exception
     // to ADR 0037). Turning it off loads nothing and deletes nothing.

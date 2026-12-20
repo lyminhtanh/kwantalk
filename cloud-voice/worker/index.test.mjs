@@ -23,7 +23,6 @@ test("answers preflight and health with CORS headers", async () => {
 test("validates text", async () => {
   assert.equal((await post({ text: "" })).status, 400);
   assert.equal((await post({ text: "a".repeat(501) })).status, 400);
-  assert.equal((await post({ text: "", engine: "edge" })).status, 400);
 });
 test("returns mp3 and passes a known speaker, defaulting unknown ones", async () => {
   const seen = [];

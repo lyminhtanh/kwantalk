@@ -17,7 +17,7 @@ import { isStoreDirtyForBackend, readSyncMeta, readSyncPreferences, SYNC_PREFS_E
 import { flushDirectoryPending } from "@/lib/community-api";
 import { hasSourceAudio, playBlobFullAwaitable, playClipAwaitable, stopSourceAudio } from "@/lib/source-audio";
 import { getSystemClip, prefetchLessonSystemAudio, type SystemAudioRef } from "@/lib/system-audio";
-import { CLOUD_CONFIG_EVENT, ENGINES, normalizeWorkerUrl, PrefetchResult, readCloudConfig, readVoicePrefs, registerEngine, speakChunksPinned, speakWithFallback, loadVoices, unregisterEngine, voiceKey, VoicePrefs, voiceOffered, writeVoicePrefs, langBase } from "@/lib/speech";
+import { CLOUD_CONFIG_EVENT, ENGINES, normalizeWorkerUrl, PrefetchResult, readCloudConfig, readVoicePrefs, registerEngine, speakChunksPinned, speakWithFallback, loadVoices, unregisterEngine, voiceKey, VoicePrefs, voiceOffered, writeVoicePrefs } from "@/lib/speech";
 import { chunksForSpeech } from "@/lib/sentences";
 import { loadLessonStore, saveLessonStore, stashPendingStore } from "@/lib/lessons-store";
 import { createDebouncedSaver, type DebouncedSaver } from "@/lib/debounced-store-save";
@@ -135,7 +135,7 @@ type Api = {
   voices: VoicePrefs;
   setVoice: (lang: string, voiceId: string | undefined) => void;
   speakText: (text: string, lang: string, systemRef?: SystemAudioRef) => Promise<void>;
-  prefetchVoiceClips: (sentences: string[], lang: string, speakerId: string | undefined, onProgress: (done: number, total: number) => void, signal?: AbortSignal) => Promise<PrefetchResult>;
+  prefetchVoiceClips: (sentences: string[], speakerId: string | undefined, onProgress: (done: number, total: number) => void, signal?: AbortSignal) => Promise<PrefetchResult>;
   playLesson: (lesson: Lesson, from?: number) => void;
   openLesson: (lesson: Lesson) => void;
   stopPlayback: () => void;
@@ -474,8 +474,8 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         workerOrigin: () => normalizeWorkerUrl(readCloudConfig().url),
       },
       clipStore: {
-        clipKey: (speaker, text, lang) => clipKey(speaker, text, lang),
-        find: (text, speakers, lang) => findClip(text, speakers, lang),
+        clipKey: (speaker, text) => clipKey(speaker, text),
+        find: (text, speakers) => findClip(text, speakers),
         put: (key, blob) => putClip(key, blob),
         has: (key) => hasClip(key),
         hasStorage: () => hasVoiceStorage(),
@@ -556,16 +556,11 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   }, [evaluateFeatures, disposeFeature]);
 
   const prefetchVoiceClips = useCallback(
-    async (sentences: string[], lang: string, speakerId: string | undefined, onProgress: (done: number, total: number) => void, signal?: AbortSignal): Promise<PrefetchResult> => {
+    async (sentences: string[], speakerId: string | undefined, onProgress: (done: number, total: number) => void, signal?: AbortSignal): Promise<PrefetchResult> => {
       await ensureEnabledFeatures();
-      const cloud = featureHandlesRef.current.get("cloud-voice");
-      const edge = featureHandlesRef.current.get("edge-voice");
-      // Cloud Voice is English-only; other practice languages must prefetch via Edge Voice.
-      if (langBase(lang) === "en" && cloud?.prefetchSentences) {
-        try { return await cloud.prefetchSentences(sentences, lang, speakerId, onProgress, signal); } catch { /* fall through to edge voice */ }
-      }
-      if (edge?.prefetchSentences) return edge.prefetchSentences(sentences, lang, speakerId, onProgress, signal);
-      throw new Error("voice storage is off");
+      const handle = featureHandlesRef.current.get("cloud-voice");
+      if (!handle?.prefetchSentences) throw new Error("cloud voice storage is off");
+      return handle.prefetchSentences(sentences, speakerId, onProgress, signal);
     },
     [ensureEnabledFeatures],
   );
@@ -588,7 +583,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
       try {
         if (hasVoiceStorage() && (await hasAnyClip())) {
           const speakers = await storedSpeakers().catch(() => [] as string[]);
-          const cached = speakers.length ? await findClip(text, speakers, lang).catch(() => undefined) : undefined;
+          const cached = speakers.length ? await findClip(text, speakers).catch(() => undefined) : undefined;
           if (cached) {
             if (!stillRunning()) return true;
             await playBlobFullAwaitable(cached, rateRef.current).catch(() => undefined);

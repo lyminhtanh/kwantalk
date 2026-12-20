@@ -4,9 +4,6 @@
 // serves the lessons the owner chose to publish to everyone (ADR 0014).
 // Bindings: AI (Workers AI), LESSONS (KV namespace for publishing and private sync).
 // Secrets and vars: APP_KEY (required secret), ALLOWED_ORIGINS (optional, comma separated, adds to the default app address), AI_MODEL (optional).
-// Edge TTS (edge-tts-universal webworker build): neural voices for every language, no key, no cost. Unofficial Microsoft Edge service —
-// may be blocked from Cloudflare datacenter IPs (403); the app falls back to the browser voice when it fails (ADR 0085/0087).
-import { Communicate } from "edge-tts-universal/webworker";
 
 /** Changes whenever the Worker code changes in a way the app should tell the owner about. */
 const VERSION = 6;
@@ -20,15 +17,6 @@ const MODEL = "@cf/deepgram/aura-1";
 const SPEAKERS = ["angus", "asteria", "arcas", "orion", "orpheus", "athena", "luna", "zeus", "perseus", "helios", "hera", "stella"];
 const DEFAULT_SPEAKER = "asteria";
 const MAX_CHARS = 500;
-/** Edge TTS neural voice per language base (edge-tts-universal). Unknown languages fall back to Vietnamese. */
-const EDGE_VOICE_BY_LANG = {
-  vi: "vi-VN-HoaiMyNeural",
-  en: "en-US-AriaNeural",
-};
-const EDGE_DEFAULT_VOICE = EDGE_VOICE_BY_LANG.vi;
-/** Edge TTS engine name accepted in /tts requests. */
-const ENGINE_EDGE = "edge";
-const ENGINE_WORKERS_AI = "workers_ai";
 const PUBLIC_MAX_LESSONS = 100;
 const PUBLIC_MAX_BYTES = 64 * 1024;
 const PUBLIC_MAX_SENTENCES = 200;
@@ -603,32 +591,6 @@ async function readSyncBodyLimited(request, maxBytes) {
   return bytes.buffer;
 }
 
-/** Picks an Edge TTS neural voice: explicit speaker first, then a voice mapped to the language base. */
-function edgeVoiceFor(lang, speaker) {
-  if (typeof speaker === "string" && SPEAKERS.includes(speaker)) return speaker;
-  const base = (typeof lang === "string" && lang.trim() ? lang : "en").split("-")[0].toLowerCase();
-  return EDGE_VOICE_BY_LANG[base] ?? EDGE_DEFAULT_VOICE;
-}
-
-/** Synthesises MP3 audio with Edge TTS and returns the concatenated audio bytes. */
-async function synthesizeEdgeTts(text, lang, speaker) {
-  const voice = edgeVoiceFor(lang, speaker);
-  const communicate = new Communicate(text, voice);
-  const chunks = [];
-  for await (const chunk of communicate.stream()) {
-    if (chunk.type === "audio") chunks.push(new Uint8Array(chunk.data));
-  }
-  if (chunks.length === 0) throw new Error("edge-tts produced no audio");
-  const total = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
-  const merged = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    merged.set(chunk, offset);
-    offset += chunk.length;
-  }
-  return merged;
-}
-
 const worker = {
   async fetch(request, env) {
     const origin = request.headers.get("Origin") ?? "";
@@ -671,28 +633,17 @@ const worker = {
     }
     const text = typeof body?.text === "string" ? body.text.trim() : "";
     if (!text || text.length > MAX_CHARS) return json({ error: "invalid_text", max: MAX_CHARS }, 400, cors);
-    const lang = typeof body?.lang === "string" && body.lang.trim() ? body.lang.trim() : "en";
-    const engine = typeof body?.engine === "string" ? body.engine.trim() : ENGINE_WORKERS_AI;
+    const speaker = SPEAKERS.includes(body?.speaker) ? body.speaker : DEFAULT_SPEAKER;
 
     try {
-      let audioBody;
-      if (engine === ENGINE_EDGE) {
-        // Edge TTS: neural voices for every language, no key, no cost. May be blocked from Cloudflare
-        // datacenter IPs by Microsoft (403); callers fall back to the browser voice on failure.
-        audioBody = await synthesizeEdgeTts(text, lang, body?.speaker);
-      } else {
-        const speaker = SPEAKERS.includes(body?.speaker) ? body.speaker : DEFAULT_SPEAKER;
-        const result = await env.AI.run(MODEL, { text, speaker, encoding: "mp3" }, { returnRawResponse: true });
-        audioBody = result instanceof Response ? result.body : result;
-      }
-      return new Response(audioBody, { status: 200, headers: { ...cors, "Content-Type": "audio/mpeg", "Cache-Control": "private, max-age=31536000" } });
+      const result = await env.AI.run(MODEL, { text, speaker, encoding: "mp3" }, { returnRawResponse: true });
+      const audio = result instanceof Response ? result.body : result;
+      return new Response(audio, { status: 200, headers: { ...cors, "Content-Type": "audio/mpeg", "Cache-Control": "private, max-age=31536000" } });
     } catch (error) {
       const message = String(error?.message ?? error);
-      if (engine === ENGINE_WORKERS_AI && message.includes("4006")) {
-        // 4006 is Workers AI's "daily free allocation used up" error.
-        return json({ error: "quota_exhausted" }, 429, cors);
-      }
-      console.error(`TTS (${engine}) failed`, message);
+      // 4006 is Workers AI's "daily free allocation used up" error.
+      if (message.includes("4006")) return json({ error: "quota_exhausted" }, 429, cors);
+      console.error("Workers AI call failed", message);
       return json({ error: "upstream_failed" }, 502, cors);
     }
   },

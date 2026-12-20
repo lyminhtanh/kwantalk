@@ -199,7 +199,7 @@ finish() {
 # ──────────────────────────────────────────────────────────────────────────
 
 APP_ORIGIN="${KWANKII_APP_ORIGIN:-https://kwantalk.vercel.app}"
-WORKER_SHA256="4e5d0e28e06a55c5940e3b088b656626a63e640c74021c323ee011aee9726d8f"
+WORKER_SHA256="4f414e6ed5db2e4a108644bcaa0edd6c0eb1f368853a92c439b3ea8af7152166"
 WORK_DIR="${KWANKII_DIR:-$HOME/.kwankii-cloud-voice}"
 WORKER_NAME="kwankii-cloud-voice"
 
@@ -346,21 +346,6 @@ say "Wrote $WORK_DIR/wrangler.toml"
 stage "Deploy the Worker"
 say "This creates the Worker '$WORKER_NAME' in your Cloudflare account."
 note "If Wrangler asks you to pick a workers.dev subdomain, choose any name."
-# edge-tts-universal is an npm dependency of the Worker; install it in $WORK_DIR
-# so Wrangler can bundle the edge-tts import when deploying.
-cat > "$WORK_DIR/package.json" <<PKG
-{
-  "name": "kwankii-cloud-voice",
-  "private": true,
-  "main": "index.js",
-  "dependencies": {
-    "edge-tts-universal": "^1.4.0"
-  }
-}
-PKG
-if [[ -f "$WORK_DIR/package.json" ]]; then
-  (cd "$WORK_DIR" && npm install --omit=dev --no-audit --no-fund >/dev/null 2>&1 || true)
-fi
 confirm "Deploy now?" || { warn "stopped by you"; exit 1; }
 DEPLOY_OUT="$WORK_DIR/deploy-output.ndjson"
 rm -f "$DEPLOY_OUT"

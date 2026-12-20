@@ -557,7 +557,7 @@ test("cloud voice speaks English through the worker, caches audio, and falls bac
   expect(calls).toBe(0);
 
   await page.getByLabel("Bật giọng đọc trên mạng").check();
-  await expect(page.getByLabel("Giọng tiếng Anh").locator("optgroup")).toHaveCount(3);
+  await expect(page.getByLabel("Giọng tiếng Anh").locator("optgroup")).toHaveCount(2);
   await page.getByRole("button", { name: "Nghe thử", exact: true }).first().click();
   await expect.poll(() => calls).toBe(1);
   expect(auth[0]).toBe("Bearer secret-key");
@@ -585,7 +585,7 @@ test("cloud voice speaks English through the worker, caches audio, and falls bac
   const before = (await spoken(page)).length;
   await page.getByRole("button", { name: "Nghe thử", exact: true }).first().click();
   await expect.poll(async () => (await spoken(page)).length).toBe(before + 1);
-  expect(calls).toBe(3);
+  expect(calls).toBe(2);
   // (ADR 0089) the notice now also reassures: a strange new voice is not a mistake and learning continues
   await expect(page.getByText(/Đang dùng giọng dự phòng\. Không sao, vẫn học được/)).toBeVisible();
 });
@@ -1215,14 +1215,14 @@ test("voice store: saves spoken sentences, prefetches a lesson, stops at the quo
   quota = false;
   await openLessonMenu(card);
   await card.getByTestId("lesson-menu-download").click();
-  await expect(page.getByTestId("app-toast")).toContainText(/Đã tải 9 câu|Downloaded 9 sentences/);
-  expect(requested.length).toBe(10); // the quota attempt plus nine unique clips after recovery
+  await expect(page.getByTestId("app-toast")).toContainText(/Đã tải 4 câu|Downloaded 4 sentences/);
+  expect(requested.length).toBe(5); // the quota attempt plus four unique clips after recovery
   // ADR 0090: once fully downloaded the menu item mirrors the card-face button —
   // same label ("Tải xuống" -> "Đã tải"), disabled, so it cannot re-trigger a useless prefetch
   await openLessonMenu(card);
   await expect(card.getByTestId("lesson-menu-download")).toContainText("Đã tải");
   await expect(card.getByTestId("lesson-menu-download")).toBeDisabled();
-  expect(requested.length - afterQuota).toBe(9);
+  expect(requested.length - afterQuota).toBe(4);
 
   // the voice store goes into a zip and back
   await gotoTab(page, "Cài đặt");
@@ -1671,7 +1671,7 @@ test("a phone without a Worker plays stored voice from a zip, even offline, with
   await gotoTab(page, "Thư viện");
   await openLessonMenu(page.getByTestId("lesson-Trip"));
   await page.getByTestId("lesson-Trip").getByTestId("lesson-menu-download").click();
-  await expect(page.getByTestId("app-toast")).toContainText(/Đã tải 4 câu|Downloaded 4 sentences/);
+  await expect(page.getByTestId("app-toast")).toContainText(/Đã tải 2 câu|Downloaded 2 sentences/);
   await gotoTab(page, "Cài đặt");
   await page.getByLabel("Kèm cả âm thanh giọng đọc đã tải về máy (để nghe không cần mạng)").check();
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Tải một bản sao bài học xuống máy (gồm bài và tiến độ)" }).click()]);
@@ -3164,7 +3164,7 @@ test("library card shows the Downloaded badge only when every sentence is stored
       req.onupgradeneeded = () => req.result.createObjectStore("clips", { keyPath: "key" });
       req.onsuccess = () => {
         const store = req.result.transaction("clips", "readwrite").objectStore("clips");
-        const keys = ["aura-1|luna|en|Hello there.", "aura-1|luna|vi|Xin chào."];
+        const keys = ["aura-1|luna|Hello there."];
         let left = keys.length;
         for (const key of keys) {
           const put = store.put({ key, blob: new Blob(["MP3"], { type: "audio/mpeg" }), size: 3, lastUsed: Date.now() });
@@ -3214,7 +3214,7 @@ test("library Downloaded pill filters to fully-stored lessons only and persists 
       req.onupgradeneeded = () => req.result.createObjectStore("clips", { keyPath: "key" });
       req.onsuccess = () => {
         const store = req.result.transaction("clips", "readwrite").objectStore("clips");
-        const keys = ["aura-1|luna|en|Hello there.", "aura-1|luna|vi|Xin chào."];
+        const keys = ["aura-1|luna|Hello there."];
         let left = keys.length;
         for (const key of keys) {
           const put = store.put({ key, blob: new Blob(["MP3"], { type: "audio/mpeg" }), size: 3, lastUsed: Date.now() });
@@ -3325,7 +3325,7 @@ test("downloaded library card keeps its title readable at 360px (no squeeze regr
       req.onupgradeneeded = () => req.result.createObjectStore("clips", { keyPath: "key" });
       req.onsuccess = () => {
         const store = req.result.transaction("clips", "readwrite").objectStore("clips");
-        const keys = ["aura-1|luna|en|Hello there.", "aura-1|luna|vi|Xin chào."];
+        const keys = ["aura-1|luna|Hello there."];
         let left = keys.length;
         for (const key of keys) {
           const put = store.put({ key, blob: new Blob(["MP3"], { type: "audio/mpeg" }), size: 3, lastUsed: Date.now() });

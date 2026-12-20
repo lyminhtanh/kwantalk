@@ -38,10 +38,10 @@ const speakerOf = (voiceId?: string) => (voiceId?.startsWith(PREFIX) ? voiceId.s
 
 async function fetchAudio(ports: FeaturePorts, config: CloudConfig, text: string, speaker: string, signal: AbortSignal): Promise<Blob> {
   const { clipStore } = ports;
-  const key = clipStore.clipKey(speaker, text, "en");
+  const key = clipStore.clipKey(speaker, text);
   if (config.storeClips && clipStore.hasStorage()) {
     try {
-      const hit = await clipStore.find(text, [speaker, ...CLOUD_SPEAKERS.filter((name) => name !== speaker)], "en");
+      const hit = await clipStore.find(text, [speaker, ...CLOUD_SPEAKERS.filter((name) => name !== speaker)]);
       if (hit) return hit;
     } catch (error) {
       console.error("Could not read the voice cache", error);
@@ -70,7 +70,6 @@ async function fetchAudio(ports: FeaturePorts, config: CloudConfig, text: string
 export async function prefetchSentences(
   ports: FeaturePorts,
   sentences: string[],
-  _lang: string,
   speakerId: string | undefined,
   onProgress: (done: number, total: number) => void,
   signal?: AbortSignal,
@@ -78,7 +77,7 @@ export async function prefetchSentences(
   const config = ports.config.get();
   if (!usable(ports, config) || !config.storeClips || !ports.clipStore.hasStorage()) throw new Error("cloud voice storage is off");
   const speaker = speakerOf(speakerId);
-  const unique = [...new Map(sentences.map((text) => [ports.clipStore.clipKey(speaker, text.trim(), "en"), text.trim()])).entries()].filter(([, text]) => text);
+  const unique = [...new Map(sentences.map((text) => [ports.clipStore.clipKey(speaker, text), text.trim()])).entries()].filter(([, text]) => text);
   const result: PrefetchResult = { total: unique.length, fetched: 0, alreadyStored: 0, stoppedBy: null };
   onProgress(0, unique.length);
   for (const [index, [key, text]] of unique.entries()) {

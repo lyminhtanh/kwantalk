@@ -13,8 +13,8 @@ export function createCloudVoiceFeature(ports: FeaturePorts): FeatureHandle {
       engine.cancel();
       ports.speech.unregisterEngine(engine.id);
     },
-    prefetchSentences: (sentences, lang, speakerId, onProgress, signal) =>
-      prefetchSentences(ports, sentences, lang, speakerId, onProgress, signal),
+    prefetchSentences: (sentences, speakerId, onProgress, signal) =>
+      prefetchSentences(ports, sentences, speakerId, onProgress, signal),
   };
 }
 
