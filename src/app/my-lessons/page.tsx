@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import type { Ref } from "react";
-import { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { deleteAudio, getAudio, listAudio, MAX_TOTAL_BYTES, saveAudio, totalAudioBytes } from "@/lib/audio-store";
 import { buildLessonExport } from "@/lib/backup";
 import { makeShareLink } from "@/lib/share-link";
@@ -31,7 +31,6 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
   const [renaming, setRenaming] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuAnchor, setMenuAnchor] = useState<{ x: number; y: number } | null>(null);
-  const [buttonRect, setButtonRect] = useState<{ x: number; y: number; top: number } | null>(null);
   const [tagScopeMenu, setTagScopeMenu] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<"lesson" | "audio" | null>(null);
   const menuRef = useRef<HTMLElement>(null);
@@ -111,26 +110,6 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
       document.removeEventListener("keydown", onKey);
     };
   }, [menuOpen]);
-
-  useLayoutEffect(() => {
-    if (!menuOpen || !buttonRect) return;
-    const el = menuRef.current;
-    if (!el) return;
-    const { x: btnX, y: btnBottom, top: btnTop } = buttonRect;
-    const mh = el.scrollHeight;
-    const spaceBelow = window.innerHeight - btnBottom - 12;
-    const spaceAbove = btnTop - 12;
-    const menuX = Math.max(0, btnX);
-    let menuY: number;
-    if (spaceBelow >= mh) {
-        menuY = btnBottom;
-    } else if (spaceAbove >= mh) {
-        menuY = btnTop - mh;
-    } else {
-        menuY = Math.max(0, btnBottom);
-    }
-    setMenuAnchor({ x: menuX, y: menuY });
-  }, [menuOpen, buttonRect]);
 
   useEffect(() => {
     if (!removedAudio && audioRemoveTimer.current !== null) {
@@ -284,28 +263,12 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
       setMenuOpen(true);
       return;
     }
-    const x = Math.max(0, event.clientX);
-    const menuHeight = 300;
-    const spaceBelow = window.innerHeight - event.clientY - 12;
-    const spaceAbove = event.clientY - 12;
-    let y: number;
-    if (spaceBelow >= menuHeight) {
-      y = event.clientY;
-    } else if (spaceAbove >= menuHeight) {
-      y = event.clientY - menuHeight;
-    } else {
-      y = Math.max(0, event.clientY);
-    }
+    const menuWidth = 220;
+    const menuHeight = 220;
+    const x = Math.min(event.clientX, Math.max(0, window.innerWidth - menuWidth));
+    const y = Math.min(event.clientY, Math.max(0, window.innerHeight - menuHeight));
     setMenuAnchor({ x, y });
     event.preventDefault();
-    setMenuOpen(true);
-  }
-
-  function handleMenuButtonClick(event: React.MouseEvent) {
-    const btn = event.currentTarget as HTMLElement;
-    const rect = btn.getBoundingClientRect();
-    setButtonRect({ x: rect.left, y: 0, top: 0 });
-    setTagScopeMenu(null);
     setMenuOpen(true);
   }
 
@@ -348,7 +311,7 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
                 : canPrefetch && lesson.pairs.length > 0 && (prefetchProgress
                   ? <button type="button" className="lib-download" data-testid="card-download-btn" disabled aria-live="polite"><Icon name="download" size={20} />{tx(uiLang, "card.prefetching", { progress: prefetchProgress })}</button>
                   : <button type="button" className="lib-download" data-testid="card-download-btn" onClick={(event) => { event.stopPropagation(); void prefetchVoice(); }}><Icon name="download" size={20} />{t(uiLang, "card.downloadBtn")}</button>)}
-              <button ref={menuButtonRef} type="button" className="lib-dots" aria-label={t(uiLang, "card.menuLabel")} aria-haspopup="true" aria-expanded={menuOpen} onClick={handleMenuButtonClick}><Icon name="dots" size={24} /></button>
+              <button ref={menuButtonRef} type="button" className="lib-dots" aria-label={t(uiLang, "card.menuLabel")} aria-haspopup="true" aria-expanded={menuOpen} onClick={() => setMenuOpen((value) => !value)}><Icon name="dots" size={24} /></button>
             </div>
           </div>
           <p className="lib-meta">
@@ -398,13 +361,7 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
           <div
             ref={menuPanelRef}
             className={`lib-menu ${menuAnchor ? "overflow-menu-anchored" : ""}`}
-            data-testid="lesson-menu"
-            style={{
-                left: menuAnchor?.x,
-                top: menuAnchor?.y,
-                maxWidth: menuAnchor ? `${window.innerWidth - menuAnchor.x - 12}px` : undefined,
-                maxHeight: menuAnchor ? `${window.innerHeight - menuAnchor.y - 12}px` : undefined,
-            }}
+            style={menuAnchor ? { left: menuAnchor.x, top: menuAnchor.y } : undefined}
           >
             <div className="lib-menu-scroll" data-testid="lesson-menu-scroll">
               {tagScopeMenu ? (
