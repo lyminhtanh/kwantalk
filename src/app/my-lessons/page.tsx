@@ -17,6 +17,7 @@ import { allTextsStored, listClips } from "@/lib/voice-cache";
 import { BrandMark } from "../brand-mark";
 import { LibraryFilterPill } from "@/design-system/library";
 import { LibrarySearchField } from "@/design-system/library-search";
+import { LessonCardSummary } from "@/design-system/lesson-card";
 import { Icon } from "../icon-set";
 import { LessonVisualPreview } from "../sentence-rich";
 import { useLessons } from "../providers";
@@ -260,71 +261,24 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
       if (active) stopPlayback();
       else if (lesson.pairs.length) play();
     }}>
-      <div className="lib-card-row">
-        <div className="lib-tile" title={sourceLabel}><Icon name={hasAudio ? "mic" : "text"} size={20} /><span className="lib-tile-label">{hasAudio ? t(uiLang, "card.sourceRecording") : t(uiLang, "card.sourceText")}</span></div>
-        <div className="lib-card-main">
-          <div className="lib-title-row">
-            {renaming ? (
-              <input autoFocus className="title-input lib-title" aria-label={t(uiLang, "card.lessonName")} value={lesson.title}
-                onChange={(event) => patchLesson(lesson.id, (item) => ({ ...item, title: event.target.value }))}
-                onKeyDown={(event) => { if (event.key === "Enter" || event.key === "Escape") setRenaming(false); }}
-                onBlur={() => setRenaming(false)} />
-            ) : (
-              <button type="button" className="lib-title lib-title-btn" disabled={!lesson.pairs.length} onClick={(event) => { event.stopPropagation(); if (active) stopPlayback(); else play(); }}>{lesson.title}</button>
-            )}
-            <div className="lib-title-actions">
-              {active
-                ? <button type="button" className="lib-play started" onClick={stopPlayback}>{t(uiLang, "card.playingNow")}</button>
-                : <button type="button" className={started ? "lib-play started" : "lib-play"} disabled={!lesson.pairs.length} onClick={play}><Icon name="play" size={20} />{lesson.completed ? t(uiLang, "card.playAgain") : started ? t(uiLang, "card.resume") : t(uiLang, "card.playShort")}</button>}
-              {downloaded && lesson.pairs.length > 0
-                ? <button type="button" className="lib-download is-downloaded lib-download-icon" data-testid="card-download-btn" disabled aria-label={t(uiLang, "card.downloadedBadge")} title={t(uiLang, "card.downloadedBadge")}><Icon name="download" size={20} /></button>
-                : canPrefetch && lesson.pairs.length > 0 && (prefetchProgress
-                  ? <button type="button" className="lib-download" data-testid="card-download-btn" disabled aria-live="polite"><Icon name="download" size={20} />{tx(uiLang, "card.prefetching", { progress: prefetchProgress })}</button>
-                  : <button type="button" className="lib-download" data-testid="card-download-btn" onClick={(event) => { event.stopPropagation(); void prefetchVoice(); }}><Icon name="download" size={20} />{t(uiLang, "card.downloadBtn")}</button>)}
-              <button ref={menuButtonRef} type="button" className="lib-dots" aria-label={t(uiLang, "card.menuLabel")} aria-haspopup="true" aria-expanded={menuOpen} onClick={() => setMenuOpen((value) => !value)}><Icon name="dots" size={24} /></button>
-            </div>
-          </div>
-          <p className="lib-meta">
-            <span>{sourceLabel}</span>
-            <span aria-hidden="true">·</span>
-            <span>{tx(uiLang, "card.sentences", { count: lesson.pairs.length })}</span>
-            <span aria-hidden="true">·</span>
-            <span className={started ? "lib-meta-status" : undefined}>{status}</span>
-            {lesson.sample && <span className="source-badge sample" data-testid="sample-badge">{t(uiLang, "card.sampleBadge")}</span>}
-          </p>
-          {lesson.sample && <p className="lib-sample-guide" data-testid="sample-guide">{t(uiLang, "card.sampleGuide")}</p>}
-          {started && (
-            <div className="lib-progress" aria-hidden="true"><span style={{ width: `${percent}%` }} /></div>
-          )}
-          <div className="lib-tags">
-            {tags.map((tag) => (
-              <span className="lib-tag" key={tag}><button type="button" className="tag-filter-btn" onClick={() => onFilterTag(tag)}>{tag}</button><button type="button" className="lib-tag-remove" aria-label={tx(uiLang, "card.removeTag", { tag })} onClick={() => removeTag(tag)}><Icon name="close" size={20} /></button></span>
-            ))}
-            {tagOpen ? (
-              <span className="lib-tag-form">
-                <input
-                  autoFocus
-                  aria-label={t(uiLang, "card.newTagLabel")}
-                  className="lib-tag-input"
-                  value={tagDraft}
-                  onChange={(event) => setTagDraft(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") addTag();
-                    if (event.key === "Escape") {
-                      setTagDraft("");
-                      setTagOpen(false);
-                    }
-                  }}
-                  onBlur={addTag}
-                />
-                <button type="button" className="lib-tag-ok" onPointerDown={(event) => { event.preventDefault(); addTag(); }}>OK</button>
-              </span>
-            ) : tags.length > 0 ? (
-              <button type="button" className="lib-add-tag" onClick={() => setTagOpen(true)}>{t(uiLang, "card.addTag")}</button>
-            ) : null}
-          </div>
-        </div>
-      </div>
+      <LessonCardSummary
+        title={lesson.title}
+        sourceLabel={sourceLabel}
+        sentenceLabel={tx(uiLang, "card.sentences", { count: lesson.pairs.length })}
+        status={status}
+        sourceIcon={<Icon name={hasAudio ? "mic" : "text"} size={20} />}
+        progress={started ? percent : undefined}
+        sample={lesson.sample ? <p className="lib-sample-guide" data-testid="sample-guide">{t(uiLang, "card.sampleGuide")}</p> : undefined}
+        tags={<>
+          {tags.map((tag) => <span className="lib-tag" key={tag}><button type="button" className="tag-filter-btn" onClick={() => onFilterTag(tag)}>{tag}</button><button type="button" className="lib-tag-remove" aria-label={tx(uiLang, "card.removeTag", { tag })} onClick={() => removeTag(tag)}><Icon name="close" size={20} /></button></span>)}
+          {tagOpen ? <span className="lib-tag-form"><input autoFocus aria-label={t(uiLang, "card.newTagLabel")} className="lib-tag-input" value={tagDraft} onChange={(event) => setTagDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") addTag(); if (event.key === "Escape") { setTagDraft(""); setTagOpen(false); } }} onBlur={addTag} /><button type="button" className="lib-tag-ok" onPointerDown={(event) => { event.preventDefault(); addTag(); }}>OK</button></span> : tags.length > 0 ? <button type="button" className="lib-add-tag" onClick={() => setTagOpen(true)}>{t(uiLang, "card.addTag")}</button> : null}
+        </>}
+        actions={<>
+          {active ? <button type="button" className="lib-play started" onClick={stopPlayback}>{t(uiLang, "card.playingNow")}</button> : <button type="button" className={started ? "lib-play started" : "lib-play"} disabled={!lesson.pairs.length} onClick={play}><Icon name="play" size={20} />{lesson.completed ? t(uiLang, "card.playAgain") : started ? t(uiLang, "card.resume") : t(uiLang, "card.playShort")}</button>}
+          {downloaded && lesson.pairs.length > 0 ? <button type="button" className="lib-download is-downloaded lib-download-icon" data-testid="card-download-btn" disabled aria-label={t(uiLang, "card.downloadedBadge")} title={t(uiLang, "card.downloadedBadge")}><Icon name="download" size={20} /></button> : canPrefetch && lesson.pairs.length > 0 && (prefetchProgress ? <button type="button" className="lib-download" data-testid="card-download-btn" disabled aria-live="polite"><Icon name="download" size={20} />{tx(uiLang, "card.prefetching", { progress: prefetchProgress })}</button> : <button type="button" className="lib-download" data-testid="card-download-btn" onClick={(event) => { event.stopPropagation(); void prefetchVoice(); }}><Icon name="download" size={20} />{t(uiLang, "card.downloadBtn")}</button>)}
+          <button ref={menuButtonRef} type="button" className="lib-dots" aria-label={t(uiLang, "card.menuLabel")} aria-haspopup="true" aria-expanded={menuOpen} onClick={() => setMenuOpen((value) => !value)}><Icon name="dots" size={24} /></button>
+        </>}
+      />
       <LessonVisualPreview lesson={lesson} />
       {menuOpen && (
         <>
