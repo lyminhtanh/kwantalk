@@ -785,8 +785,7 @@ test("record a tab, review sentences, keep the audio, play it back, and delete i
 
   await openLessonMenu(card);
   await card.getByRole("button", { name: "Xóa âm thanh" }).click();
-  // ADR 0185 Q14: local audio removal is delayed 5s with an Undo toast; wait for the timer to expire.
-  await page.waitForTimeout(5100);
+  await card.getByTestId("delete-confirm").getByRole("button", { name: "Xóa âm thanh" }).click();
   await expect(card.getByRole("button", { name: "Nghe bản gốc" })).toHaveCount(0);
   expect(await audioRows(page)).toBe(0);
   await expect(card).toContainText("2 câu");

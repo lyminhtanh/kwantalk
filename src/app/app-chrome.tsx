@@ -16,7 +16,6 @@ import dynamic from "next/dynamic";
 import { PlayerTour } from "./player-tour";
 import { requestTourReplay } from "@/lib/guide/flow/player-tour-storage";
 import { dueCount } from "@/lib/review-schedule";
-import { ResolvedTheme, useSurfaceTheme } from "@/lib/theme";
 import { BRAND_NAME } from "@/lib/brand";
 import { createDeadline } from "@/lib/attempt-engine";
 
@@ -236,8 +235,8 @@ function RepeatScopeButton({ testIdPrefix, open, onToggleOpen, iconOnly = false 
   );
 }
 
-function PlayerStage({ theme }: { theme: ResolvedTheme }) {
-  const { store, activeId, playing, playPhase, playStepKind, speakWindow, speaking, speakingPrompt, playEnded, playSession, gradeCurrent, stoppedGradeTarget, gradeStoppedCurrent, gradeHeld, gradeFrozen, gradeCycle, gradeWindow, holdGrade, resumeGrade, skipPause, replayCurrent, loopCurrent, setSheetOpen, playLesson, playOne, playReviewItems, stopPlayback, goTo, rate, setRate, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, pauseScale, setPauseScale, sleepTimer, setSleepTimer, uiLang, difficultHintPairId, notice, setNotice } = useLessons();
+function PlayerStage() {
+  const { store, activeId, playing, playPhase, playStepKind, speakWindow, speaking, speakingPrompt, playEnded, playSession, gradeCurrent, stoppedGradeTarget, gradeStoppedCurrent, gradeHeld, gradeFrozen, gradeCycle, gradeWindow, holdGrade, resumeGrade, skipPause, replayCurrent, loopCurrent, setSheetOpen, playLesson, playOne, playReviewItems, stopPlayback, goTo, rate, setRate, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, pauseScale, setPauseScale, sleepTimer, setSleepTimer, uiLang, difficultHintPairId, notice } = useLessons();
   const holdTimer = useRef<number | null>(null);
   const [ratePickerOpen, setRatePickerOpen] = useState(false);
   const [sleepPickerOpen, setSleepPickerOpen] = useState(false);
@@ -369,15 +368,6 @@ function PlayerStage({ theme }: { theme: ResolvedTheme }) {
     setSheetOpen(false);
   }
 
-  function explainNuance() {
-    setNotice(tx(uiLang, "notice.noteNotSaved", {}));
-  }
-
-  function readSlow() {
-    replayCurrent();
-    setNotice(t(uiLang, "player.readSlow"));
-  }
-
 
   function clearHoldTimer() {
     if (holdTimer.current !== null) {
@@ -499,12 +489,6 @@ function PlayerStage({ theme }: { theme: ResolvedTheme }) {
             <div className="player-transport-row">
               {prevButton}
               <button type="button" className="play-fab" aria-label={lesson.completed ? t(uiLang, "card.playAgain") : t(uiLang, "player.play")} onClick={() => playLesson(lesson)}><Icon name="play" /></button>
-              {!isPlaying && (
-                <div className="pause-card">
-                  <button type="button" className="btn" onClick={explainNuance}>{t(uiLang, "player.explainNuance")}</button>
-                  <button type="button" className="btn" onClick={readSlow}>{t(uiLang, "player.readSlow")}</button>
-                </div>
-              )}
               {nextButton}
               {replaySentenceButton}
             </div>
@@ -515,7 +499,7 @@ function PlayerStage({ theme }: { theme: ResolvedTheme }) {
   }
 
   return (
-    <section ref={dialogRef} className={`theme-surface player-stage`} data-theme={theme} role="dialog" aria-modal="true" aria-label={tx(uiLang, "player.dialogLabel", { title: lesson.title })}>
+    <section ref={dialogRef} className="player-stage" role="dialog" aria-modal="true" aria-label={tx(uiLang, "player.dialogLabel", { title: lesson.title })}>
       <div className="player-head">
         <button type="button" className="icon-btn" aria-label={t(uiLang, "player.exit")} onClick={exit}><Icon name="close" /></button>
         <h2>{ended ? lesson.title : <>{playing?.kind === "difficult" && <span className="source-badge" data-testid="difficult-session-badge">{tx(uiLang, "player.difficultBadge", { n: store.lessons.reduce((s, l) => s + l.pairs.filter((p) => p.difficult).length, 0) })}</span>}{pair?.difficult && <span className="source-badge" data-testid="difficult-pair-badge">{t(uiLang, "library.difficult")}</span>}{tx(uiLang, "player.sentenceOf", { n: inSession && sessionPos >= 0 ? sessionPos + 1 : index + 1, total: inSession ? playSession!.items.length : lesson.pairs.length })}</>}</h2>
@@ -681,7 +665,7 @@ function normalizeRoutePath(pathname: string | null): string {
 export function AppChrome({ children }: { children: ReactNode }) {
   const pathname = normalizeRoutePath(usePathname());
   const onLibrary = pathname === "/my-lessons";
-  const { notice, setNotice, removed, undoRemove, sheetOpen, activeId, store, uiLang, appearanceMode, removedAudio, undoRemoveAudio, lastGrade, undoGrade, syncStatus, syncNow, syncBackend, syncDirty, eodPending } = useLessons();
+  const { notice, setNotice, removed, undoRemove, sheetOpen, activeId, store, uiLang, syncStatus, syncNow, syncBackend, syncDirty, eodPending } = useLessons();
   const online = useOnline();
 
   useEffect(() => {
@@ -700,8 +684,6 @@ export function AppChrome({ children }: { children: ReactNode }) {
     return () => window.clearInterval(id);
   }, []);
   const scheduleDueCount = nowMs === null ? 0 : dueCount(store, nowMs);
-  const browseTheme = useSurfaceTheme(appearanceMode, "browse");
-  const playerTheme = useSurfaceTheme(appearanceMode, "player");
 
   const tabs = [
     { href: "/", label: t(uiLang, "nav.learn"), icon: <Icon name="home" size={20} /> },
@@ -734,7 +716,7 @@ export function AppChrome({ children }: { children: ReactNode }) {
   return (
     <PomodoroHost>
       {!online && <div className="offline-bar" role="status">{t(uiLang, "player.offline")}</div>}
-      <main className={`theme-surface shell ${onLibrary ? "shell-library" : ""}`} data-theme={browseTheme}>
+      <main className={onLibrary ? "shell shell-library" : "shell"}>
         <div className="topbar">
           {pathname !== "/import" && <Link className="btn" href="/import">{t(uiLang, "nav.addLesson")}</Link>}
           {syncBackend !== "off" && (driveCloudState === "error" && syncBackend === "local-folder"
@@ -775,10 +757,8 @@ export function AppChrome({ children }: { children: ReactNode }) {
           );
         })}
       </nav>
-      {sheetOpen && activeId && <PlayerStage theme={playerTheme} />}
+      {sheetOpen && activeId && <PlayerStage />}
       {removed && <div className={`toast second${miniOpen ? " above-mini" : ""}`} role="status">{t(uiLang, "toast.pairRemoved")} <button className="toast-undo" onClick={undoRemove}>{t(uiLang, "toast.undo")}</button></div>}
-      {removedAudio && <div className={`toast second${miniOpen ? " above-mini" : ""}`} role="status">{t(uiLang, "toast.audioRemoved")} <button className="toast-undo" onClick={undoRemoveAudio}>{t(uiLang, "toast.undo")}</button></div>}
-      {lastGrade && <div className={`toast second${miniOpen ? " above-mini" : ""}`} role="status">{t(uiLang, "toast.gradeUndone")} <button className="toast-undo" onClick={undoGrade}>{t(uiLang, "toast.undo")}</button></div>}
       {notice && !sheetOpen && <div className={`toast${miniOpen ? " above-mini" : ""}`} aria-live="polite" data-testid="app-toast"><span className="toast-text">{notice}</span><button type="button" className="toast-close" aria-label={t(uiLang, "settings.closeModal")} onClick={() => setNotice("")}>×</button></div>}
     </PomodoroHost>
   );
