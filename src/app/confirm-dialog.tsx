@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { t, type UiLang } from "@/lib/i18n";
 import { useDialogFocus } from "./use-dialog-focus";
+import { Button } from "@/design-system/primitives";
 
 type ConfirmRequest = { detail: string; danger: boolean; resolve: (ok: boolean) => void };
 
@@ -53,8 +54,8 @@ export function ConfirmHost({ uiLang }: { uiLang: UiLang }) {
         <h3 id="confirm-dialog-title">{t(uiLang, request.danger ? "settings.confirmDelete" : "card.resume")}</h3>
         <p id="confirm-dialog-desc">{request.detail}</p>
         <div className="lib-delete-confirm-actions">
-          <button type="button" className="btn" autoFocus onClick={() => answer(false)}>{t(uiLang, "webmcp.cancel")}</button>
-          <button type="button" className={`btn ${request.danger ? "danger lib-delete-confirm-yes" : "primary"}`} data-testid="confirm-dialog-yes" onClick={() => answer(true)}>{t(uiLang, request.danger ? "settings.confirmDelete" : "card.resume")}</button>
+          <Button variant="secondary" autoFocus onClick={() => answer(false)}>{t(uiLang, "webmcp.cancel")}</Button>
+          <Button variant={request.danger ? "danger" : "primary"} data-testid="confirm-dialog-yes" onClick={() => answer(true)}>{t(uiLang, request.danger ? "settings.confirmDelete" : "card.resume")}</Button>
         </div>
       </div>
     </div>

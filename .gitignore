@@ -55,3 +55,6 @@ next-env.d.ts
 /tools/video-pipeline/remotion/node_modules
 /tools/video-pipeline/out-v2/
 /tools/video-pipeline/tools/
+
+*storybook.log
+storybook-static
