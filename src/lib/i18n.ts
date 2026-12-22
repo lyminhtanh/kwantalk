@@ -750,6 +750,20 @@ const vi = {
   "practice.micGateOpen": "Mở cài đặt",
   "practice.micGateRetry": "Thử cấp quyền lại",
   "practice.micGateSkip": "Tiếp tục không dùng micro",
+  "notice.noteNotSaved": "Chưa có ghi chú đã lưu cho câu này.",
+  "player.explainNuance": "Giải thích sắc thái",
+  "player.readSlow": "Đọc chậm 0.8x",
+  "appearance.system": "Theo hệ thống",
+  "appearance.contextual": "Theo ngữ cảnh",
+  "appearance.light": "Sáng",
+  "appearance.dark": "Tối",
+  "appearance.contrast": "Tương phản cao",
+  "toast.audioRemoved": "Đã xóa bản ghi âm. Hoàn tác được trong 5 giây.",
+  "toast.gradeUndone": "Đã điểm câu. Hoàn tác được trong 5 giây.",
+  "card.repeatLesson": "Lặp lại bài",
+  "card.undoAudio": "Hoàn tác xóa âm thanh",
+  "card.undoGrade": "Hoàn tác điểm",
+  "card.filterTagThis": "Lọc theo nhãn này",
 } as const;
 
 const en: Record<keyof typeof vi, string> = {
@@ -1499,6 +1513,20 @@ const en: Record<keyof typeof vi, string> = {
   "practice.micGateOpen": "Open settings",
   "practice.micGateRetry": "Retry microphone access",
   "practice.micGateSkip": "Continue without microphone",
+  "notice.noteNotSaved": "No saved note for this sentence yet.",
+  "player.explainNuance": "Explain nuance",
+  "player.readSlow": "Read slowly 0.8x",
+  "appearance.system": "System",
+  "appearance.contextual": "Contextual",
+  "appearance.light": "Light",
+  "appearance.dark": "Dark",
+  "appearance.contrast": "High contrast",
+  "toast.audioRemoved": "Recording removed. Undo within 5 seconds.",
+  "toast.gradeUndone": "Grade recorded. Undo within 5 seconds.",
+  "card.repeatLesson": "Repeat lesson",
+  "card.undoAudio": "Undo audio removal",
+  "card.undoGrade": "Undo grade",
+  "card.filterTagThis": "Filter by this tag",
 };
 
 export type TKey = keyof typeof vi;

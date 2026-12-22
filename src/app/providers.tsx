@@ -28,6 +28,7 @@ import { syncStatusError, syncStatusOff, syncStatusSuccess, syncStatusSyncing } 
 import { createOnceNotifier } from "@/lib/providers/voice-module";
 import { applyLatestTally, lessonLangPair, stepIsPracticeSentence, ttsLang, withAttempt, withGrade, type LangPair } from "@/lib/lessons";
 import { formatQuotaReset, tx, type UiLang } from "@/lib/i18n";
+import { AppearanceMode, applyAppearance } from "@/lib/theme";
 import { classifyPlaybackError, PLAYBACK_FAIL_I18N_KEY } from "@/lib/playback-error";
 import type { Availability } from "@/lib/transcribe";
 import dynamic from "next/dynamic";
@@ -76,6 +77,12 @@ type Api = {
   removed: Removed | null;
   removePair: (lessonId: string, pairId: string) => void;
   undoRemove: () => void;
+  removedAudio: { lessonId: string } | null;
+  markAudioRemoved: (lessonId: string) => void;
+  clearAudioRemoved: () => void;
+  undoRemoveAudio: () => void;
+  lastGrade: { lessonId: string; pairId: string; pairBefore: SentencePair; ok: boolean; now: number } | null;
+  undoGrade: () => void;
   deleteLesson: (lesson: Lesson) => void;
   playing: Playing;
   playPhase: PlayPhase | null;
@@ -116,6 +123,8 @@ type Api = {
   promptText: string;
   uiLang: UiLang;
   setUiLang: (lang: UiLang) => void;
+  appearanceMode: AppearanceMode;
+  setAppearanceMode: (mode: AppearanceMode) => void;
   rate: number;
   setRate: (value: number) => void;
   speechSupported: boolean;
@@ -173,6 +182,8 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const [difficultHintPairId, setDifficultHintPairId] = useState<string | null>(null);
   const showDifficultHint = useCallback((pairId: string) => setDifficultHintPairId(pairId), []);
   const [removed, setRemoved] = useState<Removed | null>(null);
+  const [removedAudio, setRemovedAudio] = useState<{ lessonId: string } | null>(null);
+  const [lastGrade, setLastGrade] = useState<{ lessonId: string; pairId: string; pairBefore: SentencePair; ok: boolean; now: number } | null>(null);
   const [playing, setPlaying] = useState<Playing>(null);
   const [, setRevealed] = useState(false);
   const [playPhase, setPlayPhase] = useState<PlayPhase | null>(null);
@@ -234,6 +245,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const [promptText, setPromptText] = useState("");
   const [speakVi, setSpeakVi] = useState(false);
   const [uiLang, setUiLang] = useState<UiLang>("vi");
+  const [appearanceMode, setAppearanceModeState] = useState<AppearanceMode>("system");
   const [sampleSeeded, setSampleSeeded] = useState(false);
   const [rate, setRate] = useState<number>(1);
   const [speechSupported, setSpeechSupported] = useState(true);
@@ -259,10 +271,12 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   const clipFallbackNotifiedRef = useRef(false);
   const hasRecordingCacheRef = useRef(new Map<string, boolean>());
   const uiLangRef = useRef<UiLang>("vi");
+  const appearanceRef = useRef<AppearanceMode>("system");
 
   useEffect(() => {
     uiLangRef.current = uiLang;
-  }, [uiLang]);
+    appearanceRef.current = appearanceMode;
+  }, [uiLang, appearanceMode]);
   const listening = useRef<Listening | null>(null);
   const gradeResolve = useRef<((ok: boolean | null) => void) | null>(null);
   const holdResolve = useRef<(() => void) | null>(null);
@@ -317,6 +331,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     speakingRef.current = speaking;
     originalFirstRef.current = originalFirst;
     sheetOpenRef.current = sheetOpen;
+    appearanceRef.current = appearanceMode;
   });
 
   useEffect(() => {
@@ -332,7 +347,7 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     setVoices(readVoicePrefs());
     (async () => {
       try {
-        const settings = parsePrefs(localStorage.getItem(SETTINGS_KEY)) as { pauseScale?: number; rate?: number; speaking?: SpeakingMode; speakingPrompt?: SpeakingPrompt; keepAwake?: boolean; originalFirst?: boolean; practiceOrder?: PracticeOrder; practiceOrderExplicit?: boolean; speakVi?: boolean; uiLang?: UiLang; sampleSeeded?: boolean; showPromptText?: boolean; loopScope?: "sentence" | "list" };
+        const settings = parsePrefs(localStorage.getItem(SETTINGS_KEY)) as { pauseScale?: number; rate?: number; speaking?: SpeakingMode; speakingPrompt?: SpeakingPrompt; keepAwake?: boolean; originalFirst?: boolean; practiceOrder?: PracticeOrder; practiceOrderExplicit?: boolean; speakVi?: boolean; uiLang?: UiLang; appearanceMode?: AppearanceMode; sampleSeeded?: boolean; showPromptText?: boolean; loopScope?: "sentence" | "list" };
         const lang = settings?.uiLang === "en" ? "en" : "vi";
         // Reads IndexedDB first; a legacy localStorage copy is migrated there once (ADR 0021).
         const loaded = await loadLessonStore();
@@ -360,10 +375,14 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
         }
         if (settings?.showPromptText === false) setShowPromptText(false);
         if (settings?.speakVi === true) setSpeakVi(true);
-        if (settings?.uiLang === "en") {
-          setUiLang("en");
-          uiLangRef.current = "en";
-        }
+      if (settings?.uiLang === "en") {
+        setUiLang("en");
+        uiLangRef.current = "en";
+      }
+      if (settings?.appearanceMode && ["system", "contextual", "light", "dark", "contrast"].includes(settings.appearanceMode)) {
+        setAppearanceModeState(settings.appearanceMode);
+        appearanceRef.current = settings.appearanceMode;
+      }
       } catch (error) {
         console.error("Could not read saved data", error);
         setNotice(tx(uiLangRef.current, "notice.loadFail", {}));
@@ -429,11 +448,11 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!hydrated) return;
     try {
-      localStorage.setItem(SETTINGS_KEY, serializePrefs({ pauseScale, rate, speaking, speakingPrompt, keepAwake, originalFirst, practiceOrder, practiceOrderExplicit, speakVi, uiLang, sampleSeeded, showPromptText, loopScope: lastLoopScope }));
+      localStorage.setItem(SETTINGS_KEY, serializePrefs({ pauseScale, rate, speaking, speakingPrompt, keepAwake, originalFirst, practiceOrder, practiceOrderExplicit, speakVi, uiLang, appearanceMode, sampleSeeded, showPromptText, loopScope: lastLoopScope }));
     } catch (error) {
       console.error("Could not save settings", error);
     }
-  }, [pauseScale, rate, speaking, speakingPrompt, keepAwake, originalFirst, practiceOrder, practiceOrderExplicit, speakVi, uiLang, sampleSeeded, showPromptText, lastLoopScope, hydrated]);
+  }, [pauseScale, rate, speaking, speakingPrompt, keepAwake, originalFirst, practiceOrder, practiceOrderExplicit, speakVi, uiLang, appearanceMode, sampleSeeded, showPromptText, lastLoopScope, hydrated]);
 
   useEffect(() => {
     if (!notice) return;
@@ -454,6 +473,18 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     const timer = window.setTimeout(() => setRemoved(null), 8000);
     return () => window.clearTimeout(timer);
   }, [removed]);
+
+  useEffect(() => {
+    if (!lastGrade) return;
+    const timer = window.setTimeout(() => setLastGrade(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [lastGrade]);
+
+  useEffect(() => {
+    if (!removedAudio) return;
+    const timer = window.setTimeout(() => setRemovedAudio(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [removedAudio]);
 
   const fallbackGateRef = useRef<ReturnType<typeof createOnceNotifier> | null>(null);
   if (!fallbackGateRef.current) fallbackGateRef.current = createOnceNotifier(() => setNotice(tx(uiLangRef.current, "notice.cloudVoiceFail", {})));
@@ -1364,6 +1395,11 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
           setGradeFrozen(null);
           setStoppedGradeTarget(null);
           if (graded !== null) {
+            const lessonObj = storeRef.current.lessons.find((l) => l.id === item.lessonId);
+            const pairBefore = lessonObj?.pairs.find((p) => p.id === item.pair.id);
+            if (pairBefore) {
+              setLastGrade({ lessonId: item.lessonId, pairId: item.pair.id, pairBefore: { ...pairBefore }, ok: graded, now: Date.now() });
+            }
             if (graded) gradeCounts.current.ok += 1;
             else { gradeCounts.current.no += 1; gradeCounts.current.notOkRefs.push({ lessonId: item.lessonId, pairId: item.pair.id }); }
             patchLesson(item.lessonId, (lesson) => ({
@@ -1539,6 +1575,35 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
     });
   }, [patchLesson]);
 
+  const setAppearanceMode = useCallback((mode: AppearanceMode) => {
+    setAppearanceModeState(mode);
+    appearanceRef.current = mode;
+    applyAppearance(mode);
+  }, []);
+
+  const undoGrade = useCallback(() => {
+    setLastGrade((current) => {
+      if (!current) return null;
+      patchLesson(current.lessonId, (lesson) => ({
+        ...lesson,
+        pairs: lesson.pairs.map((pair) => (pair.id === current.pairId ? current.pairBefore : pair)),
+      }));
+      return null;
+    });
+  }, [patchLesson]);
+
+  const markAudioRemoved = useCallback((lessonId: string) => {
+    setRemovedAudio({ lessonId });
+  }, []);
+
+  const clearAudioRemoved = useCallback(() => {
+    setRemovedAudio(null);
+  }, []);
+
+  const undoRemoveAudio = useCallback(() => {
+    setRemovedAudio(null);
+  }, []);
+
   const deleteLesson = useCallback((lesson: Lesson) => {
     // Confirmation lives in the Library card (large readable dialog); this only deletes.
     if (activeRef.current === lesson.id) {
@@ -1579,8 +1644,8 @@ export function LessonsProvider({ children }: { children: ReactNode }) {
   }, [store.lessons, activeId, playing, playLesson, stopPlayback, skip]);
 
   const value: Api = {
-    store, hydrated, setStore, patchLesson, notice, setNotice, removed, removePair, undoRemove, deleteLesson,
-    playing, playPhase, playStepKind, speakWindow, playEnded, playSession, gradeCurrent, stoppedGradeTarget, gradeStoppedCurrent, gradeHeld, gradeFrozen, gradeCycle, gradeWindow, holdGrade, resumeGrade, skipPause, replayCurrent, loopCurrent, loopScope: loopScopeState, lastLoopScope, setLoopScope, sleepTimer, sleepEndsAt, setSleepTimer, difficultHintPairId, showDifficultHint, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText, promptVisible, promptText, uiLang, setUiLang, rate, setRate, speechSupported, keepAwake, setKeepAwake, originalFirst, setOriginalFirst, speaking, setSpeaking, speakingPrompt, setSpeakingPrompt, micFailure, retryMic, attempt, summary, voices, setVoice, speakText, prefetchVoiceClips,
+    store, hydrated, setStore, patchLesson, notice, setNotice, removed, removePair, undoRemove, removedAudio, markAudioRemoved, clearAudioRemoved, undoRemoveAudio, lastGrade, undoGrade, deleteLesson,
+    playing, playPhase, playStepKind, speakWindow, playEnded, playSession, gradeCurrent, stoppedGradeTarget, gradeStoppedCurrent, gradeHeld, gradeFrozen, gradeCycle, gradeWindow, holdGrade, resumeGrade, skipPause, replayCurrent, loopCurrent, loopScope: loopScopeState, lastLoopScope, setLoopScope, sleepTimer, sleepEndsAt, setSleepTimer, difficultHintPairId, showDifficultHint, activeId, sheetOpen, setSheetOpen, pauseScale, setPauseScale, practiceOrder, setPracticeOrder, showPromptText, setShowPromptText,     promptVisible, promptText, uiLang, setUiLang, appearanceMode, setAppearanceMode, rate, setRate, speechSupported, keepAwake, setKeepAwake, originalFirst, setOriginalFirst, speaking, setSpeaking, speakingPrompt, setSpeakingPrompt, micFailure, retryMic, attempt, summary, voices, setVoice, speakText, prefetchVoiceClips,
     playLesson, openLesson, stopPlayback, closeActiveLesson, goTo, playOne, playDifficult, playReviewItems, syncStatus, syncNow, syncBackend, syncDirty, eodPending,
   };
   return (
