@@ -12,7 +12,7 @@ import { GUIDE_EVENT } from "../guide-chat";
 import { PracticeSession } from "../practice";
 import { SESSION_SIZES, type SessionSize } from "@/lib/review";
 import { readPracticePrefs, writePracticePrefs } from "@/lib/practice-prefs";
-import { applyTheme, readThemePref, ThemePref } from "@/lib/theme";
+import { applyTheme, readThemePref, applyAppearance, readAppearancePref, ThemePref, AppearanceMode } from "@/lib/theme";
 import { t, tx, type TKey } from "@/lib/i18n";
 import { APP_VERSION, RECENT_CHANGES, appVersionLine, formatChangeDate, groupRecentChanges } from "@/lib/build-info";
 const RECENT_GROUP_LABEL = { new: "settings.recentChangesGroupNew", fix: "settings.recentChangesGroupFix", improvement: "settings.recentChangesGroupImprovement", other: "settings.recentChangesGroupOther" } as const;
@@ -37,6 +37,14 @@ const OPTIONS: { value: ThemePref; labelKey: TKey }[] = [
   { value: "dark", labelKey: "theme.dark" },
   { value: "contrast", labelKey: "theme.contrast" },
   { value: "system", labelKey: "theme.system" },
+];
+
+const APPEARANCE_OPTIONS: { value: AppearanceMode; labelKey: TKey }[] = [
+  { value: "system", labelKey: "appearance.system" },
+  { value: "contextual", labelKey: "appearance.contextual" },
+  { value: "light", labelKey: "appearance.light" },
+  { value: "dark", labelKey: "appearance.dark" },
+  { value: "contrast", labelKey: "appearance.contrast" },
 ];
 
 function VoicePicker({ lang, label, sample, cloudOn }: { lang: string; label: string; sample: string; cloudOn: boolean }) {
@@ -862,6 +870,7 @@ export default function SettingsPage() {
   const [pwaOpen, setPwaOpen] = useState(false);
   const pwaDialogRef = useDialogFocus(pwaOpen, () => setPwaOpen(false));
   const [pref, setPref] = useState<ThemePref>("system");
+  const [appearancePref, setAppearancePref] = useState<AppearanceMode>("system");
   const [searchQuery, setSearchQuery] = useState("");
   const [recentOpen, setRecentOpen] = useState(false);
   const recentDialogRef = useDialogFocus(recentOpen, () => setRecentOpen(false));
@@ -887,6 +896,11 @@ export default function SettingsPage() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read the saved theme once on the client
     setPref(readThemePref());
+  }, []);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read the saved appearance once on the client
+    setAppearancePref(readAppearancePref());
   }, []);
 
   useEffect(() => {
@@ -962,6 +976,12 @@ export default function SettingsPage() {
     setNotice(tx(uiLang, "settings.savedNamed", { what: t(uiLang, "settings.themeLabel") }));
   }
 
+  function chooseAppearance(value: AppearanceMode) {
+    setAppearancePref(value);
+    applyAppearance(value);
+    setNotice(tx(uiLang, "settings.savedNamed", { what: t(uiLang, "settings.appearance") }));
+  }
+
   function changeLanguage(next: "vi" | "en") {
     setUiLang(next);
     setNotice(tx(next, "settings.savedNamed", { what: t(next, "settings.languageLabel") }));
@@ -1030,6 +1050,10 @@ export default function SettingsPage() {
         {show("theme") && <div className="setting-row">
           <span className="row-title">{t(uiLang, "settings.themeLabel")}</span>
           <SegmentedRadio className="chips segmented theme-segmented" label={t(uiLang, "settings.themeLabel")} value={pref} onChange={choose} options={OPTIONS.map((option) => ({ value: option.value, label: t(uiLang, option.labelKey) }))} />
+        </div>}
+        {show("appearance-mode") && <div className="setting-row">
+          <span className="row-title">{t(uiLang, "settings.appearance")}</span>
+          <SegmentedRadio className="chunks segmented appearance-segmented" label={t(uiLang, "settings.appearance")} value={appearancePref} onChange={chooseAppearance} options={APPEARANCE_OPTIONS.map((option) => ({ value: option.value, label: t(uiLang, option.labelKey) }))} />
         </div>}
         {show("language") && <div className="setting-row">
           <span className="row-title">{t(uiLang, "settings.languageLabel")}</span>
