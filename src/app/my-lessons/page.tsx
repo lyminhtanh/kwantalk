@@ -15,6 +15,7 @@ import { clearLibraryPrefs, readLibraryPrefs, writeLibraryPrefs, LIBRARY_PREFS_E
 import { readVaultPrefs, readVaultSelected, vaultPairsOf, VAULTS_EVENT, writeVaultSelected } from "@/lib/vaults";
 import { allTextsStored, listClips } from "@/lib/voice-cache";
 import { BrandMark } from "../brand-mark";
+import { LibraryFilterPill } from "@/design-system/library";
 import { Icon } from "../icon-set";
 import { LessonVisualPreview } from "../sentence-rich";
 import { useLessons } from "../providers";
@@ -660,20 +661,20 @@ export default function LibraryPage() {
           <div className="lib-filter-row">
             {vaultOn && pairs.length > 0 && (
               <div className="lib-pills" role="radiogroup" aria-label={t(uiLang, "library.allVaults")}>
-                <button type="button" role="radio" aria-checked={vaultKeySel === "all"} className="lib-pill" onClick={() => chooseVault("all")}>{t(uiLang, "library.allVaults")}<span className="lib-pill-count" data-testid="count-vault-all">{tx(uiLang, "library.sourceCount", { count: vaultCount("all") })}</span></button>
+                <LibraryFilterPill label={t(uiLang, "library.allVaults")} count={tx(uiLang, "library.sourceCount", { count: vaultCount("all") })} selected={vaultKeySel === "all"} onClick={() => chooseVault("all")} testId="count-vault-all" />
                 {pairs.filter((pair) => vaultCount(pairKey(pair)) > 0 || vaultKeySel === pairKey(pair)).map((pair) => (
                   <button key={pairKey(pair)} type="button" role="radio" aria-checked={vaultKeySel === pairKey(pair)} className={vaultCount(pairKey(pair)) === 0 && vaultKeySel !== pairKey(pair) ? "lib-pill is-empty" : "lib-pill"} title={vaultCount(pairKey(pair)) === 0 ? t(uiLang, "library.noLessonsInFilter") : undefined} onClick={() => chooseVault(pairKey(pair))}>{pairLabel(pair)}<span className="lib-pill-count" data-testid={`count-vault-${pairKey(pair)}`}>{tx(uiLang, "library.sourceCount", { count: vaultCount(pairKey(pair)) })}</span></button>
                 ))}
               </div>
             )}
             <div className="lib-pills" role="radiogroup" aria-label={t(uiLang, "library.sourceFilterLabel")}>
-              <button type="button" role="radio" aria-label={t(uiLang, "library.filterAllAria")} aria-checked={sourceFilter === "all"} className="lib-pill" onClick={() => { setSourceFilter("all"); persistPrefs({ sourceFilter: "all" }); }}>{t(uiLang, "library.filterAll")}<span className="lib-pill-count" data-testid="count-source-all">{tx(uiLang, "library.sourceCount", { count: sourceCount("all") })}</span></button>
+              <LibraryFilterPill label={t(uiLang, "library.filterAll")} count={tx(uiLang, "library.sourceCount", { count: sourceCount("all") })} selected={sourceFilter === "all"} onClick={() => { setSourceFilter("all"); persistPrefs({ sourceFilter: "all" }); }} />
               {(sourceCount("recording") > 0 || sourceFilter === "recording") && <button type="button" role="radio" aria-checked={sourceFilter === "recording"} className="lib-pill" onClick={() => { setSourceFilter("recording"); persistPrefs({ sourceFilter: "recording" }); }}>{t(uiLang, "library.filterRecording")}<span className="lib-pill-count" data-testid="count-source-recording">{tx(uiLang, "library.sourceCount", { count: sourceCount("recording") })}</span></button>}
               {(sourceCount("in-progress") > 0 || sourceFilter === "in-progress") && <button type="button" role="radio" aria-checked={sourceFilter === "in-progress"} className="lib-pill" onClick={() => { setSourceFilter("in-progress"); persistPrefs({ sourceFilter: "in-progress" }); }}>{t(uiLang, "library.filterInProgress")}<span className="lib-pill-count" data-testid="count-source-in-progress">{tx(uiLang, "library.sourceCount", { count: sourceCount("in-progress") })}</span></button>}
             </div>
             {togglePills.length > 0 && (
             <div className="lib-pills" role="group" aria-label={t(uiLang, "library.extraFiltersLabel")}>
-              {togglePills.map((p) => <button key={p.key} type="button" aria-pressed={p.on} className="lib-pill" onClick={() => { const next = !p.on; p.set(next); persistPrefs({ [p.key]: next }); }}>{t(uiLang, p.label)}<span className="lib-pill-count" data-testid={p.testid}>{tx(uiLang, p.countKey, { count: p.count })}</span></button>)}
+              {togglePills.map((p) => <LibraryFilterPill key={p.key} label={t(uiLang, p.label)} count={tx(uiLang, p.countKey, { count: p.count })} pressed={p.on} onClick={() => { const next = !p.on; p.set(next); persistPrefs({ [p.key]: next }); }} testId={p.testid} />)}
             </div>
             )}
             <label className="lib-sort-wrap">
