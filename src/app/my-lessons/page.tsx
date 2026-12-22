@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import type { Ref } from "react";
-import { linkedDevice, hasLmtClip, downloadLmt } from "@/lib/lmt-voice";
 import { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { deleteAudio, getAudio, listAudio, MAX_TOTAL_BYTES, saveAudio, totalAudioBytes } from "@/lib/audio-store";
 import { buildLessonExport } from "@/lib/backup";
@@ -60,25 +59,14 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
   useEffect(() => {
     const config = readCloudConfig();
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the setting is only known on the client
-    setCanPrefetch(Boolean(linkedDevice()) || (config.enabled && config.storeClips && Boolean(config.url) && Boolean(config.key) && lessonLangPair(lesson).practice === "en"));
+    setCanPrefetch(config.enabled && config.storeClips && Boolean(config.url) && Boolean(config.key) && lessonLangPair(lesson).practice === "en");
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the lesson pair does not change while this card is open
   }, []);
 
   async function prefetchVoice() {
     setPrefetchProgress("0/…");
     try {
-      const progress = (done: number, total: number) => setPrefetchProgress(`${done}/${total}`);
-      const practice = lesson.pairs.map(pair => pair.english);
-      const languages = lessonLangPair(lesson);
-      const linked = linkedDevice();
-      const result = linked
-        ? await downloadLmt(practice, languages.practice, progress)
-        : await prefetchVoiceClips(practice, voices.en, progress);
-      if (linked && !result.stoppedBy) {
-        const meaning = await downloadLmt(lesson.pairs.map(pair => pair.vietnamese), languages.meaning, progress);
-        result.fetched += meaning.fetched;
-        result.stoppedBy = meaning.stoppedBy;
-      }
+      const result = await prefetchVoiceClips(lesson.pairs.map((pair) => pair.english), voices.en, (done, total) => setPrefetchProgress(`${done}/${total}`));
       if (result.stoppedBy === "quota") setNotice(tx(uiLang, "card.prefetchQuota", { fetched: result.fetched, reset: formatQuotaReset(uiLang) }));
       else if (result.stoppedBy === "offline") setNotice(tx(uiLang, "card.prefetchOffline", { fetched: result.fetched }));
       else if (result.stoppedBy === "error") setNotice(tx(uiLang, "card.prefetchError", { fetched: result.fetched }));
@@ -541,17 +529,7 @@ export default function LibraryPage() {
   const refreshDownloaded = useCallback(async () => {
     try {
       const clips = await listClips();
-      const saved = new Set<string>();
-      if (linkedDevice()) {
-        for (const lesson of store.lessons) {
-          const pl = lessonLangPair(lesson);
-          const complete = await Promise.all(lesson.pairs.flatMap(pair => [
-            hasLmtClip(pair.english, pl.practice), hasLmtClip(pair.vietnamese, pl.meaning),
-          ]));
-          if (complete.length && complete.every(Boolean)) saved.add(lesson.id);
-        }
-      }
-      setDownloadedIds(new Set(store.lessons.filter((lesson) => linkedDevice() ? saved.has(lesson.id) : allTextsStored(lesson.pairs.map((pair) => pair.english), clips)).map((lesson) => lesson.id)));
+      setDownloadedIds(new Set(store.lessons.filter((lesson) => allTextsStored(lesson.pairs.map((pair) => pair.english), clips)).map((lesson) => lesson.id)));
     } catch (error) { console.error("Could not check downloaded lessons", error); }
   }, [store.lessons]);
   // eslint-disable-next-line react-hooks/set-state-in-effect -- downloaded state comes from IndexedDB on mount

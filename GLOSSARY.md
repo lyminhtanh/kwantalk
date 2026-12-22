@@ -80,9 +80,6 @@ A lesson whose full ordered practice has played to its end.
 
 ## Voice
 
-**Edge Voice**:
-A linked voice source for English and Vietnamese lesson audio.
-
 **Speech engine**:
 A source of spoken audio for a sentence, such as the browser's built-in voices or a cloud voice.
 
