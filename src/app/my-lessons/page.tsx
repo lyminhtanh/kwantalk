@@ -113,12 +113,14 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
   }, [menuOpen]);
 
   useLayoutEffect(() => {
-    if (!menuOpen || !menuRef.current || !buttonRect) return;
+    if (!menuOpen || !buttonRect) return;
+    const el = menuRef.current;
+    if (!el) return;
     const { x: btnX, y: btnBottom, top: btnTop } = buttonRect;
-    const mh = menuRef.current.scrollHeight;
+    const mh = el.scrollHeight;
     const spaceBelow = window.innerHeight - btnBottom - 12;
     const spaceAbove = btnTop - 12;
-    let menuX = Math.max(0, btnX);
+    const menuX = Math.max(0, btnX);
     let menuY: number;
     if (spaceBelow >= mh) {
         menuY = btnBottom;
@@ -128,7 +130,7 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
         menuY = Math.max(0, btnBottom);
     }
     setMenuAnchor({ x: menuX, y: menuY });
-  }, [menuOpen, menuRef.current, buttonRect]);
+  }, [menuOpen, buttonRect]);
 
   useEffect(() => {
     if (!removedAudio && audioRemoveTimer.current !== null) {
