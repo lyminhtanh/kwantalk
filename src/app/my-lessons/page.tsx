@@ -16,7 +16,6 @@ import { readVaultPrefs, readVaultSelected, vaultPairsOf, VAULTS_EVENT, writeVau
 import { allTextsStored, listClips } from "@/lib/voice-cache";
 import { BrandMark } from "../brand-mark";
 import { LibraryFilterPill } from "@/design-system/library";
-import { LibrarySearchField } from "@/design-system/library-search";
 import { Icon } from "../icon-set";
 import { LessonVisualPreview } from "../sentence-rich";
 import { useLessons } from "../providers";
@@ -646,14 +645,19 @@ export default function LibraryPage() {
 
       {store.lessons.length > 0 && (
         <>
-          <LibrarySearchField
-              label={t(uiLang, "library.searchLabel")}
-              clearLabel={t(uiLang, "library.clearSearch")}
-              placeholder={t(uiLang, "library.searchPlaceholder")}
+          <div className="lib-search-wrap">
+            <span className="lib-search-icon"><Icon name="search" size={20} /></span>
+            <input
+              aria-label={t(uiLang, "library.searchLabel")}
+              className={query ? "lib-search has-text" : "lib-search"}
               value={query}
-              onChange={(value) => { setQuery(value); persistPrefs({ query: value }); }}
-              data-testid="library-search"
+              onChange={(event) => { setQuery(event.target.value); persistPrefs({ query: event.target.value }); }}
+              placeholder={t(uiLang, "library.searchPlaceholder")}
             />
+            {query && (
+              <button type="button" className="lib-search-clear" data-testid="library-search-clear" aria-label={t(uiLang, "library.clearSearch")} onClick={() => { setQuery(""); persistPrefs({ query: "" }); }}><Icon name="close" size={20} /></button>
+            )}
+          </div>
           <div className="lib-filter-row">
             {vaultOn && pairs.length > 0 && (
               <div className="lib-pills" role="radiogroup" aria-label={t(uiLang, "library.allVaults")}>
