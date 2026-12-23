@@ -34,9 +34,10 @@ export type LibraryFilterPillProps = {
   disabled?: boolean;
   onClick: () => void;
   testId?: string;
+  "aria-label"?: string;
 };
 
-export function LibraryFilterPill({ label, count, selected = false, pressed, disabled = false, onClick, testId }: LibraryFilterPillProps) {
+export function LibraryFilterPill({ label, count, selected = false, pressed, disabled = false, onClick, testId, "aria-label": ariaLabel }: LibraryFilterPillProps) {
   return (
     <Button
       variant="ghost"
@@ -45,11 +46,11 @@ export function LibraryFilterPill({ label, count, selected = false, pressed, dis
       aria-checked={pressed === undefined ? selected : undefined}
       aria-pressed={pressed}
       disabled={disabled}
-      data-testid={testId}
+      aria-label={ariaLabel}
       className={["lib-pill", selected ? "is-selected" : ""].filter(Boolean).join(" ")}
       onClick={onClick}
     >
-      {label}{count !== undefined && <span className="lib-pill-count">{count}</span>}
+      {label}{count !== undefined && <span className="lib-pill-count" data-testid={testId}>{count}</span>}
     </Button>
   );
 }

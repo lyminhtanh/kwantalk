@@ -7,7 +7,7 @@ export function LibrarySearchField({ value, onChange, placeholder, label, clearL
     <div className={["lib-search-wrap", value ? "has-text" : ""].join(" ")}>
       <span className="lib-search-icon" aria-hidden="true">{leading ?? <span>⌕</span>}</span>
       <input {...props} className={["lib-search", value ? "has-text" : "", props.className].filter(Boolean).join(" ")} aria-label={label} value={value} onChange={handleChange} placeholder={placeholder} />
-      {value && <IconButton icon="close" size="sm" label={clearLabel} className="lib-search-clear" onClick={() => onChange("")} />}
+      {value && <IconButton icon="close" size="sm" label={clearLabel} className="lib-search-clear" data-testid="library-search-clear" onClick={() => onChange("")} />}
     </div>
   );
 }

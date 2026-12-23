@@ -33,6 +33,7 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
   const { patchLesson, removePair, deleteLesson, playing, openLesson, playLesson, stopPlayback, playOne, setStore, store } = useLessons();
   const [editing, setEditing] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const [nameDraft, setNameDraft] = useState(lesson.title);
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<"lesson" | "audio" | null>(null);
   const menuRef = useRef<HTMLElement>(null);
@@ -261,14 +262,17 @@ function LessonCard({ lesson, hasAudio, downloaded, onFilterTag, onAudioRemoved,
       if (active) stopPlayback();
       else if (lesson.pairs.length) play();
     }}>
+      {renaming && <input autoFocus aria-label={t(uiLang, "card.lessonName")} value={nameDraft} onChange={(event) => setNameDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") setRenaming(false); if (event.key === "Enter") { const title = nameDraft.trim(); if (title) patchLesson(lesson.id, (item) => ({ ...item, title })); setRenaming(false); } }} />}
       <LessonCardSummary
         title={lesson.title}
+        onTitleClick={() => { if (active) stopPlayback(); else if (lesson.pairs.length) play(); }}
         sourceLabel={sourceLabel}
+        tileLabel={lesson.sample ? t(uiLang, "card.sourceText") : undefined}
         sentenceLabel={tx(uiLang, "card.sentences", { count: lesson.pairs.length })}
         status={status}
         sourceIcon={<Icon name={hasAudio ? "mic" : "text"} size={20} />}
         progress={started ? percent : undefined}
-        sample={lesson.sample ? <p className="lib-sample-guide" data-testid="sample-guide">{t(uiLang, "card.sampleGuide")}</p> : undefined}
+        sample={lesson.sample ? <><span data-testid="sample-badge">{t(uiLang, "card.sampleBadge")}</span><p className="lib-sample-guide" data-testid="sample-guide">{t(uiLang, "card.sampleGuide")}</p></> : undefined}
         tags={<>
           {tags.map((tag) => <span className="lib-tag" key={tag}><button type="button" className="tag-filter-btn" onClick={() => onFilterTag(tag)}>{tag}</button><button type="button" className="lib-tag-remove" aria-label={tx(uiLang, "card.removeTag", { tag })} onClick={() => removeTag(tag)}><Icon name="close" size={20} /></button></span>)}
           {tagOpen ? <span className="lib-tag-form"><input autoFocus aria-label={t(uiLang, "card.newTagLabel")} className="lib-tag-input" value={tagDraft} onChange={(event) => setTagDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") addTag(); if (event.key === "Escape") { setTagDraft(""); setTagOpen(false); } }} onBlur={addTag} /><button type="button" className="lib-tag-ok" onPointerDown={(event) => { event.preventDefault(); addTag(); }}>OK</button></span> : tags.length > 0 ? <button type="button" className="lib-add-tag" onClick={() => setTagOpen(true)}>{t(uiLang, "card.addTag")}</button> : null}
@@ -618,7 +622,7 @@ export default function LibraryPage() {
               </div>
             )}
             <div className="lib-pills" role="radiogroup" aria-label={t(uiLang, "library.sourceFilterLabel")}>
-              <LibraryFilterPill label={t(uiLang, "library.filterAll")} count={tx(uiLang, "library.sourceCount", { count: sourceCount("all") })} selected={sourceFilter === "all"} onClick={() => { setSourceFilter("all"); persistPrefs({ sourceFilter: "all" }); }} />
+              <LibraryFilterPill label={t(uiLang, "library.filterAll")} count={<span data-testid="count-source-all">{tx(uiLang, "library.sourceCount", { count: sourceCount("all") })}</span>} selected={sourceFilter === "all"} onClick={() => { setSourceFilter("all"); persistPrefs({ sourceFilter: "all" }); }} aria-label={t(uiLang, "library.filterAllAria")} />
               {(sourceCount("recording") > 0 || sourceFilter === "recording") && <button type="button" role="radio" aria-checked={sourceFilter === "recording"} className="lib-pill" onClick={() => { setSourceFilter("recording"); persistPrefs({ sourceFilter: "recording" }); }}>{t(uiLang, "library.filterRecording")}<span className="lib-pill-count" data-testid="count-source-recording">{tx(uiLang, "library.sourceCount", { count: sourceCount("recording") })}</span></button>}
               {(sourceCount("in-progress") > 0 || sourceFilter === "in-progress") && <button type="button" role="radio" aria-checked={sourceFilter === "in-progress"} className="lib-pill" onClick={() => { setSourceFilter("in-progress"); persistPrefs({ sourceFilter: "in-progress" }); }}>{t(uiLang, "library.filterInProgress")}<span className="lib-pill-count" data-testid="count-source-in-progress">{tx(uiLang, "library.sourceCount", { count: sourceCount("in-progress") })}</span></button>}
             </div>
