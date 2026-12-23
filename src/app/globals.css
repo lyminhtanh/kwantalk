@@ -266,6 +266,13 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .sort-select { min-height: var(--kt-touch-min); border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink); padding: 7px 10px; font-size: var(--kt-font-input); max-width: 45%; }
 .card-row { display: flex; align-items: center; gap: 14px; }
 .card-main { flex: 1; min-width: 0; }
+
+/* ---------- Quiet Editorial lesson cards (Home) ---------- */
+.qe-lesson-card { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: var(--qe-radius-card); background: var(--qe-bg-surface-card); border: 0; box-shadow: var(--qe-shadow-floating); margin-bottom: var(--qe-space-card-gap); }
+.qe-cover { width: 48px; height: 48px; border-radius: var(--qe-radius-cover); display: grid; place-items: center; flex: 0 0 auto; background: var(--qe-bg-surface-subtle); color: var(--qe-text-primary); font-family: Georgia, serif; font-size: 20px; }
+.qe-card-main { flex: 1; min-width: 0; }
+.qe-title { margin: 0 0 2px; font-size: var(--qe-size-row-title); font-weight: 600; color: var(--qe-text-primary); overflow-wrap: var(--kt-overflow-wrap); }
+.qe-meta { margin: 0; color: var(--qe-text-secondary); font-size: var(--qe-size-meta); overflow-wrap: var(--kt-overflow-wrap); }
 .card-main h3 { margin: 0 0 2px; font-size: 17px; font-weight: 600; overflow-wrap: var(--kt-overflow-wrap); }
 .lesson-card-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .card-main p { margin: 0; color: var(--muted); font-size: var(--kt-font-caption); overflow-wrap: var(--kt-overflow-wrap); }
