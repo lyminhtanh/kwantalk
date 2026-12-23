@@ -881,6 +881,14 @@ body:has(.settings-card) .toast { bottom: calc(var(--kt-nav-height) + var(--kt-n
 .chips.segmented { background: var(--chip); padding: 3px; border-radius: 12px; flex-wrap: nowrap; }
 .chips.segmented .chip { background: transparent; border-radius: 9px; }
 .chips.segmented .chip[aria-checked="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+.settings-grid { display: grid; gap: var(--qe-space-card-gap); grid-template-columns: minmax(0, 1fr); }
+.settings-grid section > h2 { margin: 0 0 6px; font-size: 20px; font-weight: 500; }
+.settings-grid section > .section-group-sub { color: var(--muted); font-size: var(--kt-font-caption); margin: 0 0 10px; }
+.settings-grid section > .settings-card { padding: 0 16px 12px; }
+.settings-grid .section-group-sub { margin-bottom: 10px; }
+@media (min-width: 700px) {
+  .settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 480px) {
   .chips.segmented.theme-segmented { flex: 1 1 100%; min-width: 0; gap: 4px; }
   .chips.segmented.theme-segmented .chip { flex: 1 1 auto; min-width: 0; padding: 0 6px; font-size: var(--kt-font-caption); white-space: nowrap; }

@@ -26,7 +26,7 @@ import { mergeImport } from "@/lib/lessons";
 import { deleteActiveSyncData, deleteRemoteSyncData, readFirstSyncSnapshot, readSyncPreferences, SYNC_PREFS_EVENT, SyncPreferences, writeSyncPreferences } from "@/lib/sync";
 import { disconnectGoogle, isIntermediaryDeployHost, signInWithGoogle } from "@/lib/drive/auth";
 import { SegmentedRadio } from "../segmented-radio";
-import { BLOCKS, visibleBlocks, visibleTiers } from "@/lib/settings/visibility";
+import { BLOCKS, visibleBlocks } from "@/lib/settings/visibility";
 import { useDialogFocus } from "../use-dialog-focus";
 import { confirmInApp } from "../confirm-dialog";
 import dynamic from "next/dynamic";
@@ -876,7 +876,6 @@ export default function SettingsPage() {
   for (const b of BLOCKS) for (const k of b.searchKeys) labels[k] = t(uiLang, k as TKey);
   const visPrefs = { cloud: cloudConfig, backend: syncPrefs.backend, feedSources: feedCount, hasSnapshot, isIntermediaryHost, speechSupported };
   const visibleSet = new Set(visibleBlocks(visPrefs, searchQuery, labels));
-  const tierSet = new Set(visibleTiers(visPrefs, searchQuery, labels));
   const show = (id: string) => visibleSet.has(id);
 
   const VOICE_LANGS = [
@@ -973,6 +972,11 @@ export default function SettingsPage() {
     setNotice(tx(uiLang, "settings.savedNamed", { what: uiLang === "vi" ? "đồng bộ bài và tiến độ" : "lesson & progress sync" }));
   }
 
+  const showLearning = show("voice") || show("keep-awake") || show("original-first") || show("pomodoro") || show("review") || show("session-size") || show("limits-note");
+  const showAppearance = show("theme") || show("language") || show("pwa") || show("about") || show("terms");
+  const showData = show("feed") || show("sync-worker") || show("drive-sync") || show("local-folder") || show("qr") || show("backup") || show("local-note");
+  const showDanger = show("clear-voice") || show("snapshot") || show("delete-worker") || show("delete-drive");
+
   return (
     <>
       <ConfirmHost uiLang={uiLang} />
@@ -994,110 +998,114 @@ export default function SettingsPage() {
         <button type="button" data-testid="settings-reset-search" className="btn" onClick={() => setSearchQuery("")}>{t(uiLang, "settings.resetSearch")}</button>
       </div>}
 
-      {tierSet.has("learning") && <div className="section-head" id="settings-learning"><div><h2><span className="setting-group-icon" aria-hidden="true">♪</span>{t(uiLang, "settings.tierLearning")}</h2><p className="section-group-sub">{t(uiLang, "settings.groupVoiceSub")}</p></div></div>}
-      {tierSet.has("learning") && <div className="settings-card">
-        {show("voice") && VOICE_LANGS.map((item) => <VoicePicker key={item.lang} {...item} cloudOn={cloudConfig.enabled} />)}
-        {show("voice") && <p className="section-sub">{t(uiLang, "settings.voiceSub")}</p>}
-
-        {show("keep-awake") && <KeepAwakeSetting />}
-        {show("original-first") && <OriginalFirstSetting />}
-
-        {show("pomodoro") && <PomodoroSettings />}
-
-        {show("review") && <div className="setting-row">
-          <div className="label-group">
-            <span className="row-title">{t(uiLang, "settings.reviewHeading")}</span>
-            <span className="row-desc">{tx(uiLang, "settings.reviewSub", { n: sessionSize })}</span>
+      <div className="settings-grid">
+        {showAppearance && <section>
+          <h2 id="settings-appearance">{t(uiLang, "settings.tierAppearance")}</h2>
+          <p className="section-group-sub">{t(uiLang, "settings.groupLookSub")}</p>
+          <div className="settings-card">
+            {show("theme") && <div className="setting-row">
+              <span className="row-title">{t(uiLang, "settings.themeLabel")}</span>
+              <select id="theme" value={pref} onChange={(event) => choose(event.target.value as ThemePref)} className="input">
+                {OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>{t(uiLang, option.labelKey)}</option>
+                ))}
+              </select>
+            </div>}
+            {show("language") && <div className="setting-row">
+              <span className="row-title">{t(uiLang, "settings.languageLabel")}</span>
+              <SegmentedRadio className="chips segmented" label={t(uiLang, "settings.languageLabel")} value={uiLang} onChange={changeLanguage} options={[{ value: "vi", label: "Tiếng Việt" }, { value: "en", label: "English" }]} />
+            </div>}
+            {show("pwa") && <button type="button" className="setting-row setting-row-link settings-link-row settings-pwa-row" onClick={() => setPwaOpen(true)} aria-haspopup="dialog">
+              <span className="label-group">
+                <span className="row-title">{t(uiLang, "settings.pwaTitle")}</span>
+                <span className="row-desc">{t(uiLang, "settings.installHint")}</span>
+              </span>
+              <span className="settings-link-action">{t(uiLang, "settings.pwaGuide")}<span aria-hidden="true">›</span></span>
+            </button>}
+            {show("about") && <Link className="setting-row setting-row-link settings-link-row" href="/about" aria-label={t(uiLang, "about.view")}>
+              <div className="label-group">
+                <span className="row-title">{t(uiLang, "about.title")}</span>
+                <span className="row-desc">{t(uiLang, "about.settingsDesc")}</span>
+              </div>
+              <span className="settings-link-action">{t(uiLang, "about.view")}<span aria-hidden="true">›</span></span>
+            </Link>}
+            {show("terms") && <Link className="setting-row setting-row-link settings-link-row" href="/terms" aria-label={t(uiLang, "terms.view")}>
+              <div className="label-group">
+                <span className="row-title">{t(uiLang, "terms.title")}</span>
+                <span className="row-desc">{t(uiLang, "terms.settingsDesc")}</span>
+              </div>
+              <span className="settings-link-action">{t(uiLang, "terms.view")}<span aria-hidden="true">›</span></span>
+            </Link>}
           </div>
-          <button type="button" className="btn" onClick={() => { stopPlayback(); setPracticeOpen(true); }}>{t(uiLang, "settings.startReview")}</button>
-        </div>}
-        {show("session-size") && <div className="setting-row">
-          <span className="row-title">{t(uiLang, "practice.sessionSizeLabel")}</span>
-          <SegmentedRadio className="chips segmented" label={t(uiLang, "practice.sessionSizeLabel")} value={String(sessionSize)} onChange={(value) => { const next = SESSION_SIZES.find((size) => String(size) === value); if (!next) return; setSessionSize(next); try { writePracticePrefs({ sessionSize: next }); setNotice(tx(uiLang, "settings.savedNamed", { what: t(uiLang, "practice.sessionSizeLabel") })); } catch { /* choice stays for this visit */ } }} options={SESSION_SIZES.map((size) => ({ value: String(size), label: tx(uiLang, "practice.sessionSizeOption", { n: size }) }))} />
-        </div>}
-        {practiceOpen && <PracticeSession onClose={() => setPracticeOpen(false)} />}
-        {show("limits-note") && <details className="settings-more limits-note" data-testid="limits-note" open={Boolean(searchQuery.trim()) || undefined}><summary>{t(uiLang, "settings.moreInfo")}</summary>
-          <p>{t(uiLang, "settings.limitsNote1")}</p>
-          <p>{t(uiLang, "settings.limitsNote2")}</p>
-          <p>{t(uiLang, "settings.limitsNote3")}</p>
-          <p>{t(uiLang, "settings.limitsNote4")}</p>
-          {show("speech-unsupported") && !speechSupported && <p>{t(uiLang, "notice.speechUnsupported")} {t(uiLang, "notice.speechUnsupportedNext")}</p>}
-        </details>}
-      </div>}
+        </section>}
 
-      {tierSet.has("appearance") && <div className="section-head" id="settings-appearance"><div><h2><span className="setting-group-icon" aria-hidden="true">◐</span>{t(uiLang, "settings.tierAppearance")}</h2><p className="section-group-sub">{t(uiLang, "settings.groupLookSub")}</p></div></div>}
-      {tierSet.has("appearance") && <div className="settings-card">
-        {show("theme") && <div className="setting-row">
-          <span className="row-title">{t(uiLang, "settings.themeLabel")}</span>
-          <SegmentedRadio className="chips segmented theme-segmented" label={t(uiLang, "settings.themeLabel")} value={pref} onChange={choose} options={OPTIONS.map((option) => ({ value: option.value, label: t(uiLang, option.labelKey) }))} />
-        </div>}
-        {show("language") && <div className="setting-row">
-          <span className="row-title">{t(uiLang, "settings.languageLabel")}</span>
-          <SegmentedRadio className="chips segmented" label={t(uiLang, "settings.languageLabel")} value={uiLang} onChange={changeLanguage} options={[{ value: "vi", label: "Tiếng Việt" }, { value: "en", label: "English" }]} />
-        </div>}
-        {show("pwa") && <button type="button" className="setting-row setting-row-link settings-link-row settings-pwa-row" onClick={() => setPwaOpen(true)} aria-haspopup="dialog">
-          <span className="label-group">
-            <span className="row-title">{t(uiLang, "settings.pwaTitle")}</span>
-            <span className="row-desc">{t(uiLang, "settings.installHint")}</span>
-          </span>
-          <span className="settings-link-action">{t(uiLang, "settings.pwaGuide")}<span aria-hidden="true">›</span></span>
-        </button>}
-        {show("about") && <Link className="setting-row setting-row-link settings-link-row" href="/about" aria-label={t(uiLang, "about.view")}>
-          <div className="label-group">
-            <span className="row-title">{t(uiLang, "about.title")}</span>
-            <span className="row-desc">{t(uiLang, "about.settingsDesc")}</span>
+        {showLearning && <section>
+          <h2 id="settings-learning">{t(uiLang, "settings.tierLearning")}</h2>
+          <p className="section-group-sub">{t(uiLang, "settings.groupVoiceSub")}</p>
+          <div className="settings-card">
+            {show("voice") && VOICE_LANGS.map((item) => <VoicePicker key={item.lang} {...item} cloudOn={cloudConfig.enabled} />)}
+            {show("voice") && <p className="section-sub">{t(uiLang, "settings.voiceSub")}</p>}
+            {show("keep-awake") && <KeepAwakeSetting />}
+            {show("original-first") && <OriginalFirstSetting />}
+            {show("pomodoro") && <PomodoroSettings />}
+            {show("review") && <div className="setting-row">
+              <div className="label-group">
+                <span className="row-title">{t(uiLang, "settings.reviewHeading")}</span>
+                <span className="row-desc">{tx(uiLang, "settings.reviewSub", { n: sessionSize })}</span>
+              </div>
+              <button type="button" className="btn" onClick={() => { stopPlayback(); setPracticeOpen(true); }}>{t(uiLang, "settings.startReview")}</button>
+            </div>}
+            {show("session-size") && <div className="setting-row">
+              <span className="row-title">{t(uiLang, "practice.sessionSizeLabel")}</span>
+              <SegmentedRadio className="chips segmented" label={t(uiLang, "practice.sessionSizeLabel")} value={String(sessionSize)} onChange={(value) => { const next = SESSION_SIZES.find((size) => String(size) === value); if (!next) return; setSessionSize(next); try { writePracticePrefs({ sessionSize: next }); setNotice(tx(uiLang, "settings.savedNamed", { what: t(uiLang, "practice.sessionSizeLabel") })); } catch { /* choice stays for this visit */ } }} options={SESSION_SIZES.map((size) => ({ value: String(size), label: tx(uiLang, "practice.sessionSizeOption", { n: size }) }))} />
+            </div>}
+            {practiceOpen && <PracticeSession onClose={() => setPracticeOpen(false)} />}
+            {show("limits-note") && <details className="settings-more limits-note" data-testid="limits-note" open={Boolean(searchQuery.trim()) || undefined}><summary>{t(uiLang, "settings.moreInfo")}</summary>
+              <p>{t(uiLang, "settings.limitsNote1")}</p>
+              <p>{t(uiLang, "settings.limitsNote2")}</p>
+              <p>{t(uiLang, "settings.limitsNote3")}</p>
+              <p>{t(uiLang, "settings.limitsNote4")}</p>
+              {show("speech-unsupported") && !speechSupported && <p>{t(uiLang, "notice.speechUnsupported")} {t(uiLang, "notice.speechUnsupportedNext")}</p>}
+            </details>}
           </div>
-          <span className="settings-link-action">{t(uiLang, "about.view")}<span aria-hidden="true">›</span></span>
-        </Link>}
-        {show("terms") && <Link className="setting-row setting-row-link settings-link-row" href="/terms" aria-label={t(uiLang, "terms.view")}>
-          <div className="label-group">
-            <span className="row-title">{t(uiLang, "terms.title")}</span>
-            <span className="row-desc">{t(uiLang, "terms.settingsDesc")}</span>
+        </section>}
+
+        {showData && <section>
+          <h2 id="settings-data">{t(uiLang, "settings.tierData")}</h2>
+          <p className="section-group-sub">{t(uiLang, "settings.groupDataSub")}</p>
+          <div className="settings-card">
+            <FeedSettings onSourcesChange={setFeedCount} visible={show("feed")} />
+            {show("sync-worker") && <SyncSettings config={cloudConfig} features={cloudFeatures} prefs={syncPrefs} onPrefsChange={updateSyncPrefs} />}
+            {show("drive-sync") && <DriveSyncSettings prefs={syncPrefs} onPrefsChange={updateSyncPrefs} />}
+            {show("local-folder") && <LocalFolderSyncSettings prefs={syncPrefs} onPrefsChange={updateSyncPrefs} />}
+            {show("qr") && <QrSettings config={cloudConfig} />}
+            {show("backup") && <BackupSettings />}
+            {show("local-note") && <details className="settings-more limits-note" open={Boolean(searchQuery.trim()) || undefined}><summary>{t(uiLang, "settings.moreInfo")}</summary>
+              <p>{t(uiLang, "settings.localNote1")}</p>
+              <p>{t(uiLang, "settings.localNote2")}</p>
+            </details>}
           </div>
-          <span className="settings-link-action">{t(uiLang, "terms.view")}<span aria-hidden="true">›</span></span>
-        </Link>}
-      </div>}
-      {pwaOpen && (
-        <div className="modal-backdrop" data-testid="pwa-modal" onClick={() => setPwaOpen(false)}>
-          <div ref={(el) => { pwaDialogRef.current = el; }} className="modal" role="dialog" aria-modal="true" aria-label={t(uiLang, "settings.pwaTitle")} onClick={(event) => event.stopPropagation()}>
-            <div className="modal-head-row">
-              <h3>{t(uiLang, "settings.pwaTitle")}</h3>
-              <button type="button" className="btn modal-close-x" aria-label={t(uiLang, "settings.closeModal")} onClick={() => setPwaOpen(false)}>×</button>
-            </div>
-            <p>{t(uiLang, "settings.pwaAndroid")}</p>
-            <p>{t(uiLang, "settings.pwaIos")}</p>
-            <button type="button" className="btn primary" onClick={() => setPwaOpen(false)}>{t(uiLang, "settings.closeModal")}</button>
+        </section>}
+
+        <section>
+          <h2 id="settings-cloud">{t(uiLang, "cf.heading")}</h2>
+          <p className="section-group-sub">{t(uiLang, "settings.groupDangerSub")}</p>
+          <div className="settings-card">
+            <CloudflareSettings config={cloudConfig} features={cloudFeatures} visible={show("cloudflare")} onChange={(config, features) => { setCloudConfig(config); setCloudFeatures(features); }} />
           </div>
-        </div>
-      )}
+        </section>
 
-      {tierSet.has("data") && <div className="section-head" id="settings-data"><div><h2><span className="setting-group-icon" aria-hidden="true">☁</span>{t(uiLang, "settings.tierData")}</h2><p className="section-group-sub">{t(uiLang, "settings.groupDataSub")}</p></div></div>}
-      {tierSet.has("data") && <div className="settings-card">
-        <FeedSettings onSourcesChange={setFeedCount} visible={show("feed")} />
-
-        {show("sync-worker") && <SyncSettings config={cloudConfig} features={cloudFeatures} prefs={syncPrefs} onPrefsChange={updateSyncPrefs} />}
-
-        {show("drive-sync") && <DriveSyncSettings prefs={syncPrefs} onPrefsChange={updateSyncPrefs} />}
-        {show("local-folder") && <LocalFolderSyncSettings prefs={syncPrefs} onPrefsChange={updateSyncPrefs} />}
-
-        {show("qr") && <QrSettings config={cloudConfig} />}
-
-        {show("backup") && <BackupSettings />}
-        {show("local-note") && <details className="settings-more limits-note" open={Boolean(searchQuery.trim()) || undefined}><summary>{t(uiLang, "settings.moreInfo")}</summary>
-          <p>{t(uiLang, "settings.localNote1")}</p>
-          <p>{t(uiLang, "settings.localNote2")}</p>
-        </details>}
-      </div>}
-
-      <CloudflareSettings config={cloudConfig} features={cloudFeatures} visible={show("cloudflare")} onChange={(config, features) => { setCloudConfig(config); setCloudFeatures(features); }} />
-
-      {tierSet.has("danger") && <div className="section-head danger-head" id="settings-danger"><div><h2><span className="setting-group-icon" aria-hidden="true">⚠</span>{t(uiLang, "settings.dangerTitle")}</h2><p className="section-group-sub">{t(uiLang, "settings.groupDangerSub")}</p></div></div>}
-      {tierSet.has("danger") && <div className="settings-card danger-card">
-        {show("clear-voice") && <ClearVoiceCacheDanger />}
-        <RestoreSnapshotSetting onHasSnapshot={setHasSnapshot} visible={show("snapshot")} />
-        {show("delete-worker") && <DeleteRemoteSyncDanger config={cloudConfig} onDeleted={() => { if (syncPrefs.backend === "cloudflare") updateSyncPrefs({ backend: "off", audioEnabled: false }); }} />}
-        {show("delete-drive") && <DeleteDriveSyncDanger prefs={syncPrefs} onDeleted={() => updateSyncPrefs({ backend: "off", audioEnabled: false })} />}
-      </div>}
+        {showDanger && <section>
+          <h2 id="settings-danger" className="danger-head">{t(uiLang, "settings.dangerTitle")}</h2>
+          <p className="section-group-sub">{t(uiLang, "settings.groupDangerSub")}</p>
+          <div className="settings-card danger-card">
+            {show("clear-voice") && <ClearVoiceCacheDanger />}
+            <RestoreSnapshotSetting onHasSnapshot={setHasSnapshot} visible={show("snapshot")} />
+            {show("delete-worker") && <DeleteRemoteSyncDanger config={cloudConfig} onDeleted={() => { if (syncPrefs.backend === "cloudflare") updateSyncPrefs({ backend: "off", audioEnabled: false }); }} />}
+            {show("delete-drive") && <DeleteDriveSyncDanger prefs={syncPrefs} onDeleted={() => updateSyncPrefs({ backend: "off", audioEnabled: false })} />}
+          </div>
+        </section>}
+      </div>
 
       {show("app-footer") && <div className="app-version-footer" data-testid="app-version-footer">
         <button type="button" className="app-version-line" data-testid="app-version-line" aria-haspopup="dialog" aria-expanded={recentOpen} onClick={() => setRecentOpen(true)}>
