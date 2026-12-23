@@ -11,6 +11,46 @@ export const BRAND_BLUSH = "#FFB3C7";
 export const BRAND_LAVENDER = "#C4B5FD";
 export const BRAND_HORN = "#FFD98A";
 
+// Quiet Editorial Utility design tokens (ADR 0185): dual-polarity surfaces
+// applied through one uniform theme toggle, identical across the whole app.
+export const QE_BG_CANVAS = "#FBFBF9";
+export const QE_BG_SURFACE_SUBTLE = "#F3F2EE";
+export const QE_BG_SURFACE_CARD = "#FFFFFF";
+export const QE_TEXT_PRIMARY = "#141414";
+export const QE_TEXT_SECONDARY = "#666560";
+export const QE_TEXT_TERTIARY = "#9A9994";
+export const QE_TEXT_INVERSE = "#FFFFFF";
+export const QE_ACCENT_SOLID = "#111111";
+export const QE_ACCENT_AVATAR = "#DF3B26";
+export const QE_ACCENT_SUCCESS = "#49B675";
+export const QE_HIGHLIGHT_SENTENCE = "rgba(52, 138, 69, 0.42)";
+export const QE_HIGHLIGHT_WORD = "#54C955";
+export const QE_ACCENT_INFO = "#4E7BE8";
+export const QE_BORDER_SUBTLE = "rgba(0, 0, 0, 0.06)";
+export const QE_BORDER_ACTIVE = "#111111";
+export const QE_DIVIDER_FOCUS = "rgba(255, 255, 255, 0.14)";
+export const QE_SIZE_PAGE_TITLE = "28px";
+export const QE_SIZE_SECTION = "20px";
+export const QE_SIZE_ROW_TITLE = "16px";
+export const QE_SIZE_META = "13px";
+export const QE_LEADING_FOCUS = "1.55";
+export const QE_TRACKING_TIGHT = "-0.02em";
+export const QE_SPACE_SCREEN_X = "16px";
+export const QE_SPACE_SECTION_GAP = "24px";
+export const QE_SPACE_CARD_GAP = "12px";
+export const QE_SPACE_ROW_Y = "12px";
+export const QE_RADIUS_COVER = "8px";
+export const QE_RADIUS_TILE = "14px";
+export const QE_RADIUS_CARD = "18px";
+export const QE_RADIUS_SHEET = "28px";
+export const QE_RADIUS_PILL = "9999px";
+export const QE_SHADOW_FLOATING = "0 8px 24px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.04)";
+export const QE_SHADOW_MENU = "0 12px 32px rgba(0, 0, 0, 0.12)";
+export const QE_ORB_SKY = "radial-gradient(circle at 30% 30%, #B8DCFA, #5380B5)";
+export const QE_ORB_BLUSH = "radial-gradient(circle at 30% 30%, #F4C4C4, #B87B7B)";
+export const QE_ORB_SAGE = "radial-gradient(circle at 30% 30%, #B6E3C6, #4C8C68)";
+export const QE_ORB_SUNSET = "radial-gradient(circle at 30% 30%, #F6C1A0, #8A5D4F)";
+
 export type BrandPalette = {
   /** Page canvas. */
   bg: string;

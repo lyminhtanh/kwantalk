@@ -2,7 +2,7 @@
 // Run via `node --experimental-strip-types scripts/sync-brand.mjs`; `--check` fails when stale.
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { BRAND_BLUSH, BRAND_HORN, BRAND_LAVENDER, BRAND_MINT, BRAND_PALETTES, BRAND_RADII, BRAND_SIZE, BRAND_FONT, BRAND_SPACE } from "../src/lib/brand.ts";
+import { BRAND_BLUSH, BRAND_HORN, BRAND_LAVENDER, BRAND_MINT, BRAND_PALETTES, BRAND_RADII, BRAND_SIZE, BRAND_FONT, BRAND_SPACE, QE_ACCENT_AVATAR, QE_ACCENT_INFO, QE_ACCENT_SOLID, QE_ACCENT_SUCCESS, QE_BG_CANVAS, QE_BG_SURFACE_CARD, QE_BG_SURFACE_SUBTLE, QE_BORDER_ACTIVE, QE_BORDER_SUBTLE, QE_DIVIDER_FOCUS, QE_HIGHLIGHT_SENTENCE, QE_HIGHLIGHT_WORD, QE_LEADING_FOCUS, QE_ORB_BLUSH, QE_ORB_SAGE, QE_ORB_SKY, QE_ORB_SUNSET, QE_RADIUS_CARD, QE_RADIUS_COVER, QE_RADIUS_PILL, QE_RADIUS_SHEET, QE_RADIUS_TILE, QE_SHADOW_FLOATING, QE_SHADOW_MENU, QE_SIZE_META, QE_SIZE_PAGE_TITLE, QE_SIZE_ROW_TITLE, QE_SIZE_SECTION, QE_SPACE_CARD_GAP, QE_SPACE_ROW_Y, QE_SPACE_SECTION_GAP, QE_SPACE_SCREEN_X, QE_TEXT_INVERSE, QE_TEXT_PRIMARY, QE_TEXT_SECONDARY, QE_TEXT_TERTIARY, QE_TRACKING_TIGHT } from "../src/lib/brand.ts";
 
 const OUT = new URL("../src/lib/brand-tokens.css", import.meta.url);
 
@@ -80,6 +80,45 @@ const rendered = [
     `--kt-space-6: ${BRAND_SPACE[6]};`,
     `--kt-space-8: ${BRAND_SPACE[8]};`,
     `--kt-space-14: ${BRAND_SPACE[14]};`,
+    // Quiet Editorial Utility design tokens (ADR 0185): uniform surface colors
+    // applied identically across the whole app through the single theme toggle.
+    `--qe-bg-canvas: ${QE_BG_CANVAS};`,
+    `--qe-bg-surface-subtle: ${QE_BG_SURFACE_SUBTLE};`,
+    `--qe-bg-surface-card: ${QE_BG_SURFACE_CARD};`,
+    `--qe-text-primary: ${QE_TEXT_PRIMARY};`,
+    `--qe-text-secondary: ${QE_TEXT_SECONDARY};`,
+    `--qe-text-tertiary: ${QE_TEXT_TERTIARY};`,
+    `--qe-text-inverse: ${QE_TEXT_INVERSE};`,
+    `--qe-accent-solid: ${QE_ACCENT_SOLID};`,
+    `--qe-accent-avatar: ${QE_ACCENT_AVATAR};`,
+    `--qe-accent-success: ${QE_ACCENT_SUCCESS};`,
+    `--qe-accent-info: ${QE_ACCENT_INFO};`,
+    `--qe-highlight-sentence: ${QE_HIGHLIGHT_SENTENCE};`,
+    `--qe-highlight-word: ${QE_HIGHLIGHT_WORD};`,
+    `--qe-border-subtle: ${QE_BORDER_SUBTLE};`,
+    `--qe-border-active: ${QE_BORDER_ACTIVE};`,
+    `--qe-divider-focus: ${QE_DIVIDER_FOCUS};`,
+    `--qe-size-page-title: ${QE_SIZE_PAGE_TITLE};`,
+    `--qe-size-section: ${QE_SIZE_SECTION};`,
+    `--qe-size-row-title: ${QE_SIZE_ROW_TITLE};`,
+    `--qe-size-meta: ${QE_SIZE_META};`,
+    `--qe-leading-focus: ${QE_LEADING_FOCUS};`,
+    `--qe-tracking-tight: ${QE_TRACKING_TIGHT};`,
+    `--qe-space-screen-x: ${QE_SPACE_SCREEN_X};`,
+    `--qe-space-section-gap: ${QE_SPACE_SECTION_GAP};`,
+    `--qe-space-card-gap: ${QE_SPACE_CARD_GAP};`,
+    `--qe-space-row-y: ${QE_SPACE_ROW_Y};`,
+    `--qe-radius-cover: ${QE_RADIUS_COVER};`,
+    `--qe-radius-tile: ${QE_RADIUS_TILE};`,
+    `--qe-radius-card: ${QE_RADIUS_CARD};`,
+    `--qe-radius-sheet: ${QE_RADIUS_SHEET};`,
+    `--qe-radius-pill: ${QE_RADIUS_PILL};`,
+    `--qe-shadow-floating: ${QE_SHADOW_FLOATING};`,
+    `--qe-shadow-menu: ${QE_SHADOW_MENU};`,
+    `--qe-orb-sky: ${QE_ORB_SKY};`,
+    `--qe-orb-blush: ${QE_ORB_BLUSH};`,
+    `--qe-orb-sage: ${QE_ORB_SAGE};`,
+    `--qe-orb-sunset: ${QE_ORB_SUNSET};`,
   ]),
   block(':root[data-theme="dark"]', BRAND_PALETTES.dark, "dark"),
   block(':root[data-theme="contrast"]', BRAND_PALETTES.contrast, "light"),

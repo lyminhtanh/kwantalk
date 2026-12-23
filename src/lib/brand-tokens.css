@@ -65,6 +65,43 @@
   --kt-space-6: 24px;
   --kt-space-8: 32px;
   --kt-space-14: 56px;
+  --qe-bg-canvas: #FBFBF9;
+  --qe-bg-surface-subtle: #F3F2EE;
+  --qe-bg-surface-card: #FFFFFF;
+  --qe-text-primary: #141414;
+  --qe-text-secondary: #666560;
+  --qe-text-tertiary: #9A9994;
+  --qe-text-inverse: #FFFFFF;
+  --qe-accent-solid: #111111;
+  --qe-accent-avatar: #DF3B26;
+  --qe-accent-success: #49B675;
+  --qe-accent-info: #4E7BE8;
+  --qe-highlight-sentence: rgba(52, 138, 69, 0.42);
+  --qe-highlight-word: #54C955;
+  --qe-border-subtle: rgba(0, 0, 0, 0.06);
+  --qe-border-active: #111111;
+  --qe-divider-focus: rgba(255, 255, 255, 0.14);
+  --qe-size-page-title: 28px;
+  --qe-size-section: 20px;
+  --qe-size-row-title: 16px;
+  --qe-size-meta: 13px;
+  --qe-leading-focus: 1.55;
+  --qe-tracking-tight: -0.02em;
+  --qe-space-screen-x: 16px;
+  --qe-space-section-gap: 24px;
+  --qe-space-card-gap: 12px;
+  --qe-space-row-y: 12px;
+  --qe-radius-cover: 8px;
+  --qe-radius-tile: 14px;
+  --qe-radius-card: 18px;
+  --qe-radius-sheet: 28px;
+  --qe-radius-pill: 9999px;
+  --qe-shadow-floating: 0 8px 24px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.04);
+  --qe-shadow-menu: 0 12px 32px rgba(0, 0, 0, 0.12);
+  --qe-orb-sky: radial-gradient(circle at 30% 30%, #B8DCFA, #5380B5);
+  --qe-orb-blush: radial-gradient(circle at 30% 30%, #F4C4C4, #B87B7B);
+  --qe-orb-sage: radial-gradient(circle at 30% 30%, #B6E3C6, #4C8C68);
+  --qe-orb-sunset: radial-gradient(circle at 30% 30%, #F6C1A0, #8A5D4F);
 }
 
 :root[data-theme="dark"] {
