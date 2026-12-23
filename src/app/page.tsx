@@ -134,11 +134,11 @@ export default function Home() {
         <div className="card empty">{t(uiLang, "home.noOwnLessons")} <Link href="/import" className="text-link-touch" data-testid="home-create-first"><strong>{t(uiLang, "home.createFirst")}</strong></Link></div>
       )}
       {recent.map((lesson) => (
-        <article key={lesson.id} className="card card-row" data-testid="recent-lesson">
-          <span className="cover">{lesson.title.trim().charAt(0).toUpperCase() || "K"}</span>
-          <div className="card-main">
-            <h3 className="lesson-card-title">{lesson.title}</h3>
-            <p>{tx(uiLang, "card.sentences", { count: lesson.pairs.length })} · {lesson.completed ? t(uiLang, "card.completed") : tx(uiLang, "home.atSentence", { n: lesson.currentIndex + 1 })}</p>
+        <article key={lesson.id} className="card card-row qe-lesson-card" data-testid="recent-lesson">
+          <span className="cover qe-cover">{lesson.title.trim().charAt(0).toUpperCase() || "K"}</span>
+          <div className="card-main qe-card-main">
+            <h3 className="lesson-card-title qe-title">{lesson.title}</h3>
+            <p className="qe-meta">{tx(uiLang, "card.sentences", { count: lesson.pairs.length })} · {lesson.completed ? t(uiLang, "card.completed") : tx(uiLang, "home.atSentence", { n: lesson.currentIndex + 1 })}</p>
             <LessonVisualPreview lesson={lesson} />
             <Link href="/my-lessons" className="muted home-recent-details">{t(uiLang, "home.recentDetails")} ›</Link>
           </div>
